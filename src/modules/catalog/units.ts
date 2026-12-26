@@ -31,6 +31,10 @@ export const EXPORT_COMMON_UNIT_CODES: readonly number[] = COMMON_UNITS.map(({ a
 
 const normalized = (text: string): string => text.trim().toLowerCase();
 
+/** Las palabras con las que se la encuentra en una lista: todas sus formas. */
+export const commonUnitKeywords = ({ singular, plural, aliases }: CommonUnit): string =>
+  [...new Set([singular, plural, ...aliases])].join(' ');
+
 /** La común que se escribió, en cualquiera de sus formas. */
 export function findCommonUnit(text: string): CommonUnit | undefined {
   const wanted = normalized(text);

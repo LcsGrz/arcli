@@ -1,7 +1,7 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { exportTextFieldError } from '../../../modules/catalog/export-texts';
 import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../../../modules/catalog/export-values';
-import { EXPORT_COMMON_UNIT_CODES } from '../../../modules/catalog/units';
+import { COMMON_UNITS, commonUnitKeywords, EXPORT_COMMON_UNIT_CODES } from '../../../modules/catalog/units';
 import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
 import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import {
@@ -59,19 +59,21 @@ function validateItemDescription(value: string): string | true {
   return exportTextFieldError('description', value) ?? true;
 }
 
-/** El lugar de una unidad en la lista: las comunes primero, en su orden; las demás, como las da ARCA. */
-const unitRank = ({ id }: ExportUnit): number =>
-  (EXPORT_COMMON_UNIT_CODES.indexOf(id) + 1 || EXPORT_COMMON_UNIT_CODES.length + 1) - 1;
+/** El código de ARCA y, si es de una común, sus formas: "kg" encuentra "kilogramos" y "hora", "otras unidades". */
+const unitKeywords = (id: number): string =>
+  [String(id), ...COMMON_UNITS.filter(({ arcaCode }) => arcaCode === id).map(commonUnitKeywords)].join(' ');
 
 /**
- * Sin la 0, que va sin cantidad ni precio (1775) y ARCLI no acepta (`unsupportedUnitProblem`). La 97 (sena o anticipo)
- * y la 99 (bonificacion) si: cantidad x precio es el importe. Se busca por nombre o por codigo.
+ * Las comunes primero, en su orden; las demás, como las da ARCA. Sin la 0, que va sin cantidad ni precio (1775) y ARCLI
+ * no acepta (`unsupportedUnitProblem`). La 97 (sena o anticipo) y la 99 (bonificacion) si: cantidad x precio es el
+ * importe. Se busca por nombre, por codigo o por las formas de una comun.
  */
 function unitRows(units: readonly ExportUnit[]) {
-  return units
-    .filter((entry) => entry.id !== EXPORT_UNSUPPORTED_UNIT_CODE)
-    .sort((left, right) => unitRank(left) - unitRank(right))
-    .map((entry) => ({ keywords: String(entry.id), label: entry.name, value: entry.id }));
+  const listed = units.filter((entry) => entry.id !== EXPORT_UNSUPPORTED_UNIT_CODE);
+  const common = EXPORT_COMMON_UNIT_CODES.flatMap((code) => listed.filter(({ id }) => id === code));
+  const rest = listed.filter(({ id }) => !EXPORT_COMMON_UNIT_CODES.includes(id));
+
+  return [...common, ...rest].map(({ id, name }) => ({ keywords: unitKeywords(id), label: name, value: id }));
 }
 
 /** El código ya elegido: en la E la unidad no es un texto. */

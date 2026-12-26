@@ -5,7 +5,7 @@ import { type BillingItem, billingItemsTotal, billingItemText, parseBillingItem 
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
 import { formatMoneyLabel } from '../catalog/labels';
-import { COMMON_UNITS, findCommonUnit, unitForQuantity } from '../catalog/units';
+import { COMMON_UNITS, commonUnitKeywords, findCommonUnit, unitForQuantity } from '../catalog/units';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { itemAmount, type VoucherItemInput } from '../vouchers/voucher-item';
 import { savedRecordOf } from '../vouchers/voucher-lookup';
@@ -58,10 +58,10 @@ export function billingItemUnitProblem(description: string): (value: string) => 
 }
 
 /** Lo que el asistente ofrece como unidad: las comunes, que se buscan también por sus otras formas. */
-export const BILLING_UNIT_CHOICES = COMMON_UNITS.map(({ singular, plural, aliases }) => ({
-  keywords: [plural, ...aliases].join(' '),
-  label: singular,
-  value: singular,
+export const BILLING_UNIT_CHOICES = COMMON_UNITS.map((unit) => ({
+  keywords: commonUnitKeywords(unit),
+  label: unit.singular,
+  value: unit.singular,
 }));
 
 /**
