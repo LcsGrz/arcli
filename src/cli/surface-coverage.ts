@@ -75,6 +75,11 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'email-estado': { en: ['email', 'email estado'] },
   'email-probar': { en: ['email probar'] },
   'email-enviar': { en: ['email enviar'] },
+  'emisores-agregar': { en: ['emisores agregar'] },
+  'emisores-eliminar': { en: ['emisores eliminar'] },
+  'emisores-listar': { en: ['emisores'] },
+  'emisores-usar': { en: ['emisores usar'] },
+  'emisores-ver': { en: ['emisores ver'] },
   'emitir-factura': { en: withFlag(INVOICES, '--emitir') },
   'emitir-factura-credito-electronica': { en: withFlag(FCE_INVOICES, '--emitir') },
   // La E emite de a una: `--cargar` trae un solo comprobante.
@@ -121,6 +126,11 @@ const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
 
 const ITEMS_SEARCH = ['Ítems > Buscar un ítem'];
 
+const ONLY_COMMANDS_ISSUERS = {
+  en: [],
+  excepcion: 'docs/architecture.md: Los CUIT se suman, se eligen y se eliminan solo con los comandos, por ahora',
+};
+
 /**
  * Cada lugar es la opcion del menu, con su submenu adelante.
  *
@@ -163,6 +173,11 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'email-estado': { en: ['Configuración > Email'] },
   'email-probar': { en: ['Configuración > Email'] },
   'email-enviar': { en: ['Consultas > Mis comprobantes'] },
+  'emisores-agregar': ONLY_COMMANDS_ISSUERS,
+  'emisores-eliminar': ONLY_COMMANDS_ISSUERS,
+  'emisores-listar': ONLY_COMMANDS_ISSUERS,
+  'emisores-usar': ONLY_COMMANDS_ISSUERS,
+  'emisores-ver': ONLY_COMMANDS_ISSUERS,
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
   'emitir-lote': { en: ['Cargar un archivo'] },

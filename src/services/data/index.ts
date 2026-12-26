@@ -29,6 +29,7 @@ export {
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { DescribeVoucherDatabaseOptions } from './database-description';
 export { takeFileTurn } from './database-lock';
+export { type PendingRemovalOptions, withoutOpenPendings } from './pending-removal';
 export { openSqliteClientStore } from './sqlite-client-store';
 export { openSqliteItemStore } from './sqlite-item-store';
 export { openSqlitePendingStore } from './sqlite-pending-store';

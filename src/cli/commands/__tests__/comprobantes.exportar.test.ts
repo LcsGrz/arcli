@@ -1,7 +1,9 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { addIssuer } from '../../../modules/config/add-issuer';
 import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import { openConfigFiles } from '../../../services/files/config-files';
 
 import {
   comprobantes,
@@ -374,6 +376,18 @@ describe('arcli comprobantes: el JSON', () => {
 
     expect(printed.comprobantes).toHaveLength(3);
     expect(JSON.parse(exported('noviembre.json'))).toEqual(printed);
+  });
+
+  it('con varios CUIT, los comandos de lo que falta llevan --emisor también en el archivo', async () => {
+    await seed(THREE_VOUCHERS);
+    addIssuer(openConfigFiles(process.env.ARCLI_CONFIG_DIR ?? ''), { cuit: '30709965812' });
+    await exportNovember('noviembre.json');
+
+    const printed = json<PeriodVouchersJson>(await comprobantes(...NOVEMBER, '--json'));
+    const file = JSON.parse(exported('noviembre.json')) as PeriodVouchersJson;
+
+    expect(JSON.stringify(file.faltantes)).toContain(`--emisor ${CUIT}`);
+    expect(file).toEqual(printed);
   });
 
   it('--json con --exportar: escribe el archivo y la salida sigue siendo un solo JSON', async () => {

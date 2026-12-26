@@ -1,3 +1,5 @@
+import { renderJson } from '../../ui/primitives';
+
 import {
   type Counterpart,
   type CsvColumn,
@@ -50,6 +52,4 @@ export const receivedVouchersFile = (
   result: ReceivedVouchers,
   owner: PeriodVouchersOwner,
 ): string =>
-  format === 'csv'
-    ? toCsv(CSV_COLUMNS, result.records)
-    : `${JSON.stringify(serializeReceivedVouchers(result, owner), null, 2)}\n`;
+  format === 'csv' ? toCsv(CSV_COLUMNS, result.records) : `${renderJson(serializeReceivedVouchers(result, owner))}\n`;

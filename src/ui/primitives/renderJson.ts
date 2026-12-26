@@ -1,9 +1,10 @@
+import { issuerFlagReplacer } from '../../lib/shell/issuer-flag';
 import { withTheme } from '../theme/active-theme';
 
 import { colorize, type OutputTarget } from './text';
 
 export function renderJson(value: unknown): string {
-  return JSON.stringify(value, null, 2);
+  return JSON.stringify(value, issuerFlagReplacer, 2);
 }
 
 /** El JSON no cambia con el tema elegido: sus colores son siempre los mismos. */

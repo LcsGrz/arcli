@@ -1,3 +1,4 @@
+import { withIssuerFlag } from '../../lib/shell/issuer-flag';
 import { renderPanel } from '../primitives/renderPanel';
 import { colorize } from '../primitives/text';
 
@@ -8,5 +9,8 @@ import { colorize } from '../primitives/text';
  */
 export function commandPanel(text: string, command: string): string {
   // El borde `command` no parte ni alinea las líneas: la terminal las ajusta y el comando se copia entero.
-  return renderPanel({ borderType: 'command', content: [colorize(text, 'muted'), colorize(command, 'info')] });
+  return renderPanel({
+    borderType: 'command',
+    content: [colorize(text, 'muted'), colorize(withIssuerFlag(command), 'info')],
+  });
 }

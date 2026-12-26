@@ -38,6 +38,7 @@ describe('src/services/data/index (ARQ-33)', () => {
       'restoreReceivedBackup',
       'restoreVoucherBackup',
       'takeFileTurn',
+      'withoutOpenPendings',
     ]);
   });
 

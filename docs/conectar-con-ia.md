@@ -69,6 +69,10 @@ Dos cosas para tener en cuenta:
 
 La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la Factura de Crédito Electrónica se hacen con ARCLI.
 
+## Si facturás con más de un CUIT
+
+Claude usa el CUIT que estaba [en uso](configuration.md#varios-cuit) cuando se abrió. Si después lo cambiás con `arcli emisores usar`, sigue con el anterior: cerrá Claude del todo y volvé a abrirlo.
+
 ## Emitir un comprobante
 
 Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro muestra cada uno. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo, y el cuadro te lo muestra. Después, tu programa de IA te muestra un cuadro con el comprobante entero:

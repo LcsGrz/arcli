@@ -1,6 +1,7 @@
 import stringWidth from 'string-width';
 
 import { DOCUMENTED_ENV_VARS } from '../../lib/env-vars';
+import { withIssuerFlags } from '../../lib/shell/issuer-flag';
 import { themeColor } from '../theme/active-theme';
 import type { ColorDepth } from '../theme/base16';
 import { UI_THEME, type UiColorToken } from '../theme/theme';
@@ -438,9 +439,12 @@ function paintCodeSpan(code: string, active: ReadonlyMap<string, string>, target
  *
  * Va sobre el texto ya pintado (con `toneText` o `colorize`): al cerrar el comando vuelve lo de alrededor, y si
  * alrededor esta atenuado, el comando no. Va antes de partir las lineas, para que el ancho se mida sin los backticks.
- * Sin color, con ARCLI_ASCII o fuera de una terminal, el texto tal cual.
+ * Sin color, con ARCLI_ASCII o fuera de una terminal, el texto tal cual. Con varios CUIT, los comandos llevan su
+ * `--emisor` (`withIssuerFlags`), pintados o no.
  */
-export function codeSpans(value: string, target: OutputTarget = defaultTarget): string {
+export function codeSpans(text: string, target: OutputTarget = defaultTarget): string {
+  const value = withIssuerFlags(text);
+
   if (!hasCodeSpans(value, target)) {
     return value;
   }
@@ -481,11 +485,13 @@ export function codeSpans(value: string, target: OutputTarget = defaultTarget): 
  * primero pinta y despues parte, para medir el ancho sin los backticks; si no, parte y pinta cada linea, como siempre.
  */
 export function paintAndWrap(
-  value: string,
+  text: string,
   paint: (text: string) => string,
   wrap: (text: string) => string[],
   target: OutputTarget = defaultTarget,
 ): string[] {
+  const value = withIssuerFlags(text);
+
   if (!hasCodeSpans(value, target)) {
     return wrap(value).map(paint);
   }

@@ -16,6 +16,7 @@ import { registerExamplesCommand } from './commands/examples.command';
 import { registerExportShortcutCommand } from './commands/export-shortcut.command';
 import { registerFceCommands } from './commands/fce.command';
 import { registerInteractiveCommand } from './commands/interactive.command';
+import { registerIssuersCommand } from './commands/issuers.command';
 import { registerItemsCommand } from './commands/items.command';
 import { registerLocalDataCommand } from './commands/local-data.command';
 import { registerMcpCommand } from './commands/mcp.command';
@@ -74,6 +75,7 @@ export function createProgram(): Command {
   registerPendingsCommand(program);
   registerDesktopShortcutCommand(program);
   registerEmailCommand(program);
+  registerIssuersCommand(program);
   registerExamplesCommand(program);
   registerExportShortcutCommand(program);
   registerFceCommands(program);

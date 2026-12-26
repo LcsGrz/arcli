@@ -18,10 +18,8 @@ import { type Issuer, parseIssuerAlias, readIssuers, type SavedIssuers } from '.
  *
  * Todo o nada: hasta el paso 4, que es una escritura atómica, el config.json es el de siempre y nadie lee los otros. Si
  * se corta antes, agregarlo de nuevo los reescribe; después, ya está completo. Corre con el turno del config.json.
- *
- * @internal Todavía no lo llama ningún comando.
  */
-export function addIssuer(files: ConfigFiles, input: Issuer): void {
+export function addIssuer(files: ConfigFiles, input: Issuer): Issuer {
   const cuit = requireCuit(input.cuit, (message) => new InputValidationError(message));
   const alias = input.alias === undefined ? undefined : parseIssuerAlias(input.alias);
 
@@ -51,6 +49,8 @@ export function addIssuer(files: ConfigFiles, input: Issuer): void {
       ],
     };
   });
+
+  return { ...(alias === undefined ? {} : { alias }), cuit };
 }
 
 function requireCuit(raw: string, error: (message: string) => Error): string {

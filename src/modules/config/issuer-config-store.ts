@@ -29,6 +29,8 @@ export const CONFIG_COPY_FILE_NAME = 'config.antes-de-varios-cuit.json';
  */
 export interface IssuerSelection {
   cuit?: string;
+  /** Si al leer la config había más de uno: ahí se dice cuál es. */
+  hasOthers?: boolean;
   /** `--emisor` o `ARCLI_EMISOR`; sin definir, el que está en uso. */
   readonly requested?: string;
 }
@@ -54,7 +56,7 @@ export class IssuerConfigStore implements ConfigStore {
   public read(): StoredConfig {
     this.issuerPath = undefined;
 
-    const root = this.readRoot();
+    const root = readRootConfig(this.files);
     const issuer = this.openIssuer(root);
 
     return issuer ? withUserSettings(readIssuerFile(issuer), root) : root;
@@ -84,11 +86,7 @@ export class IssuerConfigStore implements ConfigStore {
 
         // La carpeta es de ese CUIT: con otro adentro, sus comprobantes y su config quedarían mezclados.
         if (next.cuit !== issuer.cuit) {
-          throw new InputValidationError(
-            `Con varios CUIT configurados, el de cada configuración no se cambia ni se borra: esta es la de ${formatCuit(issuer.cuit)}.`,
-            undefined,
-            'Para trabajar con otro de los configurados, usá `--emisor <alias|CUIT>`.',
-          );
+          throw fixedCuitError(issuer.cuit, this.selection.hasOthers === true);
         }
 
         nextRoot = changed(withUserSettings(root, next), root);
@@ -100,25 +98,12 @@ export class IssuerConfigStore implements ConfigStore {
     }, options);
   }
 
-  private readRoot(): StoredConfig {
-    try {
-      return this.files.root.read();
-    } catch (error) {
-      if (error instanceof SyntaxError && this.files.hasIssuerList()) {
-        throw invalidConfigFileError(
-          this.path,
-          'Corregilo a mano o recuperalo de una copia. No lo renombres: tiene la lista de tus CUIT. Si no se puede, dejá solo `{ "emisorEnUso": "<CUIT>", "emisores": [{ "cuit": "<CUIT>" }] }`, con cada CUIT de la carpeta datos. La config de cada uno está ahí y no se pierde.',
-        );
-      }
-
-      throw error;
-    }
-  }
-
   /** El archivo del CUIT de esta corrida, o `undefined` si hay uno solo. */
   private openIssuer(root: StoredConfig): IssuerFile | undefined {
     const { requested } = this.selection;
     const saved = readIssuers(root, this.path);
+
+    this.selection.hasOthers = (saved?.issuers.length ?? 1) > 1;
 
     if (!saved) {
       const only = typeof root.cuit === 'string' ? root.cuit.trim() : undefined;
@@ -141,6 +126,37 @@ export class IssuerConfigStore implements ConfigStore {
     this.issuerPath = store.path;
 
     return { cuit, store };
+  }
+}
+
+/** También con uno solo, si antes hubo más: lo guardado con ese CUIT sigue en su carpeta. */
+function fixedCuitError(cuit: string, hasOthers: boolean): InputValidationError {
+  return hasOthers
+    ? new InputValidationError(
+        `Con varios CUIT configurados, el de cada configuración no se cambia ni se borra: esta es la de ${formatCuit(cuit)}.`,
+        undefined,
+        'Para sumar otro CUIT, usá `arcli emisores agregar <CUIT>`; para trabajar con otro de los configurados, `--emisor <alias|CUIT>`.',
+      )
+    : new InputValidationError(
+        `El CUIT ${formatCuit(cuit)} no se cambia ni se borra: su configuración y sus comprobantes están guardados con él.`,
+        undefined,
+        'Para facturar con otro, sumalo con `arcli emisores agregar <CUIT>` y elegilo con `arcli emisores usar <CUIT>`.',
+      );
+}
+
+/** El config.json de la raíz. Ilegible y con la lista de CUIT, dice cómo rehacerla. */
+export function readRootConfig(files: ConfigFiles): StoredConfig {
+  try {
+    return files.root.read();
+  } catch (error) {
+    if (error instanceof SyntaxError && files.hasIssuerList()) {
+      throw invalidConfigFileError(
+        files.root.path,
+        'Corregilo a mano o recuperalo de una copia. No lo renombres: tiene la lista de tus CUIT. Si no se puede, dejá solo `{ "emisorEnUso": "<CUIT>", "emisores": [{ "cuit": "<CUIT>" }] }`, con cada CUIT de la carpeta datos. La config de cada uno está ahí y no se pierde.',
+      );
+    }
+
+    throw error;
   }
 }
 
