@@ -1,4 +1,4 @@
-import type { Command } from 'commander';
+import type { Command, Option } from 'commander';
 
 import { COMPLETE_COMMAND } from '../modules/completion/shell-scripts';
 
@@ -15,8 +15,14 @@ const COMMANDS_WITHOUT_ISSUER: ReadonlySet<string> = new Set([
 ]);
 
 const ISSUER_FLAG = '--emisor';
+const ISSUER_OPTION = `${ISSUER_FLAG} <alias|CUIT>`;
 
-const ownsFlag = (command: Command): boolean => command.options.some(({ long }) => long === ISSUER_FLAG);
+/** Si es la opción que elige el CUIT propio, común a los comandos: el `--emisor` de `constatar` es otra. */
+export const isIssuerOption = ({ flags }: Pick<Option, 'flags'>): boolean => flags === ISSUER_OPTION;
+
+/** `constatar`: su `--emisor` es un dato del comprobante. */
+const hasOwnIssuerFlag = (command: Command): boolean =>
+  command.options.some((option) => option.long === ISSUER_FLAG && !isIssuerOption(option));
 
 /** El `--emisor` de antes del comando (`takeLeadingIssuer`): vale para esta corrida. */
 let leadingIssuer: string | undefined;
@@ -27,19 +33,17 @@ let leadingIssuer: string | undefined;
  * el CUIT de quien emitió el comprobante. Ahí el propio se elige antes del comando o con `ARCLI_EMISOR`.
  */
 export function registerIssuerOption(program: Command): void {
-  const constatar = program.commands.filter(ownsFlag);
-
   for (const command of program.commands) {
-    if (!constatar.includes(command) && !COMMANDS_WITHOUT_ISSUER.has(command.name())) {
-      command.option(
-        '--emisor <alias|CUIT>',
-        'con cuál de tus CUIT trabajar en esta ejecución; sin él, el que está en uso',
-      );
+    if (!hasOwnIssuerFlag(command) && !COMMANDS_WITHOUT_ISSUER.has(command.name())) {
+      command.option(ISSUER_OPTION, 'con cuál de tus CUIT trabajar en esta ejecución; sin él, el que está en uso');
     }
   }
+}
 
+/** Elige el CUIT antes de cada comando. Va antes que cualquier otro `preAction` que abra la config (`--debug`). */
+export function selectIssuerBeforeCommand(program: Command): void {
   program.hook('preAction', (_thisCommand, actionCommand) => {
-    const { emisor } = constatar.includes(actionCommand)
+    const { emisor } = hasOwnIssuerFlag(actionCommand)
       ? {}
       : actionCommand.optsWithGlobals<{ readonly emisor?: string }>();
 

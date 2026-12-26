@@ -66,18 +66,22 @@ export interface GeneratePdfsOptions {
 }
 
 /** El resultado de `run`, o el error del corte apenas se aborta, sin esperar a que `run` se entere. */
-async function unlessAborted<T>(signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
+async function unlessAborted<T>(
+  signal: AbortSignal | undefined,
+  interrupted: Error,
+  run: () => Promise<T>,
+): Promise<T> {
   if (!signal) {
     return run();
   }
 
   if (signal.aborted) {
-    throw interruptedPdfError();
+    throw interrupted;
   }
 
   let onAbort: () => void = () => undefined;
   const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(interruptedPdfError());
+    onAbort = () => reject(interrupted);
     signal.addEventListener('abort', onAbort, { once: true });
   });
 
@@ -104,25 +108,27 @@ export async function generatePdfs({
     return [];
   }
 
+  // Uno para todos: el corte es uno solo.
+  const interrupted = interruptedPdfError();
   let exporter: PdfExporter;
 
   try {
     resolvePdfIssuer(config, first.result.voucherKind.letter);
 
     if (signal?.aborted) {
-      throw interruptedPdfError();
+      throw interrupted;
     }
 
     exporter = createExporter();
   } catch (error) {
-    return vouchers.map(() => toPdfFailure(signal?.aborted ? interruptedPdfError() : error));
+    return vouchers.map(() => toPdfFailure(signal?.aborted ? interrupted : error));
   }
 
   const outcomes: PdfOutcome[] = [];
 
   for (const voucher of vouchers) {
     try {
-      outcomes.push(await unlessAborted(signal, () => exporter.export(voucher, config)));
+      outcomes.push(await unlessAborted(signal, interrupted, () => exporter.export(voucher, config)));
     } catch (error) {
       outcomes.push(toPdfFailure(error));
     }

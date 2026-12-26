@@ -22,16 +22,17 @@ const openStore = (): IssuerConfigStore => new IssuerConfigStore(openConfigFiles
  * empezar, que lo deja elegido, y en cada comando.
  */
 export function issuerEnvironment(): Readonly<Record<string, string>> {
-  let issuer = selection.requested;
+  const store = openStore();
+  let isSingle = false;
 
   try {
-    const store = openStore();
-
     store.read();
-    issuer = store.issuerPath === undefined ? issuer : selection.cuit;
+    isSingle = store.issuerPath === undefined;
   } catch {
-    // El error de la config lo dice el comando que se corra.
+    // El error de la config lo dice el comando que se corra, con el mismo CUIT: nunca con otro.
   }
+
+  const issuer = isSingle ? selection.requested : (selection.cuit ?? selection.requested);
 
   return issuer === undefined ? {} : { ARCLI_EMISOR: issuer };
 }

@@ -1,14 +1,19 @@
+import type { Command } from 'commander';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEBUG_PREFIX, setDebugOutput } from '../../lib/debug/debug-log';
 import { addIssuer } from '../../modules/config/add-issuer';
 import { openConfigFiles } from '../../services/files/config-files';
 import { issuerEnvironment, selectIssuer, withConfigService } from '../config-service';
+import { startDebug } from '../debug';
 import { reportCliError, shouldPrintErrorAsJson } from '../error-output';
-import { takeLeadingIssuer } from '../issuer-option';
+import { isIssuerOption, takeLeadingIssuer } from '../issuer-option';
 import { createProgram } from '../program';
+
+import { commandVariants } from './required-arguments.fixture';
 
 /** `--emisor` y `ARCLI_EMISOR` por los comandos reales, con una carpeta temporal. Nada va a la red. */
 
@@ -71,6 +76,33 @@ afterEach(() => {
   process.exitCode = 0;
   rmSync(directory, { force: true, recursive: true });
 });
+
+/** Los que no trabajan con la config de un CUIT. */
+const WITHOUT_ISSUER = new Set(['acceso-directo', 'completado', 'ejemplos', 'storybook', 'temas']);
+/** Cortan antes de abrir la config en un test: dos piden una terminal y el otro se queda atendiendo. */
+const NOT_RUN = new Set(['email configurar', 'interactivo', 'mcp']);
+
+/** Cada comando que hace algo, también los subcomandos, con lo obligatorio. */
+function runnableCommands(parent: Command = createProgram(), parentPath: readonly string[] = []): string[][] {
+  return parent.commands.flatMap((command) => {
+    // Internos: los corre ARCLI, no una persona.
+    if (command.name().startsWith('__')) return [];
+
+    const path = [...parentPath, command.name()];
+    const name = path.join(' ');
+
+    if (WITHOUT_ISSUER.has(name) || NOT_RUN.has(name)) return [];
+
+    // `config agregar`, `certificado` y `fce` solo agrupan.
+    const groups =
+      command.commands.length > 0 && command.registeredArguments.length === 0 && command.options.every(isIssuerOption);
+
+    return [
+      ...(groups ? [] : commandVariants(command, name).map((args) => [...path, ...args])),
+      ...runnableCommands(command, path),
+    ];
+  });
+}
 
 describe('con varios CUIT', () => {
   beforeEach(() => addIssuer(openConfigFiles(directory), { alias: 'estudio', cuit: ESTUDIO }));
@@ -138,6 +170,69 @@ describe('con varios CUIT', () => {
     expect((await run(...args)).stderr).toMatch(/No tenés configurado el emisor \\"otro\\"/);
   });
 
+  it.each(runnableCommands().map((args) => [args.join(' '), args] as const))(
+    '`arcli %s` acepta --emisor y trabaja con ese',
+    async (_name, args) => {
+      // Uno que no existe: si el comando lo ignora o lo rechaza por otra cosa, el error es otro.
+      const issuer = ['--emisor', 'otro'];
+      const { stderr } = await run(
+        ...(args[0] === 'constatar' ? [...issuer, ...args] : [...args, ...issuer]),
+        '--json',
+      );
+
+      expect(JSON.parse(stderr)).toMatchObject({ error: 'No tenés configurado el emisor "otro".' });
+    },
+  );
+
+  it('con --debug, en cualquier orden, el entorno es el del elegido y no se ve su alias ni su CUIT', async () => {
+    await run('config', 'establecer', 'entorno', 'produccion', '--emisor', 'estudio');
+
+    for (const args of [
+      ['--emisor', 'estudio', '--debug', 'config'],
+      ['--debug', '--emisor', 'estudio', 'config'],
+      ['config', '--emisor', 'estudio', '--debug'],
+      ['config', '--emisor', ESTUDIO, '--debug'],
+      ['config', '--debug', '--emisor', 'estudio-que-no-esta'],
+    ]) {
+      selectIssuer(undefined);
+      startDebug({ argv: args, assistant: false, env: {} });
+      const { stderr } = await run(...args, '--json');
+      setDebugOutput(undefined);
+      const lines = stderr.split('\n').filter((line) => line.startsWith(DEBUG_PREFIX));
+
+      expect(lines.some((line) => line.includes('comando=config'))).toBe(true);
+      expect(lines.join('\n')).not.toMatch(/estudio|30-?70996581|20-?11111111/i);
+      if (!args.includes('estudio-que-no-esta')) expect(lines.join('\n')).toContain('entorno=produccion');
+    }
+  });
+
+  it('si la config del CUIT de `arcli mcp` se rompe o se saca, sus comandos fallan: no usan otro', async () => {
+    selectIssuer(undefined);
+    issuerEnvironment();
+    openConfigFiles(directory).root.update((saved) => ({ ...saved, emisorEnUso: ESTUDIO }));
+
+    const path = join(directory, 'datos', ANA, 'config.json');
+    const saved = readFileSync(path);
+
+    for (const spoil of [() => writeFileSync(path, '{ roto'), () => rmSync(path)]) {
+      spoil();
+      expect(issuerEnvironment()).toEqual({ ARCLI_EMISOR: ANA });
+    }
+
+    writeFileSync(path, saved);
+    openConfigFiles(directory).root.update((root) => ({ ...root, emisores: [{ cuit: ESTUDIO }] }));
+
+    const environment = issuerEnvironment();
+
+    expect(environment).toEqual({ ARCLI_EMISOR: ANA });
+    vi.stubEnv('ARCLI_EMISOR', environment.ARCLI_EMISOR);
+
+    const { code, stderr, stdout } = await run('config', '--json');
+
+    expect({ code, stdout }).toEqual({ code: 1, stdout: '' });
+    expect(JSON.parse(stderr)).toMatchObject({ error: `No tenés configurado el emisor "${ANA}".` });
+  });
+
   it('los comandos de `arcli mcp` usan el CUIT con el que empezó, aunque después cambie el que está en uso', () => {
     selectIssuer(undefined);
     expect(issuerEnvironment()).toEqual({ ARCLI_EMISOR: ANA });
@@ -198,6 +293,14 @@ describe('takeLeadingIssuer', () => {
     [
       ['constatar', '--emisor', '20333333334'],
       ['constatar', '--emisor', '20333333334'],
+    ],
+    [
+      ['--emisor', 'x', '--debug', 'fc'],
+      ['--debug', 'fc'],
+    ],
+    [
+      ['--debug', '--emisor', 'x', 'fc'],
+      ['--debug', 'fc'],
     ],
     [['--emisor'], ['--emisor']],
     [[], []],

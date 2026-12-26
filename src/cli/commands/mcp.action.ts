@@ -4,6 +4,7 @@ import { MCP_GUIDE_URL } from '../../lib/links';
 import { runNodeScript } from '../../services/process/run-node-script';
 import { noticePanel, writeTerminalError } from '../../ui';
 import { issuerEnvironment } from '../config-service';
+import { forwardDebug, withDebugFlag } from '../debug';
 import { createMcpServer } from '../mcp/mcp-server';
 
 /** Las que mandan los programas de IA al cerrarse. Cerrar la entrada también termina, sin señal. */
@@ -19,7 +20,9 @@ export function serveMcp(): void {
   issuerEnvironment();
 
   const connection = serveStdio(() =>
-    createMcpServer((args, signal) => runNodeScript(script, args, signal, issuerEnvironment())),
+    createMcpServer(async (args, signal) =>
+      forwardDebug(await runNodeScript(script, withDebugFlag(args), signal, issuerEnvironment())),
+    ),
   );
 
   // Cerrar corta los comandos en curso; el proceso termina solo cuando ya no queda ninguno.

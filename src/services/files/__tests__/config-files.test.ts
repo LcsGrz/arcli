@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { AppError } from '../../../lib/errors/app-error';
 import { addIssuer } from '../../../modules/config/add-issuer';
 import { ConfigService } from '../../../modules/config/config.service';
 import {
@@ -48,6 +49,18 @@ beforeEach(() => {
 
 afterEach(() => rmSync(dir, { force: true, recursive: true }));
 
+function errorOf(run: () => unknown): AppError {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof AppError) return error;
+
+    throw error;
+  }
+
+  throw new Error('Se esperaba un error.');
+}
+
 class Cut extends Error {}
 
 /** Los mismos archivos, pero el proceso se corta antes o después de la escritura número `at`. */
@@ -63,6 +76,7 @@ function cutFiles(at: number, when: 'antes' | 'después'): ConfigFiles {
   };
 
   return {
+    hasIssuerList: () => files.hasIssuerList(),
     issuer: (cuit) => {
       const store = files.issuer(cuit);
 
@@ -283,6 +297,42 @@ describe('la config con varios CUIT', () => {
 
     writeFileSync(rootPath(), '{ roto');
     expect(() => serviceFor()).toThrow(expect.objectContaining({ details: { path: rootPath() } }));
+  });
+
+  it.each([
+    ['ilegible', () => writeFileSync(issuerPath(ESTUDIO), '{ roto')],
+    ['que falta', () => rmSync(issuerPath(ESTUDIO))],
+    ['de otro CUIT', () => writeFileSync(issuerPath(ESTUDIO), JSON.stringify({ cuit: ANA }))],
+  ])('con el archivo de un CUIT %s, lo que sugiere el error funciona', (_name, spoil) => {
+    spoil();
+
+    const { suggestion = '' } = errorOf(() => serviceFor('estudio'));
+    const content = `{ "cuit": "${ESTUDIO}" }`;
+
+    expect(suggestion).toContain(content);
+    expect(suggestion).toContain(`arcli config establecer <clave> <valor> --emisor ${ESTUDIO}`);
+    expect(suggestion).not.toMatch(/renombr/);
+
+    writeFileSync(issuerPath(ESTUDIO), content);
+    serviceFor(ESTUDIO).setValue('puntoVenta', '7');
+    expect(serviceFor(ESTUDIO).getConfig()).toMatchObject({ cuit: ESTUDIO, puntoVentaPorDefecto: 7 });
+    expect(serviceFor().getConfig().puntoVentaPorDefecto).toBe(3);
+  });
+
+  it('con la lista de CUIT ilegible, sugiere cómo rehacerla y no renombrar el archivo', () => {
+    writeFileSync(rootPath(), readFileSync(rootPath(), 'utf8').slice(0, -2));
+
+    const { suggestion = '' } = errorOf(() => serviceFor());
+
+    expect(suggestion).toContain('{ "emisorEnUso": "<CUIT>", "emisores": [{ "cuit": "<CUIT>" }] }');
+    expect(suggestion).toMatch(/No lo renombres/);
+
+    writeFileSync(
+      rootPath(),
+      `{ "emisorEnUso": "${ESTUDIO}", "emisores": [{ "cuit": "${ANA}" }, { "cuit": "${ESTUDIO}" }] }`,
+    );
+    expect(serviceFor().getConfig().cuit).toBe(ESTUDIO);
+    expect(serviceFor(ANA).getConfig().puntoVentaPorDefecto).toBe(3);
   });
 
   it('lo que una versión anterior escribe en el config.json de la raíz no llega a ningún CUIT', () => {

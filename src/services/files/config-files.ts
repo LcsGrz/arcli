@@ -9,7 +9,10 @@ import { writeOwnerOnlyFiles } from './write-owner-only-files';
 
 /** Los config.json de la carpeta de datos: el de la raíz y el de cada CUIT, junto a sus datos. */
 export function openConfigFiles(dataDirectory: string): ConfigFiles {
+  const root = openConfigFileStore(dataDirectory);
+
   return {
+    hasIssuerList: () => readFileSync(root.path, 'utf8').includes('"emisores"'),
     issuer: (cuit) => openConfigFileStore(resolveLocalDataFolder(dataDirectory, cuit)),
     keepCopy(path) {
       if (existsSync(path)) {
@@ -18,6 +21,6 @@ export function openConfigFiles(dataDirectory: string): ConfigFiles {
         });
       }
     },
-    root: openConfigFileStore(dataDirectory),
+    root,
   };
 }

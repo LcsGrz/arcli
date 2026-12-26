@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ZodError } from 'zod';
 
-import { ConfigurationError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
 import { withFilePath } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
@@ -46,6 +46,7 @@ import {
 import { findDeprecatedConfigKey } from './config-keys';
 import {
   describePending,
+  invalidConfigFileError,
   invalidSavedCbuError,
   invalidSavedConfigError,
   isSameOrInside,
@@ -147,14 +148,6 @@ export function resolveConfigLocation({ cwd }: { readonly cwd: string }): {
   return { configPath, ticketPath: defaultTicketPathFor(configPath) };
 }
 
-function invalidConfigFileError(path: string): ConfigurationError {
-  return new ConfigurationError(
-    'El archivo de configuración tiene JSON inválido y no se puede leer.',
-    { path },
-    'Corregilo a mano, o renombralo (por ejemplo, a config.json.bak) y volvé a cargar los datos con `arcli config establecer` o desde "Configuración" en `arcli`. ARCLI no lo borra ni lo pisa.',
-  );
-}
-
 /** El cambio guardado: la config como quedó, sus avisos y las cuentas que sacó (`PlannedChangeNotes`). */
 export interface ConfigChange extends PlannedChangeNotes {
   /** Con `pending`, sin las claves rotas: las que tienen default lo traen y no es lo guardado. */
@@ -200,7 +193,7 @@ export class ConfigService {
       withFilePath(this.store.path, () => this.completeDefaults());
     } catch (error) {
       if (error instanceof SyntaxError) {
-        throw invalidConfigFileError(this.getPath());
+        throw invalidConfigFileError(this.store.path);
       }
 
       throw error;

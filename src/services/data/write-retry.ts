@@ -1,5 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 
+import { errorFields } from '../../lib/debug/debug-error';
+import { debugLog } from '../../lib/debug/debug-log';
 import { WRITE_RETRY_BUDGET_MS, WRITE_RETRY_PAUSE_MS } from '../../lib/time/times';
 import { LocalDataError } from '../../modules/local-data/local-data-error';
 
@@ -76,11 +78,15 @@ export async function withWriteRetry<T>(
     try {
       return await unit();
     } catch (error) {
+      const debugRetry = () => debugLog('datos', { accion: 'reintento', ...errorFields(error) });
+
       if (isSqliteDatabaseMoved(error) && (moved += 1) < MOVED_ATTEMPTS) {
+        debugRetry();
         continue;
       }
 
       if (isSqliteOpenedReadOnly(error) && (openedReadOnly += 1) < MOVED_ATTEMPTS) {
+        debugRetry();
         await wait();
         continue;
       }
@@ -88,6 +94,8 @@ export async function withWriteRetry<T>(
       if (!(error instanceof LocalDataError) || error.reason !== 'locked' || now() - started >= budgetMs) {
         throw error;
       }
+
+      debugRetry();
     }
 
     try {

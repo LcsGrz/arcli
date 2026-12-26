@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { setDebugOutput } from '../../../lib/debug/debug-log';
 import { emailFailure } from '../../../modules/email/email.errors';
 import type { EmailAccount } from '../../../modules/email/email.types';
 import { BACK } from '../../../modules/interactive/wizard';
@@ -90,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setDebugOutput(undefined);
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   rmSync(directory, { force: true, recursive: true });
@@ -228,6 +230,9 @@ it('avisa que el archivo propio que usaba sigue ahí', async () => {
 });
 
 it('si el servidor no contesta, muestra el error y termina con la cuenta guardada', async () => {
+  const lines: string[] = [];
+
+  setDebugOutput((line) => lines.push(line));
   send.mockImplementationOnce(async (account: EmailAccount) => {
     throw emailFailure('sin-respuesta', account);
   });
@@ -235,6 +240,7 @@ it('si el servidor no contesta, muestra el error y termina con la cuenta guardad
   await run([...OTHER, [/email de prueba/, 'Sí, mandarlo']]);
 
   expect(text()).toContain('smtp.ficticia.test (puerto 587) no contestó a tiempo.');
+  expect(lines.join('\n')).toContain('error clase=EmailError codigo=');
   expect(savedEmail()).toMatchObject({ servidor: 'smtp.ficticia.test' });
 });
 

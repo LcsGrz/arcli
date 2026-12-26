@@ -4,6 +4,7 @@ import { ConfigurationError, InputValidationError } from '../../lib/errors/app-e
 import { withFilePath } from '../../lib/files/file-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
 
+import { invalidConfigFileError } from './config-problems';
 import { issuerSettings, withUserSettings } from './config-scope';
 import type { ConfigStore, StoredConfig } from './config-store';
 import { findIssuer, readIssuers } from './issuers';
@@ -13,6 +14,8 @@ export interface ConfigFiles {
   readonly root: ConfigStore;
   /** La de un CUIT, en `datos/<CUIT>/config.json`. */
   issuer(cuit: string): ConfigStore;
+  /** Si el config.json de la raíz tiene la lista de CUIT, aunque no se pueda leer como JSON. */
+  hasIssuerList(): boolean;
   /** Copia ese archivo al lado, como `CONFIG_COPY_FILE_NAME`; si no existe, no hace nada. */
   keepCopy(path: string): void;
 }
@@ -51,7 +54,7 @@ export class IssuerConfigStore implements ConfigStore {
   public read(): StoredConfig {
     this.issuerPath = undefined;
 
-    const root = this.files.root.read();
+    const root = this.readRoot();
     const issuer = this.openIssuer(root);
 
     return issuer ? withUserSettings(readIssuerFile(issuer), root) : root;
@@ -97,6 +100,21 @@ export class IssuerConfigStore implements ConfigStore {
     }, options);
   }
 
+  private readRoot(): StoredConfig {
+    try {
+      return this.files.root.read();
+    } catch (error) {
+      if (error instanceof SyntaxError && this.files.hasIssuerList()) {
+        throw invalidConfigFileError(
+          this.path,
+          'Corregilo a mano o recuperalo de una copia. No lo renombres: tiene la lista de tus CUIT. Si no se puede, dejá solo `{ "emisorEnUso": "<CUIT>", "emisores": [{ "cuit": "<CUIT>" }] }`, con cada CUIT de la carpeta datos. La config de cada uno está ahí y no se pierde.',
+        );
+      }
+
+      throw error;
+    }
+  }
+
   /** El archivo del CUIT de esta corrida, o `undefined` si hay uno solo. */
   private openIssuer(root: StoredConfig): IssuerFile | undefined {
     const { requested } = this.selection;
@@ -132,10 +150,23 @@ interface IssuerFile {
 }
 
 function readIssuerFile(issuer: IssuerFile): StoredConfig {
-  return checkedIssuer(
-    withFilePath(issuer.store.path, () => issuer.store.read()),
-    issuer,
-  );
+  const { path } = issuer.store;
+
+  try {
+    return checkedIssuer(
+      withFilePath(path, () => issuer.store.read()),
+      issuer,
+    );
+  } catch (error) {
+    throw error instanceof SyntaxError
+      ? invalidConfigFileError(path, `Corregilo a mano o recuperalo de una copia. ${startOver(issuer.cuit, path)}`)
+      : error;
+  }
+}
+
+/** Cómo seguir si esa config se perdió: con el archivo así, `config establecer` ya puede escribir. */
+function startOver(cuit: string, path: string): string {
+  return `Si no tenés una, dejá ${path} solo con \`{ "cuit": "${cuit}" }\` y volvé a cargar los datos con \`arcli config establecer <clave> <valor> --emisor ${cuit}\`.`;
 }
 
 /** Lo guardado, si es la config de ese CUIT: un archivo que falta o de otro CUIT no se completa ni se pisa. */
@@ -146,7 +177,7 @@ function checkedIssuer(stored: StoredConfig, { cuit, store }: IssuerFile): Store
         ? `Falta la configuración del CUIT ${formatCuit(cuit)}.`
         : `La configuración guardada para el CUIT ${formatCuit(cuit)} es de otro.`,
       { ruta: store.path },
-      `Tiene que estar en ${store.path}: recuperala de una copia. La de antes de tener varios CUIT quedó en ${CONFIG_COPY_FILE_NAME}, junto al config.json.`,
+      `Recuperá ese archivo de una copia. ${startOver(cuit, store.path)}`,
     );
   }
 

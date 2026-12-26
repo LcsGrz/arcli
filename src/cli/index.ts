@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { debugError } from '../lib/debug/debug-error';
 import { COMPLETE_COMMAND } from '../modules/completion/shell-scripts';
 import { renderUpdateNoticePanel } from '../modules/update-check/update-check.presenter';
 import { OWNER_ONLY_UMASK } from '../services/files/restrict-to-owner';
@@ -7,12 +8,14 @@ import { writeTerminalError } from '../ui';
 
 import { exitWhenWritten, settleOutput, watchOutputs } from './closed-output';
 import { isSilentExit } from './command-exits';
+import { startDebug } from './debug';
 import { normalizeHelpArgv } from './help-argv';
 import { wasAssistantOpened } from './interactive/output-guard';
 import { isInteractiveTerminal } from './interactive-terminal';
 import { finishCut } from './interruption';
 import { takeLeadingIssuer } from './issuer-option';
 import { createProgram } from './program';
+import { ReportedError } from './reported-error';
 import { applyConfiguredTheme } from './theme';
 import { checkCliUpdate } from './update-check';
 
@@ -42,10 +45,16 @@ const program = createProgram();
 const isCompletion = process.argv[2] === COMPLETE_COMMAND;
 const argv = isCompletion ? process.argv : normalizeHelpArgv(takeLeadingIssuer(process.argv), isInteractiveTerminal());
 const useJson = process.argv.includes('--json');
+const commandName = argv.slice(2).find((arg) => !arg.startsWith('-'));
 // El modo interactivo muestra la actualizacion como primera opcion del menu, no al cerrar.
-const isInteractiveMode = argv[2] === 'interactivo';
+const isInteractiveMode = commandName === 'interactivo';
 // Lo abre un programa de IA: nadie leería el aviso.
-const isMcp = argv[2] === 'mcp';
+const isMcp = commandName === 'mcp';
+
+if (!isCompletion) {
+  startDebug({ argv, assistant: isInteractiveMode && isInteractiveTerminal(), env: process.env });
+}
+
 // El comando no espera a npm: si al terminar no contesto, se cancela y el proximo reintenta.
 const updateCheck = new AbortController();
 const updateCheckPromise =
@@ -74,6 +83,11 @@ program
   })
   .catch(async (error: unknown) => {
     commandError = error;
+
+    // Ayuda y versión no son errores.
+    if (!isSilentExit(error) || error instanceof ReportedError) {
+      debugError(error);
+    }
 
     if (isSilentExit(error)) {
       process.exitCode = error.exitCode;

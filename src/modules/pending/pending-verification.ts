@@ -1,3 +1,4 @@
+import { debugLog } from '../../lib/debug/debug-log';
 import { isUnreachableError } from '../../lib/errors/connection-error';
 import { QueryCancelledError } from '../../lib/errors/query-cancelled';
 import { defined } from '../../lib/objects/defined';
@@ -100,6 +101,8 @@ export async function verifySent<V extends ExportIssuedVoucher | IssuedVoucher>(
     }
 
     // ARCA puede tardar en mostrar lo que acaba de autorizar.
+    debugLog('espera', { motivo: 'numero-libre', ms: VERIFY_RECHECK_MS });
+
     const wait = new Promise<void>((resolve) => {
       recheck = setTimeout(resolve, VERIFY_RECHECK_MS);
     });

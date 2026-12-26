@@ -92,11 +92,12 @@ Las tres arman la misma entrada y pasan por las mismas validaciones.
 
 ## Qué te devuelve
 
-| Salida                       | Para qué                                             | ¿Puede cambiar?              |
-| ---------------------------- | ---------------------------------------------------- | ---------------------------- |
-| En la terminal (por defecto) | Leer: paneles con la vista previa y el resultado     | Sí, entre versiones          |
-| `--json`                     | Scripts e IAs                                        | No sin aviso: es el contrato |
-| `--bruto`                    | Revisar un problema: suma la respuesta cruda de ARCA | Depende de ARCA              |
+| Salida                       | Para qué                                                 | ¿Puede cambiar?              |
+| ---------------------------- | -------------------------------------------------------- | ---------------------------- |
+| En la terminal (por defecto) | Leer: paneles con la vista previa y el resultado         | Sí, entre versiones          |
+| `--json`                     | Scripts e IAs                                            | No sin aviso: es el contrato |
+| `--bruto`                    | Revisar un problema: suma la respuesta cruda de ARCA     | Depende de ARCA              |
+| `--debug`                    | Reportar un problema: qué hizo ARCLI, sin datos privados | Sí, entre versiones          |
 
 El detalle de cada formato, en [entrada y salida](input-output.md#diferencias-entre-modos).
 

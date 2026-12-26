@@ -6,6 +6,7 @@ import {
 } from '@modelcontextprotocol/server';
 
 import { createTaskQueue } from '../../lib/concurrency/task-queue';
+import { debugError } from '../../lib/debug/debug-error';
 import { serializeError } from '../../lib/errors/serialize-error';
 import { withTemporaryFile } from '../../services/files/temporary-file';
 import type { ScriptResult } from '../../services/process/run-node-script';
@@ -88,7 +89,13 @@ async function call(
       },
     });
   } catch (error) {
-    return error instanceof CommandFailure ? error.failure : errorAnswer(serializeError(error));
+    if (error instanceof CommandFailure) {
+      return error.failure;
+    }
+
+    debugError(error);
+
+    return errorAnswer(serializeError(error));
   }
 }
 
