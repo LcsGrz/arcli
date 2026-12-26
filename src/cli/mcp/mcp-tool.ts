@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { parseJsonInput } from '../../lib/json/json-input-issues';
 import { type ArcliEnvironment, arcliEnvironmentSchema } from '../../modules/config/config.schemas';
+import type { SavedChangeText } from '../../modules/local-data/saved-changes';
 import type { ScriptResult } from '../../services/process/run-node-script';
 
 import type { McpAnswer } from './mcp-answer';
@@ -40,6 +41,16 @@ export interface ChangeRow {
   readonly antes?: string;
   readonly dato: string;
 }
+
+/** Un dato del cuadro, si se sabe. */
+export const row = (dato: string, ahora: string | null | undefined): ChangeRow[] => (ahora ? [{ ahora, dato }] : []);
+
+/** Lo que cambia de algo guardado. */
+export const editedRows = (changes: readonly SavedChangeText[]): ChangeRow[] =>
+  changes.map(({ ahora = 'vacío', antes = 'sin cargar', dato }) => ({ ahora, antes, dato }));
+
+/** Lo que dice la descripción de cada herramienta que guarda. */
+export const WHO_CONFIRMS = 'Antes de guardar, la persona ve qué cambia y lo confirma en un cuadro. ';
 
 /** Lo que se le muestra a la persona y lo que se corre si dice que sí. */
 export interface ReviewedChange {

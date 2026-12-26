@@ -70,7 +70,13 @@ interface Answer {
   readonly text: string;
 }
 
-const WITHOUT_ENVIRONMENT = ['importar_comprobantes', 'cambiar_configuracion'];
+const WITHOUT_ENVIRONMENT = [
+  'importar_comprobantes',
+  'cambiar_configuracion',
+  'agregar_item',
+  'editar_item',
+  'cambiar_precios',
+];
 
 async function ask(name: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<Answer> {
   const current = client ?? (await connect()).client;
@@ -153,6 +159,7 @@ describe.each(['auto', 'legacy'] as const)('un cliente de MCP (%s)', (mode) => {
       'consultar_cuit',
       'categorias_monotributo',
       'estado_arca',
+      'items',
       'pendientes',
       'previsualizar_comprobante',
       'emitir_comprobante',
@@ -161,11 +168,14 @@ describe.each(['auto', 'legacy'] as const)('un cliente de MCP (%s)', (mode) => {
       'agregar_cliente',
       'editar_cliente',
       'cambiar_configuracion',
+      'agregar_item',
+      'editar_item',
+      'cambiar_precios',
     ]);
-    // Importar es siempre en producción, y la config vale para los dos.
+    // Importar es siempre en producción, y la config y los ítems valen para los dos.
     expect(
       tools.filter(({ inputSchema }) => !inputSchema.required?.includes('entorno')).map(({ name }) => name),
-    ).toEqual(['importar_comprobantes', 'cambiar_configuracion']);
+    ).toEqual(WITHOUT_ENVIRONMENT);
     expect((await ask('estado_arca')).data).toMatchObject({ entorno: 'testing', listo: true });
     expect(errors).toEqual([]);
   });
@@ -311,6 +321,8 @@ describe.each(['auto', 'legacy'] as const)('lo que guarda, con el sí de la pers
       await ask('agregar_cliente', { alias: 'nandu', cuit: CLIENT.documento, nombre: CLIENT.nombre }),
       await ask('editar_cliente', { cliente: 'nandu', notas: 'Paga a 30 días' }),
       await ask('cambiar_configuracion', { clave: 'puntoVenta', valor: '5' }),
+      await ask('agregar_item', { alias: 'yerba', descripcion: 'Yerba suelta', precio: 4500.5, unidad: 'kg' }),
+      await ask('cambiar_precios', { items: ['yerba'], porcentaje: 8.3, sentido: 'aumentar' }),
     ];
 
     expect(answers.map(({ data }) => data)).toMatchObject([
@@ -318,6 +330,8 @@ describe.each(['auto', 'legacy'] as const)('lo que guarda, con el sí de la pers
       { guardado: true, nombre: CLIENT.nombre },
       { alias: 'nandu', guardado: true, notas: 'Paga a 30 días' },
       { antes: '3', guardado: true, valor: '5' },
+      { descripcion: 'Yerba suelta', guardado: true, precio: 4500.5 },
+      { guardado: true, items: [{ precio: 4874.04, precioAnterior: 4500.5 }] },
     ]);
     expect(JSON.parse((await startArcli('config', '--json').closed).stdout)).toMatchObject({ puntoVenta: 5 });
     expect(readdirSync(temporary)).toEqual([]);

@@ -1,5 +1,6 @@
 import { defined } from '../../lib/objects/defined';
 import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
+import { applyChanges, type SavedChangeText, savedChangeTexts, type SavedText } from '../local-data/saved-changes';
 
 import { extrasWithCountry } from './client-country';
 import { COMPARABLE_CLIENT_FIELDS } from './client-existing';
@@ -10,13 +11,6 @@ import type { serializeClient } from './clients.presenter';
 
 /** El `Cliente` del `--json`. */
 export type SerializedClient = ReturnType<typeof serializeClient>;
-
-/** Un dato que cambia, como se lee. Sin `antes`, no estaba; sin `ahora`, se vacía. */
-export interface ClientChangeText {
-  readonly ahora?: string;
-  readonly antes?: string;
-  readonly dato: string;
-}
 
 /** Los datos de un cliente desde su `--json`, sin los valores habituales. Al revés de `serializeClient`. */
 export function clientDataFromSerialized(client: SerializedClient): ClientData {
@@ -43,22 +37,16 @@ export function clientDataFromSerialized(client: SerializedClient): ClientData {
 }
 
 /** Lo que cambia de verdad, dato por dato: el documento y después los demás, en el orden en que se comparan. */
-export function clientChangeTexts(saved: ClientData, changes: ClientChanges): ClientChangeText[] {
-  const next = Object.fromEntries(
-    Object.entries({ ...saved, ...changes }).filter(([, value]) => value !== null),
-  ) as ClientData;
-  const rows = [
-    { ahora: formatClientDocument(next), antes: formatClientDocument(saved), dato: 'Documento' },
-    ...COMPARABLE_CLIENT_FIELDS.map((campo) => {
-      const read = (client: ClientData) => {
-        const value = client[campo];
+export function clientChangeTexts(saved: ClientData, changes: ClientChanges): SavedChangeText[] {
+  return savedChangeTexts(saved, applyChanges(saved, changes), (client) => [
+    ['Documento', formatClientDocument(client)],
+    ...COMPARABLE_CLIENT_FIELDS.map((campo): SavedText => {
+      const value = client[campo];
 
-        return value === undefined ? undefined : formatComparableValue(campo, value, saved);
-      };
-
-      return { ahora: read(next), antes: read(saved), dato: COMPARABLE_FIELD_LABELS[campo] };
+      return [
+        COMPARABLE_FIELD_LABELS[campo],
+        value === undefined ? undefined : formatComparableValue(campo, value, saved),
+      ];
     }),
-  ];
-
-  return rows.filter(({ ahora, antes }) => ahora !== antes).map(defined);
+  ]);
 }

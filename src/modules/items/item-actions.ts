@@ -9,7 +9,7 @@ import { DEFAULT_UNIT } from '../catalog/units';
 import { itemNotFoundError, itemPricesChangedError } from './item-errors';
 import type { ItemPricesPlan } from './item-prices';
 import { findItem, normalizeItem } from './item-rules';
-import type { ItemChanges, ItemStore, StoredItem } from './item-store';
+import type { ItemChanges, ItemData, ItemStore, StoredItem } from './item-store';
 
 /**
  * Los casos de uso de `arcli items` que guardan. Reciben el puerto ya armado; no saben de flags ni de terminal. Lo que
@@ -27,7 +27,9 @@ export interface ItemInput {
 }
 
 /** Los datos que se pueden vaciar al editar. */
-export type ClearableItemField = 'alias' | 'codigo';
+export const CLEARABLE_ITEM_FIELDS = ['alias', 'codigo'] as const satisfies ReadonlyArray<keyof ItemData>;
+
+export type ClearableItemField = (typeof CLEARABLE_ITEM_FIELDS)[number];
 
 function parsePrice(raw: string): number {
   const parsed = parseArgentineAmount(raw, { allowZero: true });
@@ -57,29 +59,30 @@ export function itemInputProblem(input: ItemInput): string | true {
   });
 }
 
-/** `items agregar`: sin moneda, pesos; sin unidad, `unidad`. */
-export async function addItem(
-  store: ItemStore,
-  { descripcion = '', moneda = ARCA_LOCAL_CURRENCY_CODE, precio, unidad = DEFAULT_UNIT, ...rest }: ItemInput,
-): Promise<StoredItem> {
+/** Un ítem nuevo, como se va a guardar: sin moneda, pesos; sin unidad, `unidad`. */
+export function parseNewItem({
+  descripcion = '',
+  moneda = ARCA_LOCAL_CURRENCY_CODE,
+  precio,
+  unidad = DEFAULT_UNIT,
+  ...rest
+}: ItemInput): ItemData {
   if (precio === undefined) {
     throw new InputValidationError('Falta el precio del ítem: pasalo con `--precio`.');
   }
 
-  return store.create(normalizeItem({ ...rest, descripcion, moneda, precio: parsePrice(precio), unidad }));
+  return normalizeItem({ ...rest, descripcion, moneda, precio: parsePrice(precio), unidad });
 }
 
-/**
- * `items editar`: cambia solo lo que se pasó; `clear` vacía. Si otro ARCLI lo cambió en el medio, `ITEM_CHANGED`: desde
- * que se leyó acá o, con `expectedUpdatedAt`, desde que lo vio quien lo cambia.
- */
-export async function editItem(
-  store: ItemStore,
-  ref: string,
+/** `items agregar`. */
+export const addItem = async (store: ItemStore, input: ItemInput): Promise<StoredItem> =>
+  store.create(parseNewItem(input));
+
+/** Lo que cambia de un ítem: solo lo que se pasó; `clear` vacía. */
+export function parseItemChanges(
   { precio, ...input }: ItemInput,
   clear: readonly ClearableItemField[] = [],
-  expectedUpdatedAt?: string,
-): Promise<StoredItem> {
+): ItemChanges {
   const both = clear.find((field) => input[field] !== undefined);
 
   if (both !== undefined) {
@@ -100,6 +103,21 @@ export async function editItem(
     );
   }
 
+  return changes;
+}
+
+/**
+ * `items editar`. Si otro ARCLI lo cambió en el medio, `ITEM_CHANGED`: desde que se leyó acá o, con
+ * `expectedUpdatedAt`, desde que lo vio quien lo cambia.
+ */
+export async function editItem(
+  store: ItemStore,
+  ref: string,
+  input: ItemInput,
+  clear?: readonly ClearableItemField[],
+  expectedUpdatedAt?: string,
+): Promise<StoredItem> {
+  const changes = parseItemChanges(input, clear);
   const { id, updatedAt } = findItem(await store.list(), ref);
   const [updated] = await store.update([{ changes, expectedUpdatedAt: expectedUpdatedAt ?? updatedAt, id }]);
 

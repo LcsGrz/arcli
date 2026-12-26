@@ -2,8 +2,7 @@ import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import type { BillingJsonInput } from '../../modules/billing/billing.json-input';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import { documentTypeFromCode } from '../../modules/catalog/arca-codes';
-import { formatItemArgument } from '../../modules/vouchers/voucher-item';
-import { type ItemJson, itemsFromJson } from '../../modules/vouchers/voucher-item.json-input';
+import { writtenItemArgument } from '../../modules/items/saved-items';
 
 /** Lo que `arcli mcp` recibe de un comprobante: `--cargar` sin las claves que emiten, guardan, mandan un email o llevan la cuenta bancaria. */
 export type VoucherInput = Omit<
@@ -16,14 +15,10 @@ export type VoucherInput = Omit<
   | 'email'
   | 'emitir'
   | 'guardarCliente'
-  | 'items'
   | 'pdf'
   | 'previsualizar'
   | 'transferencia'
-> & {
-  /** Enteros: los ítems guardados todavía no se nombran desde acá. */
-  readonly items?: readonly ItemJson[];
-};
+>;
 
 type FlagValue = boolean | null | number | string | undefined;
 
@@ -68,7 +63,7 @@ export function voucherFlags(input: VoucherInput, request: UnnumberedVoucherRequ
     // En el JSON un 0 es que no hay; en el flag es un error.
     importeExento: { '--exento': amount(input.importeExento || undefined) },
     importeNoGravado: { '--nogravado': amount(input.importeNoGravado || undefined) },
-    items: itemsFromJson(input.items ?? []).map((item) => ['--item', formatItemArgument(item)] as const),
+    items: (input.items ?? []).map((item) => ['--item', writtenItemArgument(item)] as const),
     ivaReceptor: { '--iva-receptor': input.ivaReceptor },
     mismaMoneda: { '--misma-moneda': input.mismaMoneda },
     montoTotal: { '--monto': amount(input.montoTotal) },

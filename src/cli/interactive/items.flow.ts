@@ -6,7 +6,13 @@ import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../../modules/catalog/
 import { formatCurrencyLabel, formatMoneyLabel } from '../../modules/catalog/labels';
 import { amountInputText } from '../../modules/interactive/amount-input';
 import { BACK, type Back } from '../../modules/interactive/wizard';
-import { type ClearableItemField, editItem, type ItemInput, itemInputProblem } from '../../modules/items/item-actions';
+import {
+  CLEARABLE_ITEM_FIELDS,
+  type ClearableItemField,
+  editItem,
+  type ItemInput,
+  itemInputProblem,
+} from '../../modules/items/item-actions';
 import { parseItemCurrency } from '../../modules/items/item-rules';
 import type { ItemStore, StoredItem } from '../../modules/items/item-store';
 import { formatItemAsText, formatItemRemovalNotice, formatItemRemovedText } from '../../modules/items/items.presenter';
@@ -69,7 +75,7 @@ const FIELDS: readonly EditField[] = ['descripcion', 'precio', 'unidad', 'moneda
 type Draft = Partial<Readonly<Record<EditField, string>>>;
 
 const DONE = 'listo';
-const CLEARABLE: readonly EditField[] = ['alias', 'codigo'] satisfies readonly ClearableItemField[];
+const CLEARABLE: readonly EditField[] = CLEARABLE_ITEM_FIELDS;
 
 /** Lo guardado, como se escribe en cada pregunta. */
 function storedText(item: StoredItem): Draft {

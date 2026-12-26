@@ -6,7 +6,9 @@ import { configureSpanishHelp, createMcpHelp } from '../help';
 export function registerMcpCommand(program: Command): void {
   const command = program
     .command('mcp')
-    .description('conectar ARCLI con Claude u otro programa de IA, para consultar, importar y cargar clientes')
+    .description(
+      'conectar ARCLI con Claude u otro programa de IA, para consultar, emitir, importar y cargar clientes e ítems',
+    )
     .addHelpText('after', createMcpHelp());
 
   configureSpanishHelp(command);

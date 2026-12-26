@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { storedItem } from '../../../modules/items/__tests__/items.fixtures';
+import { serializeItemList } from '../../../modules/items/items.presenter';
 import { commandAnswer } from '../mcp-answer';
 import type { ArcliCall } from '../mcp-tool';
 import { MCP_TOOLS } from '../mcp-tools';
@@ -12,7 +14,8 @@ const PREVIEW = { concepto: 'servicios', montoTotal: 1000, tipoDocumento: 'consu
 const TOOLS: ReadonlyArray<{
   readonly args: readonly string[];
   readonly file?: unknown;
-  readonly golden: string;
+  /** El caso de la salida dorada, o la salida. */
+  readonly golden: object | string;
   readonly input: Readonly<Record<string, unknown>>;
   readonly name: string;
   readonly saves?: true;
@@ -45,6 +48,12 @@ const TOOLS: ReadonlyArray<{
   { args: ['padron', '30709965812'], golden: 'padron', input: { cuit: '30-70996581-2' }, name: 'consultar_cuit' },
   { args: ['monotributo'], golden: 'monotributo', input: {}, name: 'categorias_monotributo' },
   { args: ['estado'], golden: 'estado', input: {}, name: 'estado_arca' },
+  {
+    args: ['items', '@remera'],
+    golden: serializeItemList([storedItem({ alias: 'remera' })]),
+    input: { texto: 'remera' },
+    name: 'items',
+  },
   { args: ['pendientes'], golden: 'pendientes', input: { conDatosDeClientes: true }, name: 'pendientes' },
   {
     args: ['fc', '--previsualizar'],
@@ -66,7 +75,9 @@ const tool = (name: string) => {
 const prepare = (name: string, input: object): ArcliCall => tool(name).prepare({ entorno: 'testing', ...input });
 
 /** La salida estándar de un caso de la salida dorada del `--json`. */
-function golden(name: string): unknown {
+function golden(name: object | string): unknown {
+  if (typeof name === 'object') return name;
+
   const text = readFileSync(join('src/cli/__tests__/__golden__', `${name}.txt`), 'utf8');
 
   return JSON.parse(text.slice(text.indexOf('--- stdout ---') + 14, text.indexOf('--- stderr ---')));
@@ -81,7 +92,15 @@ describe('la lista', () => {
       ...TOOLS.map(({ name }) => ({ level: 'directo', name })),
       { level: 'emite', name: 'emitir_comprobante' },
       { level: 'emite', name: 'reintentar_pendiente' },
-      ...['importar_comprobantes', 'agregar_cliente', 'editar_cliente', 'cambiar_configuracion'].map((name) => ({
+      ...[
+        'importar_comprobantes',
+        'agregar_cliente',
+        'editar_cliente',
+        'cambiar_configuracion',
+        'agregar_item',
+        'editar_item',
+        'cambiar_precios',
+      ].map((name) => ({
         level: 'con-confirmacion',
         name,
       })),

@@ -1,11 +1,11 @@
 import { clientAlreadyExistsError, clientChangedError, clientNotFoundError } from '../../modules/clients/client-errors';
 import { clientMatchesSearch, normalizeClientAlias, parseClientRef } from '../../modules/clients/client-rules';
 import type { ClientData, ClientStore, StoredClient } from '../../modules/clients/client-store';
+import { applyChanges } from '../../modules/local-data/saved-changes';
 
 import { clearAllContacts, CLIENTS_TABLE, decodeClient, readContacts, writeContacts } from './client-rows';
 import { validateClient, validateClientChanges } from './client-validation';
 import { clientsDatabaseAccess, type ClientsDatabaseOptions } from './clients-database-access';
-import { applyChanges } from './saved-table';
 import type { SqliteConnection } from './sqlite-driver';
 
 /** Uno vigente por id, con sus contactos. */

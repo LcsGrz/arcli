@@ -4,7 +4,7 @@
 
 Conectás ARCLI una vez y le preguntás a Claude, en tus palabras, cuánto facturaste o qué dice ARCA de un CUIT. Contesta con lo mismo que ves en ARCLI.
 
-También puede emitir un comprobante, importar los de ARCA, cargar clientes y cambiar datos de tu configuración, pero **antes ves qué va a hacer y lo confirmás vos**.
+También puede emitir un comprobante, importar los de ARCA, cargar clientes e ítems y cambiar datos de tu configuración, pero **antes ves qué va a hacer y lo confirmás vos**.
 
 ## Antes de empezar
 
@@ -59,6 +59,7 @@ Las rutas van completas porque Claude Desktop puede no encontrar `arcli` por su 
 | "¿Hasta cuánto puedo facturar en la categoría D?"                | La tabla de categorías del monotributo                  |
 | "¿Anda ARCA?"                                                    | Los servidores de ARCA y tu punto de venta              |
 | "¿Me quedó algún comprobante pendiente?"                         | Los que no se mandaron o no se sabe si salieron         |
+| "¿Qué ítems tengo guardados?"                                    | Tus [ítems](items.md), con su precio y su unidad        |
 | "Mostrame cómo quedaría una Factura C de $ 15.000 por servicios" | La vista previa. No la emite                            |
 
 Dos cosas para tener en cuenta:
@@ -70,7 +71,7 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Emitir un comprobante
 
-Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro muestra cada uno. Después, tu programa de IA te muestra un cuadro con el comprobante entero:
+Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro muestra cada uno. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo, y el cuadro te lo muestra. Después, tu programa de IA te muestra un cuadro con el comprobante entero:
 
 ```text
 ¿Emitimos la factura C en PRODUCCIÓN?
@@ -91,7 +92,7 @@ Vencimiento del pago: 18/11/2026
 
 Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de crédito. Para emitirlo, marcá **Sí, emitir** y aceptá. En testing funciona igual, y el cuadro lo dice.
 
-- **Se emite lo que viste.** Si mientras tanto cambió algo, como la fecha o la cotización, no se emite y lo confirmás de nuevo.
+- **Se emite lo que viste.** Si mientras tanto cambió algo, como la fecha, la cotización o el precio de un ítem guardado, no se emite y lo confirmás de nuevo.
 - **Un sí vale para un comprobante.** No emite varios juntos. Si el pedido llega dos veces, sale uno solo.
 - **Si ya hiciste uno igual ese día**, a la misma persona y por el mismo total, el cuadro te dice cuál es. Emití otro solo si es otra venta.
 - **Si ARCA no llega a contestar**, puede estar emitido o no. Claude no emite otro: [sigue ese](#seguir-un-comprobante-pendiente), que primero se busca en ARCA.
@@ -118,13 +119,18 @@ Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no
 | "Importá el archivo de Mis Comprobantes que está en mi Descargas" | Guarda los comprobantes que falten, siempre en producción. No los duplica |
 | "Agendá a Acme SA, CUIT 30-70996581-2, responsable inscripto"     | Agrega el cliente a tu agenda                                             |
 | "Cambiale el teléfono a Acme"                                     | Cambia solo ese dato                                                      |
+| "Guardá la remera lisa a $ 15.000"                                | Agrega el ítem, para facturarlo por su nombre                             |
+| "La remera ahora sale $ 16.500"                                   | Cambia solo ese precio                                                    |
+| "Aumentá todos los precios un 8,3% y redondeá a 100"              | Cambia los que están en pesos, todos o ninguno                            |
 | "Usá el punto de venta 5"                                         | Cambia ese dato de tu configuración                                       |
 
-Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuáles quedan afuera; en un cliente o en la configuración, lo que decía y lo que va a decir. Para guardarlo, marcá **Sí, lo confirmo** y aceptá.
+Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuáles quedan afuera; en un cliente, un ítem o la configuración, lo que decía y lo que va a decir; al cambiar precios, el de antes y el nuevo de cada ítem. Para guardarlo, marcá **Sí, lo confirmo** y aceptá.
 
-**Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro o si tu programa no sabe mostrarlo. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. Si el archivo cambió mientras lo mirabas, tampoco se guarda y hay que pedirlo de nuevo. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
+**Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro o si tu programa no sabe mostrarlo. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. Si el archivo, el cliente o un precio cambió mientras lo mirabas, tampoco se guarda y hay que pedirlo de nuevo. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
 
 Si el cuadro falla, algunos programas cortan el pedido: tampoco se guarda ni se emite nada, pero Claude no recibe el comando.
+
+Los clientes y los ítems no se eliminan desde acá: eso, en ARCLI.
 
 Para importar, dale la ruta completa del CSV. Si ARCA te bajó un ZIP, descomprimilo antes. [Cómo bajarlo](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
 
@@ -135,9 +141,10 @@ De la configuración se pueden cambiar los datos comunes: punto de venta, concep
 Lo que ARCLI contesta queda en la conversación, así que **llega a la empresa del programa de IA que uses**, como cualquier cosa que le escribas.
 
 - **Nunca salen** tu certificado, tu clave, los tickets de ARCA, en qué carpetas están ni tus cuentas bancarias.
+- **De tus ítems guardados** van la descripción, el precio, la unidad, el alias y el código.
 - **En las listas y los totales** van fechas, números e importes, sin decir de quién es cada comprobante. Si querés los nombres y documentos de tus clientes, pedíselos.
 - **Si preguntás por un comprobante o un CUIT puntual**, sí van el nombre, el documento y el domicilio que tenga.
-- **Lo que muestra el cuadro para confirmar** lo ves vos. A Claude le llega el resultado: de lo que emitiste, el CAE, el número y los importes, con el documento de tu cliente; de un pendiente que seguiste, también puede ir su nombre; del cliente que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
+- **Lo que muestra el cuadro para confirmar** lo ves vos. A Claude le llega el resultado: de lo que emitiste, el CAE, el número y los importes, con el documento de tu cliente; de un pendiente que seguiste, también puede ir su nombre; del cliente o del ítem que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
 - Lo que vos escribís en el chat, como el nombre de un cliente, también le llega.
 
 ARCLI no le manda nada por su cuenta: contesta solo cuando Claude le pregunta.
@@ -149,7 +156,7 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 ## Qué está probado
 
 - **Claude Code en macOS:** lo probamos conversando en testing: cuánto se facturó, los datos de un CUIT, el resumen y una vista previa. Las demás consultas, con un programa de prueba y un ARCA simulado.
-- **Importar, clientes y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
+- **Importar, clientes, ítems y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
 - **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Todavía no lo probamos conversando con Claude.
 - **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).

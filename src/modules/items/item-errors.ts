@@ -19,7 +19,7 @@ export const itemChangedError = (): AppError => savedChangedError(SAVED_ITEM);
 export const itemDeleteConfirmationError = (): AppError => savedDeleteConfirmationError(SAVED_ITEM);
 
 /** Otro ARCLI cambió o eliminó uno de los ítems desde que se mostraron los precios: no se guardó ninguno. */
-export function itemPricesChangedError(cause: unknown): AppError {
+export function itemPricesChangedError(cause?: unknown): AppError {
   return new AppError('Otro ARCLI cambió los ítems mientras mirabas los precios: no se guardó ninguno.', {
     cause,
     code: 'ITEM_CHANGED',

@@ -50,8 +50,10 @@ import { writeCommandOutput } from '../command-output';
 import { registerJsonOption } from '../global-options';
 import { configureSpanishHelp, createCompletionHelp } from '../help';
 
+import { SAVE_SEEN_PRICES_COMMAND } from './items.command';
+
 /** No se ofrecen: herramientas internas. */
-const INTERNAL_COMMANDS = new Set([COMPLETE_COMMAND, 'storybook']);
+const INTERNAL_COMMANDS = new Set([COMPLETE_COMMAND, SAVE_SEEN_PRICES_COMMAND, 'storybook']);
 
 /** Los atajos de `ultimos` y `consultar`: A, B, C, FCE, recibos y las E (`fe`, `nde`, `nce`). `constatar` va sin la E. */
 const ALL_SHORTCUTS = [...VOUCHER_SHORTCUTS, ...EXPORT_VOUCHER_KINDS.map((kind) => kind.shortcut)];

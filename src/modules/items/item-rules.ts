@@ -123,8 +123,20 @@ export function searchItems(items: readonly StoredItem[], term = ''): readonly S
 const SIMILAR_ITEMS = 3;
 
 /** `Remera lisa (remera)`: cómo se llama y, si tiene, su alias. Con los dos se encuentra. */
-const itemName = ({ alias, descripcion }: Pick<StoredItem, 'alias' | 'descripcion'>): string =>
+export const itemName = ({ alias, descripcion }: Pick<StoredItem, 'alias' | 'descripcion'>): string =>
   alias === undefined ? descripcion : `${descripcion} (${alias})`;
+
+/** Si un alias, ya normalizado, lo tiene otro. El store lo vuelve a mirar al guardar: esto es para avisar antes. */
+export const isAliasTaken = (others: readonly StoredItem[], alias: string): boolean =>
+  others.some((item) => item.alias === alias);
+
+/** Los que tienen esa descripción entera, sin importar tildes, mayúsculas ni una `@` adelante. */
+export function itemsNamed(items: readonly StoredItem[], description: string): readonly StoredItem[] {
+  const keyOf = (text: string) => searchWords(withoutItemMark(text)).join(' ');
+  const key = keyOf(description);
+
+  return items.filter(({ descripcion }) => keyOf(descripcion) === key);
+}
 
 /**
  * El ítem de `<item>`: por id, alias o descripción entera, en ese orden y sin importar tildes, mayúsculas ni una `@`
@@ -139,9 +151,7 @@ export function findItem(items: readonly StoredItem[], ref: string): StoredItem 
     return direct;
   }
 
-  const [found, ...others] = items.filter(
-    ({ descripcion }) => searchWords(withoutItemMark(descripcion)).join(' ') === key,
-  );
+  const [found, ...others] = itemsNamed(items, ref);
 
   if (found === undefined) {
     const similar = key === '' ? [] : searchItems(items, ref).slice(0, SIMILAR_ITEMS);
