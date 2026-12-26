@@ -7,15 +7,13 @@ import { toSingleLine } from '../../lib/text/single-line';
 import { parseBillingItem } from '../billing/billing.items';
 import { toArcaCurrencyCode } from '../catalog/currency-codes';
 import { EXPORT_AMOUNT_ONLY_UNIT_NAMES } from '../catalog/export-values';
+import { DEFAULT_UNIT, findCommonUnit } from '../catalog/units';
 import { commandSafeAlias, normalizeClientAlias } from '../clients/client-rules';
 
 import { itemNotFoundError } from './item-errors';
 import type { ItemData, StoredItem } from './item-store';
 
 /** Las reglas puras de los ítems guardados. Son propias de ARCLI: un ítem guardado no va a ARCA hasta que se factura. */
-
-/** La unidad de un ítem al que no se le dice otra. */
-export const DEFAULT_ITEM_UNIT = 'unidad';
 
 /** El importe más grande que recibe ARCA, 13 enteros y 2 decimales (`ImpTotal`, WSFEv1): un precio mayor no se puede facturar. */
 const MAX_PRICE = 9_999_999_999_999.99;
@@ -106,7 +104,8 @@ export function normalizeItem(data: ItemData): ItemData {
     descripcion: description,
     moneda: parseItemCurrency(data.moneda),
     precio: unitPrice,
-    unidad: unit ?? DEFAULT_ITEM_UNIT,
+    // Una común, en cualquiera de sus formas ("kilos", "hs"), por su singular; otra, como se escribió.
+    unidad: unit === undefined ? DEFAULT_UNIT : (findCommonUnit(unit)?.singular ?? unit),
   };
 }
 

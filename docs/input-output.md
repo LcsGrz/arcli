@@ -1878,16 +1878,16 @@ Los comandos de los [ítems guardados](items.md). Un ítem (`Item`) tiene siempr
 }
 ```
 
-| Campo                       | Tipo             | Descripción                                               |
-| --------------------------- | ---------------- | --------------------------------------------------------- |
-| `id`                        | `string`         | UUID; sirve como `<item>`                                 |
-| `descripcion`               | `string`         | Cómo sale en el comprobante. Se puede repetir entre ítems |
-| `precio`                    | `number`         | El precio final, con IVA incluido, de una `unidad`        |
-| `moneda`                    | `string`         | El código de ARCA (`PES`, `DOL`)                          |
-| `unidad`                    | `string`         | `unidad` si no se dijo otra                               |
-| `alias`, `codigo`           | `string \| null` | El alias, en minúsculas y sin tildes                      |
-| `ultimoUsoEl`               | `string \| null` | Reservado: por ahora, `null`                              |
-| `creadoEl`, `actualizadoEl` | `string`         | ISO 8601 en UTC                                           |
+| Campo                       | Tipo             | Descripción                                                                                                    |
+| --------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `id`                        | `string`         | UUID; sirve como `<item>`                                                                                      |
+| `descripcion`               | `string`         | Cómo sale en el comprobante. Se puede repetir entre ítems                                                      |
+| `precio`                    | `number`         | El precio final, con IVA incluido, de una `unidad`                                                             |
+| `moneda`                    | `string`         | El código de ARCA (`PES`, `DOL`)                                                                               |
+| `unidad`                    | `string`         | `unidad` si no se dijo otra; una [común](validation-rules.md#unidades-comunes), por su singular (`kg`, `hora`) |
+| `alias`, `codigo`           | `string \| null` | El alias, en minúsculas y sin tildes                                                                           |
+| `ultimoUsoEl`               | `string \| null` | Reservado: por ahora, `null`                                                                                   |
+| `creadoEl`, `actualizadoEl` | `string`         | ISO 8601 en UTC                                                                                                |
 
 Lo que devuelve cada comando:
 

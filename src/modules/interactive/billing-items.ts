@@ -5,7 +5,7 @@ import { type BillingItem, billingItemsTotal, billingItemText, parseBillingItem 
 import type { BillingCommandInput } from '../billing/billing.schemas';
 import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
 import { formatMoneyLabel } from '../catalog/labels';
-import { COMMON_UNITS, commonUnitKeywords, findCommonUnit, unitForQuantity } from '../catalog/units';
+import { COMMON_UNITS, commonUnitKeywords, DEFAULT_UNIT, findCommonUnit, unitForQuantity } from '../catalog/units';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 import { itemAmount, type VoucherItemInput } from '../vouchers/voucher-item';
 import { savedRecordOf } from '../vouchers/voucher-lookup';
@@ -71,7 +71,7 @@ export const BILLING_UNIT_CHOICES = COMMON_UNITS.map((unit) => ({
 export function billingItemPriceLabel({ quantity, unit }: { quantity?: number; unit?: string }): string {
   const name = unit && (findCommonUnit(unit)?.singular ?? unit);
 
-  if (name && name !== 'unidad') {
+  if (name && name !== DEFAULT_UNIT) {
     return `Precio por ${name}`;
   }
 

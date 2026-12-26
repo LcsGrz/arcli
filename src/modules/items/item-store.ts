@@ -15,7 +15,7 @@ export interface ItemData {
   readonly moneda: string;
   /** El precio final, con IVA incluido, por `unidad`: de 0 en adelante, con hasta 2 decimales. */
   readonly precio: number;
-  /** El texto de la unidad; `unidad` si no se dice otra. */
+  /** Una común por su singular (`COMMON_UNITS`) u otra como se escribió; `unidad` si no se dice. */
   readonly unidad: string;
 }
 

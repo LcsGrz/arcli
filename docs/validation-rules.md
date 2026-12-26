@@ -478,7 +478,7 @@ Los datos de `items agregar` y `editar` (`src/modules/items/item-rules.ts`) y lo
 
 - **Descripción, precio, unidad y código:** las mismas reglas de un `--item` de A, B y C (`parseBillingItem`): nada con `|` y un precio de 0 en adelante, con hasta 2 decimales.
 - **Precio máximo:** 9.999.999.999.999,99, el importe más grande que recibe ARCA (WSFEv1, `ImpTotal`: 13 enteros y 2 decimales).
-- **Unidad:** cualquier texto, salvo seña, anticipo y bonificación (en ARCA, 97 y 99), que son de cada comprobante.
+- **Unidad:** una de las [comunes](#unidades-comunes), en cualquiera de sus formas, se guarda por su singular (`kilos` es `kg`). Otra, como se escribió, salvo seña, anticipo y bonificación (en ARCA, 97 y 99), que son de cada comprobante.
 - **Moneda:** un código de 3 caracteres, ISO o de ARCA; sin red no se cruza con la tabla de ARCA. Se guarda el de ARCA.
 - **Alias:** la regla del de un cliente (no puede ser solo números ni tener forma de id), y tampoco empezar con `@` ni llevar `|`. Uno que ya tiene otro ítem vigente es `ITEM_ALREADY_EXISTS`. La descripción se puede repetir.
 - **Porcentaje:** mayor a 0, con hasta 2 decimales; para reducir, menor a 100. `--redondear`, mayor a 0, con hasta 2 decimales.
