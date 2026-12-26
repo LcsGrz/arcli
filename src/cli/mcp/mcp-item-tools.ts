@@ -16,7 +16,8 @@ import {
   itemFromSerialized,
   itemPriceTexts,
   itemTexts,
-  otherCurrenciesNote,
+  otherCurrenciesText,
+  sameNameNote,
   type serializeItemList,
 } from '../../modules/items/items.presenter';
 import { applyChanges, savedChangeTexts } from '../../modules/local-data/saved-changes';
@@ -103,17 +104,20 @@ function rejectTakenAlias({ alias }: ItemData, others: readonly StoredItem[]): v
 }
 
 const addItem = defineConfirmedTool({
-  description: `Guarda en esta computadora un ítem que la persona vende siempre, con su precio. ${WHO_CONFIRMS}Si no dijo el precio, preguntáselo.`,
+  description: `Guarda en esta computadora un ítem que la persona vende siempre, con su precio. ${WHO_CONFIRMS}Si no dijo el precio, preguntáselo. Si ya está en \`items\`, se cambia con \`editar_item\`: no agregues otro.`,
   input: itemInput,
   name: 'agregar_item',
   review: async ({ descripcion, precio, ...rest }, read) => {
     const input = { ...rest, precio: priceText(precio) };
     const data = parseNewItem({ ...input, descripcion });
 
-    rejectTakenAlias(data, await readSavedItems(read));
+    const items = await readSavedItems(read);
+
+    rejectTakenAlias(data, items);
 
     return {
       ...itemCall(['items', 'agregar', descripcion, ...itemFlags(input)]),
+      notes: sameNameNote(items, data.descripcion),
       question: '¿Guardamos este ítem?',
       rows: itemTexts(data).flatMap(([dato, text]) => row(dato, text)),
     };
@@ -198,7 +202,7 @@ const changePrices = defineConfirmedTool({
 
     return {
       command: ['items', ...request],
-      notes: otherCurrenciesNote(plan.otherCurrencies),
+      notes: otherCurrenciesText(plan.otherCurrencies),
       question: `¿${PRICES_QUESTION[direction]} ${formatArgentinePercentage(plan.percentage)} estos precios?`,
       rows: itemPriceTexts(plan),
       // Con la huella de lo que se mostró: si un precio cambia antes de guardar, no se guarda ninguno.

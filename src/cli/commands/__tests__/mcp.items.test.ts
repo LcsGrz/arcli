@@ -163,6 +163,28 @@ describe.each(ERAS)('guardar (%s)', (era) => {
     expect(await saved()).toHaveLength(1);
   });
 
+  it.each([
+    ['uno', ['Remera lisa'], 'Ya tenés uno que se llama igual, a $ 15.000.'],
+    ['dos', ['Remera lisa', 'rémera LISA'], 'Ya tenés 2 que se llaman igual, a $ 15.000 y $ 15.000.'],
+    ['uno parecido, no', ['Remera lisa negra'], undefined],
+  ])('agregar: si ya hay %s con ese nombre, el cuadro lo dice y la persona decide', async (_what, names, note) => {
+    for (const name of names) {
+      await run('items', 'agregar', name, '--precio', '15000');
+    }
+
+    await connect(YES, era);
+
+    expect((await ask('agregar_item', { descripcion: 'REMERA  LISA', precio: 1 })).data).toMatchObject({
+      guardado: true,
+    });
+    expect(
+      shownMessages()[0]
+        ?.split('\n')
+        .filter((line) => line.startsWith('- ')),
+    ).toEqual(note ? [`- ${note}`] : []);
+    expect(await saved()).toHaveLength(names.length + 1);
+  });
+
   it('editar: lo que decía y lo que va a decir', async () => {
     await seedItems();
     await connect(YES, era);
@@ -194,6 +216,7 @@ describe.each(ERAS)('guardar (%s)', (era) => {
     const { data } = await ask('cambiar_precios', { porcentaje: 8.3, redondear: 100, sentido: 'aumentar' });
 
     expect(data).toMatchObject({ guardado: true, porcentaje: 8.3, redondeo: 100 });
+    expect(data.avisos).toEqual(['No cambia 1 ítem de otra moneda (1 en USD).']);
     expect(data.items).toMatchObject([
       { descripcion: 'Remera lisa', precio: 16_200, precioAnterior: 15_000 },
       { descripcion: 'Yerba suelta', precio: 4900, precioAnterior: 4500.5 },
@@ -209,7 +232,7 @@ describe.each(ERAS)('guardar (%s)', (era) => {
         '  Antes: $ 4.500,50 por kg',
         '  Ahora: $ 4.900 por kg',
         '',
-        '- No cambia 1 ítem de otra moneda (1 en USD). La moneda se elige con `--moneda`.',
+        '- No cambia 1 ítem de otra moneda (1 en USD).',
       ].join('\n'),
     ]);
     expect(await prices()).toEqual({ ...PRICES, 'Remera lisa': 16_200, 'Yerba suelta': 4900 });

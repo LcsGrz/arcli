@@ -21,6 +21,8 @@ import {
   formatItemPricesSavedText,
   formatItemRemovalAsText,
   formatItemRemovedText,
+  otherCurrenciesNote,
+  otherCurrenciesText,
   serializeItemList,
   serializeItemPrices,
   serializeItemResult,
@@ -146,12 +148,16 @@ const planPrices = async ({ items }: ItemsContext, request: PricesInput, options
     rounding: pickString(options.redondear),
   });
 
-/** `shown`: la tabla ya se vio. */
-async function savePrices(context: ItemsContext, plan: ItemPricesPlan, shown: boolean): Promise<void> {
+/** `shown`: la tabla ya se vio. `notes`: lo que se avisa en el JSON, además de lo que pasó en la base. */
+async function savePrices(
+  context: ItemsContext,
+  plan: ItemPricesPlan,
+  { notes, shown }: { readonly notes: readonly string[]; readonly shown: boolean },
+): Promise<void> {
   const saved = await saveItemPrices(context.items.store, plan);
 
   writeSaved(context, {
-    json: (warnings) => serializeItemPrices(plan, saved, warnings),
+    json: (warnings) => serializeItemPrices(plan, saved, [...notes, ...warnings]),
     text: () => formatItemPricesSavedText(plan, { shown }),
   });
 }
@@ -171,7 +177,7 @@ export async function changeItemPrices(request: PricesInput, options: OptionValu
     itemPricesConfirmationError,
   );
 
-  await savePrices(context, plan, !confirmed);
+  await savePrices(context, plan, { notes: otherCurrenciesNote(plan.otherCurrencies), shown: !confirmed });
 }
 
 /** Guarda los precios que ya se vieron y confirmaron en otra corrida: si el plan de ahora no da la misma huella, ninguno. */
@@ -188,5 +194,5 @@ export async function saveSeenItemPrices(
     throw itemPricesChangedError();
   }
 
-  await savePrices(context, plan, true);
+  await savePrices(context, plan, { notes: otherCurrenciesText(plan.otherCurrencies), shown: true });
 }

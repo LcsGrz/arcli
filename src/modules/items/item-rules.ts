@@ -126,6 +126,14 @@ const SIMILAR_ITEMS = 3;
 export const itemName = ({ alias, descripcion }: Pick<StoredItem, 'alias' | 'descripcion'>): string =>
   alias === undefined ? descripcion : `${descripcion} (${alias})`;
 
+/** Los que tienen esa descripción entera, sin importar tildes, mayúsculas ni una `@` adelante. */
+export function itemsNamed(items: readonly StoredItem[], description: string): readonly StoredItem[] {
+  const keyOf = (text: string) => searchWords(withoutItemMark(text)).join(' ');
+  const key = keyOf(description);
+
+  return items.filter(({ descripcion }) => keyOf(descripcion) === key);
+}
+
 /**
  * El ítem de `<item>`: por id, alias o descripción entera, en ese orden y sin importar tildes, mayúsculas ni una `@`
  * adelante. Si la
@@ -139,9 +147,7 @@ export function findItem(items: readonly StoredItem[], ref: string): StoredItem 
     return direct;
   }
 
-  const [found, ...others] = items.filter(
-    ({ descripcion }) => searchWords(withoutItemMark(descripcion)).join(' ') === key,
-  );
+  const [found, ...others] = itemsNamed(items, ref);
 
   if (found === undefined) {
     const similar = key === '' ? [] : searchItems(items, ref).slice(0, SIMILAR_ITEMS);

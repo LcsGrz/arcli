@@ -16,7 +16,7 @@ import { SAVED_REMOVAL_NOTE } from '../local-data/local-save.presenter';
 import type { SavedChangeText, SavedText } from '../local-data/saved-changes';
 
 import type { ItemPriceChange, ItemPricesPlan } from './item-prices';
-import { itemName, withoutItemMark } from './item-rules';
+import { itemName, itemsNamed, withoutItemMark } from './item-rules';
 import type { ItemData, StoredItem } from './item-store';
 
 /** Cómo se ven los ítems guardados: el `Item` del `--json` y los textos de `arcli items` y sus subcomandos. */
@@ -89,7 +89,7 @@ export const serializeRemovedItem = (
 
 /** `aumentar` y `reducir --json`: cada `Item` elegido con el precio de antes; si es igual a `precio`, no cambió. */
 export const serializeItemPrices = (
-  { changes, otherCurrencies, percentage, rounding }: ItemPricesPlan,
+  { changes, percentage, rounding }: ItemPricesPlan,
   saved: readonly StoredItem[],
   warnings: readonly string[],
 ): {
@@ -98,7 +98,7 @@ export const serializeItemPrices = (
   readonly porcentaje: number;
   readonly redondeo: number | null;
 } => ({
-  avisos: [...otherCurrenciesNote(otherCurrencies), ...warnings],
+  avisos: warnings,
   items: saved.map((item, index) => ({ ...serializeItem(item), precioAnterior: changes[index]?.item.precio })),
   porcentaje: percentage,
   redondeo: rounding ?? null,
@@ -181,8 +181,8 @@ export const formatItemRemovalAsText = (item: StoredItem): string =>
 export const formatItemRemovedText = ({ descripcion }: StoredItem): string =>
   noticePanel(`Se eliminó ${descripcion}.`, 'success');
 
-/** Los que quedan igual por ser de otra moneda; ninguno, nada. */
-export function otherCurrenciesNote(otherCurrencies: ItemPricesPlan['otherCurrencies']): string[] {
+/** Los que quedan igual por ser de otra moneda; ninguno, nada. Sin nombrar flags: también lo lee quien usa la IA. */
+export function otherCurrenciesText(otherCurrencies: ItemPricesPlan['otherCurrencies']): string[] {
   if (otherCurrencies.length === 0) {
     return [];
   }
@@ -190,9 +190,22 @@ export function otherCurrenciesNote(otherCurrencies: ItemPricesPlan['otherCurren
   const total = otherCurrencies.reduce((sum, { count }) => sum + count, 0);
   const listed = joinWithAnd(otherCurrencies.map(({ count, currency }) => `${count} en ${currency}`));
 
-  return [
-    `${total === 1 ? 'No cambia' : 'No cambian'} ${countOf(total)} de otra moneda (${listed}). La moneda se elige con \`--moneda\`.`,
-  ];
+  return [`${total === 1 ? 'No cambia' : 'No cambian'} ${countOf(total)} de otra moneda (${listed}).`];
+}
+
+/** `otherCurrenciesText` para los comandos: con el flag que elige la moneda. */
+export const otherCurrenciesNote = (otherCurrencies: ItemPricesPlan['otherCurrencies']): string[] =>
+  otherCurrenciesText(otherCurrencies).map((text) => `${text} La moneda se elige con \`--moneda\`.`);
+
+/** Los guardados con esa misma descripción y su precio, antes de agregar otro; ninguno, nada. */
+export function sameNameNote(items: readonly StoredItem[], description: string): string[] {
+  const same = itemsNamed(items, description);
+
+  return same.length === 0
+    ? []
+    : [
+        `Ya tenés ${same.length === 1 ? 'uno que se llama' : `${same.length} que se llaman`} igual, a ${joinWithAnd(same.map(formatItemPrice))}.`,
+      ];
 }
 
 /** El precio nuevo, o que no cambia. */

@@ -89,7 +89,7 @@ Cambiar o eliminar un ítem no cambia lo que ya emitiste.
 
 ## Dónde quedan
 
-En la misma base que tus [clientes](clientes.md#dónde-quedan-y-privacidad), `datos/<CUIT>/clientes.db`, una para testing y producción. No salen de esta computadora.
+En la misma base que tus [clientes](clientes.md#dónde-quedan-y-privacidad), `datos/<CUIT>/clientes.db`, una para testing y producción. No salen de esta computadora, salvo que [conectes un programa de IA](conectar-con-ia.md#qué-datos-le-llegan-al-servicio-de-ia): ahí le llega lo que le preguntes o le pidas guardar.
 
 Entran en las mismas copias: `arcli datos restaurar ultima --clientes` vuelve los clientes y los ítems, los dos, a como estaban en la copia. Un ítem eliminado sigue en las copias diarias hasta 7 días, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
 
