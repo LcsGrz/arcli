@@ -148,7 +148,7 @@ Son datos personales de tus clientes. ARCLI los guarda en una sola base para los
 
 - **Copias:** la base entra en las copias diarias, que quedan 7 días (ver [Datos locales](cli-reference.md#datos-locales)). Un cliente eliminado sigue en esas copias hasta que se borran, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
 - **Carpetas sincronizadas:** si la carpeta de la config está dentro de iCloud, OneDrive, Dropbox o similar, tus clientes y sus copias se suben a la nube. `arcli datos` te dice dónde está.
-- Para volver a una copia de la agenda: `arcli datos restaurar ultima --clientes`.
+- Para volver a una copia de la agenda: `arcli datos restaurar ultima --clientes`. En la misma base están los [ítems](items.md): también vuelven a como estaban en la copia.
 
 ## JSON
 

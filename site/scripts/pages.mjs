@@ -142,6 +142,14 @@ export const PAGES = [
     src: 'docs/clientes.md',
   },
   {
+    description:
+      'Lo que vendés siempre, guardado con su precio, con arcli items: agregar, editar y aumentar o reducir todos juntos.',
+    icon: 'pila',
+    label: 'Ítems',
+    slug: 'mas/items',
+    src: 'docs/items.md',
+  },
+  {
     description: 'Cómo configurar desde qué casilla manda ARCLI, con Gmail o con otro proveedor, y probar que ande.',
     icon: 'chat',
     label: 'Email',

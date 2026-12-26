@@ -1,0 +1,70 @@
+# Ítems
+
+Lo que vendés siempre, guardado en esta computadora con su precio, su unidad y su moneda. Se maneja con `arcli items` y funciona sin certificado ni conexión. Por ahora los ítems se manejan solo con comandos: no están en el asistente.
+
+```bash
+arcli items agregar "Remera lisa" --precio 15000 --alias remera
+arcli items                       # la lista
+arcli items remera                # buscar por descripción, alias o código
+arcli items ver remera            # la ficha
+arcli items editar remera --precio 16500
+arcli items aumentar 10 --redondear 100
+arcli items reducir 5 remera
+arcli items eliminar remera
+```
+
+## Agregar
+
+Hacen falta la descripción, como querés que salga en el comprobante, y `--precio`. Lo demás es opcional:
+
+- `--precio`: el precio final, con IVA incluido, de una unidad. Puede ser 0. Con coma, entre comillas: `"1.500,50"`.
+- `--unidad`: por qué unidad es el precio (`kg`, `hora`, `m²`); si no la decís, `unidad`. Una de las [comunes](validation-rules.md#unidades-comunes) se guarda siempre igual, la escribas como la escribas: `kilos` queda `kg` y `hs`, `hora`. Otra queda como la escribiste.
+- `--moneda`: la moneda del precio, con el código ISO (`USD`) o el de ARCA (`DOL`); si no la decís, pesos. El precio queda en esa moneda: no se convierte.
+- `--alias`: un nombre corto para encontrarlo (`remera`). No puede ser solo números, empezar con `@` ni repetirse en otro ítem.
+- `--codigo`: el código del producto.
+
+```bash
+arcli items agregar "Yerba suelta" --precio "4.500,50" --unidad kg --codigo YER-1
+arcli items agregar "Hora de consultoría" --precio 60 --moneda USD --unidad hora --alias consultoria
+```
+
+Las señas y las bonificaciones no se guardan como ítems: son de cada comprobante.
+
+## Buscar y ver
+
+`arcli items` lista todos. Con un texto, filtra por descripción, alias o código, sin importar tildes ni mayúsculas.
+
+`arcli items ver <item>` muestra la ficha. `<item>` es su alias, su descripción entera o su id; con una `@` adelante (`@remera`) es lo mismo. Si no está, `ITEM_NOT_FOUND` sugiere hasta 3 parecidos. Si dos ítems tienen la misma descripción (el mismo producto en pesos y en dólares, por ejemplo), hay que nombrarlo por su alias o su id: el error te los dice. Si `remera` es el alias de uno y la descripción de otro, gana el alias: al otro llegás por su id, que está en `arcli items --json`, y con el id le podés poner un alias (`arcli items editar <id> --alias …`).
+
+## Aumentar o reducir los precios
+
+`arcli items aumentar <porcentaje>` y `arcli items reducir <porcentaje>` cambian varios precios juntos. El porcentaje es mayor a 0, con hasta 2 decimales; para reducir, menor a 100.
+
+- **Cuáles cambian:** sin nombrar ninguno, todos los que están en pesos. Con `--moneda USD`, los que están en dólares. Los de otra moneda no cambian y ARCLI te dice cuántos son. Si nombrás algunos después del porcentaje, solo esos, sin importar la moneda.
+- **Redondeo:** con `--redondear`, cada precio va al múltiplo más cercano (la mitad, para arriba). 15.000 más 8,3 % son 16.245; con `--redondear 100`, 16.200. Sin `--redondear`, al centavo. Con un múltiplo grande para el precio, el redondeo puede dejarlo igual o hasta bajarlo: miralo en la tabla.
+- **Antes de guardar:** ves una tabla con el precio de antes y el nuevo de cada uno (`sin cambios` si queda igual, por el redondeo o porque está en 0: ese no se guarda), y pregunta con "No" marcado. Sin terminal o con `--json` no se puede preguntar: hace falta `--confirmar`, o sale `ITEM_PRICES_CONFIRMATION` sin cambiar nada.
+- **Todos o ninguno:** si un precio quedaría en 0, o si otro ARCLI cambió uno mientras mirabas la tabla, no se guarda ninguno.
+
+```bash
+arcli items aumentar "8,3" --redondear 100
+arcli items reducir 5 remera "Yerba suelta"
+arcli items aumentar 3 --moneda USD --confirmar
+```
+
+## Editar y eliminar
+
+`arcli items editar <item>` cambia solo lo que pases, con los mismos flags de agregar y `--descripcion`. `--sin-alias` y `--sin-codigo` vacían ese dato. Si otro ARCLI cambió el mismo ítem mientras tanto, no se pisa lo suyo: `ITEM_CHANGED`.
+
+`arcli items eliminar <item>` muestra cuál es y pregunta, con "No" marcado. Sin terminal o con `--json` hace falta `--confirmar`, o sale `ITEM_DELETE_CONFIRMATION` sin tocar nada.
+
+Cambiar o eliminar un ítem no cambia lo que ya emitiste.
+
+## Dónde quedan
+
+En la misma base que tus [clientes](clientes.md#dónde-quedan-y-privacidad), `datos/<CUIT>/clientes.db`, una para testing y producción. No salen de esta computadora.
+
+Entran en las mismas copias: `arcli datos restaurar ultima --clientes` vuelve los clientes y los ítems, los dos, a como estaban en la copia. Un ítem eliminado sigue en las copias diarias hasta 7 días, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
+
+## JSON
+
+Todos aceptan `--json`. El formato de cada uno está en [Entrada y salida](input-output.md#ítems-items).

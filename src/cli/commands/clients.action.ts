@@ -46,7 +46,7 @@ import { writeTerminalJson, writeTerminalOutput, writeTerminalRaw } from '../../
 import { loadArcaRuntime } from '../arca-runtime';
 import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
-import { confirmOrThrow } from '../confirm-below';
+import { confirmUnless } from '../confirm-below';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
 import { resolveExistingClient } from '../interactive/client-existing';
@@ -323,33 +323,18 @@ export async function editClientCommand(ref: string, options: OptionValues, comm
   writeResult(context, result, result.saved);
 }
 
-/**
- * Antes de eliminar: con `--confirmar`, nada. Sin terminal o con `--json`, `CLIENT_DELETE_CONFIRMATION`. En una
- * terminal, muestra quién es y qué pasa con lo guardado, y pregunta; "No" o Ctrl+C, el mismo error, sin tocar nada.
- */
-async function confirmRemoval(client: StoredClient, context: ClientsContext, confirmed: boolean): Promise<void> {
-  if (confirmed) {
-    return;
-  }
+export async function removeClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {
+  const context = createContext(command);
+  const client = await findClient(context.clients.store, ref);
 
-  if (context.json || !isInteractiveTerminal()) {
-    throw clientDeleteConfirmationError();
-  }
-
-  await confirmOrThrow(
+  await confirmUnless(
+    { canAsk: !context.json && isInteractiveTerminal(), confirmed: options.confirmar === true },
     formatClientRemovalAsText(client),
     '¿Lo eliminamos?',
     'Sí, eliminar',
     'No, dejarlo',
     clientDeleteConfirmationError,
   );
-}
-
-export async function removeClientCommand(ref: string, options: OptionValues, command: Command): Promise<void> {
-  const context = createContext(command);
-  const client = await findClient(context.clients.store, ref);
-
-  await confirmRemoval(client, context, options.confirmar === true);
 
   const removed = await removeClient(context.clients.store, client);
   const warnings = warningsOf(context);

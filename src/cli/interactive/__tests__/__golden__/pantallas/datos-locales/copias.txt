@@ -1,7 +1,7 @@
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: (ninguna)
   · Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
-  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  · Copias — Las de comprobantes de este entorno y las de clientes e ítems, como `arcli datos copias`
   · Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
   = Copias
 
@@ -18,10 +18,10 @@
                Para volver a una: `arcli datos restaurar <copia> --testing`.
 
 
-═ COPIAS · CLIENTES (AMBOS ENTORNOS) ═══════════════════════════════════════════════════════
+═ COPIAS · CLIENTES E ÍTEMS (AMBOS ENTORNOS) ═══════════════════════════════════════════════
 
    Copia                          Hecha             Tipo    Tamaño
-   clientes-2026-11-26-120000.db  26/11/2026 12:00  diaria  52 KB
+   clientes-2026-11-26-120000.db  26/11/2026 12:00  diaria  64 KB
 
 ════════════════════════════════════════════════════════════════════════════════════════════
 
@@ -30,6 +30,6 @@
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: Copias
   · Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
-  > Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  > Copias — Las de comprobantes de este entorno y las de clientes e ítems, como `arcli datos copias`
   · Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
   = ← Volver

@@ -55,7 +55,7 @@ export interface LocalRestorePlan {
   /** Si hay base ahora: si no, no se aparta nada. */
   readonly currentExists: boolean;
   /**
-   * Los comprobantes guardados (o los clientes creados, cambiados o eliminados) después de la copia: quedan solo en la
+   * Los comprobantes guardados (o los clientes e ítems creados, cambiados o eliminados) después de la copia: quedan solo en la
    * apartada. Sin base, 0. Si la actual no se puede leer (dañada, de otra base o de un ARCLI más nuevo), no se sabe:
    * `undefined` (restaurar igual la aparta).
    */

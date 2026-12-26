@@ -54,6 +54,7 @@ necesitan el certificado configurado.
 | Datos de un CUIT | `arcli padron <cuit>` |
 | Si un cliente está obligado a recibir FCE | `arcli fce-obligado <cuit>` |
 | Agenda de clientes | `arcli clientes` |
+| Ítems guardados, con su precio | `arcli items` |
 | Si ARCA anda y el punto de venta sirve | `arcli estado` |
 | Categorías del monotributo | `arcli monotributo` |
 | Cuánto queda del tope del monotributo (experimental) | `arcli resumen` |
@@ -314,9 +315,10 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `FCE_SERVICE_NOT_AUTHORIZED`, `FCE_OBLIGATION_ERROR` | `fce-obligado` | Falta autorizar `wsfecred`, o falló la consulta. |
 | `WSCDC_SERVICE_NOT_AUTHORIZED`, `ARCA_VOUCHER_CHECK_ERROR` | `constatar` | Falta autorizar `wscdc`, o ARCA no pudo contestar: no dice nada del comprobante. |
 | `PENDING_NOT_EMITTED`, `PENDING_NOT_DISCARDED` | `pendientes reintentar`, `descartar` | Alguno no salió: el motivo de cada uno va en stdout. |
-| `FILE_REPLACE_CONFIRMATION`, `VAT_BOOK_REPLACE_CONFIRMATION`, `LOCAL_DATA_RESTORE_CONFIRMATION`, `CERTIFICATE_REPLACE_CONFIRMATION`, `CLIENT_DELETE_CONFIRMATION` | varios | Falta confirmar con `--reemplazar` o `--confirmar`: preguntale a la persona. |
+| `FILE_REPLACE_CONFIRMATION`, `VAT_BOOK_REPLACE_CONFIRMATION`, `LOCAL_DATA_RESTORE_CONFIRMATION`, `CERTIFICATE_REPLACE_CONFIRMATION`, `CLIENT_DELETE_CONFIRMATION`, `ITEM_DELETE_CONFIRMATION`, `ITEM_PRICES_CONFIRMATION` | varios | Falta confirmar con `--reemplazar` o `--confirmar`: preguntale a la persona. |
 | `VAT_BOOK_INCOMPLETE`, `VAT_BOOK_NOT_APPLICABLE` | `libro-iva` | Falta algo (receta), o no corresponde a ese contribuyente. |
 | `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS`, `CLIENT_CHANGED` | `clientes`, `comprobantes --cliente` | No está, ya está guardado, u otro ARCLI lo cambió: releerlo y repetir. |
+| `ITEM_NOT_FOUND`, `ITEM_ALREADY_EXISTS`, `ITEM_CHANGED` | `items` | No está, otro tiene ese alias, u otro ARCLI lo cambió: releerlo y repetir. |
 | `LOCAL_DATA_ERROR` | los que leen lo guardado | `detalles.motivo`: `danada`, `base-tomada`, `solo-lectura`, `disco-lleno`, `no-existe`… |
 | `PDF_ISSUER_INCOMPLETE`, `PDF_GENERATION_ERROR` | `pdf generar`, `email enviar` | Faltan datos del emisor en la config, o no se pudo hacer. Al emitir van en `pdf.error` y el comprobante está emitido. |
 | `CERTIFICATE_REQUEST_PENDING`, `CERTIFICATE_INVALID`, `CERTIFICATE_CUIT_MISMATCH`, `CERTIFICATE_KEY_MISMATCH`, `CERTIFICATE_ENVIRONMENT_UNKNOWN` | `certificado` | Ver ese comando. |
@@ -927,6 +929,23 @@ Flags de `agregar` y `editar`:
 `Cliente`: `{id, alias, nombre, nombreFantasia, documento: {tipo: "cuit"|"cuil"|"dni", numero}|null, condicionIva, domicilio, emails: [], telefono, contacto, exterior: {pais, paisNombre, cuitPais, idImpositivo}|null, notas, padronConsultadoEl, ultimoUsoEl, creadoEl, actualizadoEl, valoresHabituales: {abc: {concepto?, descripcion?, alicuotaIva?, codigoMoneda?, condicionVenta?, cuenta?}|null, e: {descripcion?, codigoMoneda?, tipoExpo?, idioma?, incoterm?, formaPago?}|null}}`,
 con lo vacío en `null`.
 
+### `arcli items`
+
+Lo que se vende siempre, con su precio final (IVA incluido), guardado en esta computadora. No va a ARCA. Sin flags de entorno.
+
+- `arcli items [texto]`: `{items: [Item]}`. El texto busca por descripción, alias o código.
+- `arcli items ver <item>`: alias, descripción entera o id. `Item` más `avisos`.
+- `arcli items agregar <descripcion> --precio <numero>`, con `--alias`, `--unidad` (por defecto `unidad`; `kilos` se guarda `kg`), `--moneda` (por
+  defecto pesos) y `--codigo`: `Item` más `avisos`. `arcli items editar <item>`: los mismos y `--descripcion`; para vaciar,
+  `--sin-alias` y `--sin-codigo`.
+- `arcli items eliminar <item> --confirmar`: `{eliminado: {id, alias, descripcion}, avisos}`. Solo si la persona lo pide.
+- `arcli items aumentar <porcentaje> [items...] --confirmar` y `arcli items reducir`, igual: sin nombrar ítems, todos los que están
+  en pesos, o en la de `--moneda`. `--redondear 100` lleva cada precio al múltiplo más cercano. Todos o ninguno:
+  `{items: [Item + precioAnterior], porcentaje, redondeo, avisos}` (con `precioAnterior` igual a `precio`, ese no cambió). Solo si la persona lo pide.
+
+`Item`: `{id, descripcion, precio, moneda, unidad, alias, codigo, ultimoUsoEl, creadoEl, actualizadoEl}`, con lo vacío en `null`.
+`moneda` es el código de ARCA (`PES`, `DOL`).
+
 ### `arcli datos`
 
 Lo guardado en esta computadora y sus copias. No va a ARCA.
@@ -935,7 +954,7 @@ Lo guardado en esta computadora y sus copias. No va a ARCA.
   `registros: null` y `problema`: no se pudo leer.
 - `arcli datos copias [--clientes|--recibidos]`: `{cuit, base, entorno, copias: [{nombre, ruta, fecha, tipo, bytes}]}`.
 - `arcli datos restaurar <copia|ultima> [--clientes|--recibidos] [--reemplazar]`: vuelve a una copia por su nombre; la actual queda
-  apartada. `{base, entorno, restauradaDesde, apartada, guardadosDespues}`. Solo si la persona lo pide.
+  apartada. La de clientes tiene también los ítems. `{base, entorno, restauradaDesde, apartada, guardadosDespues}`. Solo si la persona lo pide.
 
 ### `arcli email`
 

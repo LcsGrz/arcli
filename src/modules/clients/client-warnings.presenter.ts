@@ -269,8 +269,8 @@ export function describeEmittedClientSave(save: EmittedClientSave): {
  */
 export function describeUnreadableClients(error: unknown, then: string): string {
   const { reason, suggestion } = causeOf(error);
-  // `la base de clientes está dañada` → `está dañada`: la oración ya dice qué base.
-  const short = reason.replace(/^la base de clientes\s+/i, '');
+  // `la base de clientes e ítems está dañada` → `está dañada`: la oración ya dice qué base.
+  const short = reason.replace(/^la base de clientes e ítems\s+/i, '');
 
   // Qué hacer, en su línea: así el comando no se parte al ancho del panel.
   return `No se pudo leer la base de clientes (${short}): ${then}.${suggestion ? `\n${suggestion.trim()}` : ''}`;

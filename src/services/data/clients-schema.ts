@@ -44,8 +44,27 @@ ALTER TABLE clientes ADD COLUMN ultimo_uso_el TEXT;
 CREATE INDEX clientes_por_uso ON clientes (ultimo_uso_el) WHERE borrado_el IS NULL;
 `;
 
+/**
+ * La menor 1002: los ítems guardados (`arcli items`), en la misma base que los clientes para heredar sus copias. Solo
+ * suma una tabla: un ARCLI de la 1001 sigue usando los clientes. `precio` es un decimal exacto en texto, como en los
+ * ítems de comprobantes.db; `moneda`, el código de ARCA. Lo que ARCLI escribe siempre es NOT NULL: al eliminar queda
+ * `''`. La referencia de los tests es __tests__/fixtures/clientes-1002.sql.
+ */
+const CLIENTS_1002_DDL = `
+CREATE TABLE items (
+  id TEXT PRIMARY KEY CHECK (length(id) = 36),
+  alias TEXT, descripcion TEXT NOT NULL, descripcion_busqueda TEXT NOT NULL,
+  precio TEXT NOT NULL, moneda TEXT NOT NULL, unidad TEXT NOT NULL, codigo TEXT, ultimo_uso_el TEXT,
+  extras TEXT CHECK (extras IS NULL OR (json_valid(extras) AND json_type(extras) = 'object')),
+  creado_el TEXT NOT NULL, actualizado_el TEXT NOT NULL, borrado_el TEXT,
+  version_arcli_guardado TEXT NOT NULL, version_arcli_actualizado TEXT NOT NULL,
+  esquema_guardado INTEGER NOT NULL, esquema_actualizado INTEGER NOT NULL) STRICT;
+CREATE UNIQUE INDEX items_por_alias ON items (alias) WHERE alias IS NOT NULL AND borrado_el IS NULL;
+`;
+
 /** Los pasos de clientes.db, en orden. */
 export const CLIENTS_MIGRATIONS: readonly SqliteMigration[] = [
   { version: 1000, up: (exec) => exec(CLIENTS_V1_DDL) },
   { version: 1001, up: (exec) => exec(CLIENTS_1001_DDL) },
+  { version: 1002, up: (exec) => exec(CLIENTS_1002_DDL) },
 ];

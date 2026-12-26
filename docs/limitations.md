@@ -43,7 +43,7 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - De un importado falta lo que el archivo de ARCA no trae: para el PDF, y para el Libro IVA si los importes del archivo no cierran, hace falta el detalle, que `arcli consultar` le pide a ARCA y ARCA puede no tener.
 - Los [comprobantes recibidos](consultas.md#comprobantes-recibidos) son los que importaste: ARCLI no se los pide a ARCA ni sabe si falta alguno. Se ven solo con `arcli comprobantes --recibidos`, no en el asistente. El total suma lo que dice cada comprobante y resta las notas de crédito: no distingue una compra de una liquidación por algo que vendiste.
 - Los comprobantes emitidos con CAEA no se guardan: si el archivo trae el mismo código en varios números, no se importan. Uno solo con CAEA no se distingue de uno con CAE.
-- Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
+- Los comprobantes, los [clientes](clientes.md) y los [ítems](items.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
 - Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
 ### Libro IVA Digital

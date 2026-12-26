@@ -69,7 +69,7 @@ const plain = (text: string) =>
     .replace(/[│┃║╏╎┊▎─┌┐└┘╭╮╰╯\s]+/g, ' ')
     .replace(/ - /g, ' · ');
 
-const text = () => plain(presenter.formatLocalDataStatusAsText(STATUS));
+const text = (status = STATUS) => plain(presenter.formatLocalDataStatusAsText(status));
 
 describe('el panel de arcli datos (DATOS-1)', () => {
   // El título del panel va en mayúscula: lo pone el panel (docs/design-system.md, "Paneles").
@@ -79,9 +79,9 @@ describe('el panel de arcli datos (DATOS-1)', () => {
     expect(shown).toContain('DATOS LOCALES');
     expect(shown).toContain('Comprobantes · producción');
     expect(shown).toContain('Comprobantes · testing');
-    expect(shown).toContain('Clientes (ambos entornos)');
+    expect(shown).toContain('Clientes e ítems (ambos entornos)');
     expect(shown.indexOf('Comprobantes · producción')).toBeLessThan(shown.indexOf('Comprobantes · testing'));
-    expect(shown.indexOf('Comprobantes · testing')).toBeLessThan(shown.indexOf('Clientes (ambos entornos)'));
+    expect(shown.indexOf('Comprobantes · testing')).toBeLessThan(shown.indexOf('Clientes e ítems (ambos entornos)'));
   });
 
   it('la base con su tamaño y la cantidad, y la última copia con fecha argentina, tipo y tamaño', () => {
@@ -91,6 +91,18 @@ describe('el panel de arcli datos (DATOS-1)', () => {
     expect(shown).toContain('01/12/2026 09:14 · diaria · 1,1 MB');
     expect(shown).toContain('56 KB · 12 clientes');
     expect(shown).toContain('30/11/2026 18:02 · diaria · 52 KB');
+  });
+
+  // Los ítems están en la misma base que los clientes: se cuentan aparte, sin sumarlos.
+  it.each([
+    [1, '12 clientes y 1 ítem'],
+    [5, '12 clientes y 5 ítems'],
+  ])('la de clientes dice también cuántos ítems hay: %i', (items, expected) => {
+    const databases = STATUS.databases.map((database) =>
+      database.base === 'clientes' ? { ...database, items } : database,
+    );
+
+    expect(text({ ...STATUS, databases })).toContain(expected);
   });
 
   it('una base que no está dice cuándo se crea', () => {
@@ -232,7 +244,7 @@ describe('una base que no se puede leer, en el panel (DATOS-1, decidido el 2/12)
 
     expect(shown).toContain('Base De otra base: no se puede leer');
     expect(shown).toContain('`arcli datos restaurar ultima --clientes`');
-    expect(shown).toContain('La base de clientes es de otro CUIT o no es una base de clientes.');
+    expect(shown).toContain('La base de clientes e ítems es de otro CUIT o no es una base de clientes e ítems.');
     expect(shown).not.toContain('otro entorno');
   });
 

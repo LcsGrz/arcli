@@ -311,7 +311,7 @@ describe('los textos de LOCAL_DATA_ERROR (revisión de #356)', () => {
   it('una copia de clientes que no corresponde no habla de entornos', async () => {
     const failure = await restoreFailure('mismatch', true);
 
-    expect(failure.error).toBe('La copia es de otro CUIT o no es una base de clientes: no se restauró nada.');
+    expect(failure.error).toBe('La copia es de otro CUIT o no es una base de clientes e ítems: no se restauró nada.');
     expect(failure.sugerencia).toContain('`arcli datos copias --clientes`');
   });
 

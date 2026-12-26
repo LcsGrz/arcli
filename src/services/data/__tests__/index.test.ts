@@ -30,6 +30,7 @@ describe('src/services/data/index (ARQ-33)', () => {
       'listReceivedBackups',
       'listVoucherBackups',
       'openSqliteClientStore',
+      'openSqliteItemStore',
       'openSqlitePendingStore',
       'openSqliteReceivedStore',
       'openSqliteVoucherRecordStore',

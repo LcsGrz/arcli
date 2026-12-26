@@ -18,7 +18,7 @@ import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
 import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import { formatSaleCondition } from '../catalog/sale-condition';
-import { unitForQuantity } from '../catalog/units';
+import { DEFAULT_UNIT, unitForQuantity } from '../catalog/units';
 import { discriminatesIva, isReceipt } from '../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../export/export.types';
 import { itemAmount } from '../vouchers/voucher-item';
@@ -109,7 +109,7 @@ function buildWrittenItems(items: readonly BillingItem[], iva: VoucherRequestIva
       descripcion: billingItemText(item),
       precioUnitario: iva ? netUnitPrice(item.quantity, new Big(item.unitPrice).div(factor), subtotal) : item.unitPrice,
       subtotal: subtotal.toNumber(),
-      unidadMedida: unitForQuantity(item.unit ?? 'unidad', item.quantity),
+      unidadMedida: unitForQuantity(item.unit ?? DEFAULT_UNIT, item.quantity),
     };
   });
 }
@@ -134,7 +134,7 @@ function buildItems(result: BillingExecutionResult, description: string): Invoic
     descripcion: `${description}${suffix}`,
     precioUnitario: subtotal,
     subtotal,
-    unidadMedida: 'unidad',
+    unidadMedida: DEFAULT_UNIT,
   });
 
   if (!discriminatesIva(voucherKind.letter)) {
@@ -351,7 +351,7 @@ export function mapExportResultToPdfData(result: ExportExecutionResult, issuer: 
     subtotal: item.Pro_total_item,
     unidadMedida:
       display.unitNames[item.Pro_umed] ??
-      (item.Pro_umed === DEFAULT_EXPORT_UNIT_CODE ? 'unidad' : String(item.Pro_umed)),
+      (item.Pro_umed === DEFAULT_EXPORT_UNIT_CODE ? DEFAULT_UNIT : String(item.Pro_umed)),
   }));
   const observaciones = [payload.Obs_comerciales, payload.Obs].map((value) => value.trim()).filter(Boolean);
 

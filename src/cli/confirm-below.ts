@@ -44,6 +44,25 @@ export async function confirmOrThrow(
 }
 
 /**
+ * `confirmOrThrow` para un comando con un flag que confirma (`--confirmar`, `--reemplazar`): con el flag no pregunta, y
+ * sin poder preguntar (sin terminal o con `--json`) tira `rejected()`, sin tocar nada.
+ */
+export async function confirmUnless(
+  { canAsk, confirmed }: { readonly canAsk: boolean; readonly confirmed: boolean },
+  ...question: Parameters<typeof confirmOrThrow>
+): Promise<void> {
+  if (confirmed) {
+    return;
+  }
+
+  if (!canAsk) {
+    throw question[4]();
+  }
+
+  await confirmOrThrow(...question);
+}
+
+/**
  * `confirmBelow` cuando decir que no no es un error (el asistente, `email enviar`): con "No" o Esc dice `declined`, que no se hizo nada.
  */
 export async function confirmChange(

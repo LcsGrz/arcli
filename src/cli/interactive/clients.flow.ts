@@ -1,16 +1,13 @@
 import { removeClient, showClient } from '../../modules/clients/client-actions';
 import { clientCommandRef, clientDisplayName } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
-import {
-  CLIENT_REMOVAL_NOTE,
-  formatClientAsText,
-  formatClientRemovedText,
-} from '../../modules/clients/clients.presenter';
+import { formatClientAsText, formatClientRemovedText } from '../../modules/clients/clients.presenter';
 import { isForeignClient } from '../../modules/clients/saved-client';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back } from '../../modules/interactive/wizard';
+import { SAVED_REMOVAL_NOTE } from '../../modules/local-data/local-save.presenter';
 import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { confirmChange } from '../confirm-below';
@@ -189,7 +186,7 @@ export async function clientSheet(context: ClientsContext, chosen: StoredClient)
 
     if (
       await confirmChange(
-        attentionPanel('Eliminar cliente', `Se elimina ${name} de esta computadora. ${CLIENT_REMOVAL_NOTE}`),
+        attentionPanel('Eliminar cliente', `Se elimina ${name} de esta computadora. ${SAVED_REMOVAL_NOTE}`),
         '¿Lo eliminamos?',
         'Sí, eliminar',
         'No, dejarlo',

@@ -16,6 +16,7 @@ import { registerExamplesCommand } from './commands/examples.command';
 import { registerExportShortcutCommand } from './commands/export-shortcut.command';
 import { registerFceObligationCommand } from './commands/fce-obligation.command';
 import { registerInteractiveCommand } from './commands/interactive.command';
+import { registerItemsCommand } from './commands/items.command';
 import { registerLocalDataCommand } from './commands/local-data.command';
 import { registerMcpCommand } from './commands/mcp.command';
 import { registerMonotributoCommand } from './commands/monotributo.command';
@@ -61,6 +62,7 @@ export function createProgram(): Command {
   registerBillingFamilyCommands(program);
   registerCertificateCommand(program);
   registerClientsCommand(program);
+  registerItemsCommand(program);
   registerCompletionCommands(program);
   registerConfigCommand(program);
   registerLocalDataCommand(program);

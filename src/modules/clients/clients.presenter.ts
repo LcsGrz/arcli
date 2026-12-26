@@ -2,19 +2,21 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
 import { centsInPesos } from '../../lib/numbers/pesos';
-import { findSearchMatches } from '../../lib/text/search';
-import { titleCaseName, upperFirst } from '../../lib/text/title-case';
-import { attentionPanel, listingPanel, noticePanel, sheetPanel, withLegend } from '../../ui/components';
+import { titleCaseName } from '../../lib/text/title-case';
 import {
-  bold,
+  attentionPanel,
+  listingPanel,
+  noticePanel,
+  savedRecordLines,
+  sheetPanel,
+  withLegend,
+} from '../../ui/components';
+import {
   colorize,
   type KeyValueRow,
   type KeyValueSection,
-  padEndVisible,
-  panelContentWidth,
   renderKeyValueSections,
   uiSymbol,
-  visibleWidth,
 } from '../../ui/primitives';
 import {
   conceptCode,
@@ -32,6 +34,7 @@ import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import type { BillingConcept } from '../catalog/voucher-values';
 import { type BankAccount, findBankAccount } from '../config/bank-accounts';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
+import { SAVED_REMOVAL_NOTE } from '../local-data/local-save.presenter';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
@@ -219,24 +222,6 @@ export function formatForeign(client: Pick<ClientData, 'extras' | 'pais'>): stri
   return country === undefined ? undefined : `Exterior ${uiSymbol('separator')} ${country}`;
 }
 
-/** Lo que coincide con la búsqueda, en negrita (sin color, igual: el texto no cambia). */
-function highlighted(text: string, filter: string | undefined): string {
-  if (filter === undefined || text === '') {
-    return text;
-  }
-
-  const matches = findSearchMatches(text, filter);
-  let cursor = 0;
-  let out = '';
-
-  for (const { end, start } of matches) {
-    out += `${text.slice(cursor, start)}${bold(text.slice(start, end))}`;
-    cursor = end;
-  }
-
-  return `${out}${text.slice(cursor)}`;
-}
-
 function formatIvaCondition(client: StoredClient): string | undefined {
   return client.condicionIva === undefined ? undefined : ivaConditionLabel(client.condicionIva);
 }
@@ -250,40 +235,18 @@ function listName(client: StoredClient): string {
   return client.nombre ?? client.nombreFantasia ?? '';
 }
 
-const GAP = '  ';
-
-/**
- * Las filas de la lista: alias, nombre y documento en la primera línea, y debajo la condición de IVA y el último uso,
- * con una línea en blanco entre clientes. Si la primera no entra en el panel, el documento baja a la segunda. Con
- * `filter`, lo que coincide va en negrita.
- */
-function clientListLines(clients: readonly StoredClient[], filter?: string): string[] {
-  const aliasWidth = Math.max(0, ...clients.map((client) => visibleWidth(client.alias ?? '')));
-  const nameWidth = Math.max(0, ...clients.map((client) => visibleWidth(listName(client))));
-  const indent = aliasWidth === 0 ? '' : ' '.repeat(aliasWidth) + GAP;
-
-  return clients.flatMap((client, index) => {
-    const identity = formatClientDocument(client) ?? formatForeign(client);
-    const alias = aliasWidth === 0 ? '' : padEndVisible(highlighted(client.alias ?? '', filter), aliasWidth) + GAP;
-    const name = highlighted(listName(client), filter);
-    const shownIdentity = identity === undefined ? undefined : highlighted(identity, filter);
-    const fits =
-      identity === undefined ||
-      visibleWidth(indent) + nameWidth + GAP.length + visibleWidth(identity) <= panelContentWidth('wide');
-    const first = fits
-      ? `${alias}${padEndVisible(name, nameWidth)}${shownIdentity ? `${GAP}${shownIdentity}` : ''}`
-      : `${alias}${name}`;
-    const second = [
-      fits ? undefined : shownIdentity,
-      formatIvaCondition(client),
-      client.lastUsedAt ? `usado el ${formatArgentineDate(client.lastUsedAt)}` : undefined,
-    ].filter((part) => part !== undefined);
-    // La segunda línea empieza en mayúscula aunque falte la condición: `Usado el 15/11/2026`.
-    const detail = upperFirst(second.join(` ${uiSymbol('separator')} `));
-
-    return [...(index > 0 ? [''] : []), first.trimEnd(), ...(second.length > 0 ? [`${indent}${detail}`] : [])];
-  });
-}
+/** Las filas de la lista: alias, nombre y documento, y debajo la condición de IVA y el último uso. */
+const clientListLines = (clients: readonly StoredClient[], filter?: string): string[] =>
+  savedRecordLines(
+    clients.map((client) => ({
+      alias: client.alias,
+      aside: formatClientDocument(client) ?? formatForeign(client),
+      detail: [formatIvaCondition(client)],
+      lastUsedAt: client.lastUsedAt,
+      name: listName(client),
+    })),
+    filter,
+  );
 
 const countOf = (count: number) => (count === 1 ? '1 cliente' : `${count} clientes`);
 
@@ -508,19 +471,13 @@ export function formatClientAsText(
   return [sheet, clientVouchersPanel(latest)].join('\n\n');
 }
 
-/**
- * Lo que se dice antes de eliminar: lo emitido no cambia y las copias diarias lo guardan unos días. También lo dice
- * el asistente (CLIENTES-1 PR 4), debajo de la ficha que ya mostró.
- */
-export const CLIENT_REMOVAL_NOTE = 'Lo emitido no cambia. Las copias de esta computadora lo guardan hasta 7 días.';
-
 /** Antes de eliminar (la pregunta la hace quien llama): la ficha y qué pasa con lo emitido y con las copias. */
 export function formatClientRemovalAsText(client: StoredClient): string {
   return [
     formatClientAsText(client),
     attentionPanel(
       'Eliminar cliente',
-      `Se elimina ${clientDisplayName(client)} de esta computadora. ${CLIENT_REMOVAL_NOTE}`,
+      `Se elimina ${clientDisplayName(client)} de esta computadora. ${SAVED_REMOVAL_NOTE}`,
     ),
   ].join('\n\n');
 }

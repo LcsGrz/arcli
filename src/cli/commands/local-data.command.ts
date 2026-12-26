@@ -10,7 +10,7 @@ export function registerLocalDataCommand(program: Command): void {
     registerEnvironmentOptions(
       program
         .command('datos')
-        .description('ver los comprobantes y clientes guardados en esta computadora, sus copias y volver a una'),
+        .description('ver los comprobantes, clientes e ítems guardados en esta computadora, sus copias y volver a una'),
     ),
   )
     .addHelpText('after', createLocalDataHelp())
@@ -25,7 +25,7 @@ export function registerLocalDataCommand(program: Command): void {
         .description('listar las copias de la base, de la más nueva a la más vieja (comprobantes del entorno)'),
     ),
   )
-    .option('--clientes', 'las de la base de clientes en vez de la de comprobantes')
+    .option('--clientes', 'las de la base de clientes e ítems en vez de la de comprobantes')
     .option('--recibidos', 'las de los comprobantes recibidos')
     .action(async (options: LocalDataCommandOptions, command: Command) =>
       (await import('./local-data.action')).showBackups(command, options),
@@ -40,7 +40,7 @@ export function registerLocalDataCommand(program: Command): void {
         .description('volver a una copia: la base actual queda apartada, no se borra'),
     ),
   )
-    .option('--clientes', 'restaurar la base de clientes (con `ultima`, la copia más nueva de clientes)')
+    .option('--clientes', 'restaurar la base de clientes e ítems (con `ultima`, su copia más nueva)')
     .option('--recibidos', 'restaurar los comprobantes recibidos (con `ultima`, su copia más nueva)')
     .option('--reemplazar', 'restaurar sin preguntar')
     .action(async (backup: string, options: LocalDataCommandOptions, command: Command) =>

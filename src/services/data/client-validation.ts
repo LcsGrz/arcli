@@ -142,29 +142,6 @@ export function validateClientChanges(changes: ClientChanges): void {
   parseAtBoundary(clientFields, present, SUBJECT);
 }
 
-/** Lo que el store agrega al guardar: no son datos del cliente. */
-const STORED_ONLY = new Set(['createdAt', 'id', 'lastUsedAt', 'updatedAt']);
-
-/**
- * Los datos de `stored` (sin lo que agrega el store) con `changes`: lo que no está no cambia y `null` lo vacía. Sin
- * validar.
- */
-export function applyClientChanges(stored: ClientData, changes: ClientChanges): ClientData {
-  const merged: Record<string, unknown> = Object.fromEntries(
-    Object.entries(stored).filter(([key]) => !STORED_ONLY.has(key)),
-  );
-
-  for (const [key, value] of Object.entries(changes)) {
-    if (value === null) {
-      delete merged[key];
-    } else if (value !== undefined) {
-      merged[key] = value;
-    }
-  }
-
-  return merged;
-}
-
 /** Una lista vacía de emails es "no tiene": no va. */
 function withoutEmptyLists(client: z.output<typeof clientSchema>): ClientData {
   const { emails: list, ...rest } = client;

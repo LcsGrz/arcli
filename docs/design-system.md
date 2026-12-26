@@ -96,7 +96,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 **Excepciones**, cada una con su motivo:
 
 - **Monotributo:** su tabla es propia, a todo el ancho y partida en bloques (ver [Layout](#layout)), porque tiene más columnas que cualquier otra. Va en `listingPanel` y con `$` en cada importe; para que entre como tabla, `--completa` y "Ver todas las columnas" parten la cuota mensual en dos bloques, el desglose y el total.
-- **`clientes`:** su lista va armada a mano, con dos líneas por cliente y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
+- **`clientes` e `items`:** su lista se arma con `savedRecordLines`, con dos líneas por fila y sin encabezado, porque no es una tabla. Sigue en `listingPanel`.
 - **PDF:** sigue su plantilla, no la terminal: imprime siempre `$ 1.500,00` y no usa paneles ni tonos.
 - **Validaciones sin moneda:** un mensaje que compara importes sin conocer la moneda (la suma de las alícuotas contra lo gravado, el máximo de 13 enteros de ARCA, el importe de `constatar`) muestra el número solo, sin inventar un `$`.
 - **Lo guardado en la config desde el asistente** (Modificar configuración, Configuración guiada, Cuentas bancarias, el CBU y el receptor que se guardan después del CAE): `noticePanel` en `success`, no la ficha con `GUARDADO`. Se vuelve a la lista (o, en Cuentas bancarias, a la ficha de la cuenta, que ya muestra el valor), y la config entera taparía la pantalla.
@@ -154,6 +154,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 
 **Listas, tablas y lo que queda afuera**
 
+- **`savedRecordLines`** (`savedRecordLines.ts`): las filas de una lista de guardados para reusar: alias, nombre y un dato a la derecha, y el detalle con el último uso debajo; lo que coincide con la búsqueda, en negrita. Usalo adentro de `listingPanel` para clientes e ítems. No para filas con las mismas columnas: `formatTableRows`. Escena: `clientes`.
 - **`pointerRow`** (`pointerRow.ts`): una fila de lista con el cursor `❯` (`>` en ASCII) en la marcada. Usalo en cada lista del asistente que se dibuja a mano. No para la fila resaltada de una tabla: `markRow`. Escena: `componentes`.
 - **`scrollWindow`** (`scrollWindow.ts`): qué filas se ven de una lista que no entra en la página, con la marcada en el medio. Usalo con `scrollHint` en una lista de varias filas a la vez. No para algo que se ve de a uno: `pager`. Escena: `componentes` (lo que queda afuera).
 - **`withScrollHints`** (`scrollWindow.ts`): las filas de la página entre los avisos de arriba y abajo, que salen solo si la lista se desplaza. Es lo que usan las listas del asistente en vez de armar los dos `scrollHint` a mano. Escena: `componentes` (lo que queda afuera).
