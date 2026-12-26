@@ -1,5 +1,6 @@
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { problemOf } from '../../lib/errors/problem-of';
 import { amountFlagReason, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { defined } from '../../lib/objects/defined';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
@@ -43,7 +44,7 @@ function parsePrice(raw: string): number {
  * sin perder lo respondido; el alias repetido lo dice el store.
  */
 export function itemInputProblem(input: ItemInput): string | true {
-  try {
+  return problemOf(() => {
     const { precio, ...rest } = input;
 
     normalizeItem({
@@ -53,15 +54,7 @@ export function itemInputProblem(input: ItemInput): string | true {
       ...rest,
       precio: precio === undefined ? 0 : parsePrice(precio),
     });
-
-    return true;
-  } catch (error) {
-    if (error instanceof AppError) {
-      return error.message;
-    }
-
-    throw error;
-  }
+  });
 }
 
 /** `items agregar`: sin moneda, pesos; sin unidad, `unidad`. */

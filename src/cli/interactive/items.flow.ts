@@ -2,16 +2,15 @@ import { Separator } from '@inquirer/core';
 
 import { AppError } from '../../lib/errors/app-error';
 import { parseArgentineAmount } from '../../lib/numbers/argentine-amount';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../../modules/catalog/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency } from '../../modules/catalog/currency-codes';
 import { formatCurrencyLabel, formatMoneyLabel } from '../../modules/catalog/labels';
 import { amountInputText } from '../../modules/interactive/amount-input';
-import { amountQuestion } from '../../modules/interactive/steps/amount';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { type ClearableItemField, editItem, type ItemInput, itemInputProblem } from '../../modules/items/item-actions';
 import { parseItemCurrency } from '../../modules/items/item-rules';
 import type { ItemStore, StoredItem } from '../../modules/items/item-store';
 import { formatItemAsText, formatItemRemovalNotice, formatItemRemovedText } from '../../modules/items/items.presenter';
-import { bold, colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { confirmChange } from '../confirm-below';
 import { type LocalSaved, openLocalItems } from '../local-clients';
@@ -25,9 +24,9 @@ import {
   askDescription,
   askPrice,
   askUnit,
+  firstItemOffer,
   type ItemsContext,
-  offerFirstItem,
-  PRICE_QUESTION,
+  priceQuestion,
   writeItemWarnings,
 } from './item-add.flow';
 import { changeItemPricesFlow } from './item-prices.flow';
@@ -110,7 +109,7 @@ function askField(field: EditField, values: Draft, others: readonly StoredItem[]
     case 'descripcion':
       return askDescription(current);
     case 'precio':
-      return askPrice(amountQuestion(PRICE_QUESTION, values.moneda), current);
+      return askPrice(priceQuestion(values.moneda), current);
     case 'unidad':
       return askUnit(current);
     case 'moneda':
@@ -143,11 +142,6 @@ async function saveEdit(context: ItemsContext, item: StoredItem, draft: Draft): 
   const input: ItemInput = Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== ''));
 
   try {
-    // Sin nada que escribir (vaciar lo que ya estaba vacío), no se guarda.
-    if (clear.length === 0 && Object.keys(input).length === 0) {
-      return false;
-    }
-
     await editItem(context.items().store, item.id, input, clear, item.updatedAt);
 
     return true;
@@ -183,7 +177,7 @@ async function editItemFlow(context: ItemsContext, item: StoredItem): Promise<bo
         value: field,
       })),
       new Separator(' '),
-      actionChoice('check', bold('Listo'), DONE, { description: 'Guardar los cambios' }),
+      actionChoice('check', 'Listo', DONE, { description: 'Guardar los cambios' }),
     ];
     const answer = await chooseStep('¿Qué querés modificar?', choices, last, fitPageSize(choices.length));
 
@@ -203,7 +197,10 @@ async function editItemFlow(context: ItemsContext, item: StoredItem): Promise<bo
     if (value !== BACK) {
       const next = { ...draft, [answer]: value.trim() };
 
-      if (next[answer] === stored[answer]) {
+      const unchanged =
+        answer === 'moneda' ? isSameCurrency(next.moneda ?? '', stored.moneda ?? '') : next[answer] === stored[answer];
+
+      if (unchanged) {
         delete next[answer];
       }
 
@@ -270,14 +267,8 @@ async function itemSheet(context: ItemsContext, chosen: StoredItem): Promise<voi
 
 /** "Buscar un ítem": la lista con búsqueda, los más usados arriba; elegir uno abre su ficha y vuelve a la lista. */
 async function searchItemsFlow(context: ItemsContext): Promise<void> {
-  if ((await context.items().store.list()).length === 0) {
-    return offerFirstItem(context);
-  }
-
   await browseSavedList<StoredItem, never>({
-    add: () => addItemFlow(context),
-    addLabel: 'un ítem',
-    emptyNotice: 'Todavía no guardaste ítems.',
+    ...firstItemOffer(context),
     help: SAVED_ITEMS_HELP,
     keyOf: (item) => item.id,
     load: () => context.items().store.list(),

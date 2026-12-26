@@ -28,9 +28,11 @@ export function savedItemRows(items: readonly StoredItem[]): Array<FilterListRow
     const name = truncateVisible(item.descripcion, Math.max(MIN_NAME_WIDTH, room), uiSymbol('ellipsis'));
 
     return {
-      // La descripción entera, por si se recortó; el alias, para que escribirlo entero sea esa fila.
-      keywords: [item.alias, item.codigo, item.descripcion].filter((word) => word !== undefined).join(' '),
+      alias: item.alias,
+      keywords: [item.alias, item.codigo].filter((word) => word !== undefined).join(' '),
       label: `${alias}${name}${separator}${price}`,
+      // Entera, por si se recortó.
+      searchOnly: item.descripcion,
       short: item.descripcion,
       value: item,
     };

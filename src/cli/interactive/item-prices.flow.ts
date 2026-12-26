@@ -14,9 +14,10 @@ import { formatItemPricesPlanAsText, formatItemPricesSavedText } from '../../mod
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { confirmChange } from '../confirm-below';
 
-import { type ItemsContext, offerFirstItem, writeItemWarnings } from './item-add.flow';
+import { firstItemOffer, type ItemsContext, writeItemWarnings } from './item-add.flow';
 import { savedItemRows } from './item-rows';
 import { askTextStep, chooseManyStep, chooseOrTypeStep, chooseStep } from './prompts';
+import { offerToAdd } from './saved-list-menu';
 
 /*
  * "Aumentar precios" y "Reducir precios" del menú Ítems, como `arcli items aumentar` y `reducir`: el porcentaje, a
@@ -43,7 +44,7 @@ function targetChoices(items: readonly StoredItem[]) {
 
   return [
     ...currencies.map(({ count, currency }) => ({
-      name: `Todos los ${currency === 'ARS' ? 'que están en pesos' : `de ${currency}`} (${count})`,
+      name: `Todos los que están en ${currency === 'ARS' ? 'pesos' : currency} (${count})`,
       value: currency,
     })),
     { name: 'Elegir algunos', value: SOME },
@@ -135,7 +136,7 @@ export async function changeItemPricesFlow(context: ItemsContext, direction: Pri
   const items = await context.items().store.list();
 
   if (items.length === 0) {
-    return offerFirstItem(context);
+    return offerToAdd(firstItemOffer(context));
   }
 
   let plan: ItemPricesPlan | undefined;

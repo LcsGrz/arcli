@@ -284,6 +284,62 @@ describe('Buscar un ítem', () => {
   });
 });
 
+describe('Editar › Moneda en un ítem en otra moneda', () => {
+  it('arranca en su moneda, no en pesos, y elegir la misma no cuenta como cambio', async () => {
+    await seed(CONSULTA);
+
+    const text = await walk([
+      [MENU, 'Buscar un ítem'],
+      [LIST, 'Consultoría'],
+      [SHEET, 'Editar'],
+      [EDIT, 'Moneda'],
+      [CURRENCY, '(USD)'],
+      [EDIT, 'Listo'],
+      [SHEET, BACK],
+      [LIST, BACK],
+      OUT,
+    ]);
+    const marked = script.chooseStep.mock.calls.find(([message]) => CURRENCY.test(message))?.[2];
+
+    expect(marked).toBe('USD');
+    expect(text).not.toContain('GUARDADO');
+    expect(await saved()).toMatchObject([CONSULTA]);
+  });
+
+  it('el precio dice en qué moneda va', async () => {
+    await seed(CONSULTA);
+    await walk([
+      [MENU, 'Buscar un ítem'],
+      [LIST, 'Consultoría'],
+      [SHEET, 'Editar'],
+      [EDIT, 'Precio'],
+      [/^Precio final en USD, con IVA incluido:/, BACK],
+      [EDIT, BACK],
+      [SHEET, BACK],
+      [LIST, BACK],
+      OUT,
+    ]);
+  });
+
+  it('una moneda que no está en la lista tiene su fila y arranca marcada', async () => {
+    await seed({ ...CONSULTA, moneda: '002' });
+    await walk([
+      [MENU, 'Buscar un ítem'],
+      [LIST, 'Consultoría'],
+      [SHEET, 'Editar'],
+      [EDIT, 'Moneda'],
+      [CURRENCY, '002'],
+      [EDIT, 'Listo'],
+      [SHEET, BACK],
+      [LIST, BACK],
+      OUT,
+    ]);
+
+    expect(script.chooseStep.mock.calls.find(([message]) => CURRENCY.test(message))?.[2]).toBe('002');
+    expect(await saved()).toMatchObject([{ moneda: '002' }]);
+  });
+});
+
 describe('Aumentar y reducir', () => {
   it('muestra antes y después y, con "No", no cambia ninguno', async () => {
     await seed(REMERA, CONSULTA);
@@ -308,7 +364,7 @@ describe('Aumentar y reducir', () => {
     await walk([
       [MENU, 'Aumentar precios'],
       [PERCENT, '8,3'],
-      [WHICH, 'Todos los de USD (1)'],
+      [WHICH, 'Todos los que están en USD (1)'],
       [ROUND, rejecting('5', ['cero', /redondeo/i])],
       [CONFIRM, 'Sí, cambiarlos'],
       OUT,

@@ -2,6 +2,7 @@ import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { problemOf } from '../../lib/errors/problem-of';
 import { AMOUNT_DECIMALS, amountFlagReason, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../catalog/currency-codes';
@@ -78,21 +79,6 @@ function parsePercentage(raw: string, direction: PriceDirection): number {
   return percentage;
 }
 
-/** El motivo por el que no vale lo escrito, o `true`: para preguntar de nuevo. */
-function problemOf(parse: () => unknown): string | true {
-  try {
-    parse();
-
-    return true;
-  } catch (error) {
-    if (error instanceof InputValidationError) {
-      return error.message;
-    }
-
-    throw error;
-  }
-}
-
 export const percentageProblem = (raw: string, direction: PriceDirection): string | true =>
   problemOf(() => parsePercentage(raw, direction));
 
@@ -160,7 +146,7 @@ export function planItemPrices(items: readonly StoredItem[], request: ItemPrices
     throw new InputValidationError(
       `${zeroed.length === 1 ? 'Quedaría' : 'Quedarían'} en 0 ${joinWithAnd(zeroed.map(({ item }) => `"${item.descripcion}"`))}: no se cambió ningún precio.`,
       undefined,
-      rounding === undefined ? 'Usá un porcentaje menor.' : 'Usá un redondeo más chico (`--redondear`).',
+      rounding === undefined ? 'Usá un porcentaje menor.' : 'Usá un redondeo más chico.',
     );
   }
 
@@ -170,7 +156,7 @@ export function planItemPrices(items: readonly StoredItem[], request: ItemPrices
     throw new InputValidationError(
       'Con ese porcentaje no cambia ningún precio.',
       undefined,
-      rounding === undefined ? undefined : 'Usá un redondeo más chico (`--redondear`).',
+      rounding === undefined ? undefined : 'Usá un redondeo más chico.',
     );
   }
 
