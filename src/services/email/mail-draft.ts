@@ -4,8 +4,8 @@ import type { EmailDraft, EmailDrafter } from '../../modules/email/email-draft';
 import { revealFile, tryOpenUrl } from '../browser/open-url';
 
 /**
- * El borrador en el programa de correo de la persona. En una Mac con Mail, con el PDF adjunto; en lo demás, un `mailto:`
- * (que no adjunta archivos) y el PDF a la vista en su carpeta. Nunca manda nada.
+ * El borrador en el programa de correo de la persona. En una Mac con Mail, con los archivos adjuntos; en lo demás, un
+ * `mailto:` (que no los adjunta) y el primero a la vista en su carpeta. Nunca manda nada.
  */
 
 /** Un `mailto:` más largo, Windows puede no abrirlo. */
@@ -15,16 +15,18 @@ const MAIL_TIMEOUT_MS = 30_000;
 
 /**
  * El panel de "Nuevo mensaje" de Mail (`NSSharingService`), que no controla la aplicación ni pide permisos. Es fijo: los
- * datos le llegan como argumentos. La ruta va primero, así `osascript` no toma como opción un dato que empiece con `-`.
+ * datos le llegan como argumentos. Primero va cuántas rutas hay, así `osascript` no toma como opción un dato que empiece con `-`.
  */
 const MAIL_SCRIPT = `ObjC.import('AppKit');
 function run(argv) {
-  const [attachment, subject, text, ...recipients] = argv;
+  const count = Number(argv[0]);
+  const attachments = argv.slice(1, count + 1);
+  const [subject, text, ...recipients] = argv.slice(count + 1);
   const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString('mailto:arcli@example.com'));
   if (app.isNil() || $.NSBundle.bundleWithURL(app).bundleIdentifier.js !== 'com.apple.mail') return 'otro';
   $.NSApplication.sharedApplication.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
   const service = $.NSSharingService.sharingServiceNamed('com.apple.share.Mail.compose');
-  const items = $([$(text), $.NSURL.fileURLWithPath($(attachment))]);
+  const items = $([$(text), ...attachments.map((path) => $.NSURL.fileURLWithPath($(path)))]);
   if (!service.canPerformWithItems(items)) return 'no puede';
   service.recipients = $(recipients);
   service.subject = $(subject);
@@ -34,11 +36,11 @@ function run(argv) {
 }`;
 
 /** `false` si Mail no es el programa de correo o no se pudo. */
-function composeInMail({ attachmentPath, subject, text, to }: EmailDraft, signal?: AbortSignal): Promise<boolean> {
+function composeInMail({ attachmentPaths, subject, text, to }: EmailDraft, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
     execFile(
       '/usr/bin/osascript',
-      ['-l', 'JavaScript', '-e', MAIL_SCRIPT, attachmentPath, subject, text, ...to],
+      ['-l', 'JavaScript', '-e', MAIL_SCRIPT, String(attachmentPaths.length), ...attachmentPaths, subject, text, ...to],
       { signal, timeout: MAIL_TIMEOUT_MS },
       (error, stdout) => resolve(!error && String(stdout).trim() === 'abierto'),
     );
@@ -67,7 +69,7 @@ export function createMailDrafter(
       signal?.throwIfAborted();
 
       if (platform === 'darwin' && (await composeInMail(draft, signal))) {
-        return { attached: true };
+        return { attached: draft.attachmentPaths.length > 0 };
       }
 
       signal?.throwIfAborted();
@@ -78,7 +80,11 @@ export function createMailDrafter(
         throw new Error('el sistema no encontró un programa de correo.');
       }
 
-      await revealFile(draft.attachmentPath, platform, env);
+      const [first] = draft.attachmentPaths;
+
+      if (first !== undefined) {
+        await revealFile(first, platform, env);
+      }
 
       return { attached: false, textLeftOut };
     },

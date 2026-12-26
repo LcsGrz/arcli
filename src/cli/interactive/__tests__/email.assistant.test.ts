@@ -346,7 +346,7 @@ describe('sin email configurado: el borrador', () => {
 
     expect(openDraft).toHaveBeenCalledTimes(1);
     expect(openDraft.mock.calls[0]?.[0]).toMatchObject({
-      attachmentPath: expect.stringMatching(/\.pdf$/),
+      attachmentPaths: [expect.stringMatching(/\.pdf$/)],
       subject: expect.stringContaining('[PRUEBA]'),
       to: [TO],
     });
@@ -407,7 +407,7 @@ describe('sin email configurado: el borrador', () => {
     expect(shown(run)).toContain('No se pudo abrir el borrador: el sistema no encontró un programa de correo.');
     expect(lines.filter((line) => line.includes(' error '))).toHaveLength(1);
     expect(shown(run)).toContain('adjuntá el PDF');
-    expect(shown(run).replaceAll(' ', '')).toContain(String(openDraft.mock.calls[0]?.[0].attachmentPath));
+    expect(shown(run).replaceAll(' ', '')).toContain(String(openDraft.mock.calls[0]?.[0].attachmentPaths[0]));
     notSaidSent(run);
   });
 

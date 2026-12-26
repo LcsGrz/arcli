@@ -34,6 +34,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Cuánto te queda del tope del monotributo](consultas.md#cuánto-te-queda-del-tope-del-monotributo) (experimental).
 - [Importar lo que facturaste en la web de ARCA](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
 - [Libro IVA Digital](consultas.md#libro-iva-digital): los archivos de ventas del mes.
+- [Cierre de mes](consultas.md#cierre-de-mes): la lista, los PDF y el Libro IVA de un mes en una carpeta, y qué falta.
 - [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes): los que quedaron sin confirmar o sin enviar.
 - [Clientes](clientes.md): la agenda de clientes de esta computadora, con `arcli clientes`.
 - [Ítems](items.md): lo que vendés siempre, con su precio, y cómo aumentar o reducir todos juntos, con `arcli items`.

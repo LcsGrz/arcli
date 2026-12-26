@@ -587,7 +587,7 @@ describe('el borrador', () => {
     expect(delivered()).toBe(0);
     expect(open).toHaveBeenCalledTimes(1);
     expect(drafted()).toMatchObject({
-      attachmentPath: join(pdfFolder(), at(savedPdfs(), 0)),
+      attachmentPaths: [join(pdfFolder(), at(savedPdfs(), 0))],
       subject: 'Va "la" $(x) `y`; ñ & 00003-00000042',
       to: [TO, OTHER],
     });
@@ -619,7 +619,7 @@ describe('el borrador', () => {
 
     expect(text).toContain('Falta adjuntar el PDF a mano y enviarlo');
     expect(text).toContain('El texto era muy largo');
-    expect(stdout.replace(/[│┃║╭╮╰╯─\s]+/g, '')).toContain(drafted().attachmentPath.replace(/\s/g, ''));
+    expect(stdout.replace(/[│┃║╭╮╰╯─\s]+/g, '')).toContain(at(drafted().attachmentPaths, 0).replace(/\s/g, ''));
     expect(stdout).not.toMatch(/enviado/i);
   });
 
@@ -630,7 +630,7 @@ describe('el borrador', () => {
 
     expect(code).toBe(1);
     expect(flat(stderr)).toContain('No se pudo abrir el borrador: el sistema no encontró un programa de correo.');
-    expect(stderr.replace(/[│┃║╭╮╰╯─\s]+/g, '')).toContain(drafted().attachmentPath.replace(/\s/g, ''));
+    expect(stderr.replace(/[│┃║╭╮╰╯─\s]+/g, '')).toContain(at(drafted().attachmentPaths, 0).replace(/\s/g, ''));
     expect(savedPdfs()).toHaveLength(1);
   });
 

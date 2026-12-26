@@ -7,7 +7,8 @@ import { type EmailableResult, type EmailableVoucher, voucherEmailContent } from
 
 /** Lo que lleva un borrador. Todo es texto: ningún dato es parte de un comando ni de un programa. */
 export interface EmailDraft {
-  readonly attachmentPath: string;
+  /** En una carpeta sola. Sin ninguno, el borrador va sin adjuntos y no se abre ninguna carpeta. */
+  readonly attachmentPaths: readonly string[];
   readonly subject: string;
   readonly text: string;
   readonly to: readonly string[];
@@ -52,16 +53,34 @@ export async function openVoucherDraft<R extends EmailableResult>({
   }
 
   const { subject, text } = voucherEmailContent(item, config);
+  const result = await openEmailDraft({
+    draft: { attachmentPaths: [pdf.path], subject, text, to: email.to },
+    drafter,
+    signal,
+    writeIt: `escribí el email desde tu correo y adjuntá el PDF, que está en ${pdf.path}`,
+  });
+
+  return { ...result, pdfPath: pdf.path, to: email.to };
+}
+
+/** Abre un borrador cualquiera. Si no se puede, un `EmailError` que dice cómo escribirlo a mano (`writeIt`). */
+export async function openEmailDraft({
+  draft,
+  drafter,
+  signal,
+  writeIt,
+}: {
+  readonly draft: EmailDraft;
+  readonly drafter: EmailDrafter;
+  readonly signal?: AbortSignal;
+  readonly writeIt: string;
+}): Promise<DraftResult> {
   // Ya cortado, no se abre nada. Cortado después, puede haber quedado abierto: afirmarlo lleva a mandarlo dos veces.
   const abortedBefore = signal?.aborted;
 
   try {
-    const result = await drafter.open({ attachmentPath: pdf.path, subject, text, to: email.to }, signal);
-
-    return { ...result, pdfPath: pdf.path, to: email.to };
+    return await drafter.open(draft, signal);
   } catch (error) {
-    const writeIt = `escribí el email desde tu correo y adjuntá el PDF, que está en ${pdf.path}`;
-
     if (!abortedBefore && signal?.aborted) {
       throw new EmailError(
         'EMAIL_SEND_ERROR',

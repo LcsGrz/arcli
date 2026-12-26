@@ -19,6 +19,7 @@ export {
   createLocalDataHelp,
   createMcpHelp,
   createMonotributoHelp,
+  createMonthClosingHelp,
   createPadronHelp,
   createPdfGenerateHelp,
   createPeriodVouchersHelp,

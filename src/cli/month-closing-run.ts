@@ -1,0 +1,389 @@
+import type { Command } from 'commander';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+
+import { arcaDateToIsoDate, formatDateAsArcaDate } from '../lib/dates/arca-date';
+import { AppError } from '../lib/errors/app-error';
+import { isPromptCancellation } from '../lib/errors/prompt-cancellation';
+import { isExportVoucherType, voucherKindOfType } from '../modules/catalog/voucher-types';
+import { resolveCuit } from '../modules/config/arca-profile';
+import { openEmailDraft } from '../modules/email/email-draft';
+import {
+  buildClosingCommand,
+  closingAttachments,
+  closingFolderName,
+  isTooHeavyToAttach,
+  onlyWaitsForDeadline,
+  pendingsOfMonth,
+} from '../modules/month-closing/month-closing';
+import { checkMonthNumbering } from '../modules/month-closing/month-closing.numbering';
+import { closingEmail, closingGaps } from '../modules/month-closing/month-closing.presenter';
+import type {
+  ClosingFileState,
+  ClosingPdfs,
+  ClosingPendings,
+  ClosingVatBook,
+  FailedClosingPdf,
+  MonthClosing,
+} from '../modules/month-closing/month-closing.types';
+import { issuedVoucherCommand } from '../modules/pdf/issued-command';
+import { toPdfFailure } from '../modules/pdf/pdf-failure';
+import { buildPdfFileName } from '../modules/pdf/pdf-file-name';
+import type { PeriodVouchers } from '../modules/period-vouchers/period-vouchers';
+import { exportFileName, periodVouchersFile } from '../modules/period-vouchers/period-vouchers.export';
+import { cutsService } from '../modules/period-vouchers/period-vouchers.fetch';
+import type { VatBookPeriod } from '../modules/vat-book/vat-book.period';
+import { VAT_BOOK_FILE_NAMES } from '../modules/vat-book/vat-book.presenter';
+import { voucherCommandType } from '../modules/vouchers/voucher-fetch-command';
+import { isArcaOnly } from '../modules/vouchers/voucher-lookup';
+import type { StoredVoucherRecord } from '../modules/vouchers/voucher-record-store';
+import { lastEmissionDayOf } from '../modules/vouchers/voucher-series';
+import { mailDrafter } from '../services/email/mail-draft';
+import { fileStateOf } from '../services/files/file-state';
+import { type OwnerOnlyFile, writeOwnerOnlyFiles } from '../services/files/write-owner-only-files';
+import { issuedPdfPath } from '../services/pdf/pdf-exporter';
+
+import { createArcaQuery, createExportQuery, withQuerySpinner } from './arca-query';
+import type { CliLocalRuntime } from './arca-runtime';
+import { generateIssuedPdf } from './commands/issued-pdf.shared';
+import { readPendings } from './commands/pending.command.shared';
+import { withConfigService } from './config-service';
+import { completeIssuer } from './interactive/issuer';
+import { isInteractiveTerminal } from './interactive-terminal';
+import { savedClientsAccess } from './local-clients';
+import { openLocalPendings, openLocalVoucherRecords } from './local-records';
+import { readPeriodVouchers } from './period-vouchers-run';
+import { withSpinner } from './spinner';
+import { openSummaryPorts } from './summary-run';
+import { checkVatBook, writeVatBook } from './vat-book-run';
+import { waitingSpinner } from './voucher-query';
+
+/*
+ * `arcli cierre`, de punta a punta: encadena lo de `resumen` (la numeración), `pendientes`, `pdf generar`,
+ * `comprobantes --exportar` y `libro-iva` en una carpeta. Los PDF van antes que la lista y el libro: el detalle que
+ * traen de ARCA queda guardado, y los dos lo usan. Lo que falla en un paso se anota y se sigue: no emite ni manda nada.
+ */
+
+/** Los PDF, aparte de la lista y el libro. */
+const PDF_FOLDER = 'pdf';
+
+export interface MonthClosingRequest {
+  readonly carpeta?: string;
+  readonly now: Date;
+  readonly periodo: VatBookPeriod;
+  readonly reemplazar: boolean;
+}
+
+export async function runMonthClosing(
+  self: Command,
+  runtime: CliLocalRuntime,
+  { carpeta, now, periodo, reemplazar }: MonthClosingRequest,
+): Promise<MonthClosing> {
+  const { config, environment } = runtime;
+  const cuit = resolveCuit(config);
+  const owner = { cuit, environment };
+  const carpetaPedida = carpeta === undefined ? undefined : resolve(carpeta);
+  const commandEnvironment = environment === config.entornoPorDefecto ? undefined : environment;
+  const folder = join(carpetaPedida ?? process.cwd(), closingFolderName(cuit, periodo, environment));
+  const retry = buildClosingCommand({ carpetaPedida, periodo }, { platform: process.platform });
+  const waiting = waitingSpinner(runtime);
+  const clients = savedClientsAccess(config, { quiet: runtime.outputJson });
+  const readMonth = () =>
+    readPeriodVouchers(
+      runtime,
+      owner,
+      { clients: clients.list, filtros: {}, now, periodo: { desde: periodo.desde, hasta: periodo.hasta } },
+      waiting.onWaiting,
+    ).finally(() => waiting.stop());
+
+  // Primero lo guardado: si la base no se puede leer, no hay nada que cerrar.
+  const { records } = await readMonth();
+  const checked = await withQuerySpinner(
+    runtime,
+    (spinner) => {
+      waiting.follow(spinner);
+
+      return checkMonthNumbering({
+        environment,
+        facturaA: config.emisor.facturaA,
+        issuerIvaCondition: config.emisor.condicionIva,
+        now,
+        openArca: () => openClosingArca(self, owner),
+        periodo,
+        retry,
+        store: openLocalVoucherRecords({ ...runtime, cuit }, { onWaiting: waiting.onWaiting }),
+      });
+    },
+    'Preguntándole a ARCA si falta algún comprobante...',
+  ).finally(() => waiting.stop());
+  const pendientes = await countPendings(owner, periodo);
+  const pdf = await collectPdfs(self, runtime, records, {
+    cuit,
+    folder: join(folder, PDF_FOLDER),
+    replace: reemplazar,
+  });
+  const month = await readMonth();
+  const { restos: listLeftovers, ...lista } = writeList(folder, month, owner, reemplazar);
+  const { restos: bookLeftovers, ...libroIva } = await closeVatBook(runtime, { folder, now, periodo, reemplazar });
+  const lastDay = lastEmissionDayOf(periodo);
+
+  return {
+    carpeta: folder,
+    ...(carpetaPedida === undefined ? {} : { carpetaPedida }),
+    ...(commandEnvironment === undefined ? {} : { commandEnvironment }),
+    cuit,
+    entorno: environment,
+    ...(formatDateAsArcaDate(now) <= lastDay ? { fechableHasta: arcaDateToIsoDate(lastDay) } : {}),
+    libroIva: libroIva,
+    lista,
+    numeracion: {
+      ...checked,
+      faltantes: checked.faltantes.map((gap) => ({
+        ...gap,
+        comando: commandEnvironment === undefined ? gap.comando : `${gap.comando} --${commandEnvironment}`,
+      })),
+    },
+    pdf,
+    pendientes,
+    periodo,
+    restos: [...listLeftovers, ...bookLeftovers],
+  };
+}
+
+/** Lo que `arcli resumen` le pregunta a ARCA. En testing, ARCA no informa los puntos de venta: se mira lo guardado. */
+function openClosingArca(self: Command, owner: Parameters<typeof openSummaryPorts>[1]) {
+  const { arca } = openSummaryPorts(
+    createArcaQuery(self, (client) => client).gateway,
+    owner,
+    () => createExportQuery(self).gateway,
+  );
+  const none = async () => [];
+
+  return owner.environment === 'testing' ? { ...arca, exportPointsOfSale: none, pointsOfSale: none } : arca;
+}
+
+async function countPendings(
+  { cuit, environment }: Parameters<typeof openLocalPendings>[0],
+  periodo: VatBookPeriod,
+): Promise<ClosingPendings> {
+  const pendings = openLocalPendings({ cuit, environment });
+
+  try {
+    const found = await readPendings({ environment, pendings }, (store) => store.list());
+
+    return { cantidad: pendingsOfMonth(found, periodo).length };
+  } catch (error) {
+    if (!(error instanceof AppError)) {
+      throw error;
+    }
+
+    return { cantidad: 0, error: error.message };
+  }
+}
+
+/** Escribe esos archivos salvo que haya otros que dicen otra cosa y no se pidió reemplazarlos. */
+function writeClosingFiles(
+  folder: string,
+  files: readonly OwnerOnlyFile[],
+  replace: boolean,
+  write: () => readonly string[] = () => {
+    const written = writeOwnerOnlyFiles(folder, files, { replace: true });
+
+    return written.kind === 'written' ? written.leftovers : [];
+  },
+): { readonly estado: ClosingFileState; readonly restos: readonly string[] } {
+  const state = fileStateOf(folder, files);
+
+  if (state === 'igual') {
+    return { estado: 'ya-estaba', restos: [] };
+  }
+
+  return state === 'distinto' && !replace ? { estado: 'distinto', restos: [] } : { estado: 'escrito', restos: write() };
+}
+
+function writeList(
+  folder: string,
+  month: PeriodVouchers,
+  owner: Parameters<typeof periodVouchersFile>[2],
+  replace: boolean,
+) {
+  const { records, totales } = month;
+  const name = exportFileName(month.periodo, 'csv');
+  const list = { archivo: join(folder, name), cantidad: records.length, totales };
+
+  return records.length === 0
+    ? { ...list, estado: 'sin-comprobantes' as const, restos: [] }
+    : {
+        ...list,
+        ...writeClosingFiles(folder, [{ data: Buffer.from(periodVouchersFile('csv', month, owner)), name }], replace),
+      };
+}
+
+/**
+ * El PDF de cada comprobante del mes. El que ya está en la carpeta de siempre se copia: es el que se le mandó al cliente.
+ * El que no, se hace como en `arcli pdf generar`, y después se copia. Los datos del emisor que faltan se piden una vez.
+ */
+async function collectPdfs(
+  self: Command,
+  runtime: CliLocalRuntime,
+  records: readonly StoredVoucherRecord[],
+  { cuit, folder, replace }: { readonly cuit: number; readonly folder: string; readonly replace: boolean },
+): Promise<ClosingPdfs> {
+  const { config, environment } = runtime;
+  const pdfFolder = withConfigService((service) => service.resolvePdfFolder(config));
+  const nuevos: string[] = [];
+  const yaEstaban: string[] = [];
+  const fallidos: FailedClosingPdf[] = [];
+  /** El servicio dejó de contestar: a los que haya que traer de ahí les va a pasar lo mismo. */
+  const down = new Map<boolean, FailedClosingPdf['error']>();
+  let asksIssuer = !runtime.outputJson && isInteractiveTerminal();
+
+  for (const record of records) {
+    const { detalleCompleto, numero, puntoVenta, tipo } = record;
+    const kind = voucherKindOfType(tipo);
+    const name = kind && buildPdfFileName(kind, puntoVenta, numero);
+
+    if (name && !replace && existsSync(join(folder, name))) {
+      yaEstaban.push(join(folder, name));
+      continue;
+    }
+
+    const shortcut = voucherCommandType(tipo, config.emisor.facturaA);
+    const needsArca = isArcaOnly({}, runtime) || detalleCompleto !== true;
+    const fail = (error: FailedClosingPdf['error']) =>
+      fallidos.push({
+        comando:
+          issuedVoucherCommand('pdf generar', {
+            environment,
+            number: numero,
+            pointOfSale: puntoVenta,
+            shortcut,
+          }) ?? '',
+        error,
+        numero,
+        puntoVenta,
+        tipo,
+      });
+
+    try {
+      let source = name && issuedPdfPath(pdfFolder, { cuit: String(cuit), environment }, name);
+
+      if (!source || !existsSync(source)) {
+        const cut = needsArca ? down.get(isExportVoucherType(tipo)) : undefined;
+
+        if (cut) {
+          fail(cut);
+          continue;
+        }
+
+        if (asksIssuer) {
+          asksIssuer = false;
+          await completeIssuer(config, 'seguir sin los PDF');
+        }
+
+        source = (
+          await generateIssuedPdf(String(tipo), String(numero), { pv: puntoVenta }, self, { asksIssuer: false })
+        ).pdf.path;
+      }
+
+      const target = name ?? basename(source);
+
+      writeOwnerOnlyFiles(folder, [{ data: readFileSync(source), name: target }], { replace: true });
+      nuevos.push(join(folder, target));
+    } catch (error) {
+      if (isPromptCancellation(error)) {
+        throw error;
+      }
+
+      const failure = toPdfFailure(error).error;
+
+      if (cutsService(error)) {
+        down.set(isExportVoucherType(tipo), failure);
+      }
+
+      fail(failure);
+    }
+  }
+
+  return { carpeta: folder, fallidos, nuevos, yaEstaban };
+}
+
+async function closeVatBook(
+  runtime: CliLocalRuntime,
+  {
+    folder,
+    now,
+    periodo,
+    reemplazar,
+  }: { readonly folder: string; readonly now: Date; readonly periodo: VatBookPeriod; readonly reemplazar: boolean },
+): Promise<{ readonly restos: readonly string[] } & ClosingVatBook> {
+  let checked: Awaited<ReturnType<typeof checkVatBook>>;
+
+  try {
+    checked = await checkVatBook({ carpeta: folder, period: periodo, reemplazar, runtime });
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'VAT_BOOK_NOT_APPLICABLE') {
+      return { estado: 'no-corresponde', motivo: error.message, restos: [] };
+    }
+
+    throw error;
+  }
+
+  if (checked.kind === 'incomplete') {
+    const esperaHasta = onlyWaitsForDeadline(checked.details, now);
+
+    return {
+      estado: 'incompleto',
+      motivo: checked.error.message,
+      restos: [],
+      ...(esperaHasta === undefined ? {} : { esperaHasta }),
+    };
+  }
+
+  const { book } = checked;
+
+  if (!book.files) {
+    return { estado: 'sin-movimiento', restos: [], summary: book.summary };
+  }
+
+  const files = [
+    { data: book.files.cbte, name: VAT_BOOK_FILE_NAMES.cbte },
+    { data: book.files.alicuotas, name: VAT_BOOK_FILE_NAMES.alicuotas },
+  ];
+
+  return {
+    archivos: files.map(({ name }) => join(book.folder, name)),
+    carpeta: book.folder,
+    summary: book.summary,
+    ...writeClosingFiles(book.folder, files, reemplazar, () => {
+      const written = writeVatBook(book, true);
+
+      return written.kind === 'written' ? (written.output.restos ?? []) : [];
+    }),
+  };
+}
+
+/** El borrador para el contador, con lo que quedó en la carpeta. Nunca lo manda. */
+export async function openClosingDraft(
+  closing: MonthClosing,
+  to: readonly string[],
+  issuerName: string | undefined,
+): Promise<{ readonly attached: boolean; readonly bytes?: number; readonly textLeftOut?: boolean }> {
+  const paths = closingAttachments(closing);
+  const bytes = paths.reduce((total, path) => total + statSync(path).size, 0);
+  const tooHeavy = isTooHeavyToAttach(bytes);
+  const isComplete = closingGaps(closing, process.platform).length === 0;
+  const result = await withSpinner('Abriendo el borrador...', () =>
+    openEmailDraft({
+      draft: {
+        attachmentPaths: tooHeavy ? [] : paths,
+        to,
+        ...closingEmail(closing, { isComplete, issuerName, tooHeavy }),
+      },
+      drafter: mailDrafter,
+      writeIt: `escribí el email desde tu correo y adjuntá los archivos, que están en ${closing.carpeta}`,
+    }),
+  );
+
+  return { ...result, ...(tooHeavy ? { bytes } : {}) };
+}

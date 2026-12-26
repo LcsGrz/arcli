@@ -74,12 +74,13 @@ export interface AskedNumbers {
  * Le pregunta a ARCA el último número de cada tipo C en cada punto de venta que lista, el de cada E en los de
  * exportación y el de todo lo guardado (también A y B). Un error deja esa serie sin comprobar; si es de todo el servicio
  * (sin conexión, sin autorizar), no se le pregunta nada más. No se anota en la base: el resumen solo lee. `retry`: el
- * comando que repite este resumen.
+ * comando que repite este resumen. `types`: los de WSFEv1 que se preguntan en cada punto de venta.
  */
 export async function askLastNumbers(
   { arca, facturaA, now }: Pick<BilledSummaryInput, 'arca' | 'facturaA' | 'now'>,
   saved: VoucherPeriod,
   retry: string,
+  types: readonly number[] = C_TYPES,
 ): Promise<AskedNumbers> {
   const savedSeries = uniqueSeries([
     ...saved.boundaries,
@@ -110,7 +111,7 @@ export async function askLastNumbers(
   }
 
   const series = uniqueSeries([
-    ...(wsfe.points ?? []).flatMap((puntoVenta) => C_TYPES.map((tipo) => ({ puntoVenta, tipo }))),
+    ...(wsfe.points ?? []).flatMap((puntoVenta) => types.map((tipo) => ({ puntoVenta, tipo }))),
     ...(wsfex.points ?? []).flatMap((puntoVenta) => E_TYPES.map((tipo) => ({ puntoVenta, tipo }))),
     ...savedSeries,
   ]);

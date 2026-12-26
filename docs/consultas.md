@@ -10,6 +10,7 @@ Para mirar lo que facturaste. Nada de esta página emite comprobantes, salvo [`a
 | Sumar lo que hiciste en la web de ARCA   | [Importar de ARCA](#importar-lo-que-facturaste-en-la-web-de-arca) |
 | Ver lo que te facturaron otros           | [Comprobantes recibidos](#comprobantes-recibidos)                 |
 | Armar el Libro IVA                       | [Libro IVA Digital](#libro-iva-digital)                           |
+| Juntar todo lo del mes para tu contador  | [Cierre de mes](#cierre-de-mes)                                   |
 | Ver un comprobante, o los últimos        | [Comprobantes emitidos](#comprobantes-emitidos)                   |
 | El PDF de uno ya emitido                 | [PDF](#el-pdf-de-uno-ya-emitido)                                  |
 | Saber qué pasó con uno que se cortó      | [Si se cortó al emitir](#si-se-cortó-al-emitir)                   |
@@ -152,6 +153,32 @@ En el Portal IVA (los responsables inscriptos, en el Módulo Registración Elect
 Un mes sin comprobantes no escribe archivos: si de verdad no emitiste nada (ARCLI solo cuenta lo emitido o consultado con él), en el Portal se informa como "Sin movimiento". En testing lo arma igual, desde la base de testing, con un aviso: no son comprobantes válidos para presentar.
 
 No arma compras, comprobantes anulados, comprobantes con tributos ni el libro de los sujetos exentos ([limitaciones](limitations.md#libro-iva-digital)). Los monotributistas no presentan el Libro IVA (RG 4597): con `emisor.condicionIva` de monotributo, se niega. En el asistente está en Consultas > **Libro IVA** ([modo interactivo](modo-interactivo.md#libro-iva)). Detalle: [referencia](cli-reference.md#libro-iva-digital) y [JSON](input-output.md#libro-iva-digital-libro-iva).
+
+## Cierre de mes
+
+Junta en una carpeta lo que tu contador necesita de un mes y te dice si falta algo. No emite ni manda nada.
+
+```bash
+arcli cierre                                    # el mes anterior, en una carpeta adentro de la actual
+arcli cierre --periodo 11/2026                  # otro mes cerrado
+arcli cierre --email contador@ejemplo.com       # además, deja listo un email con los archivos
+```
+
+En la carpeta `cierre-<CUIT>-<AAAAMM>` quedan:
+
+- la lista de los comprobantes del mes, para abrir con Excel;
+- los PDF, en la carpeta `pdf`;
+- los dos archivos del [Libro IVA](#libro-iva-digital), si sos responsable inscripto.
+
+Antes le pregunta a ARCA si hay comprobantes que no están en esta computadora y mira si te quedó alguno [pendiente](cli-reference.md#comprobantes-pendientes). **Si falta algo, lo dice arriba de todo,** con el comando para resolverlo, y arma igual lo demás. El Libro IVA es la excepción: incompleto no se arma.
+
+Cuando lo resuelvas, repetí el comando: completa lo que falta. Si la lista o el Libro IVA cambiaron, no los toca hasta que se lo pidas con `--reemplazar`.
+
+**El email es un borrador.** Se abre en tu programa de correo y lo mandás vos. Si los archivos son muy pesados para adjuntarlos, te dice dónde están para que los compartas de otra forma.
+
+**Lo que hiciste en la web de ARCA,** [importalo](#importar-lo-que-facturaste-en-la-web-de-arca) antes: ARCLI puede no enterarse de que existe.
+
+Detalle: [referencia](cli-reference.md#cierre-de-mes) y [JSON](input-output.md#cierre-de-mes-cierre).
 
 ## Comprobantes emitidos
 

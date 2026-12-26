@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { withFilePath } from '../../lib/files/file-error';
 import { imageType } from '../../lib/files/image-type';
@@ -52,6 +52,15 @@ function resolvePdfTargetFolder(
   return environment === 'testing' ? join(folder, 'testing', cuit) : join(folder, cuit);
 }
 
+/** Dónde queda el PDF de un comprobante en la carpeta de los PDF (`pdfCarpeta`), esté o no. */
+export function issuedPdfPath(
+  folder: string,
+  { cuit, environment }: { readonly cuit: string; readonly environment: BillingExecutionResult['environment'] },
+  fileName: string,
+): string {
+  return join(resolvePdfTargetFolder(folder, environment, cuit), fileName);
+}
+
 interface VoucherPdfInput<Result extends BillingExecutionResult | ExportExecutionResult> {
   readonly config: Pick<ArcliConfig, 'cuit' | 'emisor'>;
   /** La E lo lleva todo en el comprobante: no tiene. */
@@ -77,11 +86,15 @@ export async function writeVoucherPdf<Result extends BillingExecutionResult | Ex
     logo: readLogoAsDataUrl(input.config.emisor.logo),
   };
   const { bytes, missingCharacters: texts } = await input.renderer.render(data, options);
-  const folder = resolvePdfTargetFolder(input.folder, result.environment, issuer.cuit);
+  const target = issuedPdfPath(
+    input.folder,
+    { cuit: issuer.cuit, environment: result.environment },
+    buildPdfFileName(result.voucherKind, data.puntoVenta, data.cbteDesde),
+  );
 
-  mkdirSync(folder, { recursive: true });
+  mkdirSync(dirname(target), { recursive: true });
 
-  const path = writeNewFile(join(folder, buildPdfFileName(result.voucherKind, data.puntoVenta, data.cbteDesde)), bytes);
+  const path = writeNewFile(target, bytes);
 
   return texts.length > 0 ? { missingCharacters: { itemCount: data.items.length, texts }, path } : { path };
 }
