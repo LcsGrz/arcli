@@ -19,7 +19,7 @@ export function formatVatBookMonth(periodo: string): string {
 
 function invalidPeriod(raw: string): InputValidationError {
   return new InputValidationError(
-    `\`--periodo\` "${raw}" no es un mes válido: usá MM/AAAA (por ejemplo, 11/2026), AAAA-MM o AAAAMM.`,
+    `\`--periodo\` "${raw}" no es un mes válido: usá MM/AAAA (por ejemplo, 11/2026), AAAA-MM, AAAAMM o mes-pasado.`,
   );
 }
 
@@ -39,7 +39,7 @@ export function parseVatBookPeriod(raw: string | undefined, now: Date): VatBookP
     return previous;
   }
 
-  const written = parseMonthInput(raw);
+  const written = parseMonthInput(raw, now);
 
   if (!written) {
     throw invalidPeriod(raw);

@@ -449,7 +449,7 @@ Cuando se guarda `cert.*`, `key.*`, `exportacion.cert.*` o `exportacion.key.*`, 
 - que la ruta exista
 - que el archivo tenga formato PEM válido
 
-La ruta se guarda absoluta, así que podés pasarla relativa a la carpeta donde estás.
+La ruta se guarda absoluta, así que podés pasarla relativa a la carpeta donde estás o con `~`, tu carpeta personal.
 
 ¿Todavía no tenés el certificado y la clave? Ver
 [Cómo obtener los certificados de ARCA](obtencion-certificados.md).

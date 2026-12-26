@@ -1,9 +1,10 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { parseCountryCuit } from '../../lib/identity/country-cuit';
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON, parseDni, parseDniNumber } from '../../lib/identity/dni';
 import { normalizeEmail } from '../../lib/identity/email';
-import { parseDocumentNumber, withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
+import { parseDocumentNumber } from '../../lib/numbers/strict-integer';
 import { defined } from '../../lib/objects/defined';
 import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
 import { ARGENTINA_COUNTRY_CODE, type ExportCountry, resolveExportDestinationCountry } from '../catalog/export-country';
@@ -210,19 +211,19 @@ function parseIvaCondition(raw: string | undefined): number | undefined {
   return ivaConditionCode(parsed.data);
 }
 
-/** El CUIT del país: 11 dígitos, con o sin guiones (ARCA los informa en DST_CUIT; ARCLI no tiene la tabla sin red). */
-function parseCountryCuit(raw: string | undefined): string | undefined {
+/** El CUIT del país, como `--cuit-pais` al facturar. */
+function countryCuitDigits(raw: string | undefined): string | undefined {
   if (raw === undefined) {
     return undefined;
   }
 
-  const digits = withoutDocumentSeparators(raw);
+  const result = parseCountryCuit(raw);
 
-  if (!/^\d{11}$/.test(digits)) {
-    throw invalid('cuitPais', `\`--cuit-pais\` ${raw.trim()} no es válido: tiene que tener 11 dígitos.`);
+  if (!result.ok) {
+    throw invalid('cuitPais', describeInvalidInput('`--cuit-pais`', result.reason, raw.trim()));
   }
 
-  return digits;
+  return result.value;
 }
 
 const ARGENTINA_IS_NOT_FOREIGN = 'Argentina no es un país del exterior: un cliente de acá va con su CUIT, CUIL o DNI.';
@@ -299,7 +300,7 @@ function parseClientFields(input: ClientInput): ClientData {
     alias: parseAlias(input.alias),
     condicionIva: parseIvaCondition(input.condicionIva),
     contacto: requiredText('contacto', input.contacto),
-    cuitPais: parseCountryCuit(input.cuitPais),
+    cuitPais: countryCuitDigits(input.cuitPais),
     domicilio: requiredText('domicilio', input.domicilio),
     emails: parseEmails(input.emails),
     idImpositivo: requiredText('idImpositivo', input.idImpositivo),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../errors/app-error';
 import { dateInputHint, MAX_RELATIVE_DAYS } from '../date-input-text';
-import { currentMonthPeriod, monthArcaPeriod, previousMonthPeriod } from '../periods';
+import { currentMonthPeriod, monthArcaPeriod, parseMonthInput, previousMonthPeriod } from '../periods';
 import { parseDateInputAsArcaDate, parseRelativeDateAsArcaDate, resolveRelativeDateInput } from '../relative-date';
 
 // Mediodia en Argentina (UTC-3): el dia es el mismo en cualquier zona razonable.
@@ -14,6 +14,10 @@ describe('parseRelativeDateAsArcaDate', () => {
     ['ayer', '2026-08-20', '20260819'],
     ['ayer', '2026-01-01', '20251231'],
     ['ayer', '2028-03-01', '20280229'],
+    ['mañana', '2026-08-20', '20260821'],
+    ['MAÑANA', '2026-12-31', '20270101'],
+    // Desde macOS, la ñ puede llegar como una n y su tilde aparte.
+    ['mañana'.normalize('NFD'), '2028-02-28', '20280229'],
     ['+1', '2026-08-31', '20260901'],
     ['+10', '2026-12-25', '20270104'],
     ['-1', '2026-03-01', '20260228'],
@@ -55,7 +59,7 @@ describe('parseRelativeDateAsArcaDate', () => {
     expect(parseRelativeDateAsArcaDate(value, 'day', at('2026-08-20'))).toBeUndefined();
   });
 
-  it.each(['+', '-', '+abc', '+1.5', '+-1', 'mañana', 'semana-pasada', 'año-pasado'])('rechaza %j', (value) => {
+  it.each(['+', '-', '+abc', '+1.5', '+-1', 'pasado', 'semana-pasada', 'año-pasado'])('rechaza %j', (value) => {
     expect(() => parseRelativeDateAsArcaDate(value, 'from', at('2026-08-20'))).toThrow(InputValidationError);
   });
 
@@ -69,6 +73,25 @@ describe('parseRelativeDateAsArcaDate', () => {
     expect(() => parseRelativeDateAsArcaDate('mes-pasado', 'day', at('2026-08-20'))).toThrow(
       /valen solo en desde y hasta/,
     );
+  });
+});
+
+describe('parseMonthInput', () => {
+  const january = at('2027-01-15');
+
+  it.each([
+    ['11/2026', '20261101', '20261130'],
+    ['2026-11', '20261101', '20261130'],
+    ['202611', '20261101', '20261130'],
+    ['mes', '20270101', '20270131'],
+    ['mes-actual', '20270101', '20270131'],
+    [' Mes-Pasado ', '20261201', '20261231'],
+  ])('%j es del %s al %s', (value, from, to) => {
+    expect(parseMonthInput(value, january)).toEqual({ from, to });
+  });
+
+  it.each(['13/2026', '00/2026', 'enero', 'mes-que-viene', 'hoy', ''])('%j no es un mes', (value) => {
+    expect(parseMonthInput(value, january)).toBeUndefined();
   });
 });
 
@@ -96,7 +119,7 @@ describe('parseDateInputAsArcaDate', () => {
     );
     expect(() => parseDateInputAsArcaDate('32/10', 'from', at('2026-11-18'))).toThrow(dateInputHint('from'));
     expect(dateInputHint()).toBe(
-      'Usá D, DD, D-MM, D/MM, D-MM-YY, D/MM/YY, D-MM-YYYY o D/MM/YYYY. También: hoy, ayer, +N o -N (días desde hoy, hasta 999).',
+      'Usá D, DD, D-MM, D/MM, D-MM-YY, D/MM/YY, D-MM-YYYY o D/MM/YYYY. También: hoy, ayer, mañana, +N o -N (días desde hoy, hasta 999).',
     );
     expect(dateInputHint('to')).toMatch(/mes-actual o mes-pasado\.$/);
   });

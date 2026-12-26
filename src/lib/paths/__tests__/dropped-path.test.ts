@@ -1,8 +1,25 @@
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { normalizeDroppedPath } from '../dropped-path';
+import { expandTypedPath, normalizeDroppedPath } from '../dropped-path';
+
+describe('expandTypedPath', () => {
+  it.each([
+    ['~', homedir()],
+    ['~/Mis archivos/a.json', join(homedir(), 'Mis archivos/a.json')],
+    // En Windows, `~\\a.json`.
+    [`~${sep}a.json`, join(homedir(), 'a.json')],
+    ['"~/a.json"', join(homedir(), 'a.json')],
+    ["'/tmp/Mis archivos/a.json'", '/tmp/Mis archivos/a.json'],
+    // La terminal ya sacó los escapes: esta barra es parte del nombre.
+    ['/tmp/Mis\\ archivos/a.json', '/tmp/Mis\\ archivos/a.json'],
+    ['~ana/a.json', '~ana/a.json'],
+    ['a.json', 'a.json'],
+  ])('%s', (value, expected) => {
+    expect(expandTypedPath(value)).toBe(expected);
+  });
+});
 
 describe('normalizeDroppedPath', () => {
   it.each([

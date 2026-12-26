@@ -195,7 +195,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
       hasta: commandText.optional().describe('Último día, con `desde`; sin indicarlo, hoy.'),
       periodo: commandText
         .optional()
-        .describe('hoy, ayer, semana, mes, año, un día (15/11/2026), un mes (11/2026) o un año (2026).'),
+        .describe('hoy, ayer, semana, mes, mes-pasado, año, un día (15/11/2026), un mes (11/2026) o un año (2026).'),
       puntoVenta: positiveInteger.optional().describe('Solo ese punto de venta. No va con `recibidos`.'),
       recibidos: z
         .boolean()

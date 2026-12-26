@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, vi } from 'vitest';
 
@@ -12,6 +12,15 @@ import { JOURNAL_ON_DISK_MARK, withoutDiskFlush } from './sqlite-without-disk-fl
 const home = mkdtempSync(join(tmpdir(), 'arcli-test-'));
 
 useTemporaryHome(home);
+// En Bun y en un worker thread, `os.homedir()` no ve ese HOME y da la carpeta de quien corre la suite: un test con `~`
+// escribía ahí. `doMock` y no `mock`: en los procesos de vitest no hace falta.
+if (homedir() !== home) {
+  vi.doMock('node:os', async (importOriginal) => {
+    const patched = { ...(await importOriginal<typeof import('node:os')>()), homedir: () => home };
+
+    return { ...patched, default: patched };
+  });
+}
 // HOME solo no alcanza: `env-paths` (lo usa Conf) toma la carpeta de `os.homedir()` al cargarse, y en un worker
 // thread `os.homedir()` no ve el `process.env` del worker. ARCLI_CONFIG_DIR la lee `dataDirectory()` en cada
 // llamada, de donde salen la config y los cachés (TEST-14).
@@ -37,12 +46,13 @@ delete process.env.ARCLI_ASCII;
 delete process.env.TERM;
 delete process.env.npm_config_user_agent;
 
-// Antes de cualquier test: si la config o los tickets se resuelven fuera del temporal, la suite falla aca. Import
+// Antes de cualquier test: si la config, los tickets o `~` se resuelven fuera del temporal, la suite falla aca. Import
 // dinamico y resetModules para que los `vi.mock` de config.service de cada archivo de tests sigan aplicando.
 const { dataDirectory } = await import('../cli/data-directory');
 const { resolveConfigLocation } = await import('../modules/config/config.service');
+const { expandTypedPath } = await import('../lib/paths/dropped-path');
 
-assertConfigIsolated(home, resolveConfigLocation({ cwd: dataDirectory() }));
+assertConfigIsolated(home, { ...resolveConfigLocation({ cwd: dataDirectory() }), '~': expandTypedPath('~') });
 vi.resetModules();
 
 afterAll(() => {

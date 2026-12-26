@@ -9,13 +9,9 @@ import { describeInvalidCbu, parseCbu } from '../../lib/identity/cbu';
 import { describeInvalidCbuAlias, parseCbuAlias } from '../../lib/identity/cbu-alias';
 import { parseCuit } from '../../lib/identity/cuit';
 import { normalizeEmail } from '../../lib/identity/email';
-import {
-  amountFlagReason,
-  EXCHANGE_RATE_DECIMALS,
-  parseArgentineAmount,
-  SPACED_AMOUNT_REASON,
-} from '../../lib/numbers/argentine-amount';
+import { amountFlagReason, EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { parseStrictInteger } from '../../lib/numbers/strict-integer';
+import { expandTypedPath } from '../../lib/paths/dropped-path';
 import { looksLikePastedPem, PASTED_PEM } from '../../lib/security/pasted-pem';
 import { readPemFile } from '../../lib/security/pem';
 import { toSingleLine } from '../../lib/text/single-line';
@@ -193,15 +189,9 @@ function parseRecentCount(value: string): number {
 function parsePositiveAmount(value: string, displayKey?: string): number {
   const result = parseArgentineAmount(value);
 
-  if (!result.ok && result.reason === SPACED_AMOUNT_REASON) {
+  if (!result.ok) {
     throw new InputValidationError(
       `${subjectOf(displayKey)} no acepta "${value}": ${amountFlagReason(result.reason)}.`,
-    );
-  }
-
-  if (!result.ok || result.value <= 0) {
-    throw new InputValidationError(
-      `${subjectOf(displayKey)} no acepta "${value}": tiene que ser un importe en pesos mayor a cero, por ejemplo 30.000.000.`,
     );
   }
 
@@ -218,9 +208,13 @@ function parseExchangeRate(value: string): number {
   return result.value;
 }
 
-// Ruta absoluta, como pdfCarpeta: una relativa dependeria de la carpeta desde donde se corre arcli.
+/** Una ruta, absoluta: una relativa dependeria de la carpeta desde donde se corre arcli. */
+function parsePath(value: string, displayKey?: string): string {
+  return resolve(expandTypedPath(parseNonEmptyString(value, displayKey)));
+}
+
 function parsePemPath(value: string, label: 'certificado' | 'clave privada', files: LocalFiles): string {
-  const path = resolve(parseNonEmptyString(value));
+  const path = parsePath(value);
 
   // Un archivo que existe es una ruta, se llame como se llame.
   if (!files.exists(path) && looksLikePastedPem(value)) {
@@ -234,17 +228,25 @@ function parsePemPath(value: string, label: 'certificado' | 'clave privada', fil
 
 // La fecha de inicio de actividades es vieja: se pide con anio para no completarla con el actual.
 function parseFullDate(value: string): string {
-  const date = parseFullArgentineDateAsArcaDate(value);
+  const invalid = new InputValidationError(`La fecha "${value}" no es válida. Usá D/MM/YYYY, por ejemplo 1/03/2020.`);
+  let date: string | undefined;
+
+  try {
+    date = parseFullArgentineDateAsArcaDate(value);
+  } catch (error) {
+    // Un día que no existe: el error de las otras fechas ofrece `hoy` o un día sin año, que acá no van.
+    throw error instanceof InputValidationError ? invalid : error;
+  }
 
   if (!date) {
-    throw new InputValidationError(`La fecha "${value}" no es válida. Usá D/MM/YYYY, por ejemplo 1/03/2020.`);
+    throw invalid;
   }
 
   return date;
 }
 
 function parseExistingFile(value: string, label: string, files: LocalFiles): string {
-  const path = resolve(parseNonEmptyString(value));
+  const path = parsePath(value);
 
   if (!files.exists(path)) {
     throw new InputValidationError(`No se encontró ${label} en "${path}".`);
@@ -309,7 +311,7 @@ function parseEmail(value: string, displayKey?: string): string {
 
 /** El error no repite lo escrito: si alguien puso la contraseña en vez de la ruta, no puede quedar en la pantalla. */
 function parsePasswordFile(value: string, files: LocalFiles): string {
-  const path = resolve(parseNonEmptyString(value));
+  const path = parsePath(value);
 
   if (!files.exists(path)) {
     throw new InputValidationError(
@@ -396,7 +398,7 @@ export function parseConfigValue(
     case 'pdf':
       return parseChoice(arcliPdfModeSchema, value, displayKey);
     case 'pdfCarpeta':
-      return resolve(parseNonEmptyString(value, displayKey));
+      return parsePath(value, displayKey);
     case 'pdfNavegador':
       return parseExistingFile(value, 'el navegador', files);
     case 'puntoVentaPorDefecto':
@@ -405,7 +407,7 @@ export function parseConfigValue(
     case 'tema':
       return requireThemeName(value);
     case 'ticketPath':
-      return resolve(parseNonEmptyString(value, displayKey));
+      return parsePath(value, displayKey);
     case 'cert.produccion':
     case 'cert.testing':
     case 'exportacion.cert.produccion':
