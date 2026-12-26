@@ -219,7 +219,7 @@ export function createIssuersHelp(): string {
       'Cómo funciona',
       compactList([
         'Cada CUIT tiene su configuración, sus certificados, sus comprobantes, sus clientes y sus ítems.',
-        'El que está en uso es con el que facturás. `usar` lo cambia en todas las terminales.',
+        'El que está en uso es con el que facturás. `usar` lo cambia; lo que ya está abierto sigue con el anterior.',
         'Para un solo comando, `--emisor <alias|CUIT>`; para una terminal, la variable ARCLI_EMISOR.',
         '`eliminar` pregunta si conservar los datos. Sin terminal o con --json hay que decirlo con un flag.',
       ]),

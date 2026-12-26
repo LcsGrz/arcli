@@ -86,11 +86,7 @@ export class IssuerConfigStore implements ConfigStore {
 
         // La carpeta es de ese CUIT: con otro adentro, sus comprobantes y su config quedarían mezclados.
         if (next.cuit !== issuer.cuit) {
-          throw new InputValidationError(
-            `Con varios CUIT configurados, el de cada configuración no se cambia ni se borra: esta es la de ${formatCuit(issuer.cuit)}.`,
-            undefined,
-            'Para sumar otro CUIT, usá `arcli emisores agregar <CUIT>`; para trabajar con otro de los configurados, `--emisor <alias|CUIT>`.',
-          );
+          throw fixedCuitError(issuer.cuit, this.selection.hasOthers === true);
         }
 
         nextRoot = changed(withUserSettings(root, next), root);
@@ -131,6 +127,21 @@ export class IssuerConfigStore implements ConfigStore {
 
     return { cuit, store };
   }
+}
+
+/** También con uno solo, si antes hubo más: lo guardado con ese CUIT sigue en su carpeta. */
+function fixedCuitError(cuit: string, hasOthers: boolean): InputValidationError {
+  return hasOthers
+    ? new InputValidationError(
+        `Con varios CUIT configurados, el de cada configuración no se cambia ni se borra: esta es la de ${formatCuit(cuit)}.`,
+        undefined,
+        'Para sumar otro CUIT, usá `arcli emisores agregar <CUIT>`; para trabajar con otro de los configurados, `--emisor <alias|CUIT>`.',
+      )
+    : new InputValidationError(
+        `El CUIT ${formatCuit(cuit)} no se cambia ni se borra: su configuración y sus comprobantes están guardados con él.`,
+        undefined,
+        'Para facturar con otro, sumalo con `arcli emisores agregar <CUIT>` y elegilo con `arcli emisores usar <CUIT>`.',
+      );
 }
 
 /** El config.json de la raíz. Ilegible y con la lista de CUIT, dice cómo rehacerla. */

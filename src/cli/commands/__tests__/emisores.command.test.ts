@@ -129,6 +129,18 @@ describe('agregar, usar y ver', () => {
   });
 });
 
+describe('certificados de otro CUIT', () => {
+  it('los pasos de `certificado generar` llevan --emisor, solo con varios CUIT', async () => {
+    expect(seen(await run('certificado', 'generar', '--testing'))).toContain('Cargalo: `arcli certificado importar');
+
+    await run('emisores', 'agregar', ESTUDIO);
+
+    expect(seen(await run('certificado', 'generar', '--testing', '--emisor', ESTUDIO))).toContain(
+      `Cargalo: \`arcli certificado --emisor ${ESTUDIO} importar`,
+    );
+  });
+});
+
 describe('eliminar', () => {
   beforeEach(async () => {
     await run('emisores', 'agregar', ESTUDIO, '--alias', 'estudio');
@@ -192,6 +204,69 @@ describe('eliminar', () => {
     expect(existsSync(outside)).toBe(true);
     expect(existsSync(inFolder('datos', ANA, 'config.json'))).toBe(true);
     expect(await jsonOf()).toMatchObject({ conDatosGuardados: [], emisores: [{ cuit: ANA }] });
+  });
+
+  it('si lo que ya estaba abierto sigue con el anterior, `usar` lo dice', async () => {
+    const changed = seen(await run('emisores', 'usar', 'estudio'));
+
+    expect(changed).toMatch(/ya estaba abierto.*sigue con el anterior/);
+    expect(changed).toContain('programa de IA');
+    expect(seen(await run('emisores', 'usar', 'estudio'))).not.toContain('sigue con el anterior');
+  });
+
+  it('conservar los datos con comprobantes pendientes avisa cuántos y dónde, y no frena', async () => {
+    await run('emisores', 'usar', 'estudio');
+    await sent(invoice(41), { environment: 'produccion' });
+    await sent(invoice(42), { environment: 'produccion' });
+    await sent(invoice(43), { environment: 'testing' });
+
+    const { avisos, datos } = await jsonOf('eliminar', ANA, '--conservar-datos');
+
+    expect(datos).toBe('conservados');
+    expect(avisos).toEqual([expect.stringMatching(/2 comprobantes pendientes en producción y 1 en testing/)]);
+    expect((avisos as string[])[0]).toContain(`arcli emisores agregar ${ANA}`);
+
+    // Ya sacado, `arcli pendientes --emisor` no anda: hay que agregarlo de nuevo.
+    const { sugerencia } = await failsWith(/2 comprobantes pendientes/, 'eliminar', ANA, '--con-datos');
+
+    expect(sugerencia).toContain(`arcli emisores agregar ${ANA}`);
+    expect(sugerencia).not.toContain('--conservar-datos');
+    await run('emisores', 'agregar', ANA);
+    expect(seen(await run('emisores', 'eliminar', ANA, '--conservar-datos'))).toContain('2 comprobantes pendientes');
+  });
+
+  it('sin pendientes, conservar los datos no avisa nada', async () => {
+    expect(await jsonOf('eliminar', 'estudio', '--conservar-datos')).not.toHaveProperty('avisos');
+  });
+
+  it('al borrar uno ya sacado, también nombra lo que tenía afuera', async () => {
+    const outside = inFolder('mio.crt');
+
+    writeFileSync(outside, 'ficticio');
+    writeFileSync(
+      inFolder('datos', ESTUDIO, 'config.json'),
+      JSON.stringify({ cert: { testing: outside }, cuit: ESTUDIO }),
+    );
+    await run('emisores', 'eliminar', 'estudio', '--conservar-datos');
+
+    expect(await jsonOf('eliminar', ESTUDIO, '--con-datos')).toMatchObject({
+      quedan: [{ motivo: 'fuera-de-arcli', ruta: outside }],
+    });
+    expect(existsSync(outside)).toBe(true);
+  });
+
+  it('con uno solo otra vez, el error de cambiar el CUIT no habla de varios', async () => {
+    const change = () => run('config', 'establecer', 'cuit', '20333333334', '--json');
+    const several = JSON.parse((await change()).stderr) as { error: string };
+
+    await run('emisores', 'eliminar', 'estudio', '--conservar-datos');
+
+    const { error, sugerencia } = JSON.parse((await change()).stderr) as { error: string; sugerencia: string };
+
+    expect(several.error).toContain('varios CUIT');
+    expect(error).not.toContain('varios');
+    expect(error).toContain('20-11111111-2');
+    expect(sugerencia).toMatch(/arcli emisores agregar .*arcli emisores usar /);
   });
 
   it.each(['produccion', 'testing'] as const)(

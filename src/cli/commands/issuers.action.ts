@@ -7,10 +7,10 @@ import { addIssuer } from '../../modules/config/add-issuer';
 import { type ArcliConfig, MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
 import { type ConfigFiles, readRootConfig } from '../../modules/config/issuer-config-store';
 import {
-  credentialPaths,
   hasSavedData,
   type IssuerSavedData,
   missingToInvoice,
+  savedCredentialPaths,
   summarizeSavedData,
 } from '../../modules/config/issuer-summary';
 import {
@@ -28,6 +28,7 @@ import {
   formatRemovedIssuerAsText,
   formatUsedIssuerAsText,
   type IssuerDetail,
+  keptPendingsNotice,
   type ListedIssuer,
   serializeAddedIssuer,
   serializeIssuerDetail,
@@ -229,12 +230,12 @@ function findToRemove(context: IssuersContext, ref: string): { readonly issuer: 
 }
 
 /** Lo que no se borra: lo de sus carpetas que no se toca y lo que la config nombra afuera. */
-function leftFiles(scan: IssuerFilesScan, config: ArcliConfig | undefined): LeftFile[] {
+function leftFiles(scan: IssuerFilesScan, credentials: readonly string[]): LeftFile[] {
   const seen = new Set([...scan.files, ...scan.left.map(({ ruta }) => ruta)]);
 
   return [
     ...scan.left,
-    ...[...new Set(config ? credentialPaths(config) : [])]
+    ...[...new Set(credentials)]
       .filter((path) => !seen.has(path) && existsSync(path))
       .map((ruta) => ({ motivo: 'fuera-de-arcli', ruta }) as const),
   ];
@@ -313,8 +314,10 @@ export async function removeIssuerCommand(
   }
 
   if (!removesData) {
+    const { pendientes } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
+
     removeIssuer(files, issuer.cuit);
-    writeRemoved(json, { issuer, left: [] });
+    writeRemoved(json, { issuer, left: [], notices: keptPendingsNotice(issuer.cuit, pendientes) });
 
     return;
   }
@@ -327,7 +330,7 @@ export async function removeIssuerCommand(
     );
   }
 
-  const config = configIfReadable(issuer.cuit);
+  const outside = savedCredentialPaths(files, issuer.cuit);
   const scan = folders.scan(issuer.cuit, filesUsedByOthers(files, issuer.cuit));
   const data = await savedDataOf(issuer.cuit, scan, json);
 
@@ -336,12 +339,12 @@ export async function removeIssuerCommand(
     const open = data.pendientes[environment];
 
     if (open) {
-      throw new OpenPendingsError(issuer.cuit, environment, open);
+      throw new OpenPendingsError({ cuit: issuer.cuit, environment, listed, open });
     }
   }
 
   if (canAsk) {
-    writeTerminalRaw(`\n${formatIssuerRemovalAsText(issuer, data, leftFiles(scan, config))}\n`);
+    writeTerminalRaw(`\n${formatIssuerRemovalAsText(issuer, data, leftFiles(scan, outside))}\n`);
 
     const typed = await askTextStep('Para eliminarlo, escribí el CUIT:', {
       escapeLabel: 'no eliminar nada',
@@ -357,7 +360,7 @@ export async function removeIssuerCommand(
 
   const removed = await removeIssuerAndData(files, folders, issuer.cuit);
 
-  writeRemoved(json, { data, issuer, left: leftFiles(removed, config) });
+  writeRemoved(json, { data, issuer, left: leftFiles(removed, outside), notices: [] });
 }
 
 function writeRemoved(json: boolean, removed: Parameters<typeof serializeRemovedIssuer>[0]): void {

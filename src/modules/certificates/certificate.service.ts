@@ -24,6 +24,8 @@ export interface CertificateConfigPort {
     readonly set: ReadonlyArray<readonly [key: string, value: string]>;
   }): void;
   getConfig(): ArcliConfig;
+  /** Si el CUIT de la config no se puede cambiar, porque hay o hubo varios (`ConfigService.hasFixedCuit`). */
+  hasFixedCuit(): boolean;
 }
 
 export interface CertificateServiceOptions {
@@ -265,7 +267,9 @@ export class CertificateService {
       throw certificateError(
         'CERTIFICATE_CUIT_MISMATCH',
         `El certificado es del CUIT ${info.cuit ?? 'desconocido'} y la config usa el ${cuit}.`,
-        'Revisá que lo hayas bajado con la clave fiscal del CUIT configurado, o cambiá el CUIT con `arcli config establecer cuit`.',
+        this.config.hasFixedCuit()
+          ? 'Revisá que lo hayas bajado con la clave fiscal del CUIT configurado. Si es de otro de tus CUIT, repetí el comando con su `--emisor <alias|CUIT>`; si todavía no lo tenés, sumalo antes con `arcli emisores agregar <CUIT>`.'
+          : 'Revisá que lo hayas bajado con la clave fiscal del CUIT configurado, o cambiá el CUIT con `arcli config establecer cuit`.',
       );
     }
 

@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { renderJson } from '../../ui/primitives';
 import { arcaVoucherName, isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
@@ -225,5 +226,5 @@ export function exportFileName({ desde, hasta }: VoucherDateRange, format: Expor
 export function periodVouchersFile(format: ExportFormat, result: PeriodVouchers, owner: PeriodVouchersOwner): string {
   return format === 'csv'
     ? toCsv(voucherColumns('Receptor', receiverOf), result.records)
-    : `${JSON.stringify(serializePeriodVouchers(result, owner), null, 2)}\n`;
+    : `${renderJson(serializePeriodVouchers(result, owner))}\n`;
 }

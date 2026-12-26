@@ -1,5 +1,6 @@
 import boxen, { type Options as BoxenOptions, type Spacing as BoxenSpacing } from 'boxen';
 
+import { withIssuerFlags } from '../../lib/shell/issuer-flag';
 import { UI_THEME, type UiBorderStyle, type UiBorderType, type UiWidthPreset } from '../theme/theme';
 
 import { renderDivider } from './renderDivider';
@@ -88,9 +89,16 @@ function alignLines(lines: readonly string[], width: number, align: PanelAlignme
  */
 const PLAIN_CONTENT_BORDERS: ReadonlySet<UiBorderType> = new Set(['command', 'data', 'listing', 'sheet', 'ticket']);
 
+/** De esos, los que tambien muestran comandos de ARCLI: con varios CUIT llevan su `--emisor`, sin pintarlos. */
+const PLAIN_BORDERS_WITH_COMMANDS: ReadonlySet<UiBorderType> = new Set(['listing', 'sheet']);
+
 /** Las lineas del contenido, con sus comandos pintados salvo en los paneles de `PLAIN_CONTENT_BORDERS`. */
 function resolveContentLines(props: RenderPanelProps, borderType: UiBorderType): string[] {
   const lines = typeof props.content === 'string' ? props.content.split('\n') : [...props.content];
+
+  if (PLAIN_BORDERS_WITH_COMMANDS.has(borderType)) {
+    return lines.map(withIssuerFlags);
+  }
 
   if (props.codeSpansApplied || PLAIN_CONTENT_BORDERS.has(borderType)) {
     return lines;

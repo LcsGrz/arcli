@@ -229,6 +229,11 @@ export class ConfigService {
     return this.store.issuerPath ?? this.store.path;
   }
 
+  /** Si la config es la de uno de varios CUIT, también si quedó uno solo: su CUIT no se cambia. Vale para la última lectura. */
+  public hasFixedCuit(): boolean {
+    return this.store.issuerPath !== undefined;
+  }
+
   public getDefaultTicketPath(): string {
     return defaultTicketPathFor(this.store.path);
   }

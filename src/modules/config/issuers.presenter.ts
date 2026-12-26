@@ -1,5 +1,6 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { tildePath } from '../../lib/paths/mask-path';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import {
   attentionNoticesPanel,
   attentionPanel,
@@ -49,7 +50,7 @@ interface IssuerDetailJson extends IssuerJson {
   readonly puntoVenta: number | null;
 }
 
-interface RemovedIssuerJson extends Pick<IssuerJson, 'alias' | 'cuit'> {
+interface RemovedIssuerJson extends NoticesJson, Pick<IssuerJson, 'alias' | 'cuit'> {
   readonly datos: 'conservados' | 'eliminados';
   readonly eliminado: IssuerSavedData | null;
   readonly quedan: readonly LeftFile[];
@@ -222,7 +223,13 @@ export const serializeAddedIssuer = (
 export const formatUsedIssuerAsText = (issuer: Issuer, changed: boolean, notices: readonly string[]): string =>
   [
     changed
-      ? noticePanel(`Ahora facturás con ${issuerLabel(issuer)}, en todas las terminales.`, 'success')
+      ? [
+          noticePanel(`Ahora facturás con ${issuerLabel(issuer)}.`, 'success'),
+          noticePanel(
+            'Lo que ya estaba abierto (el asistente o un programa de IA) sigue con el anterior: cerralo y volvé a abrirlo.',
+            'info',
+          ),
+        ].join('\n\n')
       : noticePanel(`${issuerLabel(issuer)} ya es el que está en uso.`, 'muted'),
     ...noticesPanels(notices),
   ].join('\n\n');
@@ -276,14 +283,42 @@ export interface RemovedIssuer {
   readonly data?: IssuerSavedData;
   readonly issuer: Issuer;
   readonly left: readonly LeftFile[];
+  readonly notices: readonly string[];
 }
 
-export function formatRemovedIssuerAsText({ data, issuer, left }: RemovedIssuer): string {
+/** Con los datos conservados, los comprobantes pendientes quedan sin que nadie los mire. */
+export function keptPendingsNotice(cuit: string, { produccion, testing }: IssuerSavedData['pendientes']): string[] {
+  const environments = [
+    ...(produccion ? [{ count: produccion, name: 'producción' }] : []),
+    ...(testing ? [{ count: testing, name: 'testing' }] : []),
+  ];
+  const [first] = environments;
+
+  if (!first) {
+    return [];
+  }
+
+  const isOne = environments.length === 1 && first.count === 1;
+  const counts = environments.map(({ count, name }, index) =>
+    index === 0
+      ? `${count} ${count === 1 ? 'comprobante pendiente' : 'comprobantes pendientes'} en ${name}`
+      : `${count} en ${name}`,
+  );
+
+  return [
+    `Ese CUIT tiene ${joinWithAnd(counts)}. ${isOne ? 'Puede estar emitido o no, y ARCLI ya no te lo va a recordar' : 'Pueden estar emitidos o no, y ARCLI ya no te los va a recordar'}. Para ${isOne ? 'resolverlo' : 'resolverlos'}, volvé a agregarlo con \`arcli emisores agregar ${cuit}\`.`,
+  ];
+}
+
+export function formatRemovedIssuerAsText({ data, issuer, left, notices }: RemovedIssuer): string {
   if (!data) {
-    return noticePanel(
-      `${issuerLabel(issuer)} ya no está configurado. Sus datos siguen guardados: vuelven con \`arcli emisores agregar ${issuer.cuit}\`.`,
-      'success',
-    );
+    return [
+      noticePanel(
+        `${issuerLabel(issuer)} ya no está configurado. Sus datos siguen guardados: vuelven con \`arcli emisores agregar ${issuer.cuit}\`.`,
+        'success',
+      ),
+      ...noticesPanels(notices),
+    ].join('\n\n');
   }
 
   return [
@@ -292,10 +327,11 @@ export function formatRemovedIssuerAsText({ data, issuer, left }: RemovedIssuer)
   ].join('\n\n');
 }
 
-export const serializeRemovedIssuer = ({ data, issuer, left }: RemovedIssuer): RemovedIssuerJson => ({
+export const serializeRemovedIssuer = ({ data, issuer, left, notices }: RemovedIssuer): RemovedIssuerJson => ({
   alias: issuer.alias ?? null,
   cuit: issuer.cuit,
   datos: data ? 'eliminados' : 'conservados',
   eliminado: data ?? null,
   quedan: left,
+  ...withNotices(notices),
 });

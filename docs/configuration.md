@@ -55,7 +55,7 @@ Con varios, la config se reparte:
 | `config.json`              | Lo tuyo, igual con cualquier CUIT: `tema`, `filasPorLista`, `json`, `bruto`, `copias` y `asistente.*`. También la lista (`emisores`) y cuál está en uso (`emisorEnUso`) |
 | `datos/<CUIT>/config.json` | Todo lo demás: `entorno`, `puntoVenta`, certificados, cuentas, `emisor.*`, lo que se usa al facturar, `emitir`, `exportacion.*`, `monotributo.tope`, `pdf*` y `email.*` |
 
-`arcli config` las muestra juntas y `arcli config establecer` y `eliminar` guardan cada clave donde va. `arcli config ruta` da la del CUIT elegido. El `cuit` de cada una no se cambia ni se borra. La contraseña que guarda `arcli email configurar` también es de cada CUIT (`datos/<CUIT>/email.clave`).
+`arcli config` las muestra juntas y `arcli config establecer` y `eliminar` guardan cada clave donde va. `arcli config ruta` da la del CUIT elegido. El `cuit` de cada una no se cambia ni se borra, tampoco si después queda uno solo: para usar otro, sumalo con `arcli emisores agregar` y elegilo con `arcli emisores usar`. La contraseña que guarda `arcli email configurar` también es de cada CUIT (`datos/<CUIT>/email.clave`).
 
 **Con cuál se trabaja**, en este orden:
 
@@ -63,7 +63,7 @@ Con varios, la config se reparte:
 2. la variable `ARCLI_EMISOR`
 3. el que está en uso
 
-Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen hasta el final con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso.
+Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen hasta el final con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso: para pasarlos al nuevo, cerralos y volvé a abrirlos.
 
 **Al sumar el segundo**, ARCLI copia el `config.json` como estaba a `config.antes-de-varios-cuit.json`, al lado, y después lo separa. Es todo o nada: si se corta, queda el `config.json` de antes.
 
@@ -73,7 +73,7 @@ Con más de un CUIT, los comandos que ARCLI te muestra para copiar llevan `--emi
 
 `arcli emisores eliminar <alias|CUIT>` pregunta qué hacer con sus datos. Sin terminal o con `--json` hay que decirlo con un flag. El que está en uso no se elimina: primero elegí otro con `arcli emisores usar`.
 
-- **Conservarlos** (`--conservar-datos`): sale de la lista y no se borra ningún archivo. Con `arcli emisores agregar <CUIT>` vuelve con su configuración, sus certificados y todo lo guardado; el alias se elige de nuevo.
+- **Conservarlos** (`--conservar-datos`): sale de la lista y no se borra ningún archivo. Con `arcli emisores agregar <CUIT>` vuelve con su configuración, sus certificados y todo lo guardado; el alias se elige de nuevo. Si tiene comprobantes pendientes, avisa cuántos y en qué entorno: se resuelven agregándolo de nuevo.
 - **Borrarlos** (`--con-datos`): muestra cuánto se pierde y pide escribir el CUIT; sin terminal o con `--json`, el comando tiene que llevar el CUIT y no el alias. No se puede deshacer. Si hay un comprobante pendiente sin resolver, en testing o en producción, no se borra nada.
 
 | Se borra con `--con-datos`                                                                                             | No se borra                                                                                                                       |

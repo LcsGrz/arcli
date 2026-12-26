@@ -22,7 +22,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 const CUIT = '20123456786';
 const directories: string[] = [];
 
-function setup(overrides: Partial<ArcliConfig> = {}) {
+function setup(overrides: Partial<ArcliConfig> = {}, fixedCuit = false) {
   const root = mkdtempSync(join(tmpdir(), 'arcli-certificados-'));
 
   directories.push(root);
@@ -57,6 +57,7 @@ function setup(overrides: Partial<ArcliConfig> = {}) {
       readonly set: ReadonlyArray<readonly [string, string]>;
     }) => save(set),
     getConfig: () => config,
+    hasFixedCuit: () => fixedCuit,
   };
   const service = new CertificateService({
     certificatesRoot: root,
@@ -158,6 +159,26 @@ describe('CertificateService', () => {
     );
     expect(config().cert.testing).toBe('/otra/carpeta/cert.crt');
     expect(service.import({ content: certificate, replace: true }).replaced).toBe(true);
+  });
+
+  it.each([
+    [false, /cambiá el CUIT con `arcli config establecer cuit`/, /emisores/],
+    [true, /`--emisor <alias\|CUIT>`.*`arcli emisores agregar <CUIT>`/, /config establecer cuit/],
+  ])('another CUIT, with the configured one fixed: %s', (fixed, suggestion, other) => {
+    const { service } = setup({}, fixed);
+    let error: unknown;
+
+    try {
+      service.import({ content: signWithOtherCuit() });
+    } catch (cause) {
+      error = cause;
+    }
+
+    expect(error).toMatchObject({
+      code: 'CERTIFICATE_CUIT_MISMATCH',
+      suggestion: expect.stringMatching(suggestion) as string,
+    });
+    expect((error as { suggestion: string }).suggestion).not.toMatch(other);
   });
 
   it.each([

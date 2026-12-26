@@ -32,7 +32,7 @@ export function registerIssuersCommand(program: Command): void {
     issuersCommand
       .command('usar')
       .argument('<emisor>', ISSUER_ARGUMENT)
-      .description('elegir con cuál facturar de ahora en más, en todas las terminales'),
+      .description('elegir con cuál facturar de ahora en más; lo que ya está abierto sigue con el anterior'),
   ).action(async (ref: string, _options: unknown, command: Command) =>
     (await import('./issuers.action')).useIssuerCommand(ref, command),
   );

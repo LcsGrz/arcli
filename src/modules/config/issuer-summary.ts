@@ -2,7 +2,8 @@ import { withIssuerFlag } from '../../lib/shell/issuer-flag';
 import type { LocalDataStatus } from '../local-data/local-data-status';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
-import type { ArcliConfig, ArcliEnvironment } from './config.schemas';
+import { type ArcliConfig, arcliConfigSchema, type ArcliEnvironment } from './config.schemas';
+import type { ConfigFiles } from './issuer-config-store';
 import type { IssuerFilesScan } from './remove-issuer';
 
 type ByEnvironment = Readonly<Record<ArcliEnvironment, number | null>>;
@@ -92,10 +93,27 @@ export function missingToInvoice(config: ArcliConfig, issuer: string | undefined
   );
 }
 
-/** Los archivos que nombra la config y no están en las carpetas de ARCLI: son de la persona y no se borran. */
-export function credentialPaths({ cert, email, exportacion, key }: ArcliConfig): string[] {
-  return [cert, key, exportacion?.cert, exportacion?.key]
-    .flatMap((pair) => [pair?.produccion, pair?.testing])
-    .concat(email?.claveArchivo)
-    .filter((path) => path !== undefined);
+const credentialsSchema = arcliConfigSchema.pick({ cert: true, email: true, exportacion: true, key: true });
+
+/**
+ * Los certificados, claves y contraseñas que nombra la config de un CUIT, para decir cuáles son de la persona y no se
+ * borran. Se lee la de su carpeta, porque puede no estar más en la lista; si no se puede leer, no nombra ninguno.
+ */
+export function savedCredentialPaths(files: ConfigFiles, cuit: string): string[] {
+  let saved: unknown;
+
+  try {
+    saved = files.issuer(cuit).read();
+  } catch {
+    return [];
+  }
+
+  const { data } = credentialsSchema.safeParse(saved);
+
+  return data === undefined
+    ? []
+    : [data.cert, data.key, data.exportacion?.cert, data.exportacion?.key]
+        .flatMap((pair) => [pair?.produccion, pair?.testing])
+        .concat(data.email?.claveArchivo)
+        .filter((path) => path !== undefined);
 }

@@ -4,7 +4,7 @@ import { setCommandIssuer } from '../../lib/shell/issuer-flag';
 import { EXPORT_VOUCHER_KINDS } from '../../modules/catalog/export-kinds';
 import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { copyToClipboard } from '../../services/clipboard/clipboard';
-import { commandPanel, noticePanel, renderJson, stripAnsi } from '../../ui';
+import { commandPanel, listingPanel, noticePanel, renderJson, sheetPanel, stripAnsi, ticketPanel } from '../../ui';
 import { copyCommandKey } from '../interactive/copy-command-key';
 import { answer } from '../mcp/mcp-answer';
 
@@ -15,9 +15,12 @@ const CUIT = '30709965812';
 const KINDS = [...Object.values(VOUCHER_KIND_MAP), ...EXPORT_VOUCHER_KINDS].map(({ shortcut }) => shortcut);
 const COMMANDS = [...KINDS, 'pendientes reintentar', 'pdf generar', 'email enviar', 'clientes ver'];
 
+const flat = (panel: string) => stripAnsi(panel).replace(/\s+/g, ' ');
 const OUTPUTS: ReadonlyArray<readonly [string, (command: string) => string]> = [
   ['la pantalla de "Esto equivale a:"', (command) => stripAnsi(commandPanel('Esto equivale a:', command))],
   ['un aviso', (command) => stripAnsi(noticePanel(`\`${command}\``, 'muted')).replace(/\s+/g, ' ')],
+  ['una ficha', (command) => flat(sheetPanel('Ficha', [`Cargalo: \`${command}\``]))],
+  ['un listado', (command) => flat(listingPanel('Lista', [`Seguí con \`${command}\``]))],
   [
     'el portapapeles',
     (command) => {
@@ -41,4 +44,10 @@ describe.each(OUTPUTS)('%s', (_name, show) => {
     setCommandIssuer(() => CUIT);
     expect(show(`arcli ${name} 7`)).toContain(['arcli', command, '--emisor', CUIT, ...rest].join(' '));
   });
+});
+
+it('en el comprobante no: ahí la descripción es la que se manda a ARCA', () => {
+  setCommandIssuer(() => CUIT);
+
+  expect(flat(ticketPanel('Factura C', ['Descripción: `arcli fc`']))).toContain('Descripción: `arcli fc`');
 });

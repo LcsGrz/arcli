@@ -1533,7 +1533,7 @@ En `datos`, `null` es que esa base no se pudo leer. `pendientes` cuenta los que 
 }
 ```
 
-Con `--con-datos`, `datos` es `eliminados`, `eliminado` trae lo que se borró (como `datos` de `ver`) y `quedan`, cada archivo que no se borró: `{ "motivo", "ruta" }`, con `motivo` `fuera-de-arcli`, `enlace`, `lo-usa-otro-cuit`, `no-reconocido` o `copia-de-la-config`.
+Con `--con-datos`, `datos` es `eliminados`, `eliminado` trae lo que se borró (como `datos` de `ver`) y `quedan`, cada archivo que no se borró: `{ "motivo", "ruta" }`, con `motivo` `fuera-de-arcli`, `enlace`, `lo-usa-otro-cuit`, `no-reconocido` o `copia-de-la-config`. Si se conservan los datos y quedan comprobantes pendientes, se suma `avisos`, con cuántos hay en cada entorno.
 
 ## Temas de colores (`temas`)
 

@@ -43,6 +43,9 @@ export interface IssuerFolders {
 const configuredIn = (root: StoredConfig, files: ConfigFiles): SavedIssuers | undefined =>
   configuredIssuers(root, files.root.path);
 
+const isConfigured = (root: StoredConfig, files: ConfigFiles, cuit: string): boolean =>
+  configuredIn(root, files)?.issuers.some((issuer) => issuer.cuit === cuit) ?? false;
+
 /** El que está en uso no se saca: sin elegir otro, el próximo comando facturaría con cualquiera. */
 export function assertNotInUse({ inUse, issuers }: SavedIssuers, issuer: Issuer): void {
   if (issuer.cuit !== inUse) {
@@ -108,13 +111,26 @@ export function filesUsedByOthers(files: ConfigFiles, cuit: string): string[] {
 
 /** Con un comprobante sin resolver no se borra nada: puede estar emitido, y lo único que lo dice es lo guardado. */
 export class OpenPendingsError extends InputValidationError {
-  public constructor(cuit: string, environment: ArcliEnvironment, open: number) {
+  public constructor({
+    cuit,
+    environment,
+    listed,
+    open,
+  }: {
+    readonly cuit: string;
+    readonly environment: ArcliEnvironment;
+    /** Si sigue configurado: uno ya sacado no se puede elegir con `--emisor`. */
+    readonly listed: boolean;
+    readonly open: number;
+  }) {
     const command = withIssuerFlag(`arcli pendientes --${environment}`, cuit);
 
     super(
       `${open === 1 ? 'Hay un comprobante pendiente' : `Hay ${open} comprobantes pendientes`} de ese CUIT en ${environment === 'produccion' ? 'producción' : 'testing'}: no se borró nada.`,
       undefined,
-      `Resolvelos primero: los ves con \`${command}\`. Si solo querés dejar de usar el CUIT, elegí \`--conservar-datos\`.`,
+      listed
+        ? `Resolvelos primero: los ves con \`${command}\`. Si solo querés dejar de usar el CUIT, elegí \`--conservar-datos\`.`
+        : `Para resolverlos, volvé a agregar el CUIT con \`arcli emisores agregar ${cuit}\`: después los ves con \`${command}\`.`,
     );
     this.name = 'OpenPendingsError';
   }
@@ -156,7 +172,7 @@ export async function removeIssuerAndData(
 
     removeIssuer(files, cuit);
     files.root.update((root) => {
-      if (configuredIn(root, files)?.issuers.some((issuer) => issuer.cuit === cuit)) {
+      if (isConfigured(root, files, cuit)) {
         throw new InputValidationError('Ese CUIT se volvió a agregar mientras se eliminaba: no se borró nada.');
       }
 
@@ -181,7 +197,12 @@ export async function removeIssuerAndData(
       });
 
       if ('open' in result) {
-        throw new OpenPendingsError(cuit, environment, result.open);
+        throw new OpenPendingsError({
+          cuit,
+          environment,
+          listed: isConfigured(files.root.read(), files, cuit),
+          open: result.open,
+        });
       }
 
       return result.done;
