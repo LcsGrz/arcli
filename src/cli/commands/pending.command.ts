@@ -47,7 +47,10 @@ export function registerPendingsCommand(program: Command): void {
     ),
   )
     .option('--emitir', 'emitir sin preguntar (sin terminal o con --json, hace falta)')
-    .option('--fecha <fecha>', 'fecha para los que tienen una que ARCA ya no acepta, como hoy o DD/MM/AAAA')
+    .option(
+      '--fecha <fecha>',
+      'fecha para los que tienen una que ARCA ya no acepta; acepta D, D/M, D/M/YY o D/M/YYYY con - o /, hoy, ayer, mañana, +N o -N (días desde hoy)',
+    )
     .option('--es-otra-venta', 'emitir con un número nuevo uno que ARCA puede tener ya emitido (con un solo id)')
     .addHelpText('after', createRetryPendingsHelp())
     .action(async (ids: string[], options: RetryPendingsOptions, command: Command) =>

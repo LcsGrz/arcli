@@ -191,6 +191,11 @@ describe('arcli __completar sin candidatos', () => {
     expect(await complete('fa', '--alicuota', '10')).toContain('10.5');
     expect(await complete('ncc', '--ac', 'fc')).toEqual(['fc']);
   });
+
+  it('completa las palabras de `--periodo`; en libro-iva, la de un mes cerrado', async () => {
+    expect(await complete('comprobantes', '--periodo', 'mes')).toEqual(['mes', 'mes-pasado']);
+    expect(await complete('libro-iva', '--periodo', '')).toEqual(['mes-pasado']);
+  });
 });
 
 describe('arcli __completar: las E y el comprobante asociado', () => {

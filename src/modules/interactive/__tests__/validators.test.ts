@@ -132,6 +132,8 @@ describe('lo que una persona tipea mal', () => {
     const fc = getVoucherKindByShortcut('fc')!;
 
     expect(validateBillingDate('hoy', 'productos', fc, now)).toBe(true);
+    expect(validateBillingDate('mañana', 'productos', fc, now)).toBe(true);
+    expect(validateBillingDate('+1', 'productos', fc, now)).toBe(true);
     expect(validateBillingDate('-5', 'productos', fc, now)).toBe(true);
     expect(validateBillingDate('-6', 'productos', fc, now)).toEqual(expect.any(String));
     expect(validateExportVoucherDate('ayer', 2, now)).toBe(true);

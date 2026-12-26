@@ -130,6 +130,7 @@ function classify(names: Readonly<Partial<Record<Classification, string>>>): Rea
   );
 }
 
+// `--item` tiene su lector: en la E, el precio de un descuento o una seña es negativo, que `amountOption` no acepta.
 const OPTIONS = classify({
   'CUIT del país': '--cuit-pais',
   cuit: '--cuit --cuil --acuit',
@@ -161,8 +162,9 @@ const OPTIONS_OF_COMMAND: Readonly<Record<string, Classification>> = {
 
 const ARGUMENTS = classify({
   cuit: 'cuit',
+  entero: 'numero',
   propio: `
-    alias cbu clave cliente comprobante copia cuenta descripcion emisor id item items letra moneda numero
+    alias cbu clave cliente comprobante copia cuenta descripcion emisor id item items letra moneda
     porcentaje shell tabla tema texto tipo valor`,
   ruta: 'archivo ruta',
 });
@@ -199,8 +201,7 @@ const CONFIG_KEYS: Readonly<Record<ConfigPublicKey, Classification>> = {
   'emisor.razonSocial': OWN,
   emitir: OWN,
   entorno: OWN,
-  // Dice "un entero positivo válido", como `puntoVenta`: los mismos valores, con el texto de las claves de config.
-  'exportacion.actividad': OWN,
+  'exportacion.actividad': 'entero',
   'exportacion.cert.produccion': 'ruta',
   'exportacion.cert.testing': 'ruta',
   'exportacion.key.produccion': 'ruta',
@@ -215,10 +216,16 @@ const CONFIG_KEYS: Readonly<Record<ConfigPublicKey, Classification>> = {
   pdf: OWN,
   pdfCarpeta: 'ruta',
   pdfNavegador: 'ruta',
-  puntoVenta: OWN,
+  puntoVenta: 'entero',
   tema: OWN,
   ticketPath: 'ruta',
   verificarFce: OWN,
+};
+
+/** Los mismos valores, con el texto de las claves de config. */
+const REASON_OF_PLACE: Readonly<Record<string, string>> = {
+  'config establecer exportacion.actividad': 'tiene que ser un entero positivo',
+  'config establecer puntoVenta': 'tiene que ser un entero positivo',
 };
 
 /** Lo que un comando acepta distinto a propósito, con el motivo: el valor que en el resto no va. */
@@ -232,6 +239,40 @@ const ACCEPTED_ANYWAY: Readonly<Record<string, readonly [value: string, why: str
 const READ_LATER: Readonly<Record<string, readonly [value: string, why: string]>> = {
   'nde --fecha': ['31/02/2026', 'en una nota E se lee después del asociado, que sale de ARCA'],
 };
+
+/**
+ * Los errores de después de leer el dato: con uno de estos, el valor vale. Cualquier otro en un valor que tiene que
+ * valer hace fallar el test, también uno nuevo: si es de otro control, se suma acá.
+ */
+const LATER_ERRORS: readonly RegExp[] = [
+  // El certificado ficticio: era el turno de ARCA.
+  /^Invalid PEM formatted message/,
+  // Contra lo guardado.
+  /^Ya hay un cliente /,
+  /^No hay un (cliente|ítem) guardado con /,
+  /^Todavía no guardaste ítems/,
+  /^El CUIT .* ya está configurado/,
+  // Contra otra fecha.
+  /^`--desde` \(.*\) es posterior a /,
+  /^La fecha de inicio de servicio no puede ser posterior a la fecha de fin/,
+  /^El vencimiento de pago \(.*\) no puede ser anterior al /,
+  /^La fecha de pago \(.*\) no puede ser anterior a la del comprobante /,
+  /^La fecha del comprobante asociado \(.*\) no puede ser posterior a /,
+  /^En el período asociado, `--periodo-desde` no puede ser posterior a /,
+  /^El período asociado no puede terminar después de /,
+  /^\S+ de \d{4} todavía no terminó/,
+  // Contra el resto de la venta.
+  /^El receptor no puede ser el mismo CUIT que emite/,
+  /^La .* no usa comprobante asociado/,
+  /^La .* no discrimina IVA ni importes exentos o no gravados/,
+  /^En pesos la cotización tiene que ser 1/,
+  /^La suma de los ítems \(.*\) no coincide con `--monto`/,
+  /^Usá `--ac` o `--at` para identificar el comprobante asociado/,
+  /^El comprobante asociado de una nota E tiene que ser otro comprobante E/,
+  /son el mismo dato y llegaron con valores distintos/,
+  // Contra lo que falta.
+  /^Falta el punto de venta/,
+];
 
 /** Los flags de las notas en una factura: el comando los rechaza por eso, antes de leer el dato. */
 const NOTES_ONLY = /^--(periodo-(desde|hasta)|p[dh]|afecha)$/;
@@ -298,28 +339,30 @@ function parserOf({ parseArg }: Argument | Option): Place['parse'] {
 const takesValue = (option: Option) => option.required || option.optional;
 
 /**
- * Las opciones y los argumentos de todos los comandos. Las opciones, una vez por juego: `fa`, `fb` y `fc` registran las
- * mismas, y las familias (`factura`), las de `fc` y `fe`. Primero `fc` y `ncc`, que aceptan cualquier receptor.
+ * Los comandos que registran sus opciones con la misma función que otro: solo se prueban las que ese no tiene. Va
+ * escrita: un comando nuevo se prueba entero, aunque sus opciones se llamen igual.
  */
+const SAME_OPTIONS_AS: ReadonlyMap<string, readonly string[]> = new Map<string, readonly string[]>([
+  ...'fa fb fcea fceb fcec ra rb rc'.split(' ').map((name) => [name, ['fc']] as const),
+  ...'nca ncb ncea nceb ncec nda ndb ndc ndea ndeb ndec'.split(' ').map((name) => [name, ['ncc']] as const),
+  ['nce', ['nde']],
+  ...'factura factura-credito-electronica recibo'.split(' ').map((name) => [name, ['fc', 'fe']] as const),
+  ...'nota-credito nota-debito nota-credito-electronica nota-debito-electronica'
+    .split(' ')
+    .map((name) => [name, ['ncc', 'nde']] as const),
+]);
+
+/** Las opciones y los argumentos de todos los comandos. */
 function placesOf(program: Command): Place[] {
-  const seen = new Set<string>();
-  /** Si ese juego de opciones ya estaba; si no, queda anotado. */
-  const isRepeated = (options: readonly Option[]) => {
-    const key = JSON.stringify(options.map(({ description, flags }) => [flags, description]));
-    const repeated = seen.has(key);
-
-    seen.add(key);
-
-    return repeated;
-  };
+  const isSame = (left: Option, right: Option) => left.flags === right.flags && left.description === right.description;
 
   const optionsOf = (command: Command, path: string, args: readonly string[]): Place[] => {
-    const isFamily = command.registeredArguments.some((argument) => argument.name() === 'letra');
-    const options = command.options.filter(takesValue);
-    const own = isFamily ? options.filter((option) => !isRepeated([option])) : isRepeated(options) ? [] : options;
-
-    // Para las familias, que llegan después.
-    own.forEach((option) => isRepeated([option]));
+    const tested = (SAME_OPTIONS_AS.get(path) ?? []).flatMap(
+      (name) => program.commands.find((other) => other.name() === name)?.options ?? [],
+    );
+    const own = command.options.filter(
+      (option) => takesValue(option) && !tested.some((other) => isSame(option, other)),
+    );
 
     return own
       .filter(({ long }) => !(NOTES_ONLY.test(long ?? '') && /^f/.test(path)))
@@ -349,21 +392,11 @@ function placesOf(program: Command): Place[] {
       })),
       ...command.commands
         .filter((sub) => !INTERNAL_COMMAND.test(sub.name()))
-        .toSorted((left, right) => orderOf(left) - orderOf(right))
         .flatMap((sub) => walk(sub, `${path} ${sub.name()}`.trim())),
     ];
   };
 
   return walk(program, '');
-}
-
-/** `fc` y `ncc`, los demás y las familias. */
-function orderOf(command: Command): number {
-  return /^(fc|ncc)$/.test(command.name())
-    ? 0
-    : command.registeredArguments.some((arg) => arg.name() === 'letra')
-      ? 2
-      : 1;
 }
 
 const PLACES: readonly Place[] = [
@@ -421,7 +454,15 @@ beforeEach(() => {
 
   writeFileSync(cert, pem('CERTIFICATE'));
   writeFileSync(key, pem('PRIVATE KEY'));
-  writeFileSync(configPath(), JSON.stringify({ cert: { testing: cert }, cuit: '20123456786', key: { testing: key } }));
+  writeFileSync(
+    configPath(),
+    JSON.stringify({
+      cert: { testing: cert },
+      cuit: '20123456786',
+      email: { claveArchivo: key, servidor: 'smtp.ficticia.test', usuario: 'ana@ficticia.test' },
+      key: { testing: key },
+    }),
+  );
   vi.spyOn(process.stdout, 'write').mockReturnValue(true);
   vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   vi.spyOn(Socket.prototype, 'connect').mockImplementation(() => {
@@ -453,18 +494,18 @@ describe('el mismo valor vale, o no, en todos los comandos', () => {
   it.each(placesWith((kind) => kind !== 'ruta'))('$name ($kind)', async ({ argv, kind, name }) => {
     const { accepts, rejects, use }: Kind = KINDS[kind];
     const [acceptedAnyway] = ACCEPTED_ANYWAY[name] ?? [];
-    const reasons = rejects.map(([, reason]) => reason);
 
     for (const value of accepts) {
       const error = await errorOf(argv(value));
 
       expect(
-        reasons.some((reason) => error.includes(reason)) || error.includes(`"${value}"`) ? error : '',
-        `\`${name}\` no acepta "${value}": leelo con ${use}`,
+        LATER_ERRORS.some((later) => later.test(error)) ? '' : error,
+        `\`${name}\` no acepta "${value}": leelo con ${use}. Si es de otro control, sumalo a LATER_ERRORS`,
       ).toBe('');
     }
 
-    for (const [value, reason] of rejects.filter(([bad]) => bad !== READ_LATER[name]?.[0])) {
+    for (const [value, usual] of rejects.filter(([bad]) => bad !== READ_LATER[name]?.[0])) {
+      const reason = REASON_OF_PLACE[name] ?? usual;
       const error = await errorOf(argv(value));
 
       if (value === acceptedAnyway) {
@@ -498,7 +539,10 @@ describe('una ruta va a la misma carpeta en todos los comandos', () => {
   });
 
   it('comprobantes importar <archivo>', async () => {
-    for (const value of ['~/x.csv', "'~/x.csv'", String.raw`~/x\.csv`]) {
+    // En Windows la `\` separa carpetas: ahí no hay escapes.
+    const escaped = process.platform === 'win32' ? [] : [String.raw`~/x\.csv`];
+
+    for (const value of ['~/x.csv', "'~/x.csv'", ...escaped]) {
       expect(await errorOf(['comprobantes', 'importar', value, '--produccion'])).toMatch(
         new RegExp(`${basename(homedir())}.x\\.csv: no existe`),
       );
