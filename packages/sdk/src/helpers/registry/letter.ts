@@ -10,7 +10,7 @@ export const RECEIVES_A: ReadonlySet<CondicionIva> = new Set([
 
 /**
  * La letra que le corresponde a una venta. `undefined` si con esas condiciones no se sabe: no se supone. No distingue a
- * quien ARCA obliga a hacer M en vez de A.
+ * quien ARCA obliga a hacer una A sujeta a retención (`letra: 'M'`).
  */
 export function letraPara(
   emisor: CondicionIva | undefined,

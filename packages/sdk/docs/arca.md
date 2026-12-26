@@ -806,7 +806,7 @@ interface AccessOptions {
   /** La clave privada con la que se pidió el certificado, en PEM. Solo firma: no sale de este programa. */
   readonly clave: KeyObject | string;
   readonly entorno: ArcaEnvironment;
-  /** Por defecto, en memoria: se pierden al terminar el programa, y ARCA no da otro hasta que vencen. */
+  /** Por defecto, en memoria: se pierden al terminar el programa, y ARCA no da otro enseguida. */
   readonly tickets?: TicketStore;
   /** Otra dirección de WSAA, para probar contra una ARCA simulada. */
   readonly urlLogin?: string;
@@ -1123,7 +1123,7 @@ interface Ticket {
 
 ### `TicketStore`
 
-Dónde quedan los tickets. ARCA no da otro mientras hay uno vigente, así que conviene uno que sobreviva al programa y que compartan todos los que usan el mismo certificado. `clave` sirve como nombre de archivo.
+Dónde quedan los tickets. ARCA no da otro hasta que pasa un rato (en testing, 10 minutos), así que conviene uno que sobreviva al programa y que compartan todos los que usan el mismo certificado. `clave` sirve como nombre de archivo.
 
 ```ts
 interface TicketStore {

@@ -6,11 +6,19 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type ArcaSimulada, simularArca } from '../../../testing/index.js';
+import type { Resultado, Venta } from '../../invoices/types.js';
 import { addDays, todayInArgentina } from '../../validation/dates.js';
 import type { Cola } from '../queue.js';
 import { type GuardadoVentas, ventasEnArchivo, ventasEnMemoria } from '../store.js';
 
 const sale = { items: [{ precio: 1500.5 }], letra: 'C', puntoVenta: 4 } as const;
+const identified = {
+  items: [{ iva: 21, precio: 5_000_000 }],
+  letra: 'A',
+  preciosConIva: false,
+  puntoVenta: 4,
+  receptor: { condicionIva: 'responsable inscripto', documento: { numero: '30500010912', tipo: 'CUIT' } },
+} as const;
 const abroad = {
   cliente: { domicilio: 'Rua 1', idImpositivo: 'X', nombre: 'João ¿' },
   exporta: 'bienes',
@@ -102,6 +110,43 @@ describe('reintentar', () => {
       observaciones: [{ codigo: 0, mensaje: expect.stringContaining('no está identificado') }],
     });
     expect(await last()).toBe(1);
+  });
+
+  it.each<[string, Venta]>([
+    [
+      'A con todo',
+      {
+        ...identified,
+        descuento: { importe: 50 },
+        items: [
+          { cantidad: 3, iva: 21, precio: '1234.567' },
+          { descuento: { porcentaje: 7 }, iva: 10.5, precio: 99.99 },
+          { iva: 'exento', precio: 33.33 },
+          { iva: 'no gravado', precio: 12.01 },
+        ],
+        tributos: [{ alicuota: 3, base: 150.34, descripcion: 'IIBB', id: 2, importe: 4.51 }],
+      },
+    ],
+    [
+      'servicio en dólares',
+      {
+        ...identified,
+        concepto: 'servicios',
+        moneda: { codigo: 'DOL', cotizacion: 1400.5 },
+        servicio: { desde: '2026-12-01', hasta: '2026-12-31', vencimientoPago: '2099-12-31' },
+      },
+    ],
+    ['nota', { ...identified, asociado: { numero: 1, puntoVenta: 4, tipo: 1 }, clase: 'nota de credito' }],
+    [
+      'FCE',
+      { ...identified, fce: { cbu: '0110599520000012345678', transferencia: 'SCA', vencimientoPago: '2099-12-31' } },
+    ],
+  ])('reconoce como propia una %s', async (_name, venta) => {
+    simulada.provocar({ tipo: 'respuesta perdida' });
+    const { comprobante } = (await cola.emitir('p-1', venta)) as Resultado;
+
+    expect((await cola.reintentar()).get('p-1')).toMatchObject({ comprobante, estado: 'aprobado', observaciones: [] });
+    expect(await simulada.arca.facturas.ultimoNumero({ puntoVenta: 4, tipo: comprobante.tipo })).toBe(1);
   });
 
   it('una en duda que no salió se emite una vez, aunque la primera llegue tarde', async () => {

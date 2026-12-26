@@ -2,7 +2,7 @@
 
 El SDK corre en cualquier lugar con Node 22.22.1 o posterior. Lo que cambia entre plataformas es dónde quedan dos cosas:
 
-- **Los tickets de ARCA.** ARCA no da otro mientras hay uno vigente (unas 12 horas). Si se pierden al reiniciar, no se puede entrar hasta que venzan: el error es `TICKET_EN_USO`.
+- **Los tickets de ARCA.** Duran 12 horas, y ARCA no da otro enseguida: en testing hay que esperar unos 10 minutos. Si se pierden al reiniciar, mientras tanto no se puede entrar: el error es `TICKET_EN_USO`.
 - **Las ventas de la [cola](../README.md#emitir-sin-duplicar-y-reintentar).** Son las que evitan emitir dos veces.
 
 | Dónde corre                                     | Qué usar                             |

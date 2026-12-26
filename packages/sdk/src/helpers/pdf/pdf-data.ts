@@ -252,6 +252,7 @@ function saleItems(venta: VentaConIva | VentaSinIva): readonly ItemPdf[] {
   const { items, letra } = venta;
   const plain = calcularImportes(withoutDiscount);
   const included = letra !== 'C' && venta.preciosConIva;
+  const showsNet = letra === 'A' || letra === 'M';
   const rateOf = (index: number) => {
     const item = items[index];
 
@@ -274,14 +275,14 @@ function saleItems(venta: VentaConIva | VentaSinIva): readonly ItemPdf[] {
   const rows = items.map((item, index): ItemPdf => {
     const iva = rateOf(index);
     const factor = 1 + (typeof iva === 'number' ? iva : 0) / 100;
-    const conversion = letra === 'A' && included ? 1 / factor : letra === 'B' && !included ? factor : 1;
+    const conversion = showsNet && included ? 1 / factor : letra === 'B' && !included ? factor : 1;
     const cantidad = Number(item.cantidad ?? 1);
     const precioUnitario = Math.round(Number(item.precio) * conversion * 1e6) / 1e6;
     const subtotal = shown.get(index) ?? 0;
     const suffix = typeof iva === 'string' ? ` (${iva})` : '';
 
     return {
-      ...(letra === 'A' && typeof iva === 'number' ? { alicuotaIva: iva } : {}),
+      ...(showsNet && typeof iva === 'number' ? { alicuotaIva: iva } : {}),
       ...(item.descuento
         ? {
             ...(item.descuento.porcentaje === undefined ? {} : { bonificacion: Number(item.descuento.porcentaje) }),

@@ -12,7 +12,7 @@ import { fileTickets } from '../ticket-store.js';
  * donde guardar el ticket, para poder repetirla).
  *
  * Usa un ticket de wsfe: si ARCLI ya tiene uno vigente con el mismo certificado, da `TICKET_EN_USO`; y al revés, ARCLI
- * no puede entrar a wsfe de testing hasta que venza este. Mejor con un certificado aparte.
+ * no puede entrar a wsfe de testing por unos 10 minutos. Mejor con un certificado aparte.
  */
 const { ARCA_CRT, ARCA_CUIT, ARCA_KEY, ARCA_PV, ARCA_TICKETS } = process.env;
 const NAMESPACE = 'http://ar.gov.afip.dif.FEV1/';

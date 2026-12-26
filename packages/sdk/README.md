@@ -12,7 +12,7 @@ Tiene tres entradas:
 
 Esta página tiene los ejemplos. Cada método, con lo que recibe y devuelve, está en la [referencia de las ayudas](docs/ayudas.md) y en la [de los servicios de ARCA](docs/arca.md). Para Next.js, serverless o varias máquinas, mirá [cómo usarlo en un servidor](docs/plataformas.md). Si programás con un asistente de IA, pasale [llms.txt](llms.txt).
 
-Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 29 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
+Hoy está la parte de ARCA: el login, los plazos, la cancelación, los errores y 29 servicios con sus tipos. De las ayudas están emitir A, B, C, M, E y FCE, anularlas, el PDF, la cola para no duplicar, el cálculo de importes, el QR, la constatación, el padrón, las tablas y el certificado. El login, todas las consultas de facturación y las emisiones andan contra ARCA testing; el padrón todavía no se pudo probar ahí.
 
 ## Emitir una factura
 
@@ -44,7 +44,7 @@ El número lo pide el SDK, y la fecha es la de hoy en Argentina si no la pasás.
 | `rechazado` | No se emitió                                                                   | `motivos`, con el código y texto de ARCA |
 | `dudoso`    | No se sabe si salió: se cortó después de mandarlo, o la respuesta no lo aclara | `error`                                  |
 
-Los tres traen `numero`, `importes` y `comprobante`. **Uno dudoso no se vuelve a emitir sin mirar antes** `arca.facturas.consultar({ puntoVenta, tipo, numero })`: si ARCA no lo tiene, no salió. Si lo tiene, fijate que el CAE no sea el de otro de tus resultados y compará el total y el receptor, porque otra emisión pudo usar ese número. El SDK no reintenta nunca una emisión. Si `emitir` lanza un error, no se emitió nada.
+Los tres traen `numero`, `importes` (el `total` incluye los tributos) y `comprobante`. **Uno dudoso no se vuelve a emitir sin mirar antes** `arca.facturas.consultar({ puntoVenta, tipo, numero })`: si ARCA no lo tiene, no salió. Si lo tiene, fijate que el CAE no sea el de otro de tus resultados y compará el total y el receptor, porque otra emisión pudo usar ese número. El SDK no reintenta nunca una emisión. Si `emitir` lanza un error, no se emitió nada.
 
 - Una nota lleva `clase: 'nota de credito'` y el comprobante o el período que corrige en `asociado`. Un servicio lleva `concepto: 'servicios'` y sus fechas en `servicio`. Si falta algo, no compila.
 - Dos emisiones a la vez del mismo punto de venta y tipo esperan su turno dentro del programa. Si una queda dudosa, las que ya esperaban no salen (`ANTERIOR_DUDOSO`), para no tomar su número. Entre dos programas no: usá un punto de venta para cada uno.
@@ -66,7 +66,7 @@ const acceso = new ArcaAccess({
 const { token, sign } = await acceso.ticket('wsfe');
 ```
 
-ARCA da un ticket por certificado y servicio, y no da otro hasta que vence (unas 12 horas). Por eso conviene guardarlos: sin `tickets` quedan en memoria y se pierden al terminar el programa. Los pedidos simultáneos comparten el login, y si otro programa que usa la misma carpeta lo sacó antes, se usa ese.
+ARCA da un ticket por certificado y servicio, que dura 12 horas, y no da otro enseguida: en testing hay que esperar unos 10 minutos. Por eso conviene guardarlos: sin `tickets` quedan en memoria y se pierden al terminar el programa. Los pedidos simultáneos comparten el login, y si otro programa que usa la misma carpeta lo sacó antes, se usa ese.
 
 `fileTickets` los guarda solo para el dueño del archivo; con `claveDeCifrado` (32 bytes), además cifrados. Para otro lugar, como una base de datos, alcanza con un objeto con `leer` y `guardar`.
 
@@ -80,6 +80,8 @@ const resultado = await cliente.facturas.emitir(venta);
 ```
 
 `cliente` tiene todo lo de `arca`, con su propia numeración. Si ese CUIT no autorizó al certificado, el error es `CUIT_NO_AUTORIZADO` y los demás siguen andando.
+
+El ticket lleva adentro los CUIT que ya habían autorizado al certificado cuando se pidió. Uno que autoriza después puede seguir con `CUIT_NO_AUTORIZADO` hasta el próximo ticket.
 
 ## Sacar el certificado y ver qué falta
 
@@ -97,7 +99,7 @@ await guardarClave(clave, './arca.clave'); // legible solo para tu usuario; no p
 
 El texto de `pedido` se sube en la página de ARCA, que devuelve el certificado. Autorizarlo a cada servicio también se hace ahí: el SDK no entra a la página.
 
-`diagnosticar` recibe lo mismo que `crearArca` y los servicios que vas a usar. Dice si el certificado está `vigente`, `vencido`, es `clave de otro certificado` o `no se puede leer`, si cada servicio está autorizado y si ARCA contesta. No emite nada, pero entra a cada servicio: pasale los mismos `tickets` que a tu programa.
+`diagnosticar` recibe lo mismo que `crearArca` y los servicios que vas a usar. Dice si el certificado está `vigente`, `vencido`, es `clave de otro certificado` o `no se puede leer`, si cada servicio está autorizado para ese CUIT y si ARCA contesta. Lo que no está bien trae su `error`. No emite nada, pero entra a cada servicio: pasale los mismos `tickets` que a tu programa.
 
 ```js
 const diagnostico = await diagnosticar({ certificado, clave, cuit, entorno, tickets }, ['wsfe', 'wscdc']);
@@ -244,7 +246,9 @@ const nota = await arca.facturas.prepararAnulacion({ tipo: 11, puntoVenta: 4, nu
 const resultado = await arca.facturas.emitir(nota);
 ```
 
-Conviene emitirla el mismo día en que se prepara: en un servicio, el vencimiento del pago puede quedar viejo. Con `{ importe: 500 }` anula solo una parte. En un comprobante viejo ARCA puede no tener la condición de IVA del receptor, y entonces va en `{ condicionIva }`. Anda con A, B, C, M y facturas FCE, que además piden `{ anulaFce }`; no con notas FCE ni exportación. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
+Conviene emitirla el mismo día en que se prepara: en un servicio, el vencimiento del pago puede quedar viejo. Con `{ importe: 500 }` anula solo una parte. En un comprobante viejo ARCA puede no tener la condición de IVA del receptor, y entonces va en `{ condicionIva }`. Anda con A, B, C, M y FCE; no con exportación.
+
+Una FCE además pide `{ anulaFce }`: `true` si el comprador ya rechazó ese comprobante, `false` si la nota ajusta el saldo. Para anular una nota FCE que nadie rechazó, la nueva corrige la factura, como pide ARCA. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
 
 ## Hacer el PDF
 
@@ -269,7 +273,18 @@ const pdf = await generateInvoicePdf(datos);
 
 Los ítems pueden llevar `descripcion` y `unidad`, que ARCA no recibe. Las leyendas de transparencia fiscal en la B y de monotributo en la A se agregan solas.
 
-Para un comprobante viejo, `arca.facturas.prepararPdf({ puntoVenta, tipo, numero }, { emisor, cliente })` usa lo que tiene ARCA. ARCA no guarda los ítems ni el nombre del cliente: sale un renglón por alícuota, y `faltan` dice qué quedó genérico. Anda con A, B, C y FCE con CAE; no con M ni exportación.
+Para un comprobante viejo, `arca.facturas.prepararPdf({ puntoVenta, tipo, numero }, { emisor, cliente })` usa lo que tiene ARCA. ARCA no guarda los ítems ni el nombre del cliente: sale un renglón por alícuota, y `faltan` dice qué quedó genérico. Si ARCA no tiene la condición frente al IVA, va en `cliente.condicionIva`.
+
+Si la venta que pasás no es la de ese resultado (otro receptor, otros importes, otra moneda), falla en vez de armar un PDF equivocado.
+
+La factura M ya no existe: desde el 1/12/2025 es una A con la leyenda "OPERACIÓN SUJETA A RETENCIÓN" (RG 5762/2025), con los mismos códigos, 51 a 54. En el SDK se sigue pidiendo con `letra: 'M'`, y el PDF sale con la letra A y la leyenda.
+
+Para una de exportación, con el resultado y la venta. Los nombres del país, la moneda y las unidades salen de las tablas de ARCA:
+
+```js
+const datos = await arca.exportacion.prepararPdf(exportada, ventaExportacion, { emisor });
+const pdf = await generateInvoicePdf(datos);
+```
 
 ## Emitir sin duplicar, y reintentar
 
@@ -289,7 +304,7 @@ const resultado = await cola.emitir('pedido-1024', venta);
 - `cola.reintentarCada({ minutos: 10, alTerminar, alFallar })` lo hace solo mientras tu programa siga abierto, y devuelve cómo pararlo.
 - `cola.listar()` muestra todas, y `cola.descartar(clave)` se olvida de una para que la resuelvas a mano.
 
-Si ARCA tiene con ese número un comprobante parecido pero no igual, la venta queda en duda con `COMPROBANTE_PARECIDO`: tiene que mirarla una persona. Si otro programa factura en el mismo punto de venta **sin** esta cola, una venta idéntica suya no se distingue de la tuya. Usá un punto de venta para la cola.
+Si ARCA tiene con ese número un comprobante parecido pero no igual, la venta queda en duda con `COMPROBANTE_PARECIDO`: tiene que mirarla una persona. Si se factura en el mismo punto de venta **sin** esta cola, una venta idéntica no se distingue de la tuya: pasa con otro programa, y también si llamás a `arca.facturas.emitir` por tu cuenta. Usá un punto de venta para la cola.
 
 `ventasEnArchivo` usa el SQLite de Node, que en la versión 22 avisa que es experimental. El archivo tiene datos de tus clientes y va en un disco de esa máquina, no en una carpeta de red. Para otra base de datos, implementá `GuardadoVentas`; `ventasEnMemoria()` es para probar.
 
@@ -363,8 +378,8 @@ Quien compra contesta con `aceptar`, `rechazar`, `rechazarNota` e `informarPagoT
 
 ```js
 const resultado = await arca.fce.aceptar(factura, {
-  saldoAceptado: 4249885, // el saldo menos pagos, retenciones y embargo
-  retenciones: [{ tipo: 1, porcentaje: 15, importe: 750015 }],
+  saldoAceptado: 4249900, // el saldo menos pagos, retenciones y embargo
+  retenciones: [{ tipo: 1, porcentaje: 15, importe: 750000 }],
   pago: { formas: [2], importe: 100 },
 });
 ```
@@ -538,7 +553,7 @@ Ninguno muestra la clave, el ticket ni el pedido. Todos son `ArcaError`, con un 
 | `CLAVE_NO_COINCIDE`      | La clave privada no es la del certificado                               |
 | `CUIT_NO_AUTORIZADO`     | Ese CUIT no autorizó al certificado a usar el servicio en su nombre     |
 | `SERVICIO_NO_AUTORIZADO` | Falta autorizar el certificado a ese servicio en ARCA                   |
-| `TICKET_EN_USO`          | ARCA ya entregó un ticket y no está guardado acá                        |
+| `TICKET_EN_USO`          | ARCA ya entregó un ticket hace poco y no está guardado acá              |
 | `TICKETS_SIN_LEER`       | Falló el lugar donde guardás los tickets: el motivo está en `cause`     |
 | `ANTERIOR_DUDOSO`        | Una emisión anterior de la misma serie quedó en duda. Esta no se mandó  |
 | `ERROR_INESPERADO`       | Falló algo que no es de ARCA: el motivo está en `cause`                 |

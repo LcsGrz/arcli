@@ -390,7 +390,7 @@ function datosPdf(resultado: Resultado, venta: Venta, extras: ExtrasPdf): Result
 
 ### `diagnosticar`
 
-Qué falta para facturar: si el certificado sirve, qué servicios puede usar y cuáles contestan. Para saber si uno está autorizado entra a ese servicio: conviene pasar los mismos `tickets` que usa el programa, porque ARCA no da otro hasta que vence. No emite ni cambia nada.
+Qué falta para facturar: si el certificado sirve, qué servicios puede usar y cuáles contestan. Para saber si uno está autorizado entra a ese servicio: conviene pasar los mismos `tickets` que usa el programa, porque ARCA no da otro enseguida. No emite ni cambia nada.
 
 ```ts
 function diagnosticar(opciones: OpcionesArca, servicios: readonly ServicioDiagnosticable[]): Promise<Diagnostico>;
@@ -433,7 +433,7 @@ function leerQr(enlace: string): ComprobanteQr;
 
 ### `letraPara`
 
-La letra que le corresponde a una venta. `undefined` si con esas condiciones no se sabe: no se supone. No distingue a quien ARCA obliga a hacer M en vez de A.
+La letra que le corresponde a una venta. `undefined` si con esas condiciones no se sabe: no se supone. No distingue a quien ARCA obliga a hacer una A sujeta a retención (`letra: 'M'`).
 
 ```ts
 function letraPara(emisor: CondicionIva | undefined, receptor: CondicionIva | undefined): 'A' | 'B' | 'C' | undefined;
@@ -524,7 +524,7 @@ interface AccessOptions {
   /** La clave privada con la que se pidió el certificado, en PEM. Solo firma: no sale de este programa. */
   readonly clave: KeyObject | string;
   readonly entorno: ArcaEnvironment;
-  /** Por defecto, en memoria: se pierden al terminar el programa, y ARCA no da otro hasta que vencen. */
+  /** Por defecto, en memoria: se pierden al terminar el programa, y ARCA no da otro enseguida. */
   readonly tickets?: TicketStore;
   /** Otra dirección de WSAA, para probar contra una ARCA simulada. */
   readonly urlLogin?: string;
@@ -2438,7 +2438,7 @@ interface Ticket {
 
 ### `TicketStore`
 
-Dónde quedan los tickets. ARCA no da otro mientras hay uno vigente, así que conviene uno que sobreviva al programa y que compartan todos los que usan el mismo certificado. `clave` sirve como nombre de archivo.
+Dónde quedan los tickets. ARCA no da otro hasta que pasa un rato (en testing, 10 minutos), así que conviene uno que sobreviva al programa y que compartan todos los que usan el mismo certificado. `clave` sirve como nombre de archivo.
 
 ```ts
 interface TicketStore {

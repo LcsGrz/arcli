@@ -219,9 +219,9 @@ describe('cada comprobante', () => {
 
   it('la de los códigos de la M es una A con la leyenda de retención', async () => {
     const { datos } = await issue({
-      items: [{ iva: 21, precio: 100 }],
+      items: [{ iva: 21, precio: 121 }],
       letra: 'M',
-      preciosConIva: false,
+      preciosConIva: true,
       puntoVenta: 4,
       receptor,
     });
@@ -232,6 +232,7 @@ describe('cada comprobante', () => {
       cbteTipo: 51,
       importeNetoGravado: 100,
       importeTotal: 121,
+      items: [{ alicuotaIva: 21, precioUnitario: 100, subtotal: 100 }],
     });
   });
 

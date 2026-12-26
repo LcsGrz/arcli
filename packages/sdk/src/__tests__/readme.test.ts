@@ -32,6 +32,17 @@ const venta = {
   puntoVenta: 4,
   receptor,
 } as const;
+const ventaExportacion = {
+  cliente: { domicilio: 'Rua 1', idImpositivo: 'X', nombre: 'Cliente' },
+  exporta: 'bienes',
+  formaPago: 'Transferencia',
+  incoterm: { codigo: 'FOB' },
+  items: [{ descripcion: 'Caja', precio: 10 }],
+  moneda: { codigo: 'PES', cotizacion: 1 },
+  pais: 203,
+  puntoVenta: 9,
+} as const;
+const exportTable = { FEXErr: { ErrCode: 0 }, FEXResultGet: {} };
 const invoice = {
   codAutorizacion: 86_461_071_205_136,
   codCtaCte: 465_936,
@@ -77,6 +88,11 @@ const simulate = () =>
         FEParamGetTiposMonedas: () => ({
           FEParamGetTiposMonedasResult: { ResultGet: { Moneda: [{ Desc: 'Dólar', Id: 'DOL' }] } },
         }),
+      },
+      wsfex: {
+        FEXGetPARAM_DST_pais: () => ({ FEXGetPARAM_DST_paisResult: exportTable }),
+        FEXGetPARAM_MON: () => ({ FEXGetPARAM_MONResult: exportTable }),
+        FEXGetPARAM_UMed: () => ({ FEXGetPARAM_UMedResult: exportTable }),
       },
       wsfecred: {
         aceptarFECred: () => ({ operacionFECredReturn: { resultado: 'A' } }),
@@ -153,7 +169,15 @@ async function context(): Promise<Record<string, unknown>> {
       tipo: 11,
       total: 100,
     }),
+    emisor: {
+      condicionIva: 'responsable inscripto',
+      domicilio: 'Avenida 123',
+      ingresosBrutos: 'Exento',
+      inicioActividades: '2020-01-01',
+      razonSocial: 'Mi Empresa SA',
+    },
     entorno: 'testing',
+    exportada: await arca.exportacion.emitir(ventaExportacion),
     factura: { cuitEmisor: '20333333334', numero: 1, puntoVenta: 3, tipo: 201 },
     fetch: async () => Promise.resolve({ text: async () => Promise.resolve('') }),
     Pool: FakeDatabase,
@@ -162,6 +186,7 @@ async function context(): Promise<Record<string, unknown>> {
     resultado,
     tickets: arcaEntry.memoryTickets(),
     venta,
+    ventaExportacion,
   };
 }
 

@@ -14,8 +14,8 @@ los inventes.
    `rechazado`, `motivos`; `dudoso`, `error`.
 3. **Un `dudoso` puede haber salido: nunca lo emitas de nuevo sin consultar antes.** Si el programa factura solo, usá la
    cola (`arca.cola`), que lo resuelve con una clave por venta.
-4. **Guardá los tickets** (`tickets: fileTickets({ carpeta })` o una base de datos). ARCA no da otro hasta que el
-   anterior vence, unas 12 horas: sin eso, al reiniciar aparece `TICKET_EN_USO`.
+4. **Guardá los tickets** (`tickets: fileTickets({ carpeta })` o una base de datos). Duran 12 horas, y
+   ARCA no da otro enseguida (en testing, a los 10 minutos): sin eso, al reiniciar aparece `TICKET_EN_USO`.
 5. **No calcules el IVA a mano.** Pasá los precios en `items` y `preciosConIva`; el SDK calcula los importes.
 6. **Si solo vas a consultar, usá `soloLectura: true`.** Así no se puede emitir ni por error.
 7. **La clave privada no va en el código, en el repositorio ni en el navegador.** No la muestres ni la registres.

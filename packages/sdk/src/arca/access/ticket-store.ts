@@ -14,7 +14,7 @@ export interface Ticket {
 }
 
 /**
- * Dónde quedan los tickets. ARCA no da otro mientras hay uno vigente, así que conviene uno que sobreviva al programa y
+ * Dónde quedan los tickets. ARCA no da otro hasta que pasa un rato (en testing, 10 minutos), así que conviene uno que sobreviva al programa y
  * que compartan todos los que usan el mismo certificado. `clave` sirve como nombre de archivo.
  */
 export interface TicketStore {

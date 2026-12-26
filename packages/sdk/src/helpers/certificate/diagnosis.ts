@@ -120,8 +120,8 @@ async function authorization(
 
 /**
  * Qué falta para facturar: si el certificado sirve, qué servicios puede usar y cuáles contestan. Para saber si uno está
- * autorizado entra a ese servicio: conviene pasar los mismos `tickets` que usa el programa, porque ARCA no da otro hasta
- * que vence. No emite ni cambia nada.
+ * autorizado entra a ese servicio: conviene pasar los mismos `tickets` que usa el programa, porque ARCA no da otro
+ * enseguida. No emite ni cambia nada.
  */
 export async function diagnosticar(
   opciones: OpcionesArca,

@@ -23,7 +23,7 @@ export interface AccessOptions {
   /** La clave privada con la que se pidió el certificado, en PEM. Solo firma: no sale de este programa. */
   readonly clave: KeyObject | string;
   readonly entorno: ArcaEnvironment;
-  /** Por defecto, en memoria: se pierden al terminar el programa, y ARCA no da otro hasta que vencen. */
+  /** Por defecto, en memoria: se pierden al terminar el programa, y ARCA no da otro enseguida. */
   readonly tickets?: TicketStore;
   /** Otra dirección de WSAA, para probar contra una ARCA simulada. */
   readonly urlLogin?: string;
@@ -219,9 +219,9 @@ export class ArcaAccess {
     try {
       await this.store.guardar(this.storeKey(servicio), ticket);
     } catch {
-      // El ticket sirve igual y ARCA no da otro: fallar acá dejaría horas sin poder entrar.
+      // El ticket sirve igual y ARCA no da otro enseguida: fallar acá dejaría sin poder entrar.
       process.emitWarning(
-        `No se pudo guardar el ticket de ${servicio}. Este programa lo sigue usando; otro no va a poder entrar hasta que venza.`,
+        `No se pudo guardar el ticket de ${servicio}. Este programa lo sigue usando; otro puede tener que esperar unos minutos para entrar.`,
         { code: 'ARCLI_TICKET_SIN_GUARDAR' },
       );
     }
@@ -243,7 +243,7 @@ export class ArcaAccess {
 
     throw new ArcaError(
       'TICKET_EN_USO',
-      'ARCA ya entregó un ticket para este certificado y servicio, y no está guardado acá. Usá el mismo lugar de tickets que el programa que lo pidió, o esperá a que venza (hasta 12 horas).',
+      'ARCA ya entregó un ticket para este certificado y servicio, y no está guardado acá. Usá el mismo lugar de tickets que el programa que lo pidió, o esperá unos minutos: ARCA no da otro enseguida.',
       { enviado: false },
     );
   }
