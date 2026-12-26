@@ -6,15 +6,16 @@ import { previousMonthPeriod } from '../../lib/dates/periods';
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { isZip } from '../../lib/files/zip';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni, parseDniNumber } from '../../lib/identity/dni';
 import { closestName } from '../../lib/json/json-input-issues';
 import { EXCHANGE_RATE_DECIMALS, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { withoutDocumentSeparators } from '../../lib/numbers/strict-integer';
 import { defined } from '../../lib/objects/defined';
-import { type CsvRow, decodeCsv, isZip, readCsv, writeCsv } from '../../lib/text/csv';
+import { type CsvRow, decodeCsv, readCsv, writeCsv } from '../../lib/text/csv';
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { normalizeSearchText, sameSearch } from '../../lib/text/search';
+import { normalizeSearchText, sameSearch, searchWords } from '../../lib/text/search';
 import { billingConceptSchema } from '../catalog/voucher-values';
 import { parseClientRef } from '../clients/client-rules';
 import { resolveVoucherEmail } from '../email/email-request';
@@ -133,11 +134,24 @@ function readConcept(value: string): string {
   return data;
 }
 
-/** Controla la fecha y la deja como se escribió: la lee después lo mismo que lee la del JSON. */
+/**
+ * Controla la fecha y la deja como se escribió: la lee después lo mismo que lee la del JSON. Un número solo no vale, aunque
+ * en un flag sea un día: Excel convierte `+10` en `10`.
+ */
 function checkedDate(value: string, role: DateInputRole, now: Date): string {
-  parseDateInputAsArcaDate(value, role, now);
+  try {
+    if (/^\d+$/.test(value)) {
+      throw new InputValidationError('Un número solo no es una fecha.');
+    }
 
-  return value;
+    parseDateInputAsArcaDate(value, role, now);
+
+    return value;
+  } catch (error) {
+    throw error instanceof InputValidationError
+      ? new InputValidationError(`La fecha "${value}" no es válida: escribila con el año, como 15/12/2026.`)
+      : error;
+  }
 }
 
 /** Lo que falta o sobra entre `Monto`, `Ítem` y `Cantidad`: o el total escrito, o un ítem guardado y cuántos. */
@@ -265,6 +279,42 @@ function readHeader({ cells }: CsvRow): ReadonlyArray<Column | undefined> {
   return header;
 }
 
+const FOR_ALL = 'Para todas las filas va con un flag:';
+
+/** Los datos de un comprobante que la planilla no maneja, por el título de su columna, y cómo se hacen. */
+const VOUCHER_COLUMNS: ReadonlyArray<readonly [title: RegExp, howTo: string]> = [
+  [/\b(?:moneda|divisa|cotizacion|tipo de cambio)\b/, `${FOR_ALL} \`--moneda\` y \`--cotizacion-moneda\`.`],
+  [/\bpunto de venta\b|^(?:pv|pto\.? ?(?:de )?(?:vta|venta)\.?)$/, `${FOR_ALL} \`--punto-venta\`.`],
+  [/\bcondicion\b.*\biva\b|\biva (?:del )?(?:receptor|cliente)\b/, `${FOR_ALL} \`--iva-receptor\`.`],
+  [/\bcondicion\b.*\bventa\b/, `${FOR_ALL} \`--condicion-venta\`.`],
+  [/\balicuota\b|\biva\b/, `${FOR_ALL} \`--alicuota\`.`],
+  [/\bexento\b/, `${FOR_ALL} \`--exento\`.`],
+  [/\bno ?gravado\b/, `${FOR_ALL} \`--nogravado\`.`],
+  [/^tipo$|\btipo (?:de )?(?:comprobante|factura)\b/, 'El tipo lo da el comando: `arcli fa`, `fb` o `fc`.'],
+  [/^tipo (?:de )?doc/, 'El documento va en "Cliente", y ARCLI ve si es un CUIT o un DNI.'],
+  [/\basociad[oa]s?\b/, 'Una nota sobre otro comprobante se carga desde un JSON.'],
+];
+
+/** Una columna que cambiaría la factura no se puede pasar por alto con un aviso: se emitiría otra cosa. */
+function assertNoVoucherColumns(columns: readonly string[]): void {
+  const problems = columns.flatMap((column) => {
+    const [, howTo] = VOUCHER_COLUMNS.find(([title]) => title.test(titleText(column))) ?? [];
+
+    return howTo ? [`La planilla no lleva una columna ${column}. ${howTo}`] : [];
+  });
+
+  if (problems.length > 0) {
+    throw new InputValidationError(
+      problems.join('\n'),
+      undefined,
+      'Sacá esa columna. Si cambia de una factura a otra, cargalas desde un JSON.',
+    );
+  }
+}
+
+/** Un título para compararlo: sin comillas, tildes, mayúsculas ni espacios de más. */
+const titleText = (title: string) => searchWords(title.replaceAll('"', '')).join(' ');
+
 const isBlank = (cell: string) => cell.trim() === '';
 
 /** Unas comillas que abren y no cierran: la celda sigue en la línea de abajo. */
@@ -299,7 +349,7 @@ function readRow({ cells }: CsvRow, header: ReturnType<typeof readHeader>, now: 
 
 /** Una planilla leída, para seguir como el JSON de `--cargar`. */
 export interface BillingSpreadsheet {
-  /** Las columnas con algo escrito que la planilla no usa. */
+  /** Las columnas con algo escrito que la planilla no usa: su título entre comillas o, sin título, su número. */
   readonly ignoredColumns: readonly string[];
   /** La fila de cada comprobante, como se ve al abrir la planilla: la 1 es la de los títulos. */
   readonly rows: readonly number[];
@@ -343,10 +393,16 @@ export function readBillingSpreadsheet(content: Uint8Array, now: Date): BillingS
     );
   }
 
+  const ignored = title.cells.flatMap((name, index) =>
+    !header[index] && rows.some(({ cells }) => !isBlank(cells[index] ?? ''))
+      ? [name.trim() ? `"${name.trim()}"` : `${index + 1}, sin título,`]
+      : [],
+  );
+
+  assertNoVoucherColumns(ignored);
+
   return {
-    ignoredColumns: title.cells
-      .filter((_name, index) => !header[index] && rows.some(({ cells }) => !isBlank(cells[index] ?? '')))
-      .map((name) => name.trim()),
+    ignoredColumns: ignored,
     rows: rows.map(({ line }) => line),
     source: rows.map((row) => readRow(row, header, now)),
   };
@@ -354,8 +410,8 @@ export function readBillingSpreadsheet(content: Uint8Array, now: Date): BillingS
 
 export const ignoredColumnsNotice = (columns: readonly string[]): string =>
   columns.length === 1
-    ? `La columna "${columns[0]}" no es de la planilla de ARCLI: no se usa.`
-    : `Las columnas ${joinWithAnd(columns.map((column) => `"${column}"`))} no son de la planilla de ARCLI: no se usan.`;
+    ? `La columna ${columns[0]} no es de la planilla de ARCLI: no se usa.`
+    : `Las columnas ${joinWithAnd(columns)} no son de la planilla de ARCLI: no se usan.`;
 
 /** La columna de cada clave del JSON de `--cargar` que llena la planilla. */
 const COLUMN_BY_KEY: Readonly<Record<string, Column>> = {

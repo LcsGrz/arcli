@@ -62,7 +62,7 @@ describe('una fila como un comprobante del JSON', () => {
 
     expect(source).toEqual([{ cliente: 'acme', descripcion: 'Taza, plato', montoTotal: 1500.5 }]);
     // La vacía no se avisa: no hay nada que se pierda.
-    expect(ignoredColumns).toEqual(['Notas']);
+    expect(ignoredColumns).toEqual(['"Notas"']);
   });
 
   it.each([
@@ -106,7 +106,9 @@ describe('los errores de una fila', () => {
     [{ Cantidad: '1', Monto: '10', Ítem: 'remera' }, 'columna "Monto": no va junto con "Ítem"'],
     [{ Cantidad: '', Ítem: 'remera' }, 'columna "Cantidad": está vacía'],
     [{ Cantidad: '2', Monto: '10' }, 'columna "Cantidad": va con un ítem guardado'],
-    [{ Monto: '10', Vencimiento: '10-ene' }, 'columna "Vencimiento": La fecha "10-ene" no es válida'],
+    [{ Monto: '10', Vencimiento: '10-ene' }, 'La fecha "10-ene" no es válida: escribila con el año, como 15/12/2026.'],
+    // Lo que deja Excel de un `+10`.
+    [{ Monto: '10', Vencimiento: '10' }, 'La fecha "10" no es válida: escribila con el año, como 15/12/2026.'],
     [{ Monto: '10', 'Servicio desde': '2026-11-01' }, 'columna "Servicio desde": La fecha "2026-11-01" no es válida'],
     [{ Concepto: 'asesoría', Monto: '10' }, 'columna "Concepto": "asesoría" no es un concepto'],
     [{ Email: 'ana', Monto: '10' }, 'columna "Email": "ana" no es un email válido'],
@@ -139,6 +141,34 @@ describe('una planilla que no se puede usar', () => {
     ['que es un Excel', 'PK\u0003\u0004...', 'Es un Excel'],
   ])('%s', (_name, content, expected) => {
     expect(() => read(content)).toThrow(expected);
+  });
+});
+
+describe('una columna que la planilla no maneja', () => {
+  it.each([
+    ['Moneda', '--moneda'],
+    ['COTIZACIÓN', '--cotizacion-moneda'],
+    ['Alícuota IVA', '--alicuota'],
+    ['Importe exento', '--exento'],
+    ['No gravado', '--nogravado'],
+    ['Pto. Vta.', '--punto-venta'],
+    ['Condición frente al IVA', '--iva-receptor'],
+    ['Condición de venta', '--condicion-venta'],
+    ['Tipo', 'arcli fa'],
+    ['Comprobante asociado', 'JSON'],
+  ])('"%s", con algo escrito, es error y dice cómo hacerlo', (title, howTo) => {
+    const load = (cell: string) => () => read(`Cliente;Monto;${title}`, `acme;1;${cell}`);
+
+    expect(load('x')).toThrow(`La planilla no lleva una columna "${title}".`);
+    expect(load('x')).toThrow(howTo);
+    expect(load('')).not.toThrow();
+  });
+
+  it('una sin nada que ver no frena, y sin título se nombra por su número', () => {
+    expect(read('Cliente;Monto;Tipo de trabajo;', 'acme;1;web;x').ignoredColumns).toEqual([
+      '"Tipo de trabajo"',
+      '4, sin título,',
+    ]);
   });
 });
 

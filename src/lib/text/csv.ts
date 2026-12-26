@@ -33,11 +33,6 @@ export function readCsv(text: string, separator: CsvSeparator = ';'): CsvRow[] {
     .flatMap((line, index) => (line === '' ? [] : [{ cells: readCells(line, separator), line: index + 1 }]));
 }
 
-/** Un Excel (`.xlsx`) y un ZIP empiezan con los mismos bytes. */
-export function isZip(content: Uint8Array): boolean {
-  return [0x50, 0x4b, 0x03, 0x04].every((byte, index) => content[index] === byte);
-}
-
 /** El texto de un CSV: UTF-8 o, si no lo es, la codificación con que lo guarda Excel en un Windows en español. */
 export function decodeCsv(content: Uint8Array): string {
   try {

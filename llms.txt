@@ -506,7 +506,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `valido`, `con-avisos` o `con-errores`. Exit `1` si alguno tiene errores. No va con `--emitir`, `--previsualizar`,
   `--exportar-pdf`, `--email` ni `--guardar-cliente`.
 - `--cargar <archivo.json>`: uno (objeto) o varios (array). Los flags pisan lo del archivo. En `fa`, `fb` y `fc` también
-  un `.csv` (la planilla de `arcli planilla`): es un lote, y cada error suma `fila`. Para un programa, usá el JSON.
+  un `.csv` (la planilla de `arcli planilla`): es un lote, y los errores y `--revisar` suman `fila`. Para un programa, usá el JSON.
 - `--bruto`: suma `respuesta`, la de ARCA sin procesar. Solo al facturar.
 - Si ya hay uno igual guardado (tipo, receptor, total, moneda y período) de hasta 6 días antes o después, o antes en el mismo
   lote, `avisos` lo dice ("Ya le hiciste…"). No frena ni cambia el exit code: antes de emitir, preguntale a la persona si es

@@ -1,4 +1,5 @@
-import { InputValidationError } from '../../lib/errors/app-error';
+import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { defined } from '../../lib/objects/defined';
 import { lowerFirst, upperFirst } from '../../lib/text/title-case';
 import { CONSUMER_DOCUMENT_NUMBER, ivaConditionFromCode, ivaConditionLabel } from '../catalog/arca-codes';
 import type { VoucherKindDefinition, VoucherShortcut } from '../catalog/voucher-kind.types';
@@ -82,6 +83,41 @@ export async function lookupBillingSavedClients(options: {
   return refs.length === 0
     ? undefined
     : { byRef: await lookupSavedClients(refs, options.find), padron: options.padron };
+}
+
+/**
+ * En una planilla, un documento de un cliente guardado es ese cliente, como `--cliente <documento>`; el que no está, sigue
+ * suelto. Con otro receptor o un alias para guardar en los flags, los documentos quedan como están: manda el flag.
+ */
+export async function withSavedClientsByDocument(
+  source: unknown,
+  flags: Pick<BillingInputLayers['flags'], 'cliente' | 'guardarCliente' | 'numeroDocumento' | 'tipoDocumento'>,
+  find: (ref: string) => Promise<StoredClient>,
+): Promise<unknown> {
+  if (
+    !Array.isArray(source) ||
+    flags.cliente !== undefined ||
+    flags.numeroDocumento !== undefined ||
+    flags.tipoDocumento !== undefined ||
+    typeof flags.guardarCliente === 'string'
+  ) {
+    return source;
+  }
+
+  const items: ReadonlyArray<AppError | BillingJsonInput> = source;
+  const documentOf = (item: AppError | BillingJsonInput) =>
+    item instanceof AppError || !item.numeroDocumento ? undefined : String(item.numeroDocumento);
+  const clients = await lookupSavedClients(items.map(documentOf), find);
+
+  return items.map((item) => {
+    const document = documentOf(item);
+
+    if (item instanceof AppError || document === undefined || clients.get(document) instanceof AppError) {
+      return item;
+    }
+
+    return defined({ ...item, cliente: document, numeroDocumento: undefined, tipoDocumento: undefined });
+  });
 }
 
 function refText({ from }: SavedClientRef): string {

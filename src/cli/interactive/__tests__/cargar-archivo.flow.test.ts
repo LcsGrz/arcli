@@ -887,6 +887,8 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
     expect(shown(run)).toContain(compact('Fila 3: columna "Monto": "mil" no es válido'));
     expect(shown(run)).toContain(compact('La columna "Notas" no es de la planilla de ARCLI: no se usa.'));
     expect(amounts(run)).toEqual([1000.5, 2000]);
+    expect(itemsOf(0)).toHaveLength(2);
+    expect(optionsOf(0).rows).toEqual([2, 3]);
   });
 
   it('un lote con errores muestra los mismos errores que `--cargar`, no emite y deja elegir otro', async () => {

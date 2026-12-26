@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { isZip } from '../../lib/files/zip';
 import { defined } from '../../lib/objects/defined';
-import { isZip } from '../../lib/text/csv';
 import { isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 
 import { readReceivedVouchers, type ReceivedRows } from './received-import';

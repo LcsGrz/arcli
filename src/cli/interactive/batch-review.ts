@@ -1,3 +1,4 @@
+import { type BatchRows, rowOf } from '../../lib/text/batch-place';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import { testingBanner, writeTerminalOutput } from '../../ui';
 import { formatBillingOutputs } from '../commands/billing.command.output';
@@ -19,6 +20,8 @@ export interface ReviewBatchOptions {
   /** Solo en el asistente, al volver de editar: el lugar en el archivo de los marcados. Por defecto, todos. */
   readonly kept?: readonly number[];
   readonly raw: boolean;
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
 }
 
 /**
@@ -40,7 +43,7 @@ export async function reviewBatch(options: ReviewBatchOptions): Promise<BatchRev
     formatBillingOutputs([item.preview], {
       banner: false,
       environment: options.environment,
-      positions: [{ index: item.index, total }],
+      positions: [{ index: item.index, row: rowOf(item.index, options.rows), total }],
       previewFooter,
       raw: options.raw,
     });
@@ -51,7 +54,7 @@ export async function reviewBatch(options: ReviewBatchOptions): Promise<BatchRev
       panel: panelOf(item, 'SE EMITIRÁ'),
       skippedPanel: panelOf(item, 'NO SE EMITIRÁ'),
     })),
-    { current: options.current, editable: options.editable, kept: options.kept },
+    { current: options.current, editable: options.editable, kept: options.kept, sheetRows: options.rows },
   );
 }
 

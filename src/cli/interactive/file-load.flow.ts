@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 
 import { AppError } from '../../lib/errors/app-error';
 import { describeFileError, errorText } from '../../lib/files/file-error';
+import { rowOf } from '../../lib/text/batch-place';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
@@ -110,15 +111,11 @@ function validateFilePath(path: string, { shortcut }: VoucherKindDefinition): st
 }
 
 /** Como `--cargar`: los clientes guardados de la clave `cliente`, los valores por defecto de la config y las reglas. */
-function loadPlan(
-  session: InteractiveSession,
-  file: Pick<LoadedFile, 'kind' | 'savedClients'>,
-  { rows, source }: BillingFile,
-) {
+function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | 'savedClients'>, read: BillingFile) {
   const { config, environment } = session.runtime;
 
   return loadBillingSourcePlan(
-    { flags: {}, rows, source },
+    { flags: {}, ...read },
     file.kind.shortcut,
     billingDefaultsFromConfig(config),
     {
@@ -163,12 +160,13 @@ async function previewOrLeave(session: InteractiveSession, plan: BillingInputPla
   const { runtime } = session;
 
   try {
-    return await previewPlan(session, plan, savedWarningsFor(runtime));
+    return await previewPlan(session, plan, savedWarningsFor(runtime, plan.rows));
   } catch (error) {
     const left = await showErrorAndOffer(error, {
       environment: runtime.environment,
       isBatch: plan.total > 1,
       pendings: openLocalPendings(runtime),
+      rows: plan.rows,
       unsent: unsentAfterBillingPreview(error, {
         clock: systemClock,
         loteId: batchIdFor(plan.isBatch),
@@ -254,11 +252,15 @@ async function revalidate(
   patch: Partial<BillingCommandInput>,
 ): Promise<BillingPreviewItem | undefined> {
   const { index } = previous;
+  const { rows } = file.plan;
   const source = { ...file.sources.get(index), ...toJsonKeys(patch) };
 
   try {
     // En un lote, como un lote de uno: las mismas reglas de un comprobante del lote, con su lugar en el archivo.
-    const plan = await loadPlan(session, file, { source: file.plan.isBatch ? [source] : source });
+    const plan = await loadPlan(session, file, {
+      rows: rows && [rowOf(index, rows) ?? index],
+      source: file.plan.isBatch ? [source] : source,
+    });
     // En un lote, los demás siguen en la vista: acá no se deja nada pendiente.
     const [item] = await (file.items.length > 1 ? previewPlan : previewOrLeave)(
       session,
@@ -267,7 +269,7 @@ async function revalidate(
             ...plan,
             inputIndexes: plan.inputIndexes.map(() => index),
             invalidItems: plan.invalidItems.map((error) => ({ ...error, index })),
-            rows: file.plan.rows,
+            rows,
             total: file.plan.total,
           }
         : plan,
@@ -349,6 +351,7 @@ async function reviewAndEmitBatch(
       items,
       kept,
       raw: false,
+      rows: file.plan.rows,
     });
 
     if (answer === false) {
@@ -364,7 +367,7 @@ async function reviewAndEmitBatch(
       if (replaced) {
         items = await withSavedWarnings(
           items.map((other) => (other.index === replaced.index ? replaced : other)),
-          savedWarningsFor(runtime),
+          savedWarningsFor(runtime, file.plan.rows),
         );
         edited = true;
       }
@@ -442,7 +445,7 @@ async function emitBatch(
 ): Promise<void> {
   const { runtime } = session;
   const { config, decided, excluded } = chosen;
-  const { isBatch, total } = file.plan;
+  const { isBatch, rows, total } = file.plan;
   const pendings = openLocalPendings(runtime);
 
   // Los ítems elegidos o guardados al editar: su base, para anotar el último uso.
@@ -460,6 +463,7 @@ async function emitBatch(
       cleanUp: pendings.cleanUp,
       environment: runtime.environment,
       isBatch,
+      rows,
       writeNotices: pendings.writeNotices,
     },
     ({ seenSales, willAsk }) =>
@@ -481,7 +485,7 @@ async function emitBatch(
             records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
             runtime: { ...runtime, config },
             savedItems: file.savedClients.itemStore() ?? usedItems?.store,
-            scope: { excluded, isBatch, total },
+            scope: { excluded, isBatch, rows, total },
             seenSales,
           }),
         async (outcome, interruption) => {
@@ -498,11 +502,14 @@ async function emitBatch(
               inputs: decided.map(({ input }) => input),
               interactive: true,
               interruption,
+              rows,
               output: {
                 batch: isBatch,
                 environment: runtime.environment,
                 outputJson: false,
-                positions: isBatch ? decided.map(({ index }) => ({ index, total })) : undefined,
+                positions: isBatch
+                  ? decided.map(({ index }) => ({ index, row: rowOf(index, rows), total }))
+                  : undefined,
                 previewShown: false,
                 raw: false,
               },
@@ -515,6 +522,7 @@ async function emitBatch(
               environment: runtime.environment,
               isBatch: total > 1,
               pendings,
+              rows,
               unsent: 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [],
               whileAsking: interruption.whileAsking,
             }),
@@ -543,6 +551,7 @@ async function emitSingle(
     const result = await closeWithEmission(
       billingEmissionClosing(session, {
         batch: file.plan.isBatch,
+        rows: file.plan.rows,
         equivalentCommand: edited ? undefined : () => fileCommand(session, file),
         pdf: shown.input.pdf,
         preview: () => Promise.resolve(shown),

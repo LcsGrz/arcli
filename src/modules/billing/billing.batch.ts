@@ -5,6 +5,8 @@ import { isArcaDown } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { causeCodeOf, summarizeError } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
+import { type BatchRows, placeLabel, rowOf } from '../../lib/text/batch-place';
+import { upperFirst } from '../../lib/text/title-case';
 
 import { summarizeZodError } from './billing.zod-errors';
 
@@ -16,8 +18,6 @@ export interface BatchItemError {
   /** Posicion en el lote, empezando en 1. */
   readonly index: number;
   readonly message: string;
-  /** La fila de la planilla de `--cargar`, como se ve al abrirla. Solo si vino de una. */
-  readonly row?: number;
   /** La `sugerencia` que daria ese comprobante solo. */
   readonly suggestion: string | null;
   /** Su error, solo si fallo porque ARCA no contesta: el comprobante puede estar bien. No sale en el JSON. */
@@ -64,10 +64,10 @@ export class BatchValidationError extends AppError {
   public constructor(
     public readonly errors: readonly BatchItemError[],
     total: number,
+    /** La fila de cada lugar, si vino de una planilla. */
+    rows?: BatchRows,
   ) {
-    const lines = errors.map(
-      (item) => `${item.row === undefined ? `#${item.index}` : `Fila ${item.row}`}: ${item.message}`,
-    );
+    const lines = errors.map(({ index, message }) => `${upperFirst(placeLabel(index, rows))}: ${message}`);
 
     super(
       [
@@ -80,14 +80,18 @@ export class BatchValidationError extends AppError {
       {
         code: 'BATCH_VALIDATION_ERROR',
         details: {
-          comprobantes: errors.map((item) => ({
-            codigo: item.code,
-            error: item.message,
-            indice: item.index,
-            sugerencia: item.suggestion,
-            ...(item.causeCode && { codigoCausa: item.causeCode }),
-            ...(item.row !== undefined && { fila: item.row }),
-          })),
+          comprobantes: errors.map((item) => {
+            const fila = rowOf(item.index, rows);
+
+            return {
+              codigo: item.code,
+              error: item.message,
+              indice: item.index,
+              sugerencia: item.suggestion,
+              ...(item.causeCode && { codigoCausa: item.causeCode }),
+              ...(fila !== undefined && { fila }),
+            };
+          }),
         } satisfies BatchValidationDetails,
       },
     );

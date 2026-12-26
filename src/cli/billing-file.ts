@@ -13,6 +13,8 @@ import { readJsonFile } from '../services/files/read-json-file';
 export interface BillingFile {
   /** Un aviso de la planilla, para mostrar una vez. */
   readonly notice?: string;
+  /** El "hoy" con el que se leyó: lo que sigue usa el mismo. */
+  readonly now?: Date;
   /** La fila de cada comprobante, si es una planilla. */
   readonly rows?: BillingSpreadsheet['rows'];
   readonly source: unknown;
@@ -22,6 +24,8 @@ export interface BillingFile {
 const SPREADSHEET_SHORTCUTS: readonly VoucherShortcut[] = ['fa', 'fb', 'fc'];
 
 const isSpreadsheetPath = (path: string): boolean => /\.(?:csv|xlsx?|ods|numbers)$/i.test(path);
+
+export const isCsvPath = (path: string): boolean => /\.csv$/i.test(path);
 
 /** El error de una planilla en un comprobante que no se carga desde una. */
 export function assertSpreadsheetApplies(path: string, shortcut: string): void {
@@ -39,14 +43,14 @@ export function readBillingFile(path: string, shortcut: VoucherShortcut, now: Da
   assertSpreadsheetApplies(path, shortcut);
 
   if (!isSpreadsheetPath(path)) {
-    return { source: readJsonFile<unknown>(path) };
+    return { now, source: readJsonFile<unknown>(path) };
   }
 
-  if (!/\.csv$/i.test(path)) {
+  if (!isCsvPath(path)) {
     throw notCsvError();
   }
 
   const { ignoredColumns, rows, source } = readBillingSpreadsheet(readInputBytes(path), now);
 
-  return { rows, source, ...(ignoredColumns.length > 0 && { notice: ignoredColumnsNotice(ignoredColumns) }) };
+  return { now, rows, source, ...(ignoredColumns.length > 0 && { notice: ignoredColumnsNotice(ignoredColumns) }) };
 }

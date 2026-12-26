@@ -41,11 +41,13 @@ Todas las facturas de una planilla son del tipo del comando: `fa`, `fb` o `fc`. 
 | **Vencimiento**               | El del pago, si facturás servicios                                                                |
 | **Email**                     | A quién mandarle el PDF al emitir; varios, separados por coma                                     |
 
-- El orden no importa y las opcionales se pueden borrar. Una columna que ARCLI no conoce no se usa, y te avisa.
-- Las fechas se escriben como en los flags: `5/12/2026`, `5/12`, `hoy` o `+10`.
-- Con un CUIT o un DNI no se usan los datos del cliente guardado: para eso, poné su alias.
-- La condición de IVA del cliente no tiene columna: sale del padrón o de tu config, como siempre. Si falta, poné el alias de un cliente guardado que la tenga.
+- El orden no importa y las opcionales se pueden borrar. Una columna tuya, como "Notas", no se usa, y te avisa. Una que cambia la factura, como "Moneda" o "Punto de venta", es un error: esos datos van con un flag, iguales para todas, o en un JSON.
+- Las fechas se escriben con el año: `15/12/2026`. También valen `hoy` y `ayer`.
+- Si el CUIT o el DNI es de un [cliente guardado](clientes.md), la factura lleva sus datos, como con el alias.
+- La condición de IVA del cliente no tiene columna: sale del padrón o de tu config, como siempre. Si falta, guardá el cliente con su condición.
 - Un flag del comando vale para toda la planilla: `--cs` hace que todas sean de servicios.
+
+Al revisar y al emitir, cada factura se nombra por su fila (`Factura C · Fila 5`), también si el lote se corta: así sabés cuáles volver a cargar.
 
 ### Errores comunes
 
@@ -58,7 +60,8 @@ Fila 5: columna "Cliente": Excel cambió el número a "2,03E+10" y se perdieron 
 
 - la fila de ejemplo sin borrar: es un error, no una factura
 - un CUIT que Excel cambió o cortó: escribilo con guiones
-- una fecha que Excel cambió, como `10-ene`: poné la columna en formato Texto y escribila de nuevo
+- una fecha que Excel cambió, como `10-ene`: poné la columna en formato Texto y escribila de nuevo, con el año
+- los montos en otro formato: la planilla va con formato argentino, así que un Excel en inglés puede guardar mal los montos y las fechas
 - el archivo guardado como Excel (`.xlsx`): guardalo en CSV
 
 ## Carga desde JSON

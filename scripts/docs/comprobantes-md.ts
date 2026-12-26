@@ -7,7 +7,7 @@ import {
   type OptionKey,
   optionRows,
   OPTIONS,
-  RUN,
+  runOptions,
   VOUCHER_PAGES,
   type VoucherPage,
 } from './comprobantes';
@@ -86,7 +86,7 @@ export function renderVoucherPage(page: VoucherPage, order: number): string {
       'Al ejecutar',
       'run',
       'No cambian el comprobante: cómo corre ARCLI esta vez. Son los mismos en todos los comprobantes.',
-      RUN,
+      runOptions(page),
       page,
     ),
   ];

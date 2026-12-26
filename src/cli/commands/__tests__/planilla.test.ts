@@ -107,21 +107,77 @@ describe('--cargar planilla.csv', () => {
     const path = spreadsheet(HEADER, 'consumidor final;1000;;;;;', 'consumidor final;x;;;;;');
     const text = plain((await load(path, ['--revisar'])).stdout);
 
-    expect(text).toContain('INPUT_VALIDATION_ERROR ║ ║ Fila 3: columna "Monto": "x" no es válido');
+    expect(text).toContain('1 tiene errores: la fila 3.');
 
     const review = await load(path, ['--revisar', '--json'], { json: true });
 
     expect(JSON.parse(review.stdout)).toMatchObject({
-      comprobantes: [{ estado: 'valido' }, { errores: [{ fila: 3 }], indice: 2 }],
+      comprobantes: [{ estado: 'valido' }, { fila: 3, indice: 2 }],
     });
   });
 
   it('avisa una vez qué columna no se usa', async () => {
-    const run = await load(spreadsheet('Cliente;Monto;Moneda', ...Array(2).fill('consumidor final;10;USD')), [
-      '--previsualizar',
-    ]);
+    const path = spreadsheet('Cliente;Monto;Notas', ...Array(2).fill('consumidor final;10;urgente'));
+    const run = await load(path, ['--previsualizar']);
+    const inJson = await load(path, ['--previsualizar', '--json'], { json: true });
 
-    expect(plain(run.stderr).match(/La columna "Moneda" no es de la planilla/g)).toHaveLength(1);
+    expect(plain(run.stderr).match(/La columna "Notas" no es de la planilla/g)).toHaveLength(1);
+    expect(JSON.parse(inJson.stdout)).toMatchObject([
+      { avisos: [expect.stringContaining('"Notas"')] },
+      { avisos: [expect.stringContaining('"Notas"')] },
+    ]);
+  });
+
+  it('una columna que cambia la factura es error, y no se emite nada', async () => {
+    const path = spreadsheet('Cliente;Monto;Moneda', 'consumidor final;10;USD');
+    const run = await load(path, ['--emitir']);
+
+    expect(emissionCalls(run)).toEqual([]);
+    expect(plain(run.stderr)).toContain('La planilla no lleva una columna "Moneda".');
+  });
+
+  describe('con una fila en blanco en el medio, todo nombra la fila', () => {
+    const three = () =>
+      spreadsheet('Cliente;Monto', 'consumidor final;1000', ';', 'consumidor final;2000', 'consumidor final;3000');
+
+    it('un lote cortado en el segundo', async () => {
+      const run = await load(three(), ['--emitir', '--json'], { arca: ['A', 'sin numero'], json: true });
+      const error = JSON.parse(run.stderr) as { error: string };
+
+      expect(run.sent).toHaveLength(1);
+      expect(error).toMatchObject({ detalles: { fallo: 2, fila: 4, sinProcesar: [2, 3] } });
+      expect(error.error).toContain('El lote se interrumpió en el comprobante de la fila 4: LoginFault');
+      expect(error.error).toContain('Sin procesar: las filas 4 y 5.');
+      expect(error.error).not.toContain('#');
+    });
+
+    it('el que quedó sin confirmar', async () => {
+      const run = await load(three(), ['--emitir'], { arca: ['A', 'incierta'] });
+      const error = plain(run.stderr);
+
+      expect(error).toContain('El de la fila 4 puede haberse emitido');
+      expect(error).toContain('Sin procesar: la fila 5.');
+      expect(error).not.toMatch(/#\d/);
+    });
+
+    it('el resultado: el resumen y el título de cada uno', async () => {
+      const run = await load(three(), ['--emitir'], { arca: ['A', 'R', 'A'] });
+      const output = plain(run.stdout);
+
+      expect(output).toContain('1 tuvo problemas: la fila 4.');
+      expect(output).toMatch(/FACTURA C · FILA 2 .*FACTURA C · FILA 4 .*FACTURA C · FILA 5/i);
+      expect(output).not.toMatch(/#\d/);
+    });
+
+    it('--revisar y el aviso de dos iguales', async () => {
+      const row = '12.345.678;1000';
+      const run = await load(spreadsheet('Cliente;Monto', row, ';', row), ['--revisar']);
+      const output = plain(run.stdout);
+
+      expect(output).toContain('1 tiene avisos: la fila 4.');
+      expect(output).toContain('El comprobante de la fila 2 de este lote es igual');
+      expect(output).not.toMatch(/#\d/);
+    });
   });
 
   it('dos filas iguales: el aviso de siempre', async () => {

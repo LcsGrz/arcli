@@ -1,3 +1,4 @@
+import type { BatchRows } from '../../lib/text/batch-place';
 import { findLimitWarning, type LimitWarningInput } from '../billed-summary/limit-warning';
 
 import { findRepeatedVouchers } from './repeated-voucher';
@@ -10,13 +11,15 @@ import type { VoucherToIssue } from './voucher-to-issue';
 export type SavedWarnings = (vouchers: readonly VoucherToIssue[]) => Promise<ReadonlyArray<readonly string[]>>;
 
 export interface SavedWarningsInput extends Omit<LimitWarningInput, 'vouchers'> {
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
   /** Los del lote, o el único. */
   readonly vouchers: readonly VoucherToIssue[];
 }
 
 /** Si ya hay uno igual, en cada uno, y si se pasa el tope del monotributo, una vez, en el primero. */
 export async function findSavedWarnings(input: SavedWarningsInput): Promise<ReadonlyArray<readonly string[]>> {
-  const repeated = await findRepeatedVouchers(input.vouchers, input.records);
+  const repeated = await findRepeatedVouchers(input.vouchers, input.records, input.rows);
   const limit = await findLimitWarning(input);
 
   return repeated.map((warnings, position) => (limit && position === 0 ? [...warnings, limit] : warnings));
