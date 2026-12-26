@@ -246,7 +246,9 @@ const nota = await arca.facturas.prepararAnulacion({ tipo: 11, puntoVenta: 4, nu
 const resultado = await arca.facturas.emitir(nota);
 ```
 
-Conviene emitirla el mismo día en que se prepara: en un servicio, el vencimiento del pago puede quedar viejo. Con `{ importe: 500 }` anula solo una parte. En un comprobante viejo ARCA puede no tener la condición de IVA del receptor, y entonces va en `{ condicionIva }`. Anda con A, B, C, M y FCE; no con exportación.
+Conviene emitirla el mismo día en que se prepara: en un servicio, el vencimiento del pago puede quedar viejo. Con `{ importe: 500 }` anula solo una parte. En un comprobante viejo ARCA puede no tener la condición de IVA del receptor, y entonces va en `{ condicionIva }`.
+
+Para una de exportación, `arca.exportacion.prepararAnulacion` arma la nota y `arca.exportacion.emitir` la emite. También acepta `{ importe }`. No lleva permisos de embarque, ni las observaciones. ARCA guarda algunas letras con acento como `¿`: revisá el nombre, el domicilio y las descripciones antes de emitir. En servicios, ARCA testing rechaza la nota de crédito sobre una de débito (error 2055), aunque esté bien armada.
 
 Una FCE además pide `{ anulaFce }`: `true` si el comprador ya rechazó ese comprobante, `false` si la nota ajusta el saldo. Para anular una nota FCE que nadie rechazó, la nueva corrige la factura, como pide ARCA. No copia los datos opcionales. ARCA no dice si el original ya tenía una nota: eso lo tiene que saber tu sistema.
 

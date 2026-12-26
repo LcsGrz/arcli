@@ -21,6 +21,7 @@ export type { RevisionFactura } from './helpers/check/review.js';
 export { revisarFactura } from './helpers/check/review.js';
 export type { Arca, ArcaSoloLectura, OpcionesArca } from './helpers/client.js';
 export { crearArca } from './helpers/client.js';
+export type { OpcionesAnulacionExportacion } from './helpers/exports/cancel.js';
 export type { ConsultasExportacion, Exportacion, OpcionesEmisionExportacion } from './helpers/exports/exports.js';
 export type {
   ExportacionEmitida,

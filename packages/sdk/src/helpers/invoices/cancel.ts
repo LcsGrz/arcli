@@ -5,7 +5,7 @@ import type { AlicuotaIva, Importe } from '../amounts/amounts.js';
 import { distribute, divideHalfEven, fromCents, readDecimal, toCents } from '../amounts/decimal.js';
 import { fromArcaDate, todayInArgentina } from '../validation/dates.js';
 
-import { CODES, CONCEPTS, DOCUMENTS, FCE_CODES, IVA_CONDITIONS, IVA_RATES, UNIDENTIFIED } from './mapping.js';
+import { CODES, CONCEPTS, DOCUMENTS, FCE_CODES, IVA_CONDITIONS, IVA_RATES, nameOf, UNIDENTIFIED } from './mapping.js';
 import type { Clase, CondicionIva, IdentidadComprobante, Receptor, Venta } from './types.js';
 
 export interface OpcionesAnulacion extends QueryOptions {
@@ -27,15 +27,6 @@ const incomplete = (mensaje: string): ArcaError => new ArcaError('RESPUESTA_ILEG
 /** Lo que manda ARCA son importes con dos decimales. */
 const centsOf = (amount = 0): bigint => BigInt(Math.round(amount * 100));
 
-/** El nombre de un código de ARCA. */
-function nameOf<Name extends string>(
-  table: Readonly<Record<Name, number>>,
-  code: number | undefined,
-): Name | undefined {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- las claves de la tabla son sus nombres
-  return (Object.keys(table) as Name[]).find((name) => table[name] === code);
-}
-
 function readType(tipo: number): {
   readonly clase: Clase;
   readonly isFce: boolean;
@@ -51,7 +42,7 @@ function readType(tipo: number): {
     if (claseFce) return { clase: claseFce, isFce: true, letra };
   }
 
-  throw invalid('Se anulan comprobantes A, B, C, M y FCE: no los de exportación.');
+  throw invalid('Acá se anulan los A, B, C, M y FCE. Los de exportación van en `arca.exportacion.prepararAnulacion`.');
 }
 
 function readReceiver(original: Original, condicionIva: CondicionIva | undefined): Receptor | undefined {

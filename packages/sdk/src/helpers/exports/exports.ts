@@ -18,6 +18,7 @@ import type { EmisorPdf } from '../pdf/pdf-data.js';
 import { fromArcaDate } from '../validation/dates.js';
 import { isDate } from '../validation/shape.js';
 
+import { type OpcionesAnulacionExportacion, prepareExportCancellation } from './cancel.js';
 import { type PreparedExport, prepareExport } from './mapping.js';
 import type { ExportacionEmitida, ResultadoExportacion, SolicitudExportacion, VentaExportacion } from './types.js';
 
@@ -39,6 +40,14 @@ export interface ConsultasExportacion {
   ) => Promise<ExportacionEmitida | undefined>;
   /** Si ARCA tiene ese permiso de embarque para ese país. En testing contesta que sí a cualquiera. */
   readonly existePermiso: (permiso: string, pais: number, opciones?: QueryOptions) => Promise<boolean>;
+  /**
+   * Consulta el original y arma la nota que lo anula, entero o por una parte. No emite nada: revisala y pasala a
+   * `emitir`. ARCA guarda algunas letras con acento como `¿`: mirá los textos antes.
+   */
+  readonly prepararAnulacion: (
+    comprobante: IdentidadComprobante,
+    opciones?: OpcionesAnulacionExportacion,
+  ) => Promise<VentaExportacion>;
   /**
    * Los datos para el PDF de una recién emitida, con la venta. Le pide a ARCA los nombres del país, la moneda y las
    * unidades.
@@ -330,6 +339,8 @@ export function createExports(
 
       return status === 'OK';
     },
+    prepararAnulacion: async (comprobante, opciones = {}) =>
+      prepareExportCancellation(async (id, options) => findExport(wsfex, id, options), comprobante, opciones),
     prepararPdf: async (resultado, venta, { emisor }) => toExportPdfData(resultado, venta, emisor, tablas),
     recorrer: (serie, opciones = {}) =>
       walk(

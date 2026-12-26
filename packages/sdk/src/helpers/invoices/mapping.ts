@@ -399,3 +399,12 @@ export function prepare(venta: Venta, cuit: string, now: number): Prepared {
     importes,
   };
 }
+
+/** El nombre de un código de ARCA. */
+export function nameOf<Name extends string>(
+  table: Readonly<Record<Name, number>>,
+  code: number | undefined,
+): Name | undefined {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- las claves de la tabla son sus nombres
+  return (Object.keys(table) as Name[]).find((name) => table[name] === code);
+}

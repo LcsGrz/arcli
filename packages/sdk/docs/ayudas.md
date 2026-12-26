@@ -60,6 +60,15 @@ Si ARCA tiene ese permiso de embarque para ese país. En testing contesta que s�
 existePermiso: (permiso: string, pais: number, opciones?: QueryOptions) => Promise<boolean>;
 ```
 
+### `arca.exportacion.prepararAnulacion`
+
+Consulta el original y arma la nota que lo anula, entero o por una parte. No emite nada: revisala y pasala a `emitir`. ARCA guarda algunas letras con acento como `¿`: mirá los textos antes.
+
+```ts
+prepararAnulacion: (comprobante: IdentidadComprobante, opciones?: OpcionesAnulacionExportacion) =>
+  Promise<VentaExportacion>;
+```
+
 ### `arca.exportacion.prepararPdf`
 
 Los datos para el PDF de una recién emitida, con la venta. Le pide a ARCA los nombres del país, la moneda y las unidades.
@@ -989,6 +998,14 @@ interface ConsultasExportacion {
   /** Si ARCA tiene ese permiso de embarque para ese país. En testing contesta que sí a cualquiera. */
   readonly existePermiso: (permiso: string, pais: number, opciones?: QueryOptions) => Promise<boolean>;
   /**
+   * Consulta el original y arma la nota que lo anula, entero o por una parte. No emite nada: revisala y pasala a
+   * `emitir`. ARCA guarda algunas letras con acento como `¿`: mirá los textos antes.
+   */
+  readonly prepararAnulacion: (
+    comprobante: IdentidadComprobante,
+    opciones?: OpcionesAnulacionExportacion,
+  ) => Promise<VentaExportacion>;
+  /**
    * Los datos para el PDF de una recién emitida, con la venta. Le pide a ARCA los nombres del país, la moneda y las
    * unidades.
    */
@@ -1808,6 +1825,15 @@ interface OpcionesAnulacion extends QueryOptions {
   /** La del receptor, si ARCA no la tiene: en los comprobantes viejos no se informaba. */
   readonly condicionIva?: CondicionIva;
   /** Para anular una parte: cuánto, con IVA y tributos, en la moneda del comprobante. Si falta, todo. */
+  readonly importe?: Importe;
+}
+```
+
+### `OpcionesAnulacionExportacion`
+
+```ts
+interface OpcionesAnulacionExportacion extends QueryOptions {
+  /** Para anular una parte: cuánto, en la moneda del comprobante. Si falta, todo. */
   readonly importe?: Importe;
 }
 ```

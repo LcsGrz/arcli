@@ -105,6 +105,7 @@ function openReadOnly(opciones: OpcionesArca, acceso: ArcaAccess): ArcaSoloLectu
     exportacion: {
       consultar: exportacion.consultar,
       existePermiso: exportacion.existePermiso,
+      prepararAnulacion: exportacion.prepararAnulacion,
       prepararPdf: exportacion.prepararPdf,
       recorrer: exportacion.recorrer,
       ultimoNumero: exportacion.ultimoNumero,

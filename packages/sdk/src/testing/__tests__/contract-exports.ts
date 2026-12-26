@@ -79,8 +79,27 @@ export function describeExports(name: string, open: () => Arca, puntoVenta: numb
         comprobante: { tipo: 20, total: 90.25 },
         estado: 'aprobado',
       });
-      expect(await exportacion.emitir({ ...nota, clase: 'nota de credito' })).toMatchObject({
-        comprobante: { tipo: 21, total: 90.25 },
+
+      const anulacion = await exportacion.prepararAnulacion({ ...serie, numero: last + 1 });
+      const anulada = await exportacion.emitir(anulacion);
+
+      expect(anulacion).toEqual({
+        ...nota,
+        clase: 'nota de credito',
+        idioma: 'español',
+        items: [{ ...base.items[0], unidad: 7 }],
+      });
+      expect(anulada).toMatchObject({ comprobante: { tipo: 21, total: 90.25 }, estado: 'aprobado' });
+
+      // Anular la nota de crédito es una de débito sobre la factura.
+      const vuelta = await exportacion.prepararAnulacion(
+        { ...serie, numero: anulada.numero, tipo: 21 },
+        { importe: 5 },
+      );
+
+      expect(vuelta).toMatchObject({ asociado: { ...serie, numero: last + 1 }, clase: 'nota de debito' });
+      expect(await exportacion.emitir(vuelta)).toMatchObject({
+        comprobante: { tipo: 20, total: 5 },
         estado: 'aprobado',
       });
     });

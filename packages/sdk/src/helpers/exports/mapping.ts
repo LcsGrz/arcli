@@ -11,13 +11,13 @@ import { isCuit, isDate } from '../validation/shape.js';
 
 import type { ClaseExportacion, VentaExportacion } from './types.js';
 
-const EXPORT_CODES: Readonly<Record<ClaseExportacion, number>> = {
+export const EXPORT_CODES: Readonly<Record<ClaseExportacion, number>> = {
   factura: 19,
   'nota de credito': 21,
   'nota de debito': 20,
 };
-const KINDS = { bienes: 1, otros: 4, servicios: 2 } as const;
-const LANGUAGES = { español: 1, inglés: 2, portugués: 3 } as const;
+export const KINDS = { bienes: 1, otros: 4, servicios: 2 } as const;
+export const LANGUAGES = { español: 1, inglés: 2, portugués: 3 } as const;
 const UNITS = 7;
 const MAX_POINT_OF_SALE = 99_998;
 /** El WSDL pide el dato, y con 0 ARCA toma que no hay (visto en testing). */
