@@ -1304,22 +1304,25 @@ arcli cierre
 arcli cierre --periodo 11/2026 --carpeta ~/Documentos
 arcli cierre --email contador@ejemplo.com
 arcli cierre --periodo 11/2026 --reemplazar
-arcli cierre --produccion --json
+arcli cierre --todo-importado --json
 ```
 
-| Flag                                  | Alias   | Descripción                                                                                                                 |
-| ------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `--periodo <mes>`                     | ninguno | El mes: `MM/AAAA`, `AAAA-MM` o `AAAAMM`. Por defecto, el anterior al de hoy (hora de Argentina)                             |
-| `--carpeta <ruta>`                    | ninguno | Dónde crear la carpeta del cierre. Por defecto, la actual                                                                   |
-| `--email <emails>`                    | ninguno | Abre un borrador con los archivos, sin mandarlo. Varias direcciones, separadas por coma. Solo en una terminal, sin `--json` |
-| `--reemplazar`                        | ninguno | Vuelve a escribir lo que ya está en la carpeta del cierre                                                                   |
-| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                              |
+| Flag                                  | Alias   | Descripción                                                                                                                                                                       |
+| ------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--periodo <mes>`                     | ninguno | El mes: `MM/AAAA`, `AAAA-MM` o `AAAAMM`. Por defecto, el anterior al de hoy (hora de Argentina)                                                                                   |
+| `--carpeta <ruta>`                    | ninguno | Dónde crear la carpeta del cierre. Por defecto, la actual                                                                                                                         |
+| `--email <emails>`                    | ninguno | Abre un borrador con los archivos, sin mandarlo. Varias direcciones, separadas por coma. Solo en una terminal, sin `--json`                                                       |
+| `--reemplazar`                        | ninguno | Vuelve a escribir lo que ya está en la carpeta del cierre                                                                                                                         |
+| `--todo-importado`                    | ninguno | Afirma que ya está guardado todo lo del mes que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal), sin que se pregunte |
+| `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                    |
 
 - **Qué deja:** `cierre-<CUIT>-<AAAAMM>/` (con `-testing` en testing) con la lista en CSV (la de `arcli comprobantes --exportar`), los PDF en `pdf/` y el Libro IVA en su carpeta, la misma que arma `arcli libro-iva`.
 - **Numeración:** le pregunta a ARCA el último número de cada tipo que podés emitir y punto de venta, como `arcli resumen`, y lo compara con lo guardado. Un tipo que nunca pasó por esta computadora también aparece. En testing ARCA no informa los puntos de venta: mira los que ya usaste.
-- **PDF:** el que ya estaba en tu [carpeta de PDF](pdf.md) se copia; el que no, se genera ahí, como con `arcli pdf generar`, y se copia.
+- **Lo que no emitiste con ARCLI:** en una terminal lo pregunta, como [`arcli resumen`](#resumen-del-monotributo), por los días del mes. Sin una respuesta o sin `--todo-importado`, queda como faltante. En testing no se pregunta.
+- **PDF:** si ya hay uno en tu [carpeta de PDF](pdf.md), se copia el último que se generó; si no, se genera ahí, como con `arcli pdf generar`, y se copia. Lo que le falte a uno recién hecho sale en los avisos, con cómo rehacerlo. El de un comprobante importado que ARCA no da por web service se baja de su web: es un aviso, no un faltante.
 - **Libro IVA:** solo si te corresponde, y nunca incompleto. Antes del día 11 del mes siguiente todavía se puede emitir con fecha del mes, así que puede quedar para después: lo dice, con la fecha.
 - **Si falta algo,** arma lo demás, lo dice arriba de todo con el comando para resolverlo y sale con `0`, como `resumen`: mirá `completo` en el [JSON](input-output.md#cierre-de-mes-cierre). Sale con `1` si no se pudo hacer.
+- **Si no se puede escribir la lista o el Libro IVA** (en Windows, por ejemplo, con la lista abierta en Excel), queda como faltante y sigue con lo demás.
 - **Repetirlo:** no reescribe lo que está igual y completa lo que falta. Una lista o un Libro IVA que dicen otra cosa quedan como están, y te lo dice, salvo con `--reemplazar`.
 - **`--email`:** lleva solo lo que está al día. Si los archivos pesan más de 15 MB, abre el borrador sin adjuntos y te dice dónde están. En qué programas los adjunta solo: [Email](email.md).
 

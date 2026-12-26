@@ -1,10 +1,13 @@
 import { formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
+import { AppError } from '../../lib/errors/app-error';
+import { isPointOfSaleError } from '../../lib/errors/query-error';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { StoredPending } from '../pending/pending-store';
 import type { VatBookIncompleteDetails } from '../vat-book/vat-book';
 import type { VatBookPeriod } from '../vat-book/vat-book.period';
 import { formatPeriod } from '../vat-book/vat-book.presenter';
+import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 
 import type { MonthClosing } from './month-closing.types';
 
@@ -25,7 +28,11 @@ export function buildClosingCommand(
     commandEnvironment,
     periodo,
   }: Pick<MonthClosing, 'carpetaPedida' | 'commandEnvironment' | 'periodo'>,
-  { platform, reemplazar = false }: { readonly platform: NodeJS.Platform; readonly reemplazar?: boolean },
+  {
+    platform,
+    reemplazar = false,
+    todoImportado = false,
+  }: { readonly platform: NodeJS.Platform; readonly reemplazar?: boolean; readonly todoImportado?: boolean },
 ): string {
   return formatShellCommand(
     [
@@ -35,6 +42,7 @@ export function buildClosingCommand(
       formatPeriod(periodo.periodo),
       ...(carpetaPedida === undefined ? [] : ['--carpeta', carpetaPedida]),
       ...(reemplazar ? ['--reemplazar'] : []),
+      ...(todoImportado ? ['--todo-importado'] : []),
       ...(commandEnvironment === undefined ? [] : [`--${commandEnvironment}`]),
     ],
     platform,
@@ -63,6 +71,18 @@ export function onlyWaitsForDeadline(details: VatBookIncompleteDetails, now: Dat
     formatDateAsArcaDate(now) <= isoDateToArcaDate(ultimosDespuesDel)
     ? ultimosDespuesDel
     : undefined;
+}
+
+/**
+ * Si el PDF de ese comprobante solo se baja de la web de ARCA: se importó de ahí y ARCA no lo da por web service, porque
+ * dice que no existe, que el punto de venta no es de web service o, en una E, que el certificado no está autorizado.
+ */
+export function isOnlyOnArcaWeb({ fuente }: Pick<StoredVoucherRecord, 'fuente'>, error: unknown): boolean {
+  return (
+    fuente === 'importado' &&
+    (isPointOfSaleError(error) ||
+      (error instanceof AppError && ['VOUCHER_NOT_FOUND', 'WSFEX_SERVICE_NOT_AUTHORIZED'].includes(error.code)))
+  );
 }
 
 /** Lo que va en el email: lo del mes que quedó en la carpeta. Un archivo viejo que no se tocó, no. */

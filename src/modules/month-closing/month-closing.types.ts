@@ -23,23 +23,39 @@ export interface NumberingCheck {
 export type ClosingFileState = 'distinto' | 'escrito' | 'ya-estaba';
 
 export interface ClosingList {
+  /** Con `no-escrito`, por qué. */
+  readonly error?: string;
   readonly archivo: string;
   readonly cantidad: number;
   /** `sin-comprobantes`: no hay ninguno guardado del mes, y no se escribe. */
-  readonly estado: ClosingFileState | 'sin-comprobantes';
+  readonly estado: ClosingFileState | 'no-escrito' | 'sin-comprobantes';
   readonly totales: readonly CurrencyTotal[];
 }
 
-/** Un comprobante del mes sin su PDF, y por qué. */
-export interface FailedClosingPdf extends VoucherSeries {
-  readonly comando: string;
-  readonly error: Pick<NonNullable<EmailOutcome['error']>, 'code' | 'message' | 'suggestion'>;
+export interface ClosingVoucher extends VoucherSeries {
   readonly numero: number;
 }
 
+/** Un comprobante del mes sin su PDF, y por qué. */
+export interface FailedClosingPdf extends ClosingVoucher {
+  readonly comando: string;
+  readonly error: Pick<NonNullable<EmailOutcome['error']>, 'code' | 'message' | 'suggestion'>;
+}
+
+/** Algo para mirar en los PDF que se hicieron ahora: lo mismo suele valer para varios. */
+export interface ClosingPdfNotice {
+  /** El que rehace el primero. */
+  readonly comando: string;
+  readonly comprobantes: readonly ClosingVoucher[];
+  readonly texto: string;
+}
+
 export interface ClosingPdfs {
+  readonly avisos: readonly ClosingPdfNotice[];
   readonly carpeta: string;
   readonly fallidos: readonly FailedClosingPdf[];
+  /** Importados que ARCA no da por web service: se bajan de su web. No son un faltante. */
+  readonly enLaWeb: readonly ClosingVoucher[];
   /** Los que se pusieron ahora. */
   readonly nuevos: readonly string[];
   readonly yaEstaban: readonly string[];
@@ -60,6 +76,8 @@ export type ClosingVatBook =
       readonly esperaHasta?: string;
     }
   | { readonly estado: 'no-corresponde'; readonly motivo: string }
+  /** No se pudo escribir (en Windows, por ejemplo, está abierto en otro programa), y por qué. */
+  | { readonly error: string; readonly estado: 'no-escrito' }
   | { readonly estado: 'sin-movimiento'; readonly summary: VatBookSummary };
 
 export interface ClosingPendings {

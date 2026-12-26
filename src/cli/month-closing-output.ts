@@ -2,7 +2,7 @@ import { formatCuit } from '../lib/identity/format-cuit';
 import { formatCurrencyLabel, formatMoneyLabel } from '../modules/catalog/labels';
 import { formatEnvironmentLabel } from '../modules/config/config.schemas';
 import { buildClosingCommand } from '../modules/month-closing/month-closing';
-import { closingGaps, closingNotices } from '../modules/month-closing/month-closing.presenter';
+import { closingGapLines, closingNotices } from '../modules/month-closing/month-closing.presenter';
 import type {
   ClosingFileState,
   ClosingList,
@@ -20,23 +20,21 @@ import { displayPath, plural } from './output-texts';
  * en la carpeta, y los avisos.
  */
 
-/** Cuántos faltantes se listan; el resto se cuenta. */
-const MAX_LISTED_GAPS = 10;
-
 const FILE_STATES: Readonly<Record<ClosingList['estado'], string>> = {
   distinto: 'Hay uno anterior, que no se tocó',
   escrito: 'Listo',
+  'no-escrito': 'No se pudo guardar',
   'sin-comprobantes': 'Sin comprobantes',
   'ya-estaba': 'Ya estaba',
 };
 
-const VAT_BOOK_STATES: Readonly<Record<Exclude<ClosingVatBook['estado'], ClosingFileState>, string>> = {
+const VAT_BOOK_STATES: Readonly<Record<Exclude<ClosingVatBook['estado'], 'no-escrito' | ClosingFileState>, string>> = {
   incompleto: 'No se armó',
   'no-corresponde': 'No te corresponde',
   'sin-movimiento': 'Sin comprobantes',
 };
 
-function pdfText({ lista, pdf: { fallidos, nuevos, yaEstaban } }: MonthClosing): string {
+function pdfText({ lista, pdf: { enLaWeb, fallidos, nuevos, yaEstaban } }: MonthClosing): string {
   if (lista.cantidad === 0) {
     return 'Sin comprobantes';
   }
@@ -44,6 +42,7 @@ function pdfText({ lista, pdf: { fallidos, nuevos, yaEstaban } }: MonthClosing):
   const parts = [
     ...(nuevos.length > 0 ? [plural(nuevos.length, 'listo', 'listos')] : []),
     ...(yaEstaban.length > 0 ? [plural(yaEstaban.length, 'ya estaba', 'ya estaban')] : []),
+    ...(enLaWeb.length > 0 ? [`${enLaWeb.length} en la web de ARCA`] : []),
     ...(fallidos.length > 0 ? [plural(fallidos.length, 'falta', 'faltan')] : []),
   ];
 
@@ -51,7 +50,7 @@ function pdfText({ lista, pdf: { fallidos, nuevos, yaEstaban } }: MonthClosing):
 }
 
 function vatBookText({ estado }: ClosingVatBook): string {
-  return estado === 'escrito' || estado === 'ya-estaba' || estado === 'distinto'
+  return estado === 'escrito' || estado === 'ya-estaba' || estado === 'distinto' || estado === 'no-escrito'
     ? FILE_STATES[estado]
     : VAT_BOOK_STATES[estado];
 }
@@ -59,21 +58,17 @@ function vatBookText({ estado }: ClosingVatBook): string {
 export function formatClosingAsText(closing: MonthClosing): string {
   const { carpeta, cuit, entorno, libroIva, lista, periodo } = closing;
   const separator = ` ${uiSymbol('separator')} `;
-  const gaps = closingGaps(closing, process.platform);
-  const more = gaps.length - MAX_LISTED_GAPS;
+  const gaps = closingGapLines(closing, process.platform);
   const month = formatVatBookMonth(periodo.periodo);
   const isEmpty = lista.cantidad === 0;
-  const again = buildClosingCommand(closing, { platform: process.platform, reemplazar: true });
+  const again = buildClosingCommand(closing, { platform: process.platform });
   const missing =
     gaps.length === 0
       ? []
       : [
           attentionNoticesPanel(`Falta para cerrar ${month}`, [
             {
-              items: [
-                ...gaps.slice(0, MAX_LISTED_GAPS).map(({ mensaje }) => mensaje),
-                ...(more > 0 ? [`${more} más: están todos en \`--json\``] : []),
-              ],
+              items: gaps,
               text: isEmpty ? 'Esto falta:' : 'Lo que se pudo armar está en la carpeta. Esto falta:',
             },
             `Cuando esté resuelto, repetí el cierre: \`${again}\``,
@@ -113,5 +108,7 @@ export function formatClosingAsText(closing: MonthClosing): string {
       : { footer: 'Falta algo', tone: 'warning' },
   );
 
-  return [...missing, sheet, attentionNoticesPanel('Avisos', closingNotices(closing))].join('\n\n');
+  const notices = closingNotices(closing, process.platform);
+
+  return [...missing, sheet, ...(notices.length > 0 ? [attentionNoticesPanel('Avisos', notices)] : [])].join('\n\n');
 }

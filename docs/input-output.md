@@ -1462,6 +1462,7 @@ Si falta algo, el error es `VAT_BOOK_INCOMPLETE` y no se escribe nada. `detalles
     },
     "pdf": {
       "carpeta": "/Users/ana/cierre-20111111112-202611/pdf",
+      "enLaWeb": [],
       "fallidos": [],
       "nuevos": ["/Users/ana/cierre-20111111112-202611/pdf/factura-c_0003-00000001.pdf"],
       "yaEstaban": []
@@ -1474,9 +1475,10 @@ Si falta algo, el error es `VAT_BOOK_INCOMPLETE` y no se escribe nada. `detalles
 
 - `completo`: `true` si `faltantes` está vacío. Con algo faltante también sale con `0`.
 - `faltantes[].paso`: `numeracion`, `pendientes`, `lista`, `pdf` o `libroIva`. `mensaje` ya trae el comando adentro.
-- `pasos.numeracion.estado`: `completa`, `incompleta` o `sin-comprobar` (no se pudo preguntar a ARCA: se miró solo lo guardado). `faltantes` tiene la forma de los de [`resumen`](#resumen-del-monotributo-resumen).
-- `pasos.lista.estado`: `escrito`, `ya-estaba` (igual, no se reescribió), `distinto` (hay otra y falta `--reemplazar`: `archivo` es la que ya estaba) o `sin-comprobantes`.
-- `pasos.libroIva.estado`: `escrito`, `ya-estaba`, `distinto`, `incompleto` (`motivo` dice por qué), `no-corresponde` o `sin-movimiento`.
+- `pasos.numeracion.estado`: `completa`, `incompleta` o `sin-comprobar` (ARCA no contestó algo o falta confirmar, con `--todo-importado`, lo que no se emitió con ARCLI: puede faltar más de lo que se ve). `faltantes` tiene la forma de los de [`resumen`](#resumen-del-monotributo-resumen).
+- `pasos.lista.estado`: `escrito`, `ya-estaba` (igual, no se reescribió), `distinto` (hay otra y falta `--reemplazar`: `archivo` es la que ya estaba), `no-escrito` (no se pudo guardar: el motivo está en `faltantes`) o `sin-comprobantes`.
+- `pasos.libroIva.estado`: `escrito`, `ya-estaba`, `distinto`, `no-escrito`, `incompleto` (`motivo` dice por qué), `no-corresponde` o `sin-movimiento`.
+- `pasos.pdf.enLaWeb`: los importados cuyo PDF se baja de la web de ARCA, con `tipoArca`, `puntoVenta` y `numero`. No cuentan como faltante.
 - `pasos.pdf.fallidos`: cada uno con `tipoArca`, `puntoVenta`, `numero`, `comando` y el `codigo` y `mensaje` del error.
 
 ## Configuración (`config` y `config revisar`)

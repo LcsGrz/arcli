@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { OUTSIDE_SOURCES } from '../../modules/billed-summary/billed-summary.sources';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createMonthClosingHelp } from '../help';
 
@@ -22,6 +23,10 @@ export function registerMonthClosingCommand(program: Command): void {
       collectEmails,
     )
     .option('--reemplazar', 'volver a escribir lo que ya está en la carpeta del cierre')
+    .option(
+      '--todo-importado',
+      `afirmar que ya está guardado todo lo del mes que no emitiste con ARCLI en esta computadora (${OUTSIDE_SOURCES}), sin que se pregunte`,
+    )
     .addHelpText('after', createMonthClosingHelp());
 
   registerQueryOptions(command);

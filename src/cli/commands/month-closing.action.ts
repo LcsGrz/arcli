@@ -15,12 +15,14 @@ import { isInteractiveTerminal } from '../interactive-terminal';
 import { writeLocalDataNoticesAfterJson } from '../local-records';
 import { formatClosingAsText } from '../month-closing-output';
 import { openClosingDraft, runMonthClosing } from '../month-closing-run';
+import { askImportConfirmation } from '../summary-run';
 
 export interface MonthClosingOptions {
   readonly carpeta?: string;
   readonly email?: readonly string[];
   readonly periodo?: string;
   readonly reemplazar?: boolean;
+  readonly todoImportado?: boolean;
 }
 
 export async function closeMonth(options: MonthClosingOptions, self: Command): Promise<void> {
@@ -37,8 +39,15 @@ export async function closeMonth(options: MonthClosingOptions, self: Command): P
     );
   }
 
+  // En testing no se pregunta: ARCA no informa los puntos de venta y no hay nada presentado.
+  const confirmation = options.todoImportado
+    ? 'todo-importado'
+    : runtime.environment === 'produccion' && !runtime.outputJson && isInteractiveTerminal()
+      ? await askImportConfirmation(periodo)
+      : 'sin-preguntar';
   const closing = await runMonthClosing(self, runtime, {
     ...(options.carpeta === undefined ? {} : { carpeta: options.carpeta }),
+    confirmation,
     now,
     periodo,
     reemplazar: options.reemplazar === true,
@@ -66,7 +75,9 @@ export async function closeMonth(options: MonthClosingOptions, self: Command): P
     return;
   }
 
-  const draft = await openClosingDraft(closing, to, runtime.config.emisor.razonSocial);
+  // Se relee: la razón social puede ser de las que se escribieron recién, para los PDF.
+  const { emisor } = loadLocalRuntime(getGlobalOptions(self)).config;
+  const draft = await openClosingDraft(closing, to, emisor.razonSocial);
 
   writeTerminalOutput(
     noticePanel(closingDraftText({ ...draft, folder: closing.carpeta, to }), draft.attached ? 'success' : 'warning'),

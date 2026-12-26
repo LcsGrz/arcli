@@ -176,7 +176,7 @@ Cuando lo resuelvas, repetí el comando: completa lo que falta. Si la lista o el
 
 **El email es un borrador.** Se abre en tu programa de correo y lo mandás vos. Si los archivos son muy pesados para adjuntarlos, te dice dónde están para que los compartas de otra forma.
 
-**Lo que hiciste en la web de ARCA,** [importalo](#importar-lo-que-facturaste-en-la-web-de-arca) antes: ARCLI puede no enterarse de que existe.
+**Lo que hiciste en la web de ARCA,** [importalo](#importar-lo-que-facturaste-en-la-web-de-arca) antes: ARCLI no lo ve, y por eso te pregunta si ya está. Hasta que se lo confirmes, no dice que está todo. Su PDF puede que lo tengas que bajar de ahí: si es así, te dice de cuáles.
 
 Detalle: [referencia](cli-reference.md#cierre-de-mes) y [JSON](input-output.md#cierre-de-mes-cierre).
 

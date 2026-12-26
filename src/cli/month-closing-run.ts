@@ -5,6 +5,9 @@ import { basename, join, resolve } from 'node:path';
 import { arcaDateToIsoDate, formatDateAsArcaDate } from '../lib/dates/arca-date';
 import { AppError } from '../lib/errors/app-error';
 import { isPromptCancellation } from '../lib/errors/prompt-cancellation';
+import { describeFileError } from '../lib/files/file-error';
+import { confirmationGap } from '../modules/billed-summary/billed-summary';
+import type { ImportConfirmation } from '../modules/billed-summary/billed-summary.types';
 import { isExportVoucherType, voucherKindOfType } from '../modules/catalog/voucher-types';
 import { resolveCuit } from '../modules/config/arca-profile';
 import { openEmailDraft } from '../modules/email/email-draft';
@@ -12,6 +15,7 @@ import {
   buildClosingCommand,
   closingAttachments,
   closingFolderName,
+  isOnlyOnArcaWeb,
   isTooHeavyToAttach,
   onlyWaitsForDeadline,
   pendingsOfMonth,
@@ -20,15 +24,18 @@ import { checkMonthNumbering } from '../modules/month-closing/month-closing.numb
 import { closingEmail, closingGaps } from '../modules/month-closing/month-closing.presenter';
 import type {
   ClosingFileState,
+  ClosingPdfNotice,
   ClosingPdfs,
   ClosingPendings,
   ClosingVatBook,
+  ClosingVoucher,
   FailedClosingPdf,
   MonthClosing,
 } from '../modules/month-closing/month-closing.types';
 import { issuedVoucherCommand } from '../modules/pdf/issued-command';
 import { toPdfFailure } from '../modules/pdf/pdf-failure';
 import { buildPdfFileName } from '../modules/pdf/pdf-file-name';
+import { issuerSetupCommands } from '../modules/pdf/pdf-issuer';
 import type { PeriodVouchers } from '../modules/period-vouchers/period-vouchers';
 import { exportFileName, periodVouchersFile } from '../modules/period-vouchers/period-vouchers.export';
 import { cutsService } from '../modules/period-vouchers/period-vouchers.fetch';
@@ -41,11 +48,11 @@ import { lastEmissionDayOf } from '../modules/vouchers/voucher-series';
 import { mailDrafter } from '../services/email/mail-draft';
 import { fileStateOf } from '../services/files/file-state';
 import { type OwnerOnlyFile, writeOwnerOnlyFiles } from '../services/files/write-owner-only-files';
-import { issuedPdfPath } from '../services/pdf/pdf-exporter';
+import { latestIssuedPdf } from '../services/pdf/pdf-exporter';
 
 import { createArcaQuery, createExportQuery, withQuerySpinner } from './arca-query';
 import type { CliLocalRuntime } from './arca-runtime';
-import { generateIssuedPdf } from './commands/issued-pdf.shared';
+import { generateIssuedPdf, issuedPdfNotices } from './commands/issued-pdf.shared';
 import { readPendings } from './commands/pending.command.shared';
 import { withConfigService } from './config-service';
 import { completeIssuer } from './interactive/issuer';
@@ -69,6 +76,8 @@ const PDF_FOLDER = 'pdf';
 
 export interface MonthClosingRequest {
   readonly carpeta?: string;
+  /** Lo que dijo la persona de lo que no emitió con ARCLI en esta computadora. */
+  readonly confirmation: ImportConfirmation;
   readonly now: Date;
   readonly periodo: VatBookPeriod;
   readonly reemplazar: boolean;
@@ -77,7 +86,7 @@ export interface MonthClosingRequest {
 export async function runMonthClosing(
   self: Command,
   runtime: CliLocalRuntime,
-  { carpeta, now, periodo, reemplazar }: MonthClosingRequest,
+  { carpeta, confirmation, now, periodo, reemplazar }: MonthClosingRequest,
 ): Promise<MonthClosing> {
   const { config, environment } = runtime;
   const cuit = resolveCuit(config);
@@ -85,7 +94,9 @@ export async function runMonthClosing(
   const carpetaPedida = carpeta === undefined ? undefined : resolve(carpeta);
   const commandEnvironment = environment === config.entornoPorDefecto ? undefined : environment;
   const folder = join(carpetaPedida ?? process.cwd(), closingFolderName(cuit, periodo, environment));
-  const retry = buildClosingCommand({ carpetaPedida, periodo }, { platform: process.platform });
+  const { platform } = process;
+  const retry = buildClosingCommand({ carpetaPedida, periodo }, { platform });
+  const confirm = buildClosingCommand({ carpetaPedida, periodo }, { platform, todoImportado: true });
   const waiting = waitingSpinner(runtime);
   const clients = savedClientsAccess(config, { quiet: runtime.outputJson });
   const readMonth = () =>
@@ -138,7 +149,7 @@ export async function runMonthClosing(
     lista,
     numeracion: {
       ...checked,
-      faltantes: checked.faltantes.map((gap) => ({
+      faltantes: [...checked.faltantes, ...confirmationGap({ confirmation, environment }, confirm)].map((gap) => ({
         ...gap,
         comando: commandEnvironment === undefined ? gap.comando : `${gap.comando} --${commandEnvironment}`,
       })),
@@ -181,7 +192,16 @@ async function countPendings(
   }
 }
 
-/** Escribe esos archivos salvo que haya otros que dicen otra cosa y no se pidió reemplazarlos. */
+interface WrittenFiles {
+  readonly error?: string;
+  readonly estado: 'no-escrito' | ClosingFileState;
+  readonly restos: readonly string[];
+}
+
+/**
+ * Escribe esos archivos salvo que haya otros que dicen otra cosa y no se pidió reemplazarlos. Lo que no deja el sistema (en
+ * Windows, un archivo abierto en Excel) no corta el cierre: queda dicho.
+ */
 function writeClosingFiles(
   folder: string,
   files: readonly OwnerOnlyFile[],
@@ -191,14 +211,27 @@ function writeClosingFiles(
 
     return written.kind === 'written' ? written.leftovers : [];
   },
-): { readonly estado: ClosingFileState; readonly restos: readonly string[] } {
-  const state = fileStateOf(folder, files);
+): WrittenFiles {
+  try {
+    const state = fileStateOf(folder, files);
 
-  if (state === 'igual') {
-    return { estado: 'ya-estaba', restos: [] };
+    if (state === 'igual') {
+      return { estado: 'ya-estaba', restos: [] };
+    }
+
+    return state === 'distinto' && !replace
+      ? { estado: 'distinto', restos: [] }
+      : { estado: 'escrito', restos: write() };
+  } catch (error) {
+    // El `AppError` es el de `writeOwnerOnlyFiles`, si además no pudo devolver el archivo anterior a su lugar.
+    const known = error instanceof AppError ? error : describeFileError(error);
+
+    if (!known) {
+      throw error;
+    }
+
+    return { error: [known.message, known.suggestion].filter(Boolean).join(' '), estado: 'no-escrito', restos: [] };
   }
-
-  return state === 'distinto' && !replace ? { estado: 'distinto', restos: [] } : { estado: 'escrito', restos: write() };
 }
 
 function writeList(
@@ -220,8 +253,8 @@ function writeList(
 }
 
 /**
- * El PDF de cada comprobante del mes. El que ya está en la carpeta de siempre se copia: es el que se le mandó al cliente.
- * El que no, se hace como en `arcli pdf generar`, y después se copia. Los datos del emisor que faltan se piden una vez.
+ * El PDF de cada comprobante del mes. Si ya hay en la carpeta de siempre se copia el último que se hizo; si no, se hace como
+ * en `arcli pdf generar`, y después se copia. Los datos del emisor que faltan se piden una vez.
  */
 async function collectPdfs(
   self: Command,
@@ -234,8 +267,10 @@ async function collectPdfs(
   const nuevos: string[] = [];
   const yaEstaban: string[] = [];
   const fallidos: FailedClosingPdf[] = [];
+  const enLaWeb: ClosingVoucher[] = [];
+  const avisos = new Map<string, ClosingPdfNotice>();
   /** El servicio dejó de contestar: a los que haya que traer de ahí les va a pasar lo mismo. */
-  const down = new Map<boolean, FailedClosingPdf['error']>();
+  const down = new Map<boolean, unknown>();
   let asksIssuer = !runtime.outputJson && isInteractiveTerminal();
 
   for (const record of records) {
@@ -250,28 +285,32 @@ async function collectPdfs(
 
     const shortcut = voucherCommandType(tipo, config.emisor.facturaA);
     const needsArca = isArcaOnly({}, runtime) || detalleCompleto !== true;
-    const fail = (error: FailedClosingPdf['error']) =>
-      fallidos.push({
-        comando:
-          issuedVoucherCommand('pdf generar', {
-            environment,
-            number: numero,
-            pointOfSale: puntoVenta,
-            shortcut,
-          }) ?? '',
-        error,
-        numero,
-        puntoVenta,
-        tipo,
-      });
+    const voucher = { numero, puntoVenta, tipo };
+    const command =
+      issuedVoucherCommand('pdf generar', { environment, number: numero, pointOfSale: puntoVenta, shortcut }) ?? '';
+    const fail = (error: unknown) => {
+      if (isOnlyOnArcaWeb(record, error)) {
+        enLaWeb.push(voucher);
+
+        return;
+      }
+
+      const failure = {
+        ...toPdfFailure(error).error,
+        ...(error instanceof AppError && error.suggestion ? { suggestion: error.suggestion } : {}),
+      };
+      const [setup] = failure.code === 'PDF_ISSUER_INCOMPLETE' ? issuerSetupCommands(config) : [];
+
+      fallidos.push({ ...voucher, comando: setup ?? command, error: failure });
+    };
 
     try {
-      let source = name && issuedPdfPath(pdfFolder, { cuit: String(cuit), environment }, name);
+      let source = name && latestIssuedPdf(pdfFolder, { cuit: String(cuit), environment }, name);
 
-      if (!source || !existsSync(source)) {
+      if (!source) {
         const cut = needsArca ? down.get(isExportVoucherType(tipo)) : undefined;
 
-        if (cut) {
+        if (cut !== undefined) {
           fail(cut);
           continue;
         }
@@ -281,9 +320,17 @@ async function collectPdfs(
           await completeIssuer(config, 'seguir sin los PDF');
         }
 
-        source = (
-          await generateIssuedPdf(String(tipo), String(numero), { pv: puntoVenta }, self, { asksIssuer: false })
-        ).pdf.path;
+        const issued = await generateIssuedPdf(String(tipo), String(numero), { pv: puntoVenta }, self, {
+          asksIssuer: false,
+        });
+
+        source = issued.pdf.path;
+
+        for (const texto of issuedPdfNotices(issued)) {
+          const { comando = command, comprobantes = [] } = avisos.get(texto) ?? {};
+
+          avisos.set(texto, { comando, comprobantes: [...comprobantes, voucher], texto });
+        }
       }
 
       const target = name ?? basename(source);
@@ -295,17 +342,15 @@ async function collectPdfs(
         throw error;
       }
 
-      const failure = toPdfFailure(error).error;
-
       if (cutsService(error)) {
-        down.set(isExportVoucherType(tipo), failure);
+        down.set(isExportVoucherType(tipo), error);
       }
 
-      fail(failure);
+      fail(error);
     }
   }
 
-  return { carpeta: folder, fallidos, nuevos, yaEstaban };
+  return { avisos: [...avisos.values()], carpeta: folder, enLaWeb, fallidos, nuevos, yaEstaban };
 }
 
 async function closeVatBook(
@@ -351,16 +396,25 @@ async function closeVatBook(
     { data: book.files.alicuotas, name: VAT_BOOK_FILE_NAMES.alicuotas },
   ];
 
-  return {
-    archivos: files.map(({ name }) => join(book.folder, name)),
-    carpeta: book.folder,
-    summary: book.summary,
-    ...writeClosingFiles(book.folder, files, reemplazar, () => {
-      const written = writeVatBook(book, true);
+  const {
+    error = '',
+    estado,
+    restos,
+  } = writeClosingFiles(book.folder, files, reemplazar, () => {
+    const written = writeVatBook(book, true);
 
-      return written.kind === 'written' ? (written.output.restos ?? []) : [];
-    }),
-  };
+    return written.kind === 'written' ? (written.output.restos ?? []) : [];
+  });
+
+  return estado === 'no-escrito'
+    ? { error, estado, restos }
+    : {
+        archivos: files.map(({ name }) => join(book.folder, name)),
+        carpeta: book.folder,
+        estado,
+        restos,
+        summary: book.summary,
+      };
 }
 
 /** El borrador para el contador, con lo que quedó en la carpeta. Nunca lo manda. */

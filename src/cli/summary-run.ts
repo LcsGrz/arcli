@@ -1,7 +1,6 @@
 import { onceUntilFailure } from '../lib/concurrency/once';
 import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { buildBilledSummary, monotributoStatusOf } from '../modules/billed-summary/billed-summary';
-import { confirmationRange } from '../modules/billed-summary/billed-summary.period';
 import { OUTSIDE_SOURCES } from '../modules/billed-summary/billed-summary.sources';
 import type {
   BilledSummary,
@@ -13,6 +12,7 @@ import { isExportVoucherType } from '../modules/catalog/voucher-types';
 import { BACK, type Back } from '../modules/interactive/wizard';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import { padronFailureParts } from '../modules/padron/padron';
+import type { VoucherDateRange } from '../modules/vouchers/voucher-series';
 import type { ArcaClient } from '../services/arca/arca-client.factory';
 import type { ArcaExportGateway } from '../services/arca/arca-export.gateway';
 import { ArcaPadronGateway } from '../services/arca/arca-padron.gateway';
@@ -125,18 +125,15 @@ export async function readSummary({
  * todo (la primera arranca en "Sí" y la segunda en "No") y Esc tampoco. En el comando, Esc queda sin confirmar; con
  * `back` (el asistente), vuelve: de la segunda pregunta a la primera, y de la primera devuelve `BACK`.
  */
-export function askImportConfirmation(now: Date, anterior: boolean): Promise<ImportConfirmation>;
+export function askImportConfirmation(range: VoucherDateRange): Promise<ImportConfirmation>;
 export function askImportConfirmation(
-  now: Date,
-  anterior: boolean,
+  range: VoucherDateRange,
   options: { readonly back: true },
 ): Promise<Back | ImportConfirmation>;
 export async function askImportConfirmation(
-  now: Date,
-  anterior: boolean,
+  { desde, hasta }: VoucherDateRange,
   { back = false }: { readonly back?: boolean } = {},
 ): Promise<Back | ImportConfirmation> {
-  const { desde, hasta } = confirmationRange(now, anterior);
   const sources = { description: `Por ejemplo: ${OUTSIDE_SOURCES}.` };
   const left = { description: 'Los que la importación dejó afuera (por ejemplo, en moneda extranjera) no cuentan.' };
   const escape = back

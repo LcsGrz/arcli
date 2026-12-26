@@ -347,13 +347,14 @@ export function createMonthClosingHelp(): string {
         'arcli cierre --periodo 11/2026 --carpeta ~/Documentos',
         'arcli cierre --email contador@ejemplo.com',
         'arcli cierre --periodo 11/2026 --reemplazar',
-        'arcli cierre --json',
+        'arcli cierre --todo-importado --json',
       ]),
     ),
     '',
     section(
       'Si lo repetís',
       compactList([
+        'Pregunta si está guardado lo que no hiciste con ARCLI: sin eso no puede decir que está todo. En un script lo afirmás con `--todo-importado`.',
         'Hace solo lo que falta. Lo que ya está en la carpeta no se toca: para actualizarlo, sumá `--reemplazar`.',
       ]),
     ),

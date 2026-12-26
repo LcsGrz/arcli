@@ -180,6 +180,7 @@ flag arcli cierre --periodo
 flag arcli cierre --produccion
 flag arcli cierre --reemplazar
 flag arcli cierre --testing
+flag arcli cierre --todo-importado
 flag arcli clientes --emisor
 flag arcli clientes --json
 flag arcli clientes agregar --alias

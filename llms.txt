@@ -824,14 +824,16 @@ computadora. Entran A, B y E, con sus notas, recibos y FCE. No arma compras ni a
   `avisos` a la persona: con comprobantes importados piden compararlo con Mis Comprobantes.
 - Si falta algo, `VAT_BOOK_INCOMPLETE` (hay receta). Para un monotributista o exento, `VAT_BOOK_NOT_APPLICABLE`.
 
-### `arcli cierre [--periodo MM/AAAA] [--carpeta <ruta>] [--reemplazar] [--email <emails>]`
+### `arcli cierre [--periodo MM/AAAA] [--carpeta <ruta>] [--reemplazar] [--todo-importado] [--email <emails>]`
 
 Junta en `cierre-<CUIT>-<AAAAMM>/` lo de un mes cerrado (por defecto, el anterior): la lista en CSV, los PDF y, si
 corresponde, el Libro IVA. Antes compara la numeración con ARCA y mira los pendientes. No emite ni manda nada.
 
-`{periodo: "AAAA-MM", cuit, entorno, carpeta, completo, faltantes: [{paso, mensaje, comando}], avisos, pasos: {numeracion: {estado, faltantes}, pendientes: {cantidad, error}, lista: {estado, archivo, cantidad, totales}, pdf: {carpeta, nuevos, yaEstaban, fallidos}, libroIva: {estado, archivos, carpeta, motivo}}}`
+`{periodo: "AAAA-MM", cuit, entorno, carpeta, completo, faltantes: [{paso, mensaje, comando}], avisos, pasos: {numeracion: {estado, faltantes}, pendientes: {cantidad, error}, lista: {estado, archivo, cantidad, totales}, pdf: {carpeta, nuevos, yaEstaban, enLaWeb, fallidos}, libroIva: {estado, archivos, carpeta, motivo}}}`
 
 - Con algo faltante sale con exit `0` y `completo: false`: corré el `comando` de cada faltante y repetí el cierre.
+- En producción, sin `--todo-importado` nunca da `completo: true`: afirma que ya está guardado lo que no se emitió con ARCLI en esta
+  computadora. Eso lo sabe la persona: preguntale antes de pasarlo.
 - Una lista o un libro distintos no se pisan sin `--reemplazar` (`estado: "distinto"`).
 - `--email` abre un borrador en el programa de correo de la persona: necesita una terminal y no va con `--json`.
 

@@ -3,9 +3,12 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatBytes } from '../../lib/numbers/format-bytes';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { toSingleLine } from '../../lib/text/single-line';
+import { upperFirst } from '../../lib/text/title-case';
 import { describeSummaryGap } from '../billed-summary/billed-summary.presenter';
+import type { SummaryGap } from '../billed-summary/billed-summary.types';
 import { voucherRangeLabel } from '../catalog/voucher-types';
 import type { EmailDraft } from '../email/email-draft';
+import { CHECK_AND_SEND, draftClosing, draftOpenedText } from '../email/email-outcome.presenter';
 import { listCommand } from '../pending/pending-commands';
 import { orNull, serializeTotals } from '../period-vouchers/period-vouchers.export';
 import { formatVatBookMonth } from '../vat-book/vat-book.period';
@@ -16,9 +19,16 @@ import {
   ORIGINAL_CURRENCY_OPTION,
   vatBookWarnings,
 } from '../vat-book/vat-book.presenter';
+import { IMPORT_COMMAND } from '../vouchers/voucher-series';
 
 import { buildClosingCommand } from './month-closing';
-import type { ClosingVatBook, FailedClosingPdf, MonthClosing } from './month-closing.types';
+import type {
+  ClosingVatBook,
+  ClosingVoucher,
+  FailedClosingPdf,
+  MonthClosing,
+  NumberingCheck,
+} from './month-closing.types';
 
 /*
  * Lo que dice `arcli cierre`, sin pantalla: qué falta (lo mismo en el texto y en el `--json`), los avisos y el email para
@@ -35,30 +45,64 @@ export interface ClosingGap {
   readonly paso: ClosingStep;
 }
 
-/** Cuántos comprobantes se nombran de los que quedaron sin PDF por lo mismo; el resto se cuenta. */
+/** Cuántos comprobantes se nombran de los que tienen lo mismo; el resto se cuenta. */
 const MAX_NAMED = 5;
+
+function namesOf(vouchers: readonly ClosingVoucher[]): string {
+  const more = vouchers.length - MAX_NAMED;
+
+  return joinWithAnd([
+    ...vouchers.slice(0, MAX_NAMED).map(({ numero, puntoVenta, tipo }) => voucherRangeLabel(tipo, puntoVenta, numero)),
+    ...(more > 0 ? [`${more} más`] : []),
+  ]);
+}
+
+/** Por qué falló: el código, y en el que sirve para todo, también el mensaje sin los números del comprobante. */
+const causeOf = ({ error: { code, message } }: FailedClosingPdf): string =>
+  code === 'PDF_GENERATION_ERROR' ? message.replace(/\d+/g, '') : code;
 
 /** Los que fallaron por lo mismo van juntos: sin los datos del emisor, por ejemplo, fallan todos. */
 function pdfGaps(failed: readonly FailedClosingPdf[], again: string): ClosingGap[] {
-  const messages = [...new Set(failed.map(({ error }) => error.message))];
+  const firsts = failed.filter((one, index) => failed.findIndex((other) => causeOf(other) === causeOf(one)) === index);
 
-  return messages.map((message) => {
-    const group = failed.filter(({ error }) => error.message === message);
-    const names = group
-      .slice(0, MAX_NAMED)
-      .map(({ numero, puntoVenta, tipo }) => voucherRangeLabel(tipo, puntoVenta, numero));
-    const more = group.length - names.length;
-    const which = joinWithAnd([...names, ...(more > 0 ? [`${more} más`] : [])]);
-    const comando = group.length === 1 ? (group[0]?.comando ?? again) : again;
-    const suggestion = group[0]?.error.suggestion;
+  return firsts.map((first) => {
+    const group = failed.filter((one) => causeOf(one) === causeOf(first));
+    const { code, message, suggestion } = first.error;
+    const missing = `${group.length === 1 ? 'Falta 1 PDF' : `Faltan ${group.length} PDF`}: ${namesOf(group)}.`;
+    const reason = `${group.every(({ error }) => error.message === message) ? '' : 'El primero: '}${message}${suggestion ? `\n${suggestion}` : ''}`;
 
-    return {
-      comando,
-      mensaje: `${group.length === 1 ? 'Falta 1 PDF' : `Faltan ${group.length} PDF`}: ${which}. ${message}${suggestion ? `\n${suggestion}` : ''}\nPara volver a probar: \`${comando}\``,
-      paso: 'pdf',
-    };
+    // Lo que falta es un dato, no volver a probar.
+    if (code === 'PDF_ISSUER_INCOMPLETE') {
+      return { comando: first.comando, mensaje: `${missing} ${reason}`, paso: 'pdf' };
+    }
+
+    const comando = group.length === 1 ? first.comando : again;
+
+    return { comando, mensaje: `${missing} ${reason}\nPara volver a probar: \`${comando}\``, paso: 'pdf' };
   });
 }
+
+/** Con "No está en ARCLI" solo si se sabe que ese número existe. */
+function describeNumberingGap(gap: SummaryGap): string {
+  const described = describeSummaryGap(gap);
+
+  return isMissingNumber(gap) ? `No está en ARCLI: ${described}` : upperFirst(described);
+}
+
+const isMissingNumber = ({ desde, hasta, motivo }: SummaryGap): boolean =>
+  motivo === 'numeracion' && desde !== undefined && hasta !== undefined;
+
+/** Una lista o un libro que el sistema no dejó escribir. */
+const unwrittenGap = (
+  paso: 'libroIva' | 'lista',
+  what: string,
+  error: string | undefined,
+  comando: string,
+): ClosingGap => ({
+  comando,
+  mensaje: `No se pudo guardar ${what}. ${error} Para volver a probar: \`${comando}\``,
+  paso,
+});
 
 function vatBookGaps(book: ClosingVatBook, closing: MonthClosing, commands: { again: string; replace: string }) {
   const { commandEnvironment, periodo } = closing;
@@ -71,6 +115,10 @@ function vatBookGaps(book: ClosingVatBook, closing: MonthClosing, commands: { ag
         paso: 'libroIva',
       },
     ] as const;
+  }
+
+  if (book.estado === 'no-escrito') {
+    return [unwrittenGap('libroIva', 'el Libro IVA', book.error, commands.again)];
   }
 
   if (book.estado !== 'incompleto') {
@@ -118,7 +166,7 @@ export function closingGaps(closing: MonthClosing, platform: NodeJS.Platform): C
         ]),
     ...numeracion.faltantes.map((gap) => ({
       comando: gap.comando,
-      mensaje: `No está en ARCLI: ${describeSummaryGap(gap)}`,
+      mensaje: describeNumberingGap(gap),
       paso: 'numeracion' as const,
     })),
     ...(pendientes.error === undefined && pendientes.cantidad === 0
@@ -142,16 +190,61 @@ export function closingGaps(closing: MonthClosing, platform: NodeJS.Platform): C
           } as const,
         ]
       : []),
+    ...(lista.estado === 'no-escrito' ? [unwrittenGap('lista', 'la lista de comprobantes', lista.error, again)] : []),
     ...pdfGaps(pdf.fallidos, again),
     ...vatBookGaps(libroIva, closing, { again, replace }),
   ];
 }
 
-const OUTSIDE_NOTICE =
-  'ARCLI no puede comprobar lo que hiciste en la web de ARCA o con un controlador fiscal. Si usás alguno, bajá los emitidos de Mis Comprobantes e importalos antes: `arcli comprobantes importar <archivo>`.';
+/** Cuántos faltantes de la numeración se listan en el texto: pueden ser decenas, y taparían lo de los otros pasos. */
+const MAX_NUMBERING_GAPS = 4;
+
+/** Lo que falta, para leer: la numeración resumida y lo de cada paso siempre a la vista. El `--json` los trae todos. */
+export function closingGapLines(closing: MonthClosing, platform: NodeJS.Platform): string[] {
+  const gaps = closingGaps(closing, platform);
+  const { commandEnvironment, entorno, numeracion } = closing;
+  const extra = numeracion.faltantes.filter(({ motivo }) => motivo !== 'sin-confirmar').slice(MAX_NUMBERING_GAPS);
+
+  if (extra.length === 0) {
+    return gaps.map(({ mensaje }) => mensaje);
+  }
+
+  const hidden = new Set(extra.map(describeNumberingGap));
+  const shown = gaps.filter(({ mensaje }) => !hidden.has(mensaje));
+  const importAll = `${IMPORT_COMMAND}${commandEnvironment === undefined ? '' : ` --${commandEnvironment}`}`;
+  const more = `Y ${extra.length} más de la numeración. ${
+    entorno === 'testing'
+      ? 'Los que sigan faltando salen al repetir el cierre.'
+      : `Para traer muchos juntos, bajá los emitidos de Mis Comprobantes e importalos: \`${importAll}\``
+  }`;
+  const position = shown.findLastIndex(({ paso }) => paso === 'numeracion') + 1;
+
+  return shown.map(({ mensaje }) => mensaje).toSpliced(position, 0, more);
+}
+
+/** Lo que hay que mirar en los PDF que se hicieron ahora, junto, y cómo se rehace uno. */
+function pdfNotices({ pdf: { avisos, enLaWeb }, ...closing }: MonthClosing, platform: NodeJS.Platform): string[] {
+  const [first] = avisos;
+  // A los mismos PDF les suele faltar más de una cosa: va en un solo aviso.
+  const texts = Map.groupBy(avisos, ({ comprobantes }) => namesOf(comprobantes));
+
+  return [
+    ...(enLaWeb.length > 0
+      ? [
+          `El PDF de ${enLaWeb.length === 1 ? 'este comprobante se baja' : 'estos comprobantes se baja'} de la web de ARCA, porque ahí se ${enLaWeb.length === 1 ? 'hizo' : 'hicieron'}: ${namesOf(enLaWeb)}.`,
+        ]
+      : []),
+    ...[...texts].map(([names, group]) => [`PDF de ${names}:`, ...group.map(({ texto }) => texto)].join('\n')),
+    ...(first
+      ? [
+          `Para rehacer uno de esos PDF: \`${first.comando}\`, con la opción que nombre su aviso. Para llevarlo al cierre: \`${buildClosingCommand(closing, { platform, reemplazar: true })}\`, que también vuelve a escribir la lista.`,
+        ]
+      : []),
+  ];
+}
 
 /** Lo que hay que saber aunque no falte nada. */
-export function closingNotices(closing: MonthClosing): string[] {
+export function closingNotices(closing: MonthClosing, platform: NodeJS.Platform): string[] {
   const { entorno, fechableHasta, libroIva, periodo, restos } = closing;
 
   return [
@@ -166,12 +259,23 @@ export function closingNotices(closing: MonthClosing): string[] {
     ...('archivos' in libroIva
       ? [`Al importar el Libro IVA en el Portal IVA, hay que elegir "${ORIGINAL_CURRENCY_OPTION}".`]
       : []),
-    ...leftoverNotices(restos),
-    ...(entorno === 'testing' ? [] : [OUTSIDE_NOTICE]),
+    ...pdfNotices(closing, platform),
+    ...leftoverNotices(restos, 'archivo'),
   ];
 }
 
 // --- JSON -------------------------------------------------------------------------------------------------------------
+
+/** `sin-comprobar`: ARCA no contestó algo, o nadie confirmó lo hecho por fuera, y puede faltar más de lo que se ve. */
+function numberingState({ faltantes, sinArca }: NumberingCheck): 'completa' | 'incompleta' | 'sin-comprobar' {
+  const has = (reason: SummaryGap['motivo']) => faltantes.some(({ motivo }) => motivo === reason);
+
+  if (sinArca !== undefined || has('consulta-fallida')) {
+    return 'sin-comprobar';
+  }
+
+  return has('numeracion') ? 'incompleta' : has('sin-confirmar') ? 'sin-comprobar' : 'completa';
+}
 
 function serializeClosingVatBook(book: ClosingVatBook) {
   return {
@@ -188,7 +292,7 @@ export function serializeClosing(closing: MonthClosing, platform: NodeJS.Platfor
   const faltantes = closingGaps(closing, platform);
 
   return {
-    avisos: closingNotices(closing),
+    avisos: closingNotices(closing, platform),
     carpeta,
     completo: faltantes.length === 0,
     cuit,
@@ -197,18 +301,13 @@ export function serializeClosing(closing: MonthClosing, platform: NodeJS.Platfor
     pasos: {
       libroIva: serializeClosingVatBook(libroIva),
       lista: {
-        archivo: lista.estado === 'sin-comprobantes' ? null : lista.archivo,
+        archivo: lista.estado === 'sin-comprobantes' || lista.estado === 'no-escrito' ? null : lista.archivo,
         cantidad: lista.cantidad,
         estado: lista.estado,
         totales: serializeTotals(lista.totales),
       },
       numeracion: {
-        estado:
-          numeracion.sinArca !== undefined
-            ? 'sin-comprobar'
-            : numeracion.faltantes.length > 0
-              ? 'incompleta'
-              : 'completa',
+        estado: numberingState(numeracion),
         faltantes: numeracion.faltantes.map(({ comando, desde, detalle, hasta, motivo, puntoVenta, tipo }) => ({
           comando,
           desde: orNull(desde),
@@ -221,6 +320,7 @@ export function serializeClosing(closing: MonthClosing, platform: NodeJS.Platfor
       },
       pdf: {
         carpeta: pdf.carpeta,
+        enLaWeb: pdf.enLaWeb.map(({ numero, puntoVenta, tipo }) => ({ numero, puntoVenta, tipoArca: tipo })),
         fallidos: pdf.fallidos.map(({ comando, error, numero, puntoVenta, tipo }) => ({
           codigo: error.code,
           comando,
@@ -292,13 +392,8 @@ export function closingDraftText({
     bytes !== undefined
       ? `Los archivos pesan ${formatBytes(bytes)}, demasiado para un email, y no se adjuntaron. Compartilos de otra forma, por ejemplo con Google Drive. Están en ${folder}`
       : attached
-        ? 'Lleva los archivos adjuntos. Falta enviarlo: revisalo y apretá enviar.'
+        ? `Lleva los archivos adjuntos. ${CHECK_AND_SEND}`
         : `Falta adjuntar los archivos a mano y enviarlo. Están en ${folder}`;
 
-  return [
-    `ARCLI abrió el borrador en tu programa de correo para ${to.join(', ')}.`,
-    files,
-    ...(textLeftOut ? ['El texto era muy largo para abrirlo así: escribilo en el borrador.'] : []),
-    'Si no se abrió nada, escribí el email desde tu correo.',
-  ].join('\n\n');
+  return [`${draftOpenedText(to, attached)}.`, files, ...draftClosing(textLeftOut)].join('\n\n');
 }

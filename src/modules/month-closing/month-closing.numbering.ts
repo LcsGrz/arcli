@@ -3,6 +3,7 @@ import { type AskedNumbers, askLastNumbers, C_TYPES, numberingGaps } from '../bi
 import type { BilledSummaryInput, SummaryArca, SummaryGap } from '../billed-summary/billed-summary.types';
 import { isMonotributoIvaCondition } from '../catalog/arca-codes';
 import { VOUCHER_KIND_MAP, voucherKindsOf } from '../catalog/voucher-kind-map';
+import { isExportVoucherType } from '../catalog/voucher-types';
 import type { BillingIvaCondition } from '../catalog/voucher-values';
 import { padronFailureParts } from '../padron/padron';
 import type { LocalLookupReport } from '../vouchers/voucher-lookup';
@@ -78,10 +79,11 @@ export async function checkMonthNumbering(input: CheckMonthNumberingInput): Prom
   };
 }
 
+/** Sin punto de venta, falló la lista de todo un servicio: con `tipo`, el de la E. */
 const isSameSeries = (failed: SummaryGap, gap: SummaryGap): boolean =>
-  failed.puntoVenta !== undefined &&
-  failed.puntoVenta === gap.puntoVenta &&
-  (failed.tipo === undefined || failed.tipo === gap.tipo);
+  failed.puntoVenta === undefined
+    ? (failed.tipo !== undefined) === (gap.tipo !== undefined && isExportVoucherType(gap.tipo))
+    : failed.puntoVenta === gap.puntoVenta && (failed.tipo === undefined || failed.tipo === gap.tipo);
 
 /** Un 0 no se anota: esa serie no se usa. Que no se puedan anotar no frena el cierre: se avisa. */
 async function recordAll(

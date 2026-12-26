@@ -135,9 +135,9 @@ function vatBookNotices({ entorno, restos, summary }: Pick<VatBookOutput, 'entor
   ];
 }
 
-/** Las copias del libro anterior que quedaron: lo escrito está bien, pero sobran. */
-export function leftoverNotices(restos: readonly string[] = []): string[] {
-  return restos.map((path) => `Quedó una copia del libro anterior en ${path}: borrala cuando no la necesites.`);
+/** Las copias de lo anterior que quedaron al reemplazar: lo escrito está bien, pero sobran. */
+export function leftoverNotices(restos: readonly string[] = [], what: 'archivo' | 'libro' = 'libro'): string[] {
+  return restos.map((path) => `Quedó una copia del ${what} anterior en ${path}: borrala cuando no la necesites.`);
 }
 
 /**
