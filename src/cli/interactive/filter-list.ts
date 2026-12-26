@@ -25,6 +25,10 @@ export interface FilterListRow<T> {
    * (`DOL USD`). Cada palabra escrita entera es la fila exacta, como el texto entero.
    */
   readonly keywords?: string;
+  /** Se busca como `keywords`, pero escribirlo no la vuelve la fila exacta: la descripción entera de un ítem. */
+  readonly searchOnly?: string;
+  /** El nombre propio de la fila, como el alias: escrito entero, gana aunque otra también sea exacta. */
+  readonly alias?: string;
   /** Lo que queda en la linea "✔ pregunta respuesta" al elegirla; por defecto, la fila. */
   readonly short?: string;
   /** Se ve solo con el filtro vacio y no se busca, como la fila de "sin valor" de `chooseOrTypeStep`. */
@@ -116,15 +120,19 @@ export function isExactRow<T>(row: FilterListRow<T>, term: string): boolean {
 }
 
 /**
- * La fila que se marca al escribir: la que es exactamente lo escrito (como `--pais-destino niger`) o, si ninguna, la
- * primera de `filterRows`, que ya pone primero las que mejor coinciden. La exacta importa cuando empatan: con
+ * La fila que se marca al escribir: la de ese `alias`; si no, la que es exactamente lo escrito (como
+ * `--pais-destino niger`) o, si ninguna, la primera de `filterRows`, que ya pone primero las que mejor coinciden. La exacta importa cuando empatan: con
  * "transferencia", "Transferencia" aunque "Transferencia Internacional" vaya antes.
  */
 function firstMatch<T>(visible: ReadonlyArray<FilterListRow<T>>, term: string): number {
-  return Math.max(
-    0,
-    visible.findIndex((row) => isExactRow(row, term)),
-  );
+  const named = visible.findIndex((row) => row.alias !== undefined && sameSearch(row.alias, term));
+
+  return named === -1
+    ? Math.max(
+        0,
+        visible.findIndex((row) => isExactRow(row, term)),
+      )
+    : named;
 }
 
 /**
@@ -135,7 +143,7 @@ function firstMatch<T>(visible: ReadonlyArray<FilterListRow<T>>, term: string): 
 export function filterRows<T>(rows: ReadonlyArray<FilterListRow<T>>, term: string): Array<FilterListRow<T>> {
   const filtering = searchWords(term).length > 0;
 
-  const textOf = (row: FilterListRow<T>) => `${row.label} ${row.keywords ?? ''}`;
+  const textOf = (row: FilterListRow<T>) => `${row.label} ${row.keywords ?? ''} ${row.searchOnly ?? ''}`;
 
   // Las que mejor coinciden primero (`rankBySearch`); la marcada es la primera de ese orden.
   return rankBySearch(

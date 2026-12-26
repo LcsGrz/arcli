@@ -321,7 +321,8 @@ describe('el asistente con ARCA y npm colgados', () => {
   it.each([
     ['Esc', '\u001B'],
     ['Ctrl+C', '\u0003'],
-    ['Salir', `${'\u001B[B'.repeat(9)}\r`],
+    // Es la última y el cursor no pasa de ahí: flechas de más, para no contar las opciones del menú.
+    ['Salir', `${'\u001B[B'.repeat(30)}\r`],
   ])(
     '%s cierra el proceso enseguida',
     async (_name, keys) => {

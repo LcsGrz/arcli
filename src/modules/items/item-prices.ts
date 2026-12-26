@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { problemOf } from '../../lib/errors/problem-of';
 import { AMOUNT_DECIMALS, amountFlagReason, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../catalog/currency-codes';
@@ -79,8 +80,13 @@ function parsePercentage(raw: string, direction: PriceDirection): number {
   return percentage;
 }
 
+export const percentageProblem = (raw: string, direction: PriceDirection): string | true =>
+  problemOf(() => parsePercentage(raw, direction));
+
+export const roundingProblem = (raw: string): string | true => problemOf(() => parsePositive('El redondeo', raw));
+
 /** Cuántos ítems hay de cada moneda, en ISO y en el orden en que aparecen. */
-function countByCurrency(items: readonly StoredItem[]): ItemPricesPlan['otherCurrencies'] {
+export function countByCurrency(items: readonly StoredItem[]): ItemPricesPlan['otherCurrencies'] {
   return [...Map.groupBy(items, ({ moneda }) => toIsoCurrencyCode(moneda))].map(([currency, { length }]) => ({
     count: length,
     currency,
@@ -141,7 +147,7 @@ export function planItemPrices(items: readonly StoredItem[], request: ItemPrices
     throw new InputValidationError(
       `${zeroed.length === 1 ? 'Quedaría' : 'Quedarían'} en 0 ${joinWithAnd(zeroed.map(({ item }) => `"${item.descripcion}"`))}: no se cambió ningún precio.`,
       undefined,
-      rounding === undefined ? 'Usá un porcentaje menor.' : 'Usá un `--redondear` más chico.',
+      rounding === undefined ? 'Usá un porcentaje menor.' : 'Usá un redondeo más chico.',
     );
   }
 
@@ -151,7 +157,7 @@ export function planItemPrices(items: readonly StoredItem[], request: ItemPrices
     throw new InputValidationError(
       'Con ese porcentaje no cambia ningún precio.',
       undefined,
-      rounding === undefined ? undefined : 'Usá un `--redondear` más chico.',
+      rounding === undefined ? undefined : 'Usá un redondeo más chico.',
     );
   }
 

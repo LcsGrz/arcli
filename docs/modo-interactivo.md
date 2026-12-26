@@ -31,8 +31,9 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 6. **Cargar un archivo**
 7. **Consultas**
 8. **Clientes**
-9. **Configuración**
-10. **Salir**
+9. **Ítems**
+10. **Configuración**
+11. **Salir**
 
 Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)). Si quedaron comprobantes sin emitir o sin confirmar, suma **N comprobantes pendientes** (ver [Comprobantes pendientes](#comprobantes-pendientes)).
 
@@ -560,6 +561,16 @@ En **¿Qué hacemos con ACME S.A.?**:
 - **Eliminar**, como `arcli clientes eliminar`: dice que lo emitido no cambia y pregunta **¿Lo eliminamos?**, con **No, dejarlo** marcado. Después vuelve a la lista.
 
 Si la agenda no se puede leer (dañada, tomada por otro ARCLI), lo avisa con cómo volver a una copia y seguís en este menú.
+
+## Ítems
+
+Lo de `arcli items` ([Ítems](items.md)), sin escribir comandos ni pedir el certificado. **¿Qué querés hacer con tus ítems?**:
+
+- **Buscar un ítem:** la lista, con los que usaste primero, cada uno con su descripción, precio y unidad; se filtra por descripción, alias o código. Al elegir uno, su ficha, con **Editar** (cada dato con su valor y **✓ Listo**, que guarda; el alias y el código se vacían dejándolos vacíos) y **Eliminar**, que pregunta con **No, dejarlo** marcado. Si otro ARCLI lo cambió mientras lo editabas, no pisa lo suyo.
+- **Agregar un ítem:** descripción, precio, unidad (Enter: `unidad`), moneda (Enter: pesos) y alias (Enter lo omite). El código se carga con **Editar**.
+- **Aumentar precios** y **Reducir precios:** el porcentaje, a cuáles (todos los que están en pesos, todos los de otra moneda o los que marques), a qué múltiplo redondear y la tabla de antes y después. Pregunta con **No, dejarlos como están** marcado y guarda todos o ninguno.
+
+Sin ítems, lo dice y ofrece agregar uno. Esc vuelve a la pregunta anterior sin guardar; en una confirmación cuenta como "No". Si la base no se puede leer, lo avisa y seguís en el menú.
 
 ## Volver, cancelar y salir
 

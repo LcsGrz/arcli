@@ -10,7 +10,7 @@ import {
 } from '../../modules/items/item-actions';
 import { itemAliasTakenError } from '../../modules/items/item-errors';
 import { itemPricesFingerprint, planItemPrices, type PriceDirection } from '../../modules/items/item-prices';
-import { findItem, itemName, normalizeItem, withoutItemMark } from '../../modules/items/item-rules';
+import { findItem, isAliasTaken, itemName, normalizeItem, withoutItemMark } from '../../modules/items/item-rules';
 import type { ItemData, StoredItem } from '../../modules/items/item-store';
 import {
   itemFromSerialized,
@@ -98,7 +98,7 @@ const priceText = (price: number | undefined) => (price === undefined ? undefine
 
 /** Un alias que ya tiene otro se avisa antes de preguntar. */
 function rejectTakenAlias({ alias }: ItemData, others: readonly StoredItem[]): void {
-  if (alias !== undefined && others.some((other) => other.alias === alias)) {
+  if (alias !== undefined && isAliasTaken(others, alias)) {
     throw itemAliasTakenError();
   }
 }

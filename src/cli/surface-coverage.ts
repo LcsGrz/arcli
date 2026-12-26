@@ -117,11 +117,7 @@ const PENDINGS_SCREEN = ['Comprobantes pendientes'];
 /** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
 const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
 
-/** El menú "Ítems" del asistente llega después de los comandos. */
-const ITEMS_ONLY_COMMANDS = {
-  en: [],
-  excepcion: 'docs/items.md: Por ahora los ítems se manejan solo con comandos',
-};
+const ITEMS_SEARCH = ['Ítems > Buscar un ítem'];
 
 /**
  * Cada lugar es la opcion del menu, con su submenu adelante.
@@ -179,12 +175,12 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
   'importar-comprobantes': { en: ['Consultas > Mis comprobantes'] },
-  'items-agregar': ITEMS_ONLY_COMMANDS,
-  'items-cambiar-precios': ITEMS_ONLY_COMMANDS,
-  'items-editar': ITEMS_ONLY_COMMANDS,
-  'items-eliminar': ITEMS_ONLY_COMMANDS,
-  'items-listar': ITEMS_ONLY_COMMANDS,
-  'items-ver': ITEMS_ONLY_COMMANDS,
+  'items-agregar': { en: ['Ítems > Agregar un ítem'] },
+  'items-cambiar-precios': { en: ['Ítems > Aumentar precios', 'Ítems > Reducir precios'] },
+  'items-editar': { en: ITEMS_SEARCH },
+  'items-eliminar': { en: ITEMS_SEARCH },
+  'items-listar': { en: ITEMS_SEARCH },
+  'items-ver': { en: ITEMS_SEARCH },
   'listar-periodo': { en: ['Consultas > Comprobantes de un período'] },
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },

@@ -1,4 +1,4 @@
-import { InputValidationError } from '../../lib/errors/app-error';
+import { problemOf } from '../../lib/errors/problem-of';
 import { parseCuit } from '../../lib/identity/cuit';
 import { fromQr, parseReceiverDni, parseVoucher, type VoucherCheckInput } from '../voucher-check/voucher-check';
 import {
@@ -41,19 +41,7 @@ export const OTHER_VOUCHER_TYPE = 'otro';
 
 /** Un dato que el módulo lee tirando un error de entrada, como validador de pregunta: el texto del error, o `true`. */
 function asValidator(read: (value: string) => unknown): (value: string) => string | true {
-  return (value) => {
-    try {
-      read(value);
-
-      return true;
-    } catch (error) {
-      if (error instanceof InputValidationError) {
-        return error.message;
-      }
-
-      throw error;
-    }
-  };
+  return (value) => problemOf(() => read(value));
 }
 
 /** El QR, con el texto de la pregunta: sin flags y, si le falta el receptor, con qué hacer. */

@@ -274,13 +274,13 @@ export function describeEmittedClientSave(save: EmittedClientSave): {
  * En el asistente, la base de clientes que no se puede leer (CLIENTES-1 PR 4): "Cliente guardado" y el menú Clientes
  * no la usan y se sigue a mano (`then`, lo que pasa ahora). Con qué hacer, si el error lo trae.
  */
-export function describeUnreadableClients(error: unknown, then: string): string {
+export function describeUnreadableClients(error: unknown, then: string, base = 'clientes'): string {
   const { reason, suggestion } = causeOf(error);
   // `la base de clientes e ítems está dañada` → `está dañada`: la oración ya dice qué base.
   const short = reason.replace(/^la base de clientes e ítems\s+/i, '');
 
   // Qué hacer, en su línea: así el comando no se parte al ancho del panel.
-  return `No se pudo leer la base de clientes (${short}): ${then}.${suggestion ? `\n${suggestion.trim()}` : ''}`;
+  return `No se pudo leer la base de ${base} (${short}): ${then}.${suggestion ? `\n${suggestion.trim()}` : ''}`;
 }
 
 /**

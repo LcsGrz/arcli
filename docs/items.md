@@ -1,6 +1,6 @@
 # Ítems
 
-Lo que vendés siempre, guardado en esta computadora con su precio, su unidad y su moneda. Se maneja con `arcli items`, que funciona sin certificado ni conexión, y se usa al facturar con una `@` adelante: `--item "@remera|2"`. Por ahora los ítems se manejan solo con comandos: no están en el asistente.
+Lo que vendés siempre, guardado en esta computadora con su precio, su unidad y su moneda. Se maneja con `arcli items` o [en el asistente](#en-el-asistente), sin certificado ni conexión, y se usa al facturar con una `@` adelante: `--item "@remera|2"`.
 
 ```bash
 arcli items agregar "Remera lisa" --precio 15000 --alias remera
@@ -12,6 +12,10 @@ arcli items aumentar 10 --redondear 100
 arcli items reducir 5 remera
 arcli items eliminar remera
 ```
+
+## En el asistente
+
+Corré `arcli` y elegí **Ítems**: buscar (y desde la ficha, editar o eliminar), agregar y aumentar o reducir precios, con las mismas reglas que los comandos ([cómo se usa](modo-interactivo.md#ítems)).
 
 ## Agregar
 
