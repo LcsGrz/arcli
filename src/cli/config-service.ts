@@ -1,8 +1,11 @@
 import { join } from 'node:path';
 
+import { ConfigurationError } from '../lib/errors/app-error';
 import { setCommandIssuer } from '../lib/shell/issuer-flag';
+import { MISSING_CUIT_MESSAGE } from '../modules/config/config.schemas';
 import { ConfigService } from '../modules/config/config.service';
-import { IssuerConfigStore, type IssuerSelection } from '../modules/config/issuer-config-store';
+import { IssuerConfigStore, type IssuerSelection, readRootConfig } from '../modules/config/issuer-config-store';
+import { configuredIssuers, findIssuer, type Issuer } from '../modules/config/issuers';
 import { openConfigFiles } from '../services/files/config-files';
 import { nodeLocalFiles } from '../services/files/local-files';
 
@@ -52,6 +55,31 @@ export function openIssuerConfig(cuit: string): ConfigService {
     files: nodeLocalFiles,
     store: new IssuerConfigStore(openConfigFiles(dataDirectory()), { requested: cuit }),
   });
+}
+
+/** Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. */
+export function issuersOfRun(): readonly Issuer[] {
+  const files = openConfigFiles(dataDirectory());
+  const configured = configuredIssuers(readRootConfig(files), files.root.path);
+
+  if (!configured) {
+    throw new ConfigurationError(MISSING_CUIT_MESSAGE);
+  }
+
+  const { requested } = selection;
+
+  return requested === undefined ? configured.issuers : [findIssuer(configured.issuers, requested)];
+}
+
+/** Sigue con otro de `issuersOfRun`, como con su `--emisor`: también los comandos de los textos. */
+export function continueWithIssuer(cuit: string): void {
+  selectIssuer(cuit);
+
+  try {
+    openStore().read();
+  } catch {
+    // Si su config está rota lo dice quien la necesite: para mirar sus pendientes no hace falta.
+  }
 }
 
 /** Una operacion sobre esa config. */

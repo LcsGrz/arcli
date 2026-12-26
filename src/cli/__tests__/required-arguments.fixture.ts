@@ -36,6 +36,8 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   parametros: ['comprobantes'],
   'pendientes descartar': ['1a2b3c4d', '--confirmar'],
   'pendientes reintentar': ['1a2b3c4d'],
+  'programadas cancelar': ['1a2b3c4d', '--confirmar'],
+  'programadas ver': ['1a2b3c4d'],
   'pdf generar': ['fc', '1'],
   'temas probar': ['dracula'],
   'temas usar': ['dracula'],

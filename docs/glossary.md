@@ -104,6 +104,10 @@ Código de Autorización Electrónico. El número que ARCA devuelve al aprobar u
 
 Uno que quedó guardado en tu computadora porque no terminó de emitirse. Puede ser **sin confirmar** (se envió a ARCA y no llegó una respuesta clara: puede estar emitido), **sin enviar** (ARCA no contestaba y lo dejaste para después) o **a revisar** (ARCA lo rechazó, o tiene uno que puede ser ese). No hay que cargarlo de nuevo: ver [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes).
 
+### Comprobante programado
+
+Uno que aprobaste con `--programar` para que salga otro día. Está guardado en tu computadora y todavía no existe para ARCA. Ver [Comprobantes programados](cli-reference.md#comprobantes-programados).
+
 ### Alícuota
 
 El porcentaje de IVA aplicado. ARCLI calcula el IVA automáticamente en las letras `A` y `B`, con `21%` por defecto; se cambia con `--alicuota` o `config.alicuota` (ver [IVA automático](validation-rules.md#iva-automático)).

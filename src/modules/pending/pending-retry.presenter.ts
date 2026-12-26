@@ -22,7 +22,7 @@ import { issuedVoucherCommand } from '../pdf/issued-command';
 import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { fromCents } from '../vouchers/voucher-record.values';
 
-import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
+import { discardCommand, listCommand, retryCommand, RUN_SCHEDULED_COMMAND, shortId } from './pending-commands';
 import type { RequestedPending } from './pending-discard';
 import type {
   AcceptedDates,
@@ -187,6 +187,12 @@ function waitingText(
   }.`;
 }
 
+/** Uno programado que no se llegó a soltar sale solo la próxima vez. */
+const staysText = ({ estado }: StoredPending) =>
+  estado === 'programado'
+    ? `sigue programado y sale la próxima vez que corras ${RUN_SCHEDULED_COMMAND}`
+    : 'sigue pendiente';
+
 function notEmittedText(
   { accepted, cause, failure, pending, reason, waitsFor }: NotEmitted,
   environment: ArcliEnvironment,
@@ -199,12 +205,22 @@ function notEmittedText(
 
   // Exhaustivo: un motivo nuevo del motor no compila sin su texto.
   switch (reason) {
+    case 'a-destiempo':
+    case 'item-guardado': {
+      const why = cause instanceof AppError ? cause.message : 'ya no puede salir solo';
+
+      return `${label}: no se emitió, porque ${why}. Quedó en los pendientes: ${
+        inAssistant
+          ? `para emitirlo igual, ${choose} y "Emitirlo"; para sacarlo de la lista, "Descartarlo".`
+          : `para emitirlo igual, ${retryCommand(environment, id)}; para sacarlo de la lista, ${discardCommand(environment, id)}.`
+      }`;
+    }
     case 'arca-no-contesta':
-      return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. Sigue pendiente${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. ${upperFirst(checkArcaText(surface))} ves si ARCA responde.`;
+      return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. ${upperFirst(staysText(pending))}${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. ${upperFirst(checkArcaText(surface))} ves si ARCA responde.`;
     case 'base-no-disponible':
-      return `${label}: no se mandó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}. Sigue pendiente.`;
+      return `${label}: no se mandó, porque no se pudo usar la base de pendientes de esta computadora${failure ? `: ${reasonText(failure)}` : ''}. ${upperFirst(staysText(pending))}.`;
     case 'cancelado':
-      return `${label}: no se mandó${causeText(cause)}, sigue pendiente.`;
+      return `${label}: no se mandó${causeText(cause)}, ${staysText(pending)}.`;
     case 'distinto-del-enviado':
       return `${label}: no se mandó, porque con los datos de ahora quedaría con otro receptor o total que el que ya se había enviado. Sigue pendiente: si lo querés emitir distinto, primero ${inAssistant ? `${choose} y "Descartarlo"` : `descartalo con ${discardCommand(environment, id)}`}.`;
     case 'dudoso': {
@@ -230,13 +246,16 @@ function notEmittedText(
     case 'numero-tomado':
       return `${label}: no se emitió, porque otro programa ocupó cada número con que lo mandamos. Sigue pendiente: probá de nuevo cuando el otro programa termine.`;
     case 'otro-arcli-lo-emite':
-      return `${label}: no se mandó, porque lo está emitiendo otro ARCLI. Mirá cómo quedó ${inAssistant ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`}.`;
+      // Por su id: el número con que lo está mandando el otro todavía puede cambiar, y terminar siendo el de otra venta.
+      return `${saleLabel(pending)}: no se mandó, porque ${pending.estado === 'enviando' ? 'lo está emitiendo otro ARCLI' : 'otro ARCLI lo tomó primero'}. Mirá cómo quedó ${inAssistant ? IN_ASSISTANT_PENDINGS : `con ${listCommand(environment)}`}.`;
     case 'otro-sin-confirmar':
       return `${label}: no se mandó${
         waitsFor
           ? `. ${waitingText(pending, waitsFor, environment, surface)}`
           : ', porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.'
       }`;
+    case 'programado':
+      return `${label}: está programado y todavía no salió. El día que le toca lo emite ${RUN_SCHEDULED_COMMAND}.`;
     case 'rechazado':
       return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: ${
         inAssistant
@@ -398,6 +417,10 @@ export function leftForReviewNotice(
         }`,
       ];
 }
+
+/** Los que se reintentaron, sin los ids desconocidos ni los que falta confirmar. */
+export const resultsOf = (reports: readonly RetryReport[]): readonly RetryResult[] =>
+  reports.flatMap((report) => (report.kind === 'reintentado' ? [report.result] : []));
 
 export const localSaveOfVoucher = (voucher: RetriedVoucher): LocalSaveSubject | undefined =>
   voucher.servicio === 'wsfe' ? localSaveOfBilling(voucher.result) : localSaveOfExport(voucher.result);

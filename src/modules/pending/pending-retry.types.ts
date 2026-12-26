@@ -14,6 +14,7 @@ import type { PendingStore, StoredPending } from './pending-store';
 /**
  * Por qué uno no se emitió:
  *
+ * - `a-destiempo`: estaba programado, y pasaron más de 3 días o cambió el mes (`cause`). No se mandó.
  * - `arca-no-contesta`: no se pudo consultar lo que hacía falta antes de mandarlo. No se mandó.
  * - `base-no-disponible`: no se pudo tomar en la cola (`failure`). No se mandó.
  * - `cancelado`: se contestó que no, se cortó, pasó demasiado desde que se tomó o iría con otra cotización que la confirmada
@@ -22,15 +23,18 @@ import type { PendingStore, StoredPending } from './pending-store';
  * - `dudoso`: lo que hay en su número coincide a medias. Lo decide la persona.
  * - `entrada-invalida`: rearmado, ya no pasa los controles (`cause`). No se mandó.
  * - `fecha`: ARCA no la acepta (`accepted`) y no se eligió otra. No se mandó.
+ * - `item-guardado`: programado con el precio de un ítem guardado que ya no está o cambió de moneda (`cause`). No se mandó.
  * - `numero-tomado`: otro programa tomó cada número con que se mandó (`MAX_RETRY_SENDS`). Quedó sin enviar.
  * - `otro-arcli-lo-emite`: lo tomó otro ARCLI. No se mandó.
  * - `otro-sin-confirmar`: uno anterior de su tipo y punto de venta quedó sin confirmar, y su número está en duda; o la que
  *   está en duda, o va a salir en esta corrida, es una venta igual que puede ser esta (`waitsFor`). No se mandó.
+ * - `programado`: todavía no llegó su día. No se mandó.
  * - `rechazado`: ARCA lo rechazó (`pending.error`) y su número sigue libre.
  * - `sin-confirmar`: se mandó y no se sabe si salió.
  * - `ya-descartado`.
  */
 export type NotRetriedReason =
+  | 'a-destiempo'
   | 'arca-no-contesta'
   | 'base-no-disponible'
   | 'cancelado'
@@ -38,9 +42,11 @@ export type NotRetriedReason =
   | 'dudoso'
   | 'entrada-invalida'
   | 'fecha'
+  | 'item-guardado'
   | 'numero-tomado'
   | 'otro-arcli-lo-emite'
   | 'otro-sin-confirmar'
+  | 'programado'
   | 'rechazado'
   | 'sin-confirmar'
   | 'ya-descartado';
@@ -118,6 +124,12 @@ export interface RetryOptions extends EmissionInterruption {
     readonly billing: BillingGateway;
     readonly exportation: ExportGateway;
   };
+  /**
+   * El envío automático de las programadas (`arcli programadas correr`): una igual a consumidor final sin documento no las
+   * frena, porque un precio fijo repetido es otra venta, y al emitir la otra a mano ya se avisó (`findScheduledAlike`).
+   * Después de su día no vale: las decide la persona, como cualquier pendiente.
+   */
+  readonly isScheduledRun?: boolean;
   /** Los comprobantes de esta computadora: el que tiene CAE se guarda antes de cerrar su pendiente. */
   readonly records?: VoucherRecordStore;
   readonly runtime: BillingRuntime & { readonly config: ArcliConfig };

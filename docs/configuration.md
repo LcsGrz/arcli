@@ -73,8 +73,8 @@ Con más de un CUIT, los comandos que ARCLI te muestra para copiar llevan `--emi
 
 `arcli emisores eliminar <alias|CUIT>` pregunta qué hacer con sus datos. Sin terminal o con `--json` hay que decirlo con un flag. El que está en uso no se elimina: primero elegí otro con `arcli emisores usar`.
 
-- **Conservarlos** (`--conservar-datos`): sale de la lista y no se borra ningún archivo. Con `arcli emisores agregar <CUIT>` vuelve con su configuración, sus certificados y todo lo guardado; el alias se elige de nuevo. Si tiene comprobantes pendientes, avisa cuántos y en qué entorno: se resuelven agregándolo de nuevo.
-- **Borrarlos** (`--con-datos`): muestra cuánto se pierde y pide escribir el CUIT; sin terminal o con `--json`, el comando tiene que llevar el CUIT y no el alias. No se puede deshacer. Si hay un comprobante pendiente sin resolver, en testing o en producción, no se borra nada.
+- **Conservarlos** (`--conservar-datos`): sale de la lista y no se borra ningún archivo. Con `arcli emisores agregar <CUIT>` vuelve con su configuración, sus certificados y todo lo guardado; el alias se elige de nuevo. Si tiene comprobantes pendientes, avisa cuántos y en qué entorno: se resuelven agregándolo de nuevo. Los programados tampoco salen mientras no esté, y también lo avisa.
+- **Borrarlos** (`--con-datos`): muestra cuánto se pierde y pide escribir el CUIT; sin terminal o con `--json`, el comando tiene que llevar el CUIT y no el alias. No se puede deshacer. Si hay un comprobante pendiente sin resolver o uno programado, en testing o en producción, no se borra nada.
 
 | Se borra con `--con-datos`                                                                                             | No se borra                                                                                                                       |
 | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

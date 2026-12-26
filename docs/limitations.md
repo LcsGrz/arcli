@@ -10,6 +10,10 @@ Limitaciones y decisiones de diseño que hoy forman parte del comportamiento rea
 
 Un lote se valida entero antes de emitir, pero si la emisión se corta a mitad (red, ARCA) los comprobantes ya emitidos quedan emitidos: no hay "deshacer". ARCLI los muestra antes del error para que no se carguen dos veces, y los que no se llegaron a mandar se pueden [dejar pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar). Ver [input-output.md](input-output.md#validación-y-errores-del-lote).
 
+### Los comprobantes programados no salen solos
+
+`--programar` deja el comprobante aprobado, pero ese día hay que correr `arcli programadas correr`. Tampoco manda el email ni genera el PDF, y no se puede editar uno programado: se cancela y se programa de nuevo. Ver [Comprobantes programados](cli-reference.md#comprobantes-programados).
+
 ### Salida humana no estable
 
 La salida humana es para terminal y puede cambiar. Para integraciones usá `--json` (o `--json --bruto`).

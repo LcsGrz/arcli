@@ -2,6 +2,7 @@ import { arcaDateToIsoDate } from '../../lib/dates/arca-date';
 import type { VoucherAmount } from '../billed-summary/billed-summary';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import type { ExportVoucherPayload } from '../export/export.types';
+import type { SaleRequest } from '../pending/pending-request';
 import { isoDate, text, toCents } from '../vouchers/voucher-record.values';
 import type { VoucherRecord } from '../vouchers/voucher-record-store';
 
@@ -24,6 +25,8 @@ export interface VoucherToIssue
     > {
   /** Su lugar en el lote, desde 1. */
   readonly index: number;
+  /** Lo que se va a mandar. */
+  readonly request: SaleRequest;
 }
 
 export const billingToIssue = (
@@ -38,6 +41,7 @@ export const billingToIssue = (
   receptorNombre: text(receiver?.name),
   receptorNumeroDocumento: String(payload.DocNro),
   receptorTipoDocumento: payload.DocTipo,
+  request: payload,
   servicioDesde: isoDate(payload.FchServDesde),
   servicioHasta: isoDate(payload.FchServHasta),
   tipo: payload.CbteTipo,
@@ -55,6 +59,7 @@ export const exportToIssue = (payload: ExportVoucherPayload): VoucherToIssue => 
   receptorIdImpositivo: text(payload.Id_impositivo),
   receptorNombre: text(payload.Cliente),
   receptorPais: payload.Dst_cmp,
+  request: payload,
   tipo: payload.Cbte_Tipo,
   totalCentavos: toCents(payload.Imp_total),
 });

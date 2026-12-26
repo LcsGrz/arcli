@@ -103,12 +103,12 @@ export interface LocalPendings {
  * La cola de pendientes del CUIT y el entorno de `runtime`, para los cinco lugares que emiten: cada comprobante se
  * guarda ahí antes de mandarlo. No abre nada hasta el primero. Con la base tomada espera `PENDING_BUSY_TIMEOUT_MS` en total, y un Ctrl+C la corta.
  */
-export function openLocalPendings(runtime: {
-  readonly cuit: number;
-  readonly environment: ArcliEnvironment;
-}): LocalPendings {
+export function openLocalPendings(
+  runtime: { readonly cuit: number; readonly environment: ArcliEnvironment },
+  options: Pick<LocalRecordsOptions, 'singleAttempt'> = {},
+): LocalPendings {
   const notices: LocalSaveNotice[] = [];
-  const open = (singleAttempt = false) =>
+  const open = (singleAttempt = options.singleAttempt) =>
     openSqlitePendingStore({
       clock: systemClock,
       cuit: String(runtime.cuit),

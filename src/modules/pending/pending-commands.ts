@@ -19,5 +19,9 @@ export const retryCommand = (environment: ArcliEnvironment, ...args: readonly st
   `\`${['arcli pendientes reintentar', ...args, `--${environment}`].join(' ')}\``;
 export const listCommand = (environment: ArcliEnvironment) => `\`arcli pendientes --${environment}\``;
 
+/** Lo que emite los programados: mientras no haya una tarea del sistema, lo corre la persona. */
+export const RUN_SCHEDULED_COMMAND = '`arcli programadas correr`';
+export const cancelScheduledCommand = (id = '<id>'): string => `\`arcli programadas cancelar ${id}\``;
+
 /** Si se había pedido con `--email`: la cola no guarda a quién. */
 export const RETRY_SENDS_NO_EMAIL = 'Al reintentarlo no se manda ningún email.';

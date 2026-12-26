@@ -26,6 +26,7 @@ import { registerParametersCommands } from './commands/parameters.command';
 import { registerPdfCommand } from './commands/pdf.command';
 import { registerPendingsCommand } from './commands/pending.command';
 import { registerPeriodVouchersCommand } from './commands/period-vouchers.command';
+import { registerScheduledCommand } from './commands/scheduled.command';
 import { registerSpreadsheetCommand } from './commands/spreadsheet.command';
 import { registerStorybookCommand } from './commands/storybook.command';
 import { registerSummaryCommand } from './commands/summary.command';
@@ -74,6 +75,7 @@ export function createProgram(): Command {
   registerConfigCommand(program);
   registerLocalDataCommand(program);
   registerPendingsCommand(program);
+  registerScheduledCommand(program);
   registerDesktopShortcutCommand(program);
   registerEmailCommand(program);
   registerIssuersCommand(program);

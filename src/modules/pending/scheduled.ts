@@ -1,0 +1,448 @@
+import {
+  addDaysToArcaDate,
+  arcaDateToIsoDate,
+  formatDateAsArcaDate,
+  isoDateToArcaDate,
+  lastDayOfArcaMonth,
+  minArcaDate,
+} from '../../lib/dates/arca-date';
+import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
+import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { defined } from '../../lib/objects/defined';
+import type { VoucherRequest } from '../billing/voucher-request';
+import { isSameCurrency } from '../catalog/currency-codes';
+import { formatMoneyLabel } from '../catalog/labels';
+import type { ExportVoucherPayload } from '../export/export.types';
+import type { StoredItem } from '../items/item-store';
+import { sumItems, type VoucherItemInput } from '../vouchers/voucher-item';
+import { type ItemJson, itemsFromJson } from '../vouchers/voucher-item.json-input';
+import { toCents } from '../vouchers/voucher-record.values';
+
+import {
+  requestData,
+  saleFingerprint,
+  saleKeyOf,
+  saleKeyText,
+  type SaleRequest,
+  scheduledFingerprint,
+} from './pending-request';
+import type { NotRetriedReason, RetryResult } from './pending-retry.types';
+import { failedBefore, notEmitted, settled } from './pending-retry-results';
+import type {
+  NewPending,
+  PendingEvent,
+  PendingOutcome,
+  PendingRef,
+  PendingStore,
+  ScheduledData,
+  SentPending,
+  StoredPending,
+} from './pending-store';
+import { CUT_BEFORE_SENDING } from './pending-texts';
+import { decideEvent, storedKeyOf } from './pending-transitions';
+
+/*
+ * Los comprobantes programados: se aprueban una vez, con la vista previa del día en que salen, y ese día los emite
+ * `arcli programadas correr`. Están en la cola de pendientes, con un estado propio: una sola fila desde que se programa
+ * hasta que tiene CAE. Llegado el día pasa a `sin-enviar` recién cuando se lo toma para mandarlo (`releasingStore`), y sigue
+ * como un pendiente cualquiera: lo que evita emitirlo dos veces es lo mismo que en `pendientes reintentar`.
+ */
+
+/** Hasta cuántos días tarde sale solo, si la computadora estaba apagada: después decide la persona. */
+const MAX_DAYS_LATE = 3;
+
+/**
+ * El programado de un comprobante, desde lo que se iba a mandar ese día, que es lo que se mostró. No guarda la solicitud:
+ * se rearma y tiene que dar lo mismo (`assertAsScheduled`).
+ */
+export function scheduledFrom(sent: SentPending, items: readonly VoucherItemInput[] = []): NewPending {
+  const { contexto, entrada, solicitud, ...data } = sent;
+  const { fecha, moneda, receptor = data.receptor, totalCentavos } = requestData(sent, solicitud);
+  const prices = items.map(({ savedItem }) => (savedItem?.storedPrice ? savedItem.id : null));
+  const hasPricesOfTheDay = prices.some((id) => id !== null);
+
+  return {
+    ...data,
+    contexto: {
+      ...contexto,
+      programada: {
+        huella: scheduledFingerprint(solicitud, hasPricesOfTheDay),
+        para: arcaDateToIsoDate(dateOf(solicitud)),
+        ...(hasPricesOfTheDay ? { preciosDelDia: prices } : {}),
+        venta: saleFingerprint(solicitud),
+      },
+    },
+    entrada,
+    fecha,
+    moneda,
+    origen: 'cola',
+    receptor,
+    totalCentavos,
+  };
+}
+
+const dateOf = (request: ExportVoucherPayload | VoucherRequest) =>
+  'CbteTipo' in request ? request.CbteFch : request.Fecha_cbte;
+
+/** Rearmado ese día tiene que ser lo que se aprobó, salvo la fecha y los precios de los ítems guardados. */
+export function assertAsScheduled(request: SaleRequest, { huella, preciosDelDia }: ScheduledData): void {
+  if (scheduledFingerprint(request, preciosDelDia !== undefined) !== huella) {
+    throw new InputValidationError('ya no quedaría igual a lo que viste al programarlo');
+  }
+}
+
+/** Lo escrito que no va con `--programar`. */
+interface Unschedulable {
+  readonly date?: string;
+  readonly email?: unknown;
+  /** Lleva la cotización que dé ARCA ese día. */
+  readonly officialRate: boolean;
+  readonly number?: number;
+  readonly pdf?: boolean;
+  readonly saveClient?: unknown;
+}
+
+/**
+ * Lo que ese día no saldría como se escribió: se rechaza al programar. La cotización de ARCA cambia todos los días, así que
+ * el total en pesos no sería el que se aprobó.
+ */
+export function assertSchedulable({ date, email, number, officialRate, pdf, saveClient }: Unschedulable): void {
+  if (date) {
+    throw new InputValidationError(
+      '`--programar` no va con `--fecha`: el comprobante lleva la fecha del día en que sale.',
+    );
+  }
+
+  if (number !== undefined) {
+    throw new InputValidationError(
+      '`--programar` no va con `--numero` ni `--id-solicitud`: se piden a ARCA al emitir.',
+    );
+  }
+
+  if (email) {
+    throw new InputValidationError(
+      '`--programar` todavía no manda el email.',
+      undefined,
+      'Sacá `--email` y, cuando salga, mandalo con `arcli email enviar`.',
+    );
+  }
+
+  if (pdf) {
+    throw new InputValidationError(
+      '`--programar` todavía no genera el PDF.',
+      undefined,
+      'Sacá `--exportar-pdf` y, cuando salga, generalo con `arcli pdf generar`.',
+    );
+  }
+
+  if (saveClient) {
+    throw new InputValidationError(
+      '`--programar` no va con `--guardar-cliente`: el receptor se guarda cuando sale el comprobante.',
+      undefined,
+      'Guardalo ahora con `arcli clientes agregar`, o sacá `--guardar-cliente`.',
+    );
+  }
+
+  if (officialRate) {
+    throw new InputValidationError(
+      'Para programar en moneda extranjera hay que escribir la cotización: la de ARCA de ese día no va a ser la que ves ahora.',
+      undefined,
+      'Pasala con `--cotizacion-moneda` (no va con `--misma-moneda`). Si el comprobante es en pesos, pasá `--moneda PES`.',
+    );
+  }
+}
+
+/** Los que tienen que salir hoy, entre los programados. */
+export const dueScheduled = (scheduled: readonly StoredPending[], now: Date): readonly StoredPending[] => {
+  const today = arcaDateToIsoDate(formatDateAsArcaDate(now));
+
+  return scheduled.filter(
+    ({ contexto, estado }) => estado === 'programado' && (contexto?.programada?.para ?? '') <= today,
+  );
+};
+
+export const hasPricesOfTheDay = ({ contexto }: Pick<StoredPending, 'contexto'>): boolean =>
+  contexto?.programada?.preciosDelDia !== undefined;
+
+/** El último día en que sale solo, `yyyymmdd`: después decide la persona. Nunca otro mes. */
+export function lastDayToRun(para: string): string {
+  const day = isoDateToArcaDate(para);
+
+  return minArcaDate(addDaysToArcaDate(day, MAX_DAYS_LATE), lastDayOfArcaMonth(day));
+}
+
+/** Por qué ya no sale solo, o `undefined`. */
+function lateReason(para: string, today: string): string | undefined {
+  if (today <= lastDayToRun(para)) {
+    return undefined;
+  }
+
+  const isOtherMonth = isoDateToArcaDate(para).slice(0, 6) !== today.slice(0, 6);
+
+  return `tenía que salir el ${formatArgentineDate(para)} y ${isOtherMonth ? 'ya es otro mes' : `pasaron más de ${MAX_DAYS_LATE} días`}`;
+}
+
+/** Los renglones guardados, que siempre van enteros: `cola` y `emision` guardan lo que se resolvió, no el alias. */
+export const fullItems = ({ items = [] }: NonNullable<StoredPending['entrada']>): readonly ItemJson[] =>
+  items.filter((item) => 'descripcion' in item);
+
+interface PricesOfTheDay {
+  readonly changes: readonly string[];
+  readonly entrada: StoredPending['entrada'];
+  readonly totalCentavos: number;
+}
+
+/** La entrada con el precio de hoy de sus ítems guardados. Tira si alguno ya no está o cambió de moneda. */
+function withPricesOfTheDay(
+  { contexto, entrada, moneda }: StoredPending,
+  stored: readonly StoredItem[],
+): PricesOfTheDay | undefined {
+  const ids = contexto?.programada?.preciosDelDia;
+
+  if (!ids || !entrada) {
+    return undefined;
+  }
+
+  const changes: string[] = [];
+  const items = fullItems(entrada).map((item, position) => {
+    const id = ids[position];
+    const { descripcion, precioUnitario } = item;
+
+    if (!id) {
+      return item;
+    }
+
+    const found = stored.find((candidate) => candidate.id === id);
+
+    if (!found) {
+      throw new InputValidationError(`el ítem "${descripcion}" ya no está guardado`);
+    }
+
+    if (!isSameCurrency(found.moneda, moneda ?? '')) {
+      throw new InputValidationError(`el ítem "${descripcion}" ahora tiene el precio en otra moneda`);
+    }
+
+    if (found.precio !== precioUnitario) {
+      changes.push(
+        `"${descripcion}" va con el precio de hoy, ${formatMoneyLabel(found.precio, moneda)}: cuando lo programaste era ${formatMoneyLabel(precioUnitario, moneda)}.`,
+      );
+    }
+
+    return { ...item, precioUnitario: found.precio };
+  });
+
+  return {
+    changes,
+    // El total es la suma: uno escrito con los ítems ya no daría.
+    entrada: defined({ ...entrada, items, montoTotal: undefined }),
+    totalCentavos: toCents(sumItems(itemsFromJson(items)).toNumber()),
+  };
+}
+
+/** Uno listo para mandarlo hoy, con su fecha y sus precios. Sigue programado hasta que se lo toma (`releasingStore`). */
+interface ReadyScheduled {
+  /** Los precios que cambiaron. */
+  readonly notices: readonly string[];
+  readonly scheduled: StoredPending;
+  /** Como queda al soltarlo. */
+  readonly toSend: StoredPending;
+  readonly turn: PendingEvent;
+}
+
+/** Arma uno que tiene que salir hoy, sin sacarlo de los programados. Si ya no puede salir solo, queda en la cola con el motivo. */
+export async function prepareScheduled(
+  scheduled: StoredPending,
+  { items, now, store }: { readonly items: readonly StoredItem[]; readonly now: Date; readonly store: PendingStore },
+): Promise<ReadyScheduled | { readonly result: RetryResult }> {
+  const today = formatDateAsArcaDate(now);
+  const late = lateReason(scheduled.contexto?.programada?.para ?? '', today);
+
+  try {
+    if (late) {
+      return { result: await leave(scheduled, 'a-destiempo', late, store) };
+    }
+
+    const prices = withPricesOfTheDay(scheduled, items);
+    const turn = defined({
+      entrada: prices?.entrada,
+      fecha: arcaDateToIsoDate(today),
+      hecho: 'toca' as const,
+      totalCentavos: prices?.totalCentavos,
+    });
+    const outcome = decideEvent(scheduled, scheduled, turn, [], now);
+
+    return outcome.kind === 'done'
+      ? { notices: prices?.changes ?? [], scheduled, toSend: outcome.pending, turn }
+      : { result: takenByOther(outcome, notEmitted('otro-arcli-lo-emite', scheduled)) };
+  } catch (error) {
+    return {
+      result:
+        error instanceof InputValidationError
+          ? await leave(scheduled, 'item-guardado', error.message, store).catch((failure: unknown) =>
+              failedBefore(failure, scheduled),
+            )
+          : failedBefore(error, scheduled),
+    };
+  }
+}
+
+/** Lo saca de los programados sin mandarlo, con el motivo: lo decide la persona. */
+async function leave(
+  scheduled: StoredPending,
+  reason: 'a-destiempo' | 'item-guardado',
+  texto: string,
+  store: PendingStore,
+): Promise<RetryResult> {
+  const outcome = await store.record(scheduled, { error: { codigo: reason, texto }, hecho: 'no-salio' });
+  const result = notEmitted(reason, scheduled, { cause: new InputValidationError(texto) });
+
+  return outcome.kind === 'done' ? { ...result, pending: outcome.pending } : takenByOther(outcome, result);
+}
+
+/** Otro ARCLI o la persona lo cambió mientras tanto: manda cómo quedó. Si sigue sin enviar, lo que nos pasó vale igual. */
+function takenByOther(outcome: PendingOutcome, result: RetryResult): RetryResult {
+  if (outcome.kind === 'not-found') {
+    return notEmitted('base-no-disponible', result.pending);
+  }
+
+  const { pending } = outcome;
+
+  if (pending.estado === 'sin-enviar') {
+    return { ...result, pending };
+  }
+
+  // Lo que queda es que al otro le quedó en duda, o que ARCA se la rechazó.
+  return settled(pending) ?? notEmitted(pending.estado === 'sin-confirmar' ? 'sin-confirmar' : 'rechazado', pending);
+}
+
+/** La cola para `retryPendings`, y los que todavía no soltó. */
+export interface ReleasingStore {
+  /** El programado, si no se llegó a soltar. */
+  readonly stillScheduled: (id: string) => StoredPending | undefined;
+  readonly store: PendingStore;
+}
+
+/**
+ * La cola para mandar los de hoy: cada uno se suelta (`toca`) recién cuando se lo toma o se anota algo de él, así un corte
+ * mientras se consulta ARCA, o antes del que sigue, deja programados los que faltan. Hasta entonces se lee como va a
+ * quedar.
+ */
+export function releasingStore(store: PendingStore, ready: readonly ReadyScheduled[]): ReleasingStore {
+  const waiting = new Map(ready.map((item) => [item.scheduled.id, item]));
+
+  /** Lo que impide seguir: otro ARCLI lo soltó, o lo canceló la persona. */
+  async function release({ id }: PendingRef): Promise<PendingOutcome | undefined> {
+    const item = waiting.get(id);
+
+    if (!item) {
+      return undefined;
+    }
+
+    const outcome = await store.record(item.scheduled, item.turn);
+
+    waiting.delete(id);
+
+    if (outcome.kind === 'done') {
+      return undefined;
+    }
+
+    return outcome.kind === 'not-found' ? outcome : { kind: 'taken-by-other', pending: outcome.pending };
+  }
+
+  return {
+    stillScheduled: (id) => waiting.get(id)?.scheduled,
+    store: {
+      ...store,
+      async find(id) {
+        const now = await store.find(id);
+
+        return now?.estado === 'programado' ? (waiting.get(id)?.toSend ?? now) : now;
+      },
+      record: async (ref, event) => (await release(ref)) ?? store.record(ref, event),
+      take: async (ref, request) => (await release(ref)) ?? store.take(ref, request),
+    },
+  };
+}
+
+const WHY_NOT: Partial<Record<NotRetriedReason, string>> = {
+  'arca-no-contesta': 'ARCA no contestó',
+  cancelado: CUT_BEFORE_SENDING,
+  fecha: 'ARCA no acepta esa fecha',
+  'numero-tomado': 'otro programa ocupó su número',
+  'otro-sin-confirmar': 'hay otro sin confirmar que se tiene que resolver antes',
+};
+
+/** Por qué no salió, para guardarlo: el error de ARCA o de la config, o uno corto. */
+function whyNot({ cause, reason }: Extract<RetryResult, { readonly kind: 'sin-emitir' }>): string {
+  if (cause instanceof AppError) {
+    return cause.message;
+  }
+
+  return WHY_NOT[reason] ?? 'no se pudo mandar';
+}
+
+/** Lo que no dice nada de ese comprobante: si no se llegó a soltar, sigue programado y sale la próxima vez. */
+const STAYS_SCHEDULED: ReadonlySet<NotRetriedReason> = new Set(['base-no-disponible', 'cancelado']);
+
+/**
+ * Los resultados, con cada uno como quedó: deja dicho en la cola por qué no salieron los que no se llegaron a mandar, y los
+ * que no se soltaron siguen programados. Que falle anotarlo no cambia lo que pasó.
+ */
+export async function settleNotSent(
+  results: readonly RetryResult[],
+  { stillScheduled, store }: ReleasingStore,
+): Promise<readonly RetryResult[]> {
+  const settledResults: RetryResult[] = [];
+
+  for (let result of results) {
+    const { id } = result.pending;
+
+    if (
+      result.kind === 'sin-emitir' &&
+      result.pending.estado === 'sin-enviar' &&
+      result.reason !== 'otro-arcli-lo-emite' &&
+      !(STAYS_SCHEDULED.has(result.reason) && stillScheduled(id))
+    ) {
+      const outcome = await store
+        .record(result.pending, { error: { codigo: result.reason, texto: whyNot(result) }, hecho: 'no-salio' })
+        .catch(() => undefined);
+
+      if (outcome && outcome.kind !== 'done') {
+        result = takenByOther(outcome, result);
+      }
+    }
+
+    settledResults.push({ ...result, pending: stillScheduled(id) ?? result.pending });
+  }
+
+  return settledResults;
+}
+
+/** Los que ya pasaron su día y no se resolvieron: no salen solos, y `correr` los recuerda. */
+export const leftBefore = (scheduled: readonly StoredPending[]): readonly StoredPending[] =>
+  scheduled.filter(isUnresolved);
+
+const isUnresolved = ({ estado }: StoredPending) =>
+  estado === 'sin-enviar' || estado === 'sin-confirmar' || estado === 'a-revisar';
+
+/**
+ * De cada venta, las programadas iguales, con la misma regla que frena una repetida (`isEqualSale`): las que esperan su día
+ * y las que ya lo pasaron sin resolverse. Lee la cola una sola vez.
+ */
+export async function findScheduledAlike(
+  requests: readonly SaleRequest[],
+  store: Pick<PendingStore, 'findAlike'>,
+): Promise<ReadonlyArray<readonly StoredPending[]>> {
+  const alike = (await store.findAlike(requests.map(saleKeyOf))).filter(
+    (pending) => pending.contexto?.programada && (pending.estado === 'programado' || isUnresolved(pending)),
+  );
+
+  return requests.map((request) => {
+    const key = saleKeyText(saleKeyOf(request));
+    const venta = saleFingerprint(request);
+
+    return alike.filter(
+      (pending) => storedKeyOf(pending).includes(key) && pending.contexto?.programada?.venta === venta,
+    );
+  });
+}

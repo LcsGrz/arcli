@@ -598,18 +598,16 @@ describe('lo que no cambia', () => {
     ['fe --revisar', [...FE, '--revisar']],
     ['fc --previsualizar', [...FC, '--previsualizar']],
     ['fe --previsualizar', [...FE, '--previsualizar']],
-  ])('%s no mira la cola', async (_name, args) => {
+  ])('%s no consulta la cortada ni la toca, también si la cola falla', async (_name, args) => {
     const pending = await cutSale(args.slice(0, -1));
     const looked = queries().length;
-    // Contado y no solo tirando: el error se lo traga el freno.
-    const readings = vi.fn(() => {
-      throw new Error('No tenía que leer la cola.');
-    });
 
-    hooks.list = readings;
-
+    // La lee solo para avisar de una programada igual (`findScheduledAlike`).
     expect((await run(...args, '--json')).code).toBe(0);
-    expect(readings).not.toHaveBeenCalled();
+    hooks.list = () => {
+      throw new LocalDataError('locked', 'base falsa');
+    };
+    expect((await run(...args, '--json')).code).toBe(0);
     expect(queries().length - looked).toBe(0);
     expect(rowOf(pending.id)).toEqual(pending);
   });

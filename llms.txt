@@ -44,6 +44,8 @@ necesitan el certificado configurado.
 | Emitir muchos | `arcli <atajo> --cargar lote.json` |
 | Validar sin emitir | `--revisar` (un lote) o `--previsualizar` |
 | Ver los sin confirmar o dejados para después, emitirlos o descartarlos | `arcli pendientes`, `pendientes reintentar`, `pendientes descartar` |
+| Dejar un comprobante aprobado para otro día | `arcli <atajo> … --programar <fecha> --emitir` |
+| Ver, cancelar o emitir los programados | `arcli programadas`, `programadas ver`, `programadas cancelar`, `programadas correr` |
 | Ver uno emitido, o saber si existe | `arcli consultar <atajo> <numero>` |
 | Los últimos de un tipo | `arcli ultimos <atajo>` |
 | Cuánto se facturó en un período, y exportarlo | `arcli comprobantes` |
@@ -315,7 +317,7 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `TAXPAYER_NOT_FOUND`, `PADRON_SERVICE_NOT_AUTHORIZED` | `padron` | El CUIT no existe, o falta autorizar el servicio. |
 | `FCE_SERVICE_NOT_AUTHORIZED`, `FCE_OBLIGATION_ERROR`, `FCE_STATUS_ERROR` | `fce obligado`, `fce estado` | Falta autorizar `wsfecred`, o falló la consulta. |
 | `WSCDC_SERVICE_NOT_AUTHORIZED`, `ARCA_VOUCHER_CHECK_ERROR` | `constatar` | Falta autorizar `wscdc`, o ARCA no pudo contestar: no dice nada del comprobante. |
-| `PENDING_NOT_EMITTED`, `PENDING_NOT_DISCARDED` | `pendientes reintentar`, `descartar` | Alguno no salió: el motivo de cada uno va en stdout. |
+| `PENDING_NOT_EMITTED`, `PENDING_NOT_DISCARDED` | `pendientes reintentar`, `programadas correr`, `pendientes descartar` | Alguno no salió: el motivo de cada uno va en stdout. |
 | `FILE_REPLACE_CONFIRMATION`, `VAT_BOOK_REPLACE_CONFIRMATION`, `LOCAL_DATA_RESTORE_CONFIRMATION`, `CERTIFICATE_REPLACE_CONFIRMATION`, `CLIENT_DELETE_CONFIRMATION`, `ITEM_DELETE_CONFIRMATION`, `ITEM_PRICES_CONFIRMATION` | varios | Falta confirmar con `--reemplazar` o `--confirmar`: preguntale a la persona. |
 | `VAT_BOOK_INCOMPLETE`, `VAT_BOOK_NOT_APPLICABLE` | `libro-iva` | Falta algo (receta), o no corresponde a ese contribuyente. |
 | `CLIENT_NOT_FOUND`, `CLIENT_ALREADY_EXISTS`, `CLIENT_CHANGED` | `clientes`, `comprobantes --cliente` | No está, ya está guardado, u otro ARCLI lo cambió: releerlo y repetir. |
@@ -782,6 +784,7 @@ Con `--json` y sin `--emitir`, solo consulta y dice qué emitiría (`emitir` de 
 | `rechazado` | No está emitido. Si es por un dato, descartarlo y cargarlo corregido; si no, reintentarlo por su id. |
 | `entrada-invalida`, `distinto-del-enviado` | Así no sale: descartarlo y cargarlo corregido. |
 | `numero-tomado`, `otro-arcli-lo-emite`, `cancelado` | Otro programa está emitiendo, se cortó o cambió la cotización: volver a mirar sin `--emitir` y mostrarlo de nuevo. |
+| `programado` | Todavía no llegó su día: lo emite `arcli programadas correr`. |
 | `ya-descartado`, `no-existe`, `ambiguo`, `base-no-disponible` | El id no sirve, o no se pudo leer lo guardado. |
 
 Exit `0` si no quedó ninguno `sin-emitir`, `2` si ARCA rechazó alguno, si no `1`; en `1` y `2`, además
@@ -794,8 +797,27 @@ Consulta cada uno en ARCA. Si está emitido no lo descarta: lo guarda con su CAE
 `{entorno, descartados, yaEmitidos, sinDescartar, resultados: [{id, tipoArca, puntoVenta, numero, resultado: "descartado"|"ya-emitido"|"sin-descartar", motivo, cae, mensaje}], avisos}`
 
 `motivo`: `en-viaje` (se envió hace menos de 5 minutos), `arca-no-contesta`, `dudoso` (recién ahora se vio que puede estar
-emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otro-arcli-lo-cambio`, `ya-descartado`, `cancelado`,
+emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otro-arcli-lo-cambio`, `programado` (se saca con
+`arcli programadas cancelar`), `ya-descartado`, `cancelado`,
 `no-existe`, `ambiguo` o `base-no-disponible`. Si alguno quedó, exit `1` y `PENDING_NOT_DISCARDED` en stderr.
+
+### `arcli <atajo> … --programar <fecha>` y `arcli programadas`
+
+`--programar` (`hoy`, `+5`, `26`, `26/12`, `26/12/2026`) deja el comprobante aprobado para ese día y no emite. Con `--json` hace falta
+`--emitir`, con el sí de la persona sobre la vista previa. **No sale solo:** ese día, o hasta 3 días después en el mismo mes, hay que
+correr `arcli programadas correr`. No va con `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente` ni un lote; en moneda
+extranjera, con `--cotizacion-moneda`.
+
+`{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, creadoEl, error, vistaPrevia, avisos}`
+
+- `arcli programadas`: `{programadas: [...], avisos}`, de todos los CUIT y entornos. `ver <id>` suma `datos` y `avisos`.
+- `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
+- **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.
+  `{emitidos, yaEmitidos, sinEmitir, resultados: [{emisor, entorno, id, resultado, motivo, cae, comprobante, mensaje}], fallas: [{emisor, entorno, programadas, codigo, error, sugerencia}], avisos}`.
+  Suma los `motivo` `a-destiempo` e `item-guardado`. Lo que no sale queda en `arcli pendientes`; los de `fallas` y los que se
+  cortaron antes de mandarse siguen programados. Exit `1` también si queda uno de otro día sin enviar o sin confirmar: `avisos`
+  dice con qué comando resolverlo.
+- Al emitir o programar una venta igual a una programada, `avisos` lo dice con su id: preguntale a la persona si es la misma.
 
 ### `arcli pdf generar <atajo|código> <numero> [--pv N] [--arca]`
 

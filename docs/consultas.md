@@ -2,7 +2,7 @@
 
 # Consultas
 
-Para mirar lo que facturaste. Nada de esta página emite comprobantes, salvo [`arcli pendientes reintentar`](#si-se-cortó-al-emitir). Todos los comandos aceptan `--json`.
+Para mirar lo que facturaste. Nada de esta página emite comprobantes, salvo [`arcli pendientes reintentar`](#si-se-cortó-al-emitir) y [`arcli programadas correr`](#dejar-una-factura-para-otro-día). Todos los comandos aceptan `--json`.
 
 | Querés                                   | Andá a                                                            |
 | ---------------------------------------- | ----------------------------------------------------------------- |
@@ -195,6 +195,16 @@ arcli pendientes reintentar       # consulta en ARCA y emite solo lo que no sali
 - **Si cargás de nuevo una venta que quedó sin confirmar,** ARCLI la consulta antes de mandarla: si ya estaba emitida, no la manda y te muestra su CAE. Si es otra venta, repetila.
 
 Los casos raros, en [troubleshooting](troubleshooting.md#no-se-pudo-confirmar-la-emisión-emission_uncertain) y la [referencia](cli-reference.md#comprobantes-pendientes).
+
+## Dejar una factura para otro día
+
+```bash
+arcli fc --monto 15000 --cs --cfinal --programar 26/12   # muestra la vista previa y pregunta
+arcli programadas                                        # las que faltan
+arcli programadas correr                                 # ese día: emite las que tocan
+```
+
+No sale sola: ese día hay que correr `arcli programadas correr`. Para sacarla, `arcli programadas cancelar <id>`. Todo lo que hace, en la [referencia](cli-reference.md#comprobantes-programados).
 
 ## Estado de ARCA y tablas
 

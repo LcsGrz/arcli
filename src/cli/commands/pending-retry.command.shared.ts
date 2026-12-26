@@ -12,7 +12,9 @@ import {
   formatRetryAsText,
   formatRetryConfirmationAsText,
   formatRetryDatesAsText,
+  localSaveOfVoucher,
   notAcceptedDateText,
+  resultsOf,
   retryClientNotices,
   retryLocalSaves,
   type RetryReport,
@@ -31,7 +33,7 @@ import { formatEmissionQuestion } from '../emission-texts';
 import { recordEmission, recordExportEmission } from '../emitted-vouchers';
 import { actionChoice } from '../interactive/action-choice';
 import { askTextStep, chooseOne, isPromptCancellation } from '../interactive/prompts';
-import { openLocalVoucherRecords, writeLocalSaveNotices } from '../local-records';
+import { openLocalVoucherRecords, withLocalSaveWarnings, writeLocalSaveNotices } from '../local-records';
 
 import { writePendingNotices } from './pending.command.shared';
 
@@ -153,6 +155,7 @@ export function untilCancelled() {
 interface RetryRun {
   readonly chooseDate: NonNullable<RetryOptions['chooseDate']>;
   readonly confirm: RetryOptions['confirm'];
+  readonly isScheduledRun?: boolean;
   /** El dudoso que va como otra venta; es el único de `pendings`. */
   readonly otherSale?: StoredPending;
   /** Se está esperando la base de comprobantes. */
@@ -179,7 +182,7 @@ export function createRetryGateways(
 /** Corre el motor adentro de `guardEmission`. */
 export async function runRetry(
   interruption: EmissionInterruption,
-  { chooseDate, confirm, onWaiting, otherSale, pendings, runtime, store }: RetryRun,
+  { chooseDate, confirm, isScheduledRun, onWaiting, otherSale, pendings, runtime, store }: RetryRun,
 ) {
   let hasGivenUp = false;
 
@@ -191,6 +194,7 @@ export async function runRetry(
     clock: systemClock,
     confirm,
     gateways: createRetryGateways(runtime, pendings),
+    isScheduledRun,
     records: openLocalVoucherRecords(runtime, { onWaiting }),
     runtime,
     store,
@@ -217,6 +221,24 @@ export function recordEmitted(results: readonly RetryResult[]): void {
   }
 }
 
+/** Como en una emisión común: en el `--json`, lo que pasó al guardarlo va en los `avisos` del comprobante. */
+export function withSaveWarnings(result: RetryResult): RetryResult {
+  if (result.kind === 'sin-emitir' || !result.voucher) {
+    return result;
+  }
+
+  const { voucher } = result;
+  const subject = localSaveOfVoucher(voucher);
+
+  return {
+    ...result,
+    voucher:
+      voucher.servicio === 'wsfe'
+        ? { ...voucher, result: withLocalSaveWarnings(voucher.result, subject) }
+        : { ...voucher, result: withLocalSaveWarnings(voucher.result, subject) },
+  };
+}
+
 /** Lo que pasó, en texto: el panel, los avisos y lo que no se pudo guardar. */
 export function writeRetryReport(
   reports: readonly RetryReport[],
@@ -229,10 +251,5 @@ export function writeRetryReport(
 ): void {
   writeTerminalOutput(formatRetryAsText(reports, environment, title, surface));
   writePendingNotices([...notices, ...retryVoucherNotices(reports), ...retryClientNotices(reports)]);
-  writeLocalSaveNotices(
-    retryLocalSaves(
-      reports.flatMap((report) => (report.kind === 'reintentado' ? [report.result] : [])),
-      environment,
-    ),
-  );
+  writeLocalSaveNotices(retryLocalSaves(resultsOf(reports), environment));
 }

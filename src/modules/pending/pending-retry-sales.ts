@@ -1,7 +1,9 @@
 import {
+  arcaDateToInstant,
   arcaDateToIsoDate,
   formatArcaDateAsArgentineDate,
   formatDateAsArcaDate,
+  isoDateToArcaDate,
   maxArcaDate,
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
@@ -43,6 +45,7 @@ import type { SaleRequest } from './pending-request';
 import type { RetriedVoucher, RetryOptions } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
 import { alreadyIssuedNotice } from './pending-verification';
+import { assertAsScheduled } from './scheduled';
 
 /*
  * Lo que un reintento necesita de cada familia: rearmar la venta desde su `entrada`, saber qué fechas acepta ARCA y
@@ -92,9 +95,28 @@ export interface RetriedSale {
 
 type SaleOptions = Omit<RetryOptions, 'chooseDate' | 'confirm'>;
 
-/** Lee la entrada guardada: `InputValidationError` si ya no se puede. */
-export const saleFrom = (pending: StoredPending, options: SaleOptions): RetriedSale =>
-  pending.servicio === 'wsfe' ? billingSale(pending, options) : exportSale(pending, options);
+/** Lee la entrada guardada: `InputValidationError` si ya no se puede. Uno programado sale solo como se aprobó. */
+export function saleFrom(pending: StoredPending, options: SaleOptions): RetriedSale {
+  const sale = pending.servicio === 'wsfe' ? billingSale(pending, options) : exportSale(pending, options);
+  const scheduled = pending.contexto?.programada;
+
+  return scheduled
+    ? {
+        ...sale,
+        async prepare(fecha) {
+          const prepared = await sale.prepare(fecha);
+
+          assertAsScheduled(prepared.request, scheduled);
+
+          return prepared;
+        },
+      }
+    : sale;
+}
+
+/** Desde qué día se lee su entrada: el que se cargó o, programado, el que sale, que es con el que se mostró. */
+const loadedAtOf = ({ contexto, creadoEl }: StoredPending): Date =>
+  contexto?.programada ? arcaDateToInstant(isoDateToArcaDate(contexto.programada.para)) : new Date(creadoEl);
 
 const foreignRate = (currency: string, rate: number) => (currency === 'PES' ? undefined : rate);
 
@@ -155,7 +177,7 @@ function redateBilling(
 
 function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   const { clock, gateways, runtime } = options;
-  const loadedAt = new Date(pending.creadoEl);
+  const loadedAt = loadedAtOf(pending);
   const kind = expected(getVoucherKindByArcaType(pending.tipo), 'el tipo de comprobante del pendiente');
   const resolved = resolveBillingInput({
     defaults: billingDefaultsFromConfig(runtime.config),
@@ -286,7 +308,7 @@ function redateExport(
 function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   const { clock, gateways, records, runtime } = options;
   const gateway = gateways.exportation;
-  const loadedAt = new Date(pending.creadoEl);
+  const loadedAt = loadedAtOf(pending);
   const voucherKind = expected(getExportVoucherKindByArcaType(pending.tipo), 'el tipo de comprobante del pendiente');
   const request = pending.solicitud as ExportVoucherPayload | undefined;
   const resolved = resolveExportInput({

@@ -384,6 +384,11 @@ export const OPTIONS = {
         '--dejar-pendiente',
         'Al emitir, si ARCA no contesta antes de mandarlo, lo deja pendiente sin preguntar; si contesta, se emite',
       ],
+      [
+        '',
+        '--programar <fecha>',
+        'Lo deja aprobado para que salga con esa fecha, al correr `arcli programadas correr` ese día; sin terminal, con `--emitir`',
+      ],
     ],
     text: 'Sin ninguno, muestra la vista previa y pregunta antes de emitir.',
   },
