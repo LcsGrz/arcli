@@ -78,8 +78,28 @@ function parsePercentage(raw: string, direction: PriceDirection): number {
   return percentage;
 }
 
+/** El motivo por el que no vale lo escrito, o `true`: para preguntar de nuevo. */
+function problemOf(parse: () => unknown): string | true {
+  try {
+    parse();
+
+    return true;
+  } catch (error) {
+    if (error instanceof InputValidationError) {
+      return error.message;
+    }
+
+    throw error;
+  }
+}
+
+export const percentageProblem = (raw: string, direction: PriceDirection): string | true =>
+  problemOf(() => parsePercentage(raw, direction));
+
+export const roundingProblem = (raw: string): string | true => problemOf(() => parsePositive('El redondeo', raw));
+
 /** Cuántos ítems hay de cada moneda, en ISO y en el orden en que aparecen. */
-function countByCurrency(items: readonly StoredItem[]): ItemPricesPlan['otherCurrencies'] {
+export function countByCurrency(items: readonly StoredItem[]): ItemPricesPlan['otherCurrencies'] {
   return [...Map.groupBy(items, ({ moneda }) => toIsoCurrencyCode(moneda))].map(([currency, { length }]) => ({
     count: length,
     currency,
@@ -140,7 +160,7 @@ export function planItemPrices(items: readonly StoredItem[], request: ItemPrices
     throw new InputValidationError(
       `${zeroed.length === 1 ? 'Quedaría' : 'Quedarían'} en 0 ${joinWithAnd(zeroed.map(({ item }) => `"${item.descripcion}"`))}: no se cambió ningún precio.`,
       undefined,
-      rounding === undefined ? 'Usá un porcentaje menor.' : 'Usá un `--redondear` más chico.',
+      rounding === undefined ? 'Usá un porcentaje menor.' : 'Usá un redondeo más chico (`--redondear`).',
     );
   }
 
@@ -150,7 +170,7 @@ export function planItemPrices(items: readonly StoredItem[], request: ItemPrices
     throw new InputValidationError(
       'Con ese porcentaje no cambia ningún precio.',
       undefined,
-      rounding === undefined ? undefined : 'Usá un `--redondear` más chico.',
+      rounding === undefined ? undefined : 'Usá un redondeo más chico (`--redondear`).',
     );
   }
 

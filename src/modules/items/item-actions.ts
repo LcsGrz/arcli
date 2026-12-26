@@ -38,6 +38,32 @@ function parsePrice(raw: string): number {
   return parsed.value;
 }
 
+/**
+ * El motivo por el que un dato escrito no vale, con las mismas reglas que al guardar, o `true`. Para preguntar de nuevo
+ * sin perder lo respondido; el alias repetido lo dice el store.
+ */
+export function itemInputProblem(input: ItemInput): string | true {
+  try {
+    const { precio, ...rest } = input;
+
+    normalizeItem({
+      descripcion: 'Ítem',
+      moneda: ARCA_LOCAL_CURRENCY_CODE,
+      unidad: DEFAULT_UNIT,
+      ...rest,
+      precio: precio === undefined ? 0 : parsePrice(precio),
+    });
+
+    return true;
+  } catch (error) {
+    if (error instanceof AppError) {
+      return error.message;
+    }
+
+    throw error;
+  }
+}
+
 /** `items agregar`: sin moneda, pesos; sin unidad, `unidad`. */
 export async function addItem(
   store: ItemStore,
@@ -50,12 +76,16 @@ export async function addItem(
   return store.create(normalizeItem({ ...rest, descripcion, moneda, precio: parsePrice(precio), unidad }));
 }
 
-/** `items editar`: cambia solo lo que se pasó; `clear` vacía. Si otro ARCLI lo cambió en el medio, `ITEM_CHANGED`. */
+/**
+ * `items editar`: cambia solo lo que se pasó; `clear` vacía. Si otro ARCLI lo cambió en el medio, `ITEM_CHANGED`: desde
+ * que se leyó acá o, con `expectedUpdatedAt`, desde que lo vio quien lo cambia.
+ */
 export async function editItem(
   store: ItemStore,
   ref: string,
   { precio, ...input }: ItemInput,
   clear: readonly ClearableItemField[] = [],
+  expectedUpdatedAt?: string,
 ): Promise<StoredItem> {
   const both = clear.find((field) => input[field] !== undefined);
 
@@ -78,7 +108,7 @@ export async function editItem(
   }
 
   const { id, updatedAt } = findItem(await store.list(), ref);
-  const [updated] = await store.update([{ changes, expectedUpdatedAt: updatedAt, id }]);
+  const [updated] = await store.update([{ changes, expectedUpdatedAt: expectedUpdatedAt ?? updatedAt, id }]);
 
   if (updated === undefined) {
     throw itemNotFoundError(ref);

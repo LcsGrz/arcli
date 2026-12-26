@@ -45,8 +45,29 @@ export function writeSavedClientUseNotices(
 }
 
 /** El aviso de la base de clientes que no se puede leer, en el panel de datos locales (stderr). */
-export function writeUnreadableClients(error: unknown, then: string = CONTINUES_BY_HAND): void {
-  writeLocalDataNotices([{ text: describeUnreadableClients(error, then) }]);
+export function writeUnreadableClients(error: unknown, then: string = CONTINUES_BY_HAND, base?: string): void {
+  writeLocalDataNotices([{ text: describeUnreadableClients(error, then, base) }]);
+}
+
+/**
+ * Corre `run` de un menú de lo guardado (Clientes, Ítems); si la base no se puede leer, lo avisa (una vez por intento),
+ * devuelve `otherwise` y el menú sigue: el asistente no se corta. `base`: cómo se la nombra, si no es "clientes".
+ */
+export async function withReadableBase<T>(
+  run: () => Promise<T>,
+  { base, otherwise, then }: { readonly base?: string; readonly otherwise: T; readonly then: string },
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!isUnreadableClients(error)) {
+      throw error;
+    }
+
+    writeUnreadableClients(error, then, base);
+
+    return otherwise;
+  }
 }
 
 /**

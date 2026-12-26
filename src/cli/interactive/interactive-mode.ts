@@ -19,6 +19,7 @@ import { runClientsMenu } from './clients.flow';
 import { runConfigMenu, runGuidedSetup } from './config.flow';
 import { runFileLoadFlow } from './file-load.flow';
 import { runInvoiceFlow } from './invoice.flow';
+import { runItemsMenu } from './items.flow';
 import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
 import { markIfNew } from './new-mark';
@@ -42,6 +43,7 @@ type MenuOption =
   | 'config'
   | 'consultas'
   | 'factura'
+  | 'items'
   | 'nota-credito'
   | 'nota-debito'
   | 'pendientes'
@@ -90,7 +92,7 @@ async function resolveSession(
 
 /** Devuelve si la opcion corrio: sin una sesion, no. */
 async function runOption(
-  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'pendientes' | 'salir'>,
+  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'items' | 'pendientes' | 'salir'>,
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
   /** "Estado de ARCA" en Consultas ya mostro como esta ARCA. */
@@ -192,6 +194,7 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
       },
       'clientes',
     ),
+    markIfNew({ description: 'Lo que vendés siempre, con su precio', name: 'Ítems', value: 'items' }, 'items'),
     markIfNew(
       {
         description: 'Revisar, configuración guiada, cambiar un dato y PDF',
@@ -471,6 +474,8 @@ async function runAssistant(
       } else if (option === 'clientes') {
         // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
         await runClientsMenu(options, salesPoints);
+      } else if (option === 'items') {
+        await runItemsMenu(options);
       } else {
         // "Estado de ARCA" (en Consultas) ya mostro como esta ARCA: la barra no tiene que avisarlo.
         await runOption(option, options, salesPoints, () => header.dismissResult());
