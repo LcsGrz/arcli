@@ -1,5 +1,4 @@
-import { AppError, InputValidationError } from '../lib/errors/app-error';
-import { describeFileError } from '../lib/files/file-error';
+import { AppError } from '../lib/errors/app-error';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
 import { describeSideEffects } from '../modules/local-data/local-save.presenter';
@@ -16,7 +15,7 @@ import {
   repeatedIn,
 } from '../modules/vouchers/voucher-import.report';
 import type { SaveSideEffects, VoucherRecord } from '../modules/vouchers/voucher-record-store';
-import { nodeLocalFiles } from '../services/files/local-files';
+import { readInputBytes } from '../services/files/read-input-bytes';
 
 import type { CliLocalRuntime } from './arca-runtime';
 import {
@@ -36,18 +35,7 @@ import { openLocalReceivedVouchers, openLocalVoucherRecords } from './local-reco
 
 export const OWNER_CHECK_TEXT = 'Comprobando en ARCA de quién es el archivo...';
 
-/** `path`, ya sin las comillas ni los escapes de lo arrastrado. */
-export function readImportBytes(path: string): Uint8Array {
-  try {
-    return nodeLocalFiles.readBytes(path);
-  } catch (error) {
-    const described = describeFileError(error);
-
-    throw described ? new InputValidationError(described.message, undefined, described.suggestion, error) : error;
-  }
-}
-
-export const readImportFile = (path: string): ImportedFile => readVouchersFile(readImportBytes(path));
+export const readImportFile = (path: string): ImportedFile => readVouchersFile(readInputBytes(path));
 
 export interface ImportPorts {
   /** Lo que se sugiere sin mandar a escribir comandos. */

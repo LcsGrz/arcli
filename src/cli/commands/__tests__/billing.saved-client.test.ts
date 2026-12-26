@@ -1,5 +1,5 @@
-import { chmodSync, mkdirSync, truncateSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { chmodSync, mkdirSync, truncateSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -592,4 +592,35 @@ describe('clienteGuardado en el JSON, cliente_id y último uso (CLIENTES-1 PR 3)
       }
     },
   );
+});
+
+describe('una planilla con el documento de un cliente guardado', () => {
+  it('lleva sus datos, como con el alias; el que no está guardado sigue como documento suelto', async () => {
+    const receivers = capturePdfReceivers(fixture);
+
+    await seed(PERSON);
+
+    const document = CLIENT_DNI.replace(/(\d{2})(\d{3})(\d{3})/, '$1.$2.$3');
+    const path = join(fixture.profile.configDirectory, 'planilla.csv');
+
+    writeFileSync(path, `Cliente;Monto\n${document};1000\n20.111.222;2000`);
+
+    const [saved, loose] = json<Json[]>(await run('fc', '--cargar', path, '--cs', '--ir-ri', ...EMIT));
+
+    expect(saved).toHaveProperty('clienteGuardado.id');
+    expect(loose).not.toHaveProperty('clienteGuardado');
+    expect(wsfeSent()).toHaveLength(2);
+    expect(receivers()[0]).toMatchObject({ razonSocial: PERSON.nombre });
+  });
+
+  it('sin condición escrita, usa la guardada', async () => {
+    await seed(PERSON);
+
+    const path = join(fixture.profile.configDirectory, 'planilla.csv');
+
+    writeFileSync(path, `Cliente;Monto\n${CLIENT_DNI};1000`);
+    json(await run('fc', '--cargar', path, '--cs', ...EMIT));
+
+    expect(wsfeSent()).toMatchObject([TO_PERSON]);
+  });
 });

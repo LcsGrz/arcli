@@ -29,9 +29,9 @@ import { type ConfigPublicKey, storedKeyOf } from '../../modules/config/config-k
 import { parseConfigValue } from '../../modules/config/config-value-parser';
 import type { serializeImport } from '../../modules/vouchers/voucher-import.report';
 import { nodeLocalFiles } from '../../services/files/local-files';
+import { readInputBytes } from '../../services/files/read-input-bytes';
 import { clearFlagWord } from '../commands/clients.command.options';
 import { formatImportDays, importProblemText, limitedImportItems } from '../import-vouchers-output';
-import { readImportBytes } from '../import-vouchers-run';
 
 import {
   type ConfirmedTool,
@@ -116,7 +116,7 @@ const importVouchers = defineConfirmedTool({
     }
 
     // Lo que se muestra y lo que se guarda salen de estos bytes, no de volver a abrir el archivo.
-    const attachment = readImportBytes(path);
+    const attachment = readInputBytes(path);
     const command = ['comprobantes', 'importar'];
     const call = { attachment, environment: 'produccion' } as const;
     const preview = await read({

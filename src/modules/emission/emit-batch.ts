@@ -1,6 +1,7 @@
 import { isArcaDown } from '../../lib/errors/connection-error';
 import { errorText } from '../../lib/files/file-error';
 import { expected } from '../../lib/objects/expected';
+import type { BatchRows } from '../../lib/text/batch-place';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { PendingAnswer, PendingRecorder, PendingSaveReport, PendingSending } from '../pending/pending-recorder';
 import type { NewPending, PendingRequest, StoredPending } from '../pending/pending-store';
@@ -28,6 +29,8 @@ export interface BatchScope {
    * de `emitBatch`: si el lote se corta, no quedan sin procesar ni cuentan en "Procesados: N de M".
    */
   readonly excluded?: readonly number[];
+  /** La fila de la planilla de cada lugar, en orden, si `--cargar` trajo una. */
+  readonly rows?: BatchRows;
   readonly total: number;
 }
 
@@ -293,7 +296,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
   /** No se mando nada: uno suelto, con el error de esa venta; un lote, con todas. */
   function stoppedBy(sales: readonly RepeatedSale[], environment: ArcliEnvironment): BatchOutcome<T, R> {
     const error = scope.isBatch
-      ? new RepeatedBatchError({ environment, excluded: scope.excluded, sales, total: scope.total })
+      ? new RepeatedBatchError({ environment, excluded: scope.excluded, rows: scope.rows, sales, total: scope.total })
       : new RepeatedSaleError(expected(sales[0], 'la venta igual'), environment);
 
     return { error, repeated: sales, results: [] };
@@ -351,6 +354,7 @@ export async function emitBatch<T extends { readonly index: number }, R>(options
           emitted: results.length,
           excluded: scope.excluded,
           failedIndex: item.index,
+          rows: scope.rows,
           stopped:
             hasGivenUp || error instanceof EmissionStoppedError
               ? {

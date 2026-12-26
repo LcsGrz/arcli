@@ -16,6 +16,7 @@ import type { StoredItem } from '../../modules/items/item-store';
 import { lookupSavedItems } from '../../modules/items/saved-items';
 import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
+import { assertSpreadsheetApplies } from '../billing-file';
 
 import { readExportFlags } from './export.command.flags';
 
@@ -33,7 +34,13 @@ type ExportPlanOptions = Pick<ExportInputOptions, 'defaultEmit' | 'emitterCuit' 
 function readExportSource(command: Command): unknown {
   const { cargar } = command.optsWithGlobals<Record<string, unknown>>();
 
-  return typeof cargar === 'string' && cargar ? readJsonFile<unknown>(cargar) : undefined;
+  if (typeof cargar !== 'string' || !cargar) {
+    return undefined;
+  }
+
+  assertSpreadsheetApplies(cargar, 'fe');
+
+  return readJsonFile<unknown>(cargar);
 }
 
 function readExportCommand(command: Command, voucherKind: ExportInputOptions['voucherKind'] = EXPORT_VOUCHER_KIND) {

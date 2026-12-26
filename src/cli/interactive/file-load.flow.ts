@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 
 import { AppError } from '../../lib/errors/app-error';
 import { describeFileError, errorText } from '../../lib/files/file-error';
+import { rowOf } from '../../lib/text/batch-place';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
@@ -18,9 +19,9 @@ import { fileVoucherKindGroups } from '../../modules/interactive/associated-kind
 import { buildFileEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import type { SavedWarnings } from '../../modules/saved-warnings/saved-warnings';
-import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
+import { type BillingFile, readBillingFile } from '../billing-file';
 import { applyEmitDecision } from '../commands/billing.command.interactive-preview';
 import { loadBillingSourcePlan } from '../commands/billing.command.parser';
 import { deliverBillingOutcome } from '../commands/billing.command.shared';
@@ -49,14 +50,14 @@ import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSessi
 import { showAssistantError } from './show-assistant-error';
 
 /*
- * "Cargar un archivo": el JSON de `--cargar` (un comprobante o un lote) en el asistente. Se elige el comprobante, como
+ * "Cargar un archivo": lo de `--cargar` (un JSON con un comprobante o un lote, o una planilla) en el asistente. Se elige el comprobante, como
  * en el comando (`arcli fc --cargar`), y después el archivo; se valida igual que `--cargar` y se ve la vista previa de
  * cada uno. Un lote se recorre con la misma vista del comando (sacar, Enter, Esc) y además se edita uno con `e`.
  */
 
 const KIND_QUESTION = '¿Qué comprobante querés emitir?';
 const FILE_QUESTION = '¿Qué archivo cargamos?';
-const FILE_EXTENSIONS = ['.json'] as const;
+const FILE_EXTENSIONS = ['.json', '.csv'] as const;
 
 /** Después de un archivo que no sirve: nada se emitió y se elige otro. */
 const CHOOSE_ANOTHER_NOTICE = 'No se emitió nada. Corregí el archivo y cargalo de nuevo, o elegí otro.';
@@ -91,17 +92,17 @@ function unreadableFileMessage(error: unknown): string {
 }
 
 /**
- * Lo que se pega o se escribe en el campo: el archivo tiene que existir y ser un JSON, con el mismo error que
+ * Lo que se pega o se escribe en el campo: el archivo tiene que existir y poderse leer, con el mismo error que
  * `--cargar`. Lo de adentro se valida después, con ARCA. Corre dentro del manejo de teclas del campo: ningún error se
  * escapa, cualquiera que no sea de `--cargar` (un archivo o una carpeta sin permiso) es un mensaje debajo del campo.
  */
-function validateFilePath(path: string): string | true {
+function validateFilePath(path: string, { shortcut }: VoucherKindDefinition): string | true {
   try {
     if (statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
-      return 'Es una carpeta: elegí un archivo .json de adentro (Tab completa).';
+      return 'Es una carpeta: elegí un archivo .json o .csv de adentro (Tab completa).';
     }
 
-    readJsonFile(path);
+    readBillingFile(path, shortcut, systemClock.now());
 
     return true;
   } catch (error) {
@@ -110,11 +111,11 @@ function validateFilePath(path: string): string | true {
 }
 
 /** Como `--cargar`: los clientes guardados de la clave `cliente`, los valores por defecto de la config y las reglas. */
-function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | 'savedClients'>, source: unknown) {
+function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | 'savedClients'>, read: BillingFile) {
   const { config, environment } = session.runtime;
 
   return loadBillingSourcePlan(
-    { flags: {}, source },
+    { flags: {}, ...read },
     file.kind.shortcut,
     billingDefaultsFromConfig(config),
     {
@@ -159,12 +160,13 @@ async function previewOrLeave(session: InteractiveSession, plan: BillingInputPla
   const { runtime } = session;
 
   try {
-    return await previewPlan(session, plan, savedWarningsFor(runtime));
+    return await previewPlan(session, plan, savedWarningsFor(runtime, plan.rows));
   } catch (error) {
     const left = await showErrorAndOffer(error, {
       environment: runtime.environment,
       isBatch: plan.total > 1,
       pendings: openLocalPendings(runtime),
+      rows: plan.rows,
       unsent: unsentAfterBillingPreview(error, {
         clock: systemClock,
         loteId: batchIdFor(plan.isBatch),
@@ -205,8 +207,14 @@ async function loadFile(
   const savedClients = savedClientsAccess(session.runtime.config);
 
   try {
-    const source = readJsonFile<unknown>(path);
-    const plan = await loadPlan(session, { kind, savedClients }, source);
+    const read = readBillingFile(path, kind.shortcut, systemClock.now());
+    const { notice, source } = read;
+
+    if (notice !== undefined) {
+      writeTerminalOutput(noticePanel(notice, 'warning'));
+    }
+
+    const plan = await loadPlan(session, { kind, savedClients }, read);
     const items = await previewOrLeave(session, plan);
     const raw = Array.isArray(source) ? source : [source];
     const sources = new Map(raw.map((item, position) => [position + 1, item as Record<string, unknown>]));
@@ -244,11 +252,15 @@ async function revalidate(
   patch: Partial<BillingCommandInput>,
 ): Promise<BillingPreviewItem | undefined> {
   const { index } = previous;
+  const { rows } = file.plan;
   const source = { ...file.sources.get(index), ...toJsonKeys(patch) };
 
   try {
     // En un lote, como un lote de uno: las mismas reglas de un comprobante del lote, con su lugar en el archivo.
-    const plan = await loadPlan(session, file, file.plan.isBatch ? [source] : source);
+    const plan = await loadPlan(session, file, {
+      rows: rows && [rowOf(index, rows) ?? index],
+      source: file.plan.isBatch ? [source] : source,
+    });
     // En un lote, los demás siguen en la vista: acá no se deja nada pendiente.
     const [item] = await (file.items.length > 1 ? previewPlan : previewOrLeave)(
       session,
@@ -257,6 +269,7 @@ async function revalidate(
             ...plan,
             inputIndexes: plan.inputIndexes.map(() => index),
             invalidItems: plan.invalidItems.map((error) => ({ ...error, index })),
+            rows,
             total: file.plan.total,
           }
         : plan,
@@ -338,6 +351,7 @@ async function reviewAndEmitBatch(
       items,
       kept,
       raw: false,
+      rows: file.plan.rows,
     });
 
     if (answer === false) {
@@ -353,7 +367,7 @@ async function reviewAndEmitBatch(
       if (replaced) {
         items = await withSavedWarnings(
           items.map((other) => (other.index === replaced.index ? replaced : other)),
-          savedWarningsFor(runtime),
+          savedWarningsFor(runtime, file.plan.rows),
         );
         edited = true;
       }
@@ -431,7 +445,7 @@ async function emitBatch(
 ): Promise<void> {
   const { runtime } = session;
   const { config, decided, excluded } = chosen;
-  const { isBatch, total } = file.plan;
+  const { isBatch, rows, total } = file.plan;
   const pendings = openLocalPendings(runtime);
 
   // Los ítems elegidos o guardados al editar: su base, para anotar el último uso.
@@ -449,6 +463,7 @@ async function emitBatch(
       cleanUp: pendings.cleanUp,
       environment: runtime.environment,
       isBatch,
+      rows,
       writeNotices: pendings.writeNotices,
     },
     ({ seenSales, willAsk }) =>
@@ -470,7 +485,7 @@ async function emitBatch(
             records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
             runtime: { ...runtime, config },
             savedItems: file.savedClients.itemStore() ?? usedItems?.store,
-            scope: { excluded, isBatch, total },
+            scope: { excluded, isBatch, rows, total },
             seenSales,
           }),
         async (outcome, interruption) => {
@@ -487,11 +502,14 @@ async function emitBatch(
               inputs: decided.map(({ input }) => input),
               interactive: true,
               interruption,
+              rows,
               output: {
                 batch: isBatch,
                 environment: runtime.environment,
                 outputJson: false,
-                positions: isBatch ? decided.map(({ index }) => ({ index, total })) : undefined,
+                positions: isBatch
+                  ? decided.map(({ index }) => ({ index, row: rowOf(index, rows), total }))
+                  : undefined,
                 previewShown: false,
                 raw: false,
               },
@@ -504,6 +522,7 @@ async function emitBatch(
               environment: runtime.environment,
               isBatch: total > 1,
               pendings,
+              rows,
               unsent: 'error' in outcome && error === outcome.error ? (outcome.unsent ?? []) : [],
               whileAsking: interruption.whileAsking,
             }),
@@ -532,6 +551,7 @@ async function emitSingle(
     const result = await closeWithEmission(
       billingEmissionClosing(session, {
         batch: file.plan.isBatch,
+        rows: file.plan.rows,
         equivalentCommand: edited ? undefined : () => fileCommand(session, file),
         pdf: shown.input.pdf,
         preview: () => Promise.resolve(shown),
@@ -576,7 +596,10 @@ export async function runFileLoadFlow(session: InteractiveSession): Promise<void
 /** El archivo del comprobante elegido y su emision; `BACK` vuelve a elegir el comprobante. */
 async function askFileAndEmit(session: InteractiveSession, picked: VoucherKindDefinition): Promise<Back | true> {
   for (;;) {
-    const answer = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS, validate: validateFilePath });
+    const answer = await askPathStep(FILE_QUESTION, {
+      extensions: FILE_EXTENSIONS,
+      validate: (path) => validateFilePath(path, picked),
+    });
 
     if (answer === BACK) {
       return BACK;

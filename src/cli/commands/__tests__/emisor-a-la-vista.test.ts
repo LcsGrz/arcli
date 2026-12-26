@@ -102,12 +102,36 @@ it('sin alias va la razón social, y sin ninguna de las dos, el CUIT', async () 
   expect(seen(await run(...FC, '--previsualizar'))).toContain('Facturás con 20-33333333-4.');
 });
 
-describe('un lote', () => {
+function spreadsheetArgs(): string[] {
+  const path = join(location().dataDirectory, 'planilla.csv');
+
+  writeFileSync(path, ['Cliente;Monto', 'consumidor final;1000', 'consumidor final;2000'].join('\r\n'));
+
+  return ['fc', '--cs', '--cargar', path];
+}
+
+describe.each([
+  { args: () => batchArgs({}, {}), name: 'JSON' },
+  { args: spreadsheetArgs, name: 'planilla' },
+])('un lote ($name)', ({ args, name }) => {
   it('seguido, lo dice una vez y no en cada comprobante', async () => {
     await useEstudio();
 
-    expect(times(seen(await run(...batchArgs({}, {}), '--previsualizar')), LINE)).toBe(1);
-    expect(times(seen(await run(...batchArgs({}, {}), '--emitir')), LINE)).toBe(1);
+    expect(times(seen(await run(...args(), '--previsualizar')), LINE)).toBe(1);
+    expect(times(seen(await run(...args(), '--emitir')), LINE)).toBe(1);
+  });
+
+  it('la revisión lo dice una vez, y el --json, en cada comprobante', async () => {
+    await useEstudio();
+
+    const review = seen(await run(...args(), '--revisar'));
+
+    expect(times(review, LINE)).toBe(1);
+    expect(await json(...args(), '--revisar')).toMatchObject({
+      comprobantes: name === 'planilla' ? [{ fila: 2 }, { fila: 3 }] : [{ indice: 1 }, { indice: 2 }],
+      emisor: EMISOR,
+    });
+    expect(await json(...args(), '--previsualizar')).toMatchObject([{ emisor: EMISOR }, { emisor: EMISOR }]);
   });
 
   it('en la terminal, arriba de la vista, en la pregunta y con el resultado', async () => {
@@ -115,7 +139,7 @@ describe('un lote', () => {
     vi.mocked(reviewBatchPanels).mockResolvedValue([1, 2]);
 
     const questions = inTerminal(/^Sí/);
-    const text = seen(await run(...batchArgs({}, {})));
+    const text = seen(await run(...args()));
     const [panels] = vi.mocked(reviewBatchPanels).mock.calls.at(-1) ?? [];
 
     expect(panels?.map(({ panel }) => plain(panel)).join(' ')).not.toContain('Facturás con');

@@ -53,6 +53,32 @@ export function createStorybookHelp(): string {
   ].join('\n');
 }
 
+export function createSpreadsheetHelp(): string {
+  return [
+    '',
+    section(
+      'Cómo se usa',
+      compactList([
+        'Crear la planilla: arcli planilla facturas.csv',
+        'Abrila con Excel, Numbers o Google Sheets, completá una fila por factura y guardala en CSV.',
+        'Cargarla: arcli fc --cargar facturas.csv (con fa o fb, facturas A o B). Ves cada una antes de emitir.',
+        'Solo revisarla, sin emitir: arcli fc --cargar facturas.csv --revisar',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'En Cliente va un CUIT, un DNI, el alias de un cliente guardado o "consumidor final".',
+        'Completá Monto o, con un ítem guardado, Ítem y Cantidad. El resto es opcional.',
+        'Si una fila tiene un error, dice cuál es la fila y la columna, y no se emite ninguna.',
+        'No pisa un archivo que ya existe, salvo con --reemplazar.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createExamplesHelp(): string {
   return [
     '',

@@ -8,8 +8,7 @@ import {
   useState,
 } from '@inquirer/core';
 
-import { formatIndexRuns } from '../../lib/text/format-index-runs';
-import { joinWithAnd } from '../../lib/text/join-with-and';
+import { type BatchRows, placeList } from '../../lib/text/batch-place';
 import {
   type BatchOutcome,
   batchOutcomeMark,
@@ -77,6 +76,8 @@ export interface BatchReviewConfig {
   readonly onTallPage?: () => void;
   /** El alto de la terminal; por defecto, el de stdout. */
   readonly rows?: number;
+  /** Solo en la vista previa: la fila de cada lugar, si vino de una planilla. */
+  readonly sheetRows?: BatchRows;
 }
 
 /** `e` en la vista previa del asistente: editar el que se ve (`edit`), con los que siguen marcados (`kept`). */
@@ -249,13 +250,13 @@ function screen(config: BatchReviewConfig, { current, error, flags }: ScreenStat
   return (fits ?? [...spaced, ...strip, '', ...tail]).join('\n');
 }
 
-function doneLine(kept: Flags, items: readonly BatchReviewItem[]): string {
+function doneLine(kept: Flags, { items, sheetRows }: BatchReviewConfig): string {
   const chosen = items.filter((_, position) => kept[position]).map(({ index }) => index);
   // Con rangos, como "Sin procesar" del lote cortado: `#1 a #49 y #51 a #100`.
   const answer =
     chosen.length === items.length
       ? `se emiten los ${items.length}`
-      : `${chosen.length === 1 ? 'se emite' : 'se emiten'} ${chosen.length} de ${items.length}: ${joinWithAnd(formatIndexRuns(chosen))}`;
+      : `${chosen.length === 1 ? 'se emite' : 'se emiten'} ${chosen.length} de ${items.length}: ${placeList(chosen, sheetRows)}`;
 
   return `${colorize(uiSymbol('done'), 'success')} ${bold('Lote:')} ${colorize(answer, 'info')}`;
 }
@@ -372,7 +373,7 @@ export const batchReviewPrompt = createPrompt((config: BatchReviewConfig, done: 
   }
 
   if (status === 'done') {
-    return doneLine(kept, items);
+    return doneLine(kept, config);
   }
 
   const view = screen(config, { current, error, flags }, rows);

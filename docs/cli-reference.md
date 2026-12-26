@@ -311,28 +311,28 @@ En casi todos los casos te va a interesar mirar primero:
 - `--fecha`
 - `--punto-venta`
 
-| Flag                           | Alias           | Tipo                                                  | Valor por defecto                        | Descripción                                                    |
-| ------------------------------ | --------------- | ----------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------- |
-| `--cargar <ruta>`              | ninguno         | `string`                                              | ninguno                                  | Carga datos base desde un archivo JSON                         |
-| `--monto <numero>`             | `-m`            | `number`                                              | requerido, salvo con `--item`            | Importe total del comprobante, hasta 13 enteros                |
-| `--item <partes>`              | ninguno         | repetible                                             | ninguno                                  | Un renglón del PDF, en lugar de `--monto`: el total es la suma |
-| `--alicuota <tasa>`            | ninguno         | `'0' \| '2.5' \| '5' \| '10.5' \| '21' \| '27'`       | `config.alicuota` o `21`                 | Alícuota de IVA (solo `A` y `B`)                               |
-| `--alicuota <tasa>:<monto>`    | ninguno         | repetible                                             | ninguno                                  | Varias alícuotas: monto con IVA de cada una                    |
-| `--exento <numero>`            | ninguno         | `number`                                              | `0`                                      | Parte exenta del monto (solo `A` y `B`)                        |
-| `--nogravado <numero>`         | ninguno         | `number`                                              | `0`                                      | Parte no gravada del monto (solo `A` y `B`)                    |
-| `--fecha <fecha>`              | `-f`            | `string`                                              | hoy                                      | Fecha del comprobante                                          |
-| `--dia <numero>`               | `-d`            | `integer`                                             | ninguno                                  | Deprecado: usá `--vencimiento` o `--vto`                       |
-| `--punto-venta <numero>`       | `--pv`          | `integer`                                             | `config.puntoVenta`                      | Punto de venta, de 1 a 99.998 (error 10004)                    |
-| `--concepto <tipo>`            | `-c`            | `'productos' \| 'servicios' \| 'productos-servicios'` | `config.concepto`                        | `productos`, `servicios` o `productos-servicios`               |
-| `--cs`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto servicios`                              |
-| `--cp`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos`                              |
-| `--csp`                        | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos-servicios`                    |
-| `--moneda <codigo>`            | `--mda`         | `string(3)`                                           | `config.moneda` o `ARS`                  | Moneda del comprobante: ISO o código de ARCA                   |
-| `--cotizacion-moneda <numero>` | `--cm`          | `number`                                              | oficial de ARCA                          | Cotización de la moneda                                        |
-| `--misma-moneda`               | ninguno         | `boolean`                                             | `false`                                  | El pago se cancela en la moneda extranjera                     |
-| `--servicio-desde <fecha>`     | `--sd <fecha>`  | `string`                                              | ninguno                                  | Fecha de inicio del servicio                                   |
-| `--servicio-hasta <fecha>`     | `--sh <fecha>`  | `string`                                              | ninguno                                  | Fecha de fin del servicio                                      |
-| `--vencimiento <fecha>`        | `--vto <fecha>` | `string`                                              | fin del servicio o fecha del comprobante | Vencimiento del pago (`FchVtoPago`)                            |
+| Flag                           | Alias           | Tipo                                                  | Valor por defecto                        | Descripción                                                                             |
+| ------------------------------ | --------------- | ----------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| `--cargar <ruta>`              | ninguno         | `string`                                              | ninguno                                  | Carga datos base desde un JSON o una [planilla CSV](lotes-y-json.md#desde-una-planilla) |
+| `--monto <numero>`             | `-m`            | `number`                                              | requerido, salvo con `--item`            | Importe total del comprobante, hasta 13 enteros                                         |
+| `--item <partes>`              | ninguno         | repetible                                             | ninguno                                  | Un renglón del PDF, en lugar de `--monto`: el total es la suma                          |
+| `--alicuota <tasa>`            | ninguno         | `'0' \| '2.5' \| '5' \| '10.5' \| '21' \| '27'`       | `config.alicuota` o `21`                 | Alícuota de IVA (solo `A` y `B`)                                                        |
+| `--alicuota <tasa>:<monto>`    | ninguno         | repetible                                             | ninguno                                  | Varias alícuotas: monto con IVA de cada una                                             |
+| `--exento <numero>`            | ninguno         | `number`                                              | `0`                                      | Parte exenta del monto (solo `A` y `B`)                                                 |
+| `--nogravado <numero>`         | ninguno         | `number`                                              | `0`                                      | Parte no gravada del monto (solo `A` y `B`)                                             |
+| `--fecha <fecha>`              | `-f`            | `string`                                              | hoy                                      | Fecha del comprobante                                                                   |
+| `--dia <numero>`               | `-d`            | `integer`                                             | ninguno                                  | Deprecado: usá `--vencimiento` o `--vto`                                                |
+| `--punto-venta <numero>`       | `--pv`          | `integer`                                             | `config.puntoVenta`                      | Punto de venta, de 1 a 99.998 (error 10004)                                             |
+| `--concepto <tipo>`            | `-c`            | `'productos' \| 'servicios' \| 'productos-servicios'` | `config.concepto`                        | `productos`, `servicios` o `productos-servicios`                                        |
+| `--cs`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto servicios`                                                       |
+| `--cp`                         | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos`                                                       |
+| `--csp`                        | ninguno         | `boolean`                                             | `false`                                  | Equivale a `--concepto productos-servicios`                                             |
+| `--moneda <codigo>`            | `--mda`         | `string(3)`                                           | `config.moneda` o `ARS`                  | Moneda del comprobante: ISO o código de ARCA                                            |
+| `--cotizacion-moneda <numero>` | `--cm`          | `number`                                              | oficial de ARCA                          | Cotización de la moneda                                                                 |
+| `--misma-moneda`               | ninguno         | `boolean`                                             | `false`                                  | El pago se cancela en la moneda extranjera                                              |
+| `--servicio-desde <fecha>`     | `--sd <fecha>`  | `string`                                              | ninguno                                  | Fecha de inicio del servicio                                                            |
+| `--servicio-hasta <fecha>`     | `--sh <fecha>`  | `string`                                              | ninguno                                  | Fecha de fin del servicio                                                               |
+| `--vencimiento <fecha>`        | `--vto <fecha>` | `string`                                              | fin del servicio o fecha del comprobante | Vencimiento del pago (`FchVtoPago`)                                                     |
 
 En moneda extranjera (`--moneda USD`) hay dos formas de informar la cotización:
 
@@ -963,6 +963,17 @@ arcli ejemplos
 ```
 
 La salida incluye versión mínima, versión completa, forma larga y forma corta para cada comprobante. Todos usan `--previsualizar` para evitar emisiones reales por error.
+
+### `arcli planilla`
+
+Crea una planilla CSV para completar y hacer varias facturas A, B o C juntas ([cómo se usa](lotes-y-json.md#desde-una-planilla)).
+
+```bash
+arcli planilla
+arcli planilla facturas.csv --reemplazar
+```
+
+Sin ruta, crea `planilla.csv` en la carpeta actual. Si el archivo ya existe no lo toca (`FILE_REPLACE_CONFIRMATION`), salvo con `--reemplazar`. No usa ARCA ni la config.
 
 ### Básico (manual)
 

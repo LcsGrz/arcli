@@ -1,3 +1,4 @@
+import { type BatchRows, rowOf } from '../../lib/text/batch-place';
 import type { BillingDecidedItem } from '../../modules/billing/billing.emission';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import type { EmitDecisionSource } from '../../modules/emission/emit-decision';
@@ -70,6 +71,8 @@ export async function runInteractiveBillingPreview(options: {
   readonly batch?: boolean;
   readonly items: readonly BillingPreviewItem[];
   readonly modeSource: EmitDecisionSource;
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
   readonly runtime: CliArcaRuntime;
   readonly useRaw: boolean;
   readonly voucherLabel: string;
@@ -136,13 +139,25 @@ export async function runInteractiveBillingPreview(options: {
 function showPreview(options: {
   readonly batch?: boolean;
   readonly items: readonly BillingPreviewItem[];
+  readonly rows?: BatchRows;
   readonly runtime: CliArcaRuntime;
   readonly useRaw: boolean;
 }): readonly BillingPreviewItem[] {
   writeTerminalOutput(
     formatBillingOutputs(
       options.items.map(({ preview }) => preview),
-      { batch: options.batch, environment: options.runtime.environment, raw: options.useRaw },
+      {
+        batch: options.batch,
+        environment: options.runtime.environment,
+        positions: options.batch
+          ? options.items.map(({ index }) => ({
+              index,
+              row: rowOf(index, options.rows),
+              total: options.items.length,
+            }))
+          : undefined,
+        raw: options.useRaw,
+      },
     ),
   );
 
@@ -155,6 +170,7 @@ function showPreview(options: {
  */
 async function chooseFromBatch(options: {
   readonly items: readonly BillingPreviewItem[];
+  readonly rows?: BatchRows;
   readonly runtime: CliArcaRuntime;
   readonly useRaw: boolean;
 }): Promise<readonly BillingPreviewItem[] | undefined> {
@@ -165,6 +181,7 @@ async function chooseFromBatch(options: {
       environment: options.runtime.environment,
       items: options.items,
       raw: options.useRaw,
+      rows: options.rows,
     });
   } catch (error) {
     throw isPromptCancellation(error) ? new EmissionCancelledError() : error;

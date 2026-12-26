@@ -1,5 +1,4 @@
-import { formatIndexRuns } from '../../lib/text/format-index-runs';
-import { joinWithAnd } from '../../lib/text/join-with-and';
+import { type BatchRows, placeList } from '../../lib/text/batch-place';
 import { formatBillingResultAsText } from '../../modules/billing/billing.presenter';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { BatchPosition } from '../../modules/billing/voucher-text';
@@ -58,6 +57,8 @@ interface BatchResultOptions {
   /** El lugar en el archivo de cada resultado, alineado con `results`. */
   readonly positions: readonly BatchPosition[];
   readonly raw: boolean;
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
   /**
    * Quien emite pasó por la vista previa del lote en la terminal: el resultado se recorre con la misma vista. Si no,
    * sale todo seguido.
@@ -136,11 +137,6 @@ function formatBatchResultItem(
   };
 }
 
-/** `#2, #3 y #5`, con rangos: `#1 a #49`. */
-function indexList(indexes: readonly number[]): string {
-  return joinWithAnd(formatIndexRuns(indexes));
-}
-
 /**
  * `✕ 1 tuvo problemas: #2.` o `✕ 3 tuvieron problemas: #2, #3 y #5.`, con el ícono de su estado adelante; sin ninguno,
  * nada. Con `color`, la palabra de lo que pasó (`problemas`, `avisos`) va en ese color. También la usa la revisión
@@ -151,13 +147,14 @@ export function countLine(
   indexes: readonly number[],
   [one, many]: readonly [string, string],
   what: string,
+  rows: BatchRows,
   color?: UiTextColor,
 ): string[] {
   const painted = color ? colorize(what, color) : what;
 
   return indexes.length > 0
     ? [
-        `${batchOutcomeMark(outcome)} ${indexes.length} ${indexes.length === 1 ? one : many} ${painted}: ${indexList(indexes)}.`,
+        `${batchOutcomeMark(outcome)} ${indexes.length} ${indexes.length === 1 ? one : many} ${painted}: ${placeList(indexes, rows)}.`,
       ]
     : [];
 }
@@ -180,6 +177,7 @@ export function formatBatchResultSummary(
   options: {
     readonly emitted: readonly string[];
     readonly excluded: readonly number[];
+    readonly rows?: BatchRows;
   },
 ): string {
   const processed = items.filter(({ pending }) => !pending);
@@ -189,16 +187,17 @@ export function formatBatchResultSummary(
   // Lo que salió bien; los avisos; los problemas, con los que quedaron sin emitir y los sacados; lo emitido.
   const lines = withBlankLines([
     ok > 0 ? [`${batchOutcomeMark('ok')} ${ok} de ${processed.length} salieron bien.`] : [],
-    countLine('warning', warnings, ['tiene', 'tienen'], 'avisos', 'warning'),
+    countLine('warning', warnings, ['tiene', 'tienen'], 'avisos', options.rows, 'warning'),
     [
-      ...countLine('problem', problems, ['tuvo', 'tuvieron'], 'problemas', 'danger'),
+      ...countLine('problem', problems, ['tuvo', 'tuvieron'], 'problemas', options.rows, 'danger'),
       ...countLine(
         'pending',
         items.filter(({ pending }) => pending).map(({ index }) => index),
         ['quedó', 'quedaron'],
         'sin emitir',
+        options.rows,
       ),
-      ...countLine('excluded', options.excluded, ['se sacó', 'se sacaron'], 'del lote'),
+      ...countLine('excluded', options.excluded, ['se sacó', 'se sacaron'], 'del lote', options.rows),
     ],
     options.emitted,
   ]);
@@ -230,6 +229,7 @@ export async function writeBatchResult(
   const summary = formatBatchResultSummary(items, {
     emitted: describeEmittedVouchers(listEmittedVouchers(results)),
     excluded: options.excluded,
+    rows: options.rows,
   });
   const top = [...emissionBanner(options.environment, { testing: options.banner }), summary];
   const panels = items.map(({ panel }) => panel);

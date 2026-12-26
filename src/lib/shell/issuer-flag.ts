@@ -14,6 +14,7 @@ export const COMMANDS_WITHOUT_ISSUER: ReadonlySet<string> = new Set([
   'completado',
   'ejemplos',
   'emisores',
+  'planilla',
   'storybook',
   'temas',
 ]);

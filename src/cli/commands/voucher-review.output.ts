@@ -1,3 +1,5 @@
+import { type BatchRows, placeLabel } from '../../lib/text/batch-place';
+import { upperFirst } from '../../lib/text/title-case';
 import {
   type ReviewedVoucher,
   reviewHasErrors,
@@ -19,6 +21,9 @@ import { countLine, withBlankLines } from './billing.command.batch-result';
 /** Con errores, el exit code de un lote inválido (`BATCH_VALIDATION_ERROR`): el informe ya está en stdout. */
 const REVIEW_ERRORS_EXIT_CODE = 1;
 
+/** `#2` o, de una planilla, `Fila 5`. */
+const itemLabel = (index: number, rows: BatchRows) => upperFirst(placeLabel(index, rows));
+
 /** Corrido bajo el índice: una línea larga sigue alineada al texto. */
 const indent = (text: string) => `    ${text}`;
 
@@ -26,8 +31,8 @@ const indent = (text: string) => `    ${text}`;
  * `#2 ✕ INPUT_VALIDATION_ERROR` y, debajo, el mensaje y su sugerencia; con avisos, `#2 ● Avisos` y cada uno. El ícono,
  * el del resultado del lote en ese estado.
  */
-function describeItem(item: ReviewedVoucher, labelWidth: number): string[] {
-  const label = `#${item.index}`.padEnd(labelWidth);
+function describeItem(item: ReviewedVoucher, labelWidth: number, rows: BatchRows): string[] {
+  const label = itemLabel(item.index, rows).padEnd(labelWidth);
 
   if (item.state === 'valido') {
     return [];
@@ -56,7 +61,7 @@ export function formatVoucherReviewAsText(
   review: VoucherReview,
   options: { readonly batch: boolean; readonly environment: 'produccion' | 'testing' },
 ): string {
-  const { summary } = review;
+  const { rows, summary } = review;
   const total = review.items.length;
   const valid = summary.valido.length;
   const hasErrors = reviewHasErrors(review);
@@ -69,17 +74,17 @@ export function formatVoucherReviewAsText(
   // Los íconos en una columna, también con `#10`.
   const labelWidth = Math.max(
     0,
-    ...review.items.filter(({ state }) => state !== 'valido').map(({ index }) => `#${index}`.length),
+    ...review.items.filter(({ state }) => state !== 'valido').map(({ index }) => itemLabel(index, rows).length),
   );
   const lines = withBlankLines([
     [
       ...(valid > 0
         ? [`${batchOutcomeMark('ok')} ${valid} de ${total} ${valid === 1 ? 'es válido' : 'son válidos'}.`]
         : []),
-      ...countLine('warning', summary['con-avisos'], ['tiene', 'tienen'], 'avisos', 'warning'),
-      ...countLine('problem', summary['con-errores'], ['tiene', 'tienen'], 'errores', 'danger'),
+      ...countLine('warning', summary['con-avisos'], ['tiene', 'tienen'], 'avisos', rows, 'warning'),
+      ...countLine('problem', summary['con-errores'], ['tiene', 'tienen'], 'errores', rows, 'danger'),
     ],
-    review.items.flatMap((item) => describeItem(item, labelWidth)),
+    review.items.flatMap((item) => describeItem(item, labelWidth, rows)),
   ]);
 
   const panel = checklistPanel(options.batch ? 'Revisión del lote' : 'Revisión del comprobante', lines, {

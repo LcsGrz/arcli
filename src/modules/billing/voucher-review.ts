@@ -1,6 +1,7 @@
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { summarizeError } from '../../lib/errors/error-summary';
 import { issuerJson } from '../../lib/identity/run-issuer';
+import { type BatchRows, rowOf } from '../../lib/text/batch-place';
 import { isExportTokenError } from '../export/export.tables';
 
 import type { BatchItemError } from './billing.batch';
@@ -29,6 +30,8 @@ export interface VoucherReview {
   readonly generalWarnings: readonly string[];
   /** En el orden del archivo. */
   readonly items: readonly ReviewedVoucher[];
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
   /** Los índices de cada estado, en orden: suman el total. */
   readonly summary: Readonly<Record<VoucherReviewState, readonly number[]>>;
 }
@@ -40,6 +43,7 @@ export interface VoucherReview {
 export function buildVoucherReview(options: {
   readonly errors: readonly BatchItemError[];
   readonly generalWarnings?: readonly string[];
+  readonly rows?: BatchRows;
   readonly valid: ReadonlyArray<{ readonly index: number; readonly warnings: readonly string[] }>;
 }): VoucherReview {
   const errorsByIndex = new Map<number, BatchItemError[]>();
@@ -70,6 +74,7 @@ export function buildVoucherReview(options: {
   return {
     generalWarnings: options.generalWarnings ?? [],
     items,
+    rows: options.rows,
     summary: {
       'con-avisos': indexesOf('con-avisos'),
       'con-errores': indexesOf('con-errores'),
@@ -96,6 +101,8 @@ interface SerializedVoucherReview {
       readonly sugerencia: string | null;
     }>;
     readonly estado: VoucherReviewState;
+    /** Solo si `--cargar` trajo una planilla. */
+    readonly fila?: number;
     readonly indice: number;
   }>;
   /** Solo con más de un CUIT. */
@@ -105,17 +112,22 @@ interface SerializedVoucherReview {
 
 export function serializeVoucherReview(review: VoucherReview): SerializedVoucherReview {
   return {
-    comprobantes: review.items.map((item) => ({
-      avisos: item.warnings,
-      errores: item.errors.map((error) => ({
-        codigo: error.code,
-        error: error.message,
-        sugerencia: error.suggestion,
-        ...(error.causeCode && { codigoCausa: error.causeCode }),
-      })),
-      estado: item.state,
-      indice: item.index,
-    })),
+    comprobantes: review.items.map((item) => {
+      const fila = rowOf(item.index, review.rows);
+
+      return {
+        avisos: item.warnings,
+        errores: item.errors.map((error) => ({
+          codigo: error.code,
+          error: error.message,
+          sugerencia: error.suggestion,
+          ...(error.causeCode && { codigoCausa: error.causeCode }),
+        })),
+        estado: item.state,
+        indice: item.index,
+        ...(fila !== undefined && { fila }),
+      };
+    }),
     ...issuerJson(),
     resumen: {
       conAvisos: review.summary['con-avisos'].length,
