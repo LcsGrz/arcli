@@ -7,7 +7,6 @@ import { defined } from '../../lib/objects/defined';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { billingPayloadRows } from '../../modules/billing/billing.display';
-import { parseBillingItems } from '../../modules/billing/billing.items';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { PDF_DESCRIPTION_MAX } from '../../modules/billing/pdf-description';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
@@ -17,7 +16,6 @@ import {
   ivaConditionFromCode,
   ivaRateFromId,
 } from '../../modules/catalog/arca-codes';
-import { toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { getVoucherKindByArcaType, isWithheld, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import {
@@ -27,12 +25,11 @@ import {
 } from '../../modules/catalog/voucher-values';
 import type { SerializedClient } from '../../modules/clients/client-changes.presenter';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
-import { describeBillingItem } from '../../modules/interactive/billing-items';
+import { assertSavedItemCurrencies } from '../../modules/items/saved-items';
 import { shortId } from '../../modules/pending/pending-commands';
 import type { serializePendings } from '../../modules/pending/pendings.presenter';
 import { repeatedSalesQuestion } from '../../modules/pending/repeated-sale.presenter';
 import type { serializePeriodVouchers } from '../../modules/period-vouchers/period-vouchers.export';
-import { itemJsonSchema, itemsFromJson } from '../../modules/vouchers/voucher-item.json-input';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import type { ScriptResult } from '../../services/process/run-node-script';
 import { formatEmissionQuestion } from '../emission-texts';
@@ -47,9 +44,11 @@ import {
   type McpTool,
   ownJson,
   type ReadArcli,
+  row,
 } from './mcp-tool';
 import { fields, listOf, text, texts } from './shown-fields';
 import { voucherFlags, type VoucherInput } from './voucher-flags';
+import { itemRows, voucherItem, withShownItems } from './voucher-items';
 
 /*
  * La vista previa y la emisión de un comprobante A, B o C. Emitir corre `arcli <tipo> --emitir` después de que la persona
@@ -89,15 +88,7 @@ const voucherInput = billingJsonInputSchema
     cliente: lineText(100).optional(),
     condicionVenta: lineText(200).nullable().optional(),
     descripcion: lineText(PDF_DESCRIPTION_MAX).optional(),
-    items: z
-      .array(
-        itemJsonSchema.extend({
-          codigo: lineText(50).optional(),
-          descripcion: lineText(PDF_DESCRIPTION_MAX),
-          unidad: z.union([lineText(50), z.number()]).optional(),
-        }),
-      )
-      .optional(),
+    items: z.array(voucherItem).optional(),
     receptorDomicilio: lineText(200).optional(),
     receptorNombre: lineText(200).optional(),
   });
@@ -107,7 +98,7 @@ const input = {
     [
       'Los datos del comprobante. Lo que falte sale de la configuración de la persona.',
       'montoTotal: el total, con IVA incluido.',
-      'items: en lugar de montoTotal (nunca los dos), los renglones del PDF con `descripcion`, `cantidad` y `precioUnitario` (con IVA incluido); el total es su suma.',
+      'items: en lugar de montoTotal (nunca los dos), los renglones del PDF con `descripcion`, `cantidad` y `precioUnitario` (con IVA incluido); el total es su suma. Uno guardado (herramienta `items`) va con `item` (su alias, descripción entera o id) y `cantidad`: lo demás sale de lo guardado. `precioUnitario`, ahí, solo para cobrar otro precio en este comprobante.',
       `concepto: ${billingConceptValueSchema.options.join(', ')}.`,
       `Para quién: cliente (uno guardado), o tipoDocumento (${billingDocumentTypeSchema.options.join(', ')}) con numeroDocumento. De un pasaporte con letras ARCA solo recibe los números: preguntale a la persona cuál usar.`,
       `ivaReceptor: ${billingIvaConditionSchema.options.join(', ')}.`,
@@ -403,15 +394,6 @@ function confirmedVoucher(
   });
 }
 
-/** Un renglón del cuadro por ítem: "Ítem 1: Remera, 2 x $ 15.000 = $ 30.000". */
-function itemRows({ items = [] }: VoucherInput, currency: string): ChangeRow[] {
-  return parseBillingItems(itemsFromJson(items)).flatMap((item, index) => {
-    const { detail, title, total } = describeBillingItem(item, toIsoCurrencyCode(currency));
-
-    return row(`Ítem ${index + 1}`, `${title}, ${detail} = ${total}`);
-  });
-}
-
 /** Lo que dice la casilla del sí. */
 export const EMIT_LABEL = 'Sí, emitir';
 
@@ -419,9 +401,6 @@ export const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
   produccion: 'PRODUCCIÓN. Es un comprobante de verdad',
   testing: 'testing. Es de prueba, sin validez fiscal',
 };
-
-/** Un dato del cuadro, si se sabe. */
-export const row = (dato: string, ahora: string | null | undefined): ChangeRow[] => (ahora ? [{ ahora, dato }] : []);
 
 function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
   const last = issued.at(-1);
@@ -441,12 +420,17 @@ const emitVoucher = defineConfirmedTool({
   level: 'emite',
   name: 'emitir_comprobante',
   review: async ({ comprobante, entorno, tipo }, read) => {
+    const { items, voucher } = await withShownItems(comprobante, read);
     const { avisos, solicitud } = await read({
       args: [tipo, '--previsualizar', `--${entorno}`, '--json'],
       environment: entorno,
-      file: comprobante,
+      file: voucher,
       shown: ownJson<{ readonly avisos: readonly string[]; readonly solicitud: UnnumberedVoucherRequest }>(),
     });
+
+    // Con el precio ya escrito, la vista previa no compara la moneda del guardado. `solicitud.MonId` es la que se emite.
+    assertSavedItemCurrencies(items, solicitud.MonId);
+
     // El de la solicitud: con el mismo atajo puede ser el sujeto a retención.
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- la solicitud la armó ARCLI: su tipo existe
     const kind = getVoucherKindByArcaType(solicitud.CbteTipo)!;
@@ -484,7 +468,7 @@ const emitVoucher = defineConfirmedTool({
           receiver: { ivaConditionFromPadron: false, name: receiver.receptorNombre },
         }).flatMap(([dato, ahora]) => row(dato, ahora)),
         ...row('Domicilio', receiver.receptorDomicilio),
-        ...itemRows(comprobante, solicitud.MonId),
+        ...itemRows(items, solicitud.MonId),
         // Con ítems la descripción no se usa: va el aviso de la vista previa.
         ...row('Descripción', comprobante.items?.length ? undefined : comprobante.descripcion),
         ...row('Condición de venta', comprobante.condicionVenta === null ? 'ninguna' : comprobante.condicionVenta),
@@ -493,7 +477,7 @@ const emitVoucher = defineConfirmedTool({
       save: {
         args: [tipo, '--emitir', `--${entorno}`, '--json'],
         environment: entorno,
-        file: confirmedVoucher(comprobante, solicitud, fromPadron),
+        file: confirmedVoucher(voucher, solicitud, fromPadron),
         shown: issuedVoucher,
       },
       undone: { entorno, emitido: 'no' },

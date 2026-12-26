@@ -27,23 +27,25 @@ ARCLI factura en ARCA desde la computadora de la persona. Ella pide en sus palab
 
 Para lo facturado y los comprobantes reales, producción: sumá `--produccion --json`.
 
-| La persona pide                     | Terminal                                          | Herramienta              |
-| ----------------------------------- | ------------------------------------------------- | ------------------------ |
-| "¿Cuánto facturé?" (mes, año)       | `arcli comprobantes --periodo <p>`                | `comprobantes`           |
-| "¿Cuánto me queda del tope?"        | `arcli resumen`                                   | `resumen`                |
-| "Mostrame la factura C 12"          | `arcli consultar fc 12`                           | `consultar_comprobante`  |
-| "No sé el número, la última a Acme" | `arcli comprobantes --cliente acme --periodo año` | `comprobantes`           |
-| "Pasame el PDF"                     | `arcli pdf generar fc 12`                         | no hay                   |
-| "¿Qué categorías hay?"              | `arcli monotributo`                               | `categorias_monotributo` |
-| "¿Anda ARCA?"                       | `arcli estado`                                    | `estado_arca`            |
-| "¿Quedó algo pendiente?"            | `arcli pendientes`                                | `pendientes`             |
+| La persona pide                     | Terminal                                                    | Herramienta              |
+| ----------------------------------- | ----------------------------------------------------------- | ------------------------ |
+| "¿Cuánto facturé?" (mes, año)       | `arcli comprobantes --periodo <p>`                          | `comprobantes`           |
+| "¿Cuánto me queda del tope?"        | `arcli resumen`                                             | `resumen`                |
+| "Mostrame la factura C 12"          | `arcli consultar fc 12`                                     | `consultar_comprobante`  |
+| "No sé el número, la última a Acme" | `arcli comprobantes --cliente acme --periodo año`           | `comprobantes`           |
+| "Pasame el PDF"                     | `arcli pdf generar fc 12`                                   | no hay                   |
+| "¿Qué categorías hay?"              | `arcli monotributo`                                         | `categorias_monotributo` |
+| "¿Anda ARCA?"                       | `arcli estado`                                              | `estado_arca`            |
+| "¿Quedó algo pendiente?"            | `arcli pendientes`                                          | `pendientes`             |
+| "¿A cuánto tengo la remera?"        | `arcli items remera`                                        | `items`                  |
+| "Aumentá los precios un 10%"        | `arcli items aumentar 10`, con `--confirmar` si dijo que sí | `cambiar_precios`        |
 
 - **Cuánto facturó:** `--periodo` acepta `hoy`, `ayer`, `semana`, `mes`, `año`, `11/2026` o `2026`. Solo cuenta lo guardado en esta computadora: preguntá si también facturó en la web de ARCA o con otro programa y, si es así, primero [importá](referencias/importar-emitidos.md). Con `completo` en `false`, decí que puede faltar y qué falta.
 - **Tope del monotributo:** con `completo` en `false` no hay resto, y no lo calcules vos. Que ya está todo importado lo afirma ella. En enero, febrero, julio y agosto cuenta el período cerrado: `--anterior`.
 
 ### Armar una factura
 
-1. Juntá importe (total, con IVA), si son productos o servicios, a quién y su condición de IVA. En servicios, el período. La letra depende de quien emite: un monotributista o exento hace C; un responsable inscripto, A o B.
+1. Juntá importe (total, con IVA) o lo que vendió (si está en `items`, el precio sale de ahí), si son productos o servicios, a quién y su condición de IVA. En servicios, el período. La letra depende de quien emite: un monotributista o exento hace C; un responsable inscripto, A o B.
 2. Vista previa (`previsualizar_comprobante`, o el comando):
 
 ```bash

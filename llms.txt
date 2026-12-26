@@ -383,7 +383,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 - Un ítem de `arcli items`, en cualquier comprobante (también la E): `--item "@remera|2"`, o `"@remera|2|18000"` con otro precio solo
   ahí. En `--cargar`: `{"item": "remera", "cantidad": 2}`, con `precioUnitario` opcional y sin `descripcion`, `codigo` ni `unidad`.
   Si no está, `ITEM_NOT_FOUND`; con el precio en otra moneda que el comprobante, error salvo que se escriba el precio. En la E,
-  una unidad que ARCA no tiene va como `98` con un aviso. `arcli mcp` no lo acepta.
+  una unidad que ARCA no tiene va como `98` con un aviso. En `arcli mcp`, la misma forma que en `--cargar`.
 - Formato argentino: punto para miles, coma para decimales (`15000`, `15.000`, `1.500,50`). `1500.50` y `1500 50` dan error.
   Hasta 2 decimales (la cotización, 6) y 13 enteros.
 - **Un valor con coma va entre comillas dobles** (`-m "1500,50"`): sin ellas, PowerShell cambia la coma por un espacio.
@@ -890,7 +890,7 @@ Servidor MCP por `stdio`, para programas de IA de la misma computadora (`claude 
 corras a mano: queda esperando. Si tenés terminal, los comandos con `--json` dan más.
 
 De consulta, todas con `entorno` obligatorio: `resumen`, `comprobantes`, `consultar_comprobante`, `consultar_cuit`,
-`categorias_monotributo`, `estado_arca`, `pendientes` y `previsualizar_comprobante` (A, B y C, sin FCE; `comprobante` lleva las claves de
+`categorias_monotributo`, `estado_arca`, `items` (`texto` opcional), `pendientes` y `previsualizar_comprobante` (A, B y C, sin FCE; `comprobante` lleva las claves de
 `--cargar`). Contestan con el JSON del comando, solo con los campos permitidos: sin rutas, cuentas bancarias ni, en
 `comprobantes` y `pendientes`, de quién es cada uno (salvo `conDatosDeClientes: true`). Un error trae `codigo`, `error` y `sugerencia`.
 
@@ -905,7 +905,9 @@ confirma en el cuadro, donde también contesta si va con fecha de hoy o si es ot
 nuevo en unos minutos; en los demás casos, pasale `comando` a la persona.
 
 Guardan, y antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA: `importar_comprobantes` (`archivo`, la ruta
-completa del CSV), `agregar_cliente`, `editar_cliente` y `cambiar_configuracion` (`clave`, `valor`; solo las claves de una lista: ni
+completa del CSV), `agregar_cliente`, `editar_cliente`, `agregar_item` (`descripcion`, `precio` y, si hacen falta, `alias`, `unidad`,
+`moneda`, `codigo`), `editar_item` (`item`, los datos que cambian y `vaciar`), `cambiar_precios` (`sentido`: `aumentar` o `reducir`,
+`porcentaje` y, si hacen falta, `items` o `moneda`, y `redondear`; todos o ninguno) y `cambiar_configuracion` (`clave`, `valor`; solo las claves de una lista: ni
 credenciales, ni `cuenta`, ni `cuit`, `entorno` o `emitir`). Sin su sí no se guarda nada y contestan
 `{guardado: false, motivo: "rechazado"|"cancelado"|"sin-cuadro"|"fallo"|"cambio", mensaje, comando}`
 (con `cambio`, sin `comando`: se pide de nuevo). Pasale `comando` a la persona, no lo corras vos.

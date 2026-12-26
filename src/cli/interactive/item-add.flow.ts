@@ -5,6 +5,7 @@ import { amountQuestion } from '../../modules/interactive/steps/amount';
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { addItem, type ItemInput, itemInputProblem } from '../../modules/items/item-actions';
 import { itemAliasTakenError } from '../../modules/items/item-errors';
+import { isAliasTaken } from '../../modules/items/item-rules';
 import type { ItemStore, StoredItem } from '../../modules/items/item-store';
 import { formatItemAsText } from '../../modules/items/items.presenter';
 import { writeTerminalOutput } from '../../ui';
@@ -41,7 +42,7 @@ export const priceQuestion = (currency?: string): string =>
 export function aliasProblem(others: readonly StoredItem[], text: string): string | true {
   const alias = normalizeClientAlias(text);
 
-  return alias.ok && others.some((item) => item.alias === alias.value)
+  return alias.ok && isAliasTaken(others, alias.value)
     ? itemAliasTakenError().message
     : itemInputProblem({ alias: text });
 }

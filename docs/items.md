@@ -66,7 +66,9 @@ Esos errores salen antes de emitir. En un archivo de `--cargar`, también en un 
 { "items": [{ "item": "remera", "cantidad": 2 }] }
 ```
 
-Al emitir se anota el último uso, y ese ítem pasa a estar primero en `arcli items`. Una vista previa no lo anota, y tampoco reintentar uno que quedó [pendiente](cli-reference.md#comprobantes-pendientes). Con la [conexión con IA](cli-reference.md#conexión-con-ia) no se pueden nombrar: los ítems van enteros.
+Al emitir se anota el último uso, y ese ítem pasa a estar primero en `arcli items`. Una vista previa no lo anota, y tampoco reintentar uno que quedó [pendiente](cli-reference.md#comprobantes-pendientes).
+
+Con la [conexión con IA](conectar-con-ia.md) también se ven, se nombran al facturar, se agregan, se editan y se les cambia el precio, siempre con tu confirmación para guardar o emitir. Eliminarlos queda para ARCLI.
 
 ## Aumentar o reducir los precios
 
@@ -93,7 +95,7 @@ Cambiar o eliminar un ítem no cambia lo que ya emitiste.
 
 ## Dónde quedan
 
-En la misma base que tus [clientes](clientes.md#dónde-quedan-y-privacidad), `datos/<CUIT>/clientes.db`, una para testing y producción. No salen de esta computadora.
+En la misma base que tus [clientes](clientes.md#dónde-quedan-y-privacidad), `datos/<CUIT>/clientes.db`, una para testing y producción. No salen de esta computadora, salvo que [conectes un programa de IA](conectar-con-ia.md#qué-datos-le-llegan-al-servicio-de-ia): ahí le llega lo que le preguntes o le pidas guardar.
 
 Entran en las mismas copias: `arcli datos restaurar ultima --clientes` vuelve los clientes y los ítems, los dos, a como estaban en la copia. Un ítem eliminado sigue en las copias diarias hasta 7 días, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
 

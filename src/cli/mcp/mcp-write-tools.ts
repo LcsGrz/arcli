@@ -7,7 +7,6 @@ import { defined } from '../../lib/objects/defined';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { billingIvaConditionSchema } from '../../modules/catalog/voucher-values';
 import {
-  type ClientChangeText,
   clientChangeTexts,
   clientDataFromSerialized,
   type SerializedClient,
@@ -35,13 +34,15 @@ import { formatImportDays, importProblemText, limitedImportItems } from '../impo
 import { readImportBytes } from '../import-vouchers-run';
 
 import {
-  type ChangeRow,
   type ConfirmedTool,
   defineConfirmedTool,
+  editedRows,
   environment,
   lineText,
   ownJson,
   type ReadArcli,
+  row,
+  WHO_CONFIRMS,
 } from './mcp-tool';
 import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields';
 
@@ -49,8 +50,6 @@ import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields'
  * Las herramientas que guardan algo. Ninguna guarda sin que la persona vea qué cambia y lo confirme
  * (mcp-confirmation.ts); acá solo se dice qué se muestra y qué comando se corre.
  */
-
-const WHO_CONFIRMS = 'Antes de guardar, la persona ve qué cambia y lo confirma en un cuadro. ';
 
 // --- Importar ---------------------------------------------------------------------------------------------------------
 
@@ -230,12 +229,6 @@ async function rejectSavedClient({ alias, numeroDocumento }: ClientData, read: R
   }
 }
 
-const addedRows = (changes: readonly ClientChangeText[]): ChangeRow[] =>
-  changes.map(({ ahora = '', dato }) => ({ ahora, dato }));
-
-const editedRows = (changes: readonly ClientChangeText[]): ChangeRow[] =>
-  changes.map(({ ahora = 'vacío', antes = 'sin cargar', dato }) => ({ ahora, antes, dato }));
-
 const addClient = defineConfirmedTool({
   description: `Agrega un cliente a la agenda de esta computadora. ${WHO_CONFIRMS}Hace falta el nombre o el documento (uno solo: cuit, cuil o dni). No completa nada desde ARCA: si falta un dato, buscalo antes con \`consultar_cuit\`.`,
   input: {
@@ -257,8 +250,8 @@ const addClient = defineConfirmedTool({
       ...clientCall(['clientes', 'agregar', ...clientFlags(input), '--sin-padron'], entorno),
       question: '¿Agregamos este cliente?',
       rows: [
-        ...addedRows(clientChangeTexts({}, data)),
-        ...(countryName === undefined ? [] : [{ ahora: countryName, dato: 'País' }]),
+        ...clientChangeTexts({}, data).flatMap(({ ahora, dato }) => row(dato, ahora)),
+        ...row('País', countryName),
       ],
     };
   },

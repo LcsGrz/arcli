@@ -294,7 +294,7 @@ export function createMcpHelp(): string {
       compactList([
         'Preguntarle a Claude, o a otro programa de IA, cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
         'Emitir un comprobante A, B o C conversando: antes ves la vista previa y la confirmás. Sin tu sí, no se emite.',
-        'Importar el archivo de Mis Comprobantes, cargar clientes y cambiar datos de la configuración: antes de guardar, ves qué cambia y lo confirmás.',
+        'Importar el archivo de Mis Comprobantes, cargar clientes e ítems, cambiar precios y datos de la configuración: antes de guardar, ves qué cambia y lo confirmás.',
       ]),
     ),
     '',

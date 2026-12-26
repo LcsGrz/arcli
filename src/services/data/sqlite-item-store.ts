@@ -1,9 +1,10 @@
 import { itemAliasTakenError, itemChangedError, itemNotFoundError } from '../../modules/items/item-errors';
 import { normalizeItem } from '../../modules/items/item-rules';
 import type { ItemData, ItemStore, StoredItem } from '../../modules/items/item-store';
+import { applyChanges } from '../../modules/local-data/saved-changes';
 
 import { clientsDatabaseAccess, type ClientsDatabaseOptions } from './clients-database-access';
-import { applyChanges, savedTable } from './saved-table';
+import { savedTable } from './saved-table';
 import type { SqliteConnection } from './sqlite-driver';
 
 const ITEMS_TABLE = savedTable<ItemData>({

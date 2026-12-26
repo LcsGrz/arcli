@@ -10,7 +10,11 @@ import {
   roundingProblem,
 } from '../../modules/items/item-prices';
 import type { StoredItem } from '../../modules/items/item-store';
-import { formatItemPricesPlanAsText, formatItemPricesSavedText } from '../../modules/items/items.presenter';
+import {
+  formatItemPricesPlanAsText,
+  formatItemPricesSavedText,
+  otherCurrenciesText,
+} from '../../modules/items/items.presenter';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { confirmChange } from '../confirm-below';
 
@@ -164,7 +168,7 @@ export async function changeItemPricesFlow(context: ItemsContext, direction: Pri
     !answer ||
     !plan ||
     !(await confirmChange(
-      formatItemPricesPlanAsText(plan, { howToChoose: '' }),
+      formatItemPricesPlanAsText(plan, otherCurrenciesText(plan.otherCurrencies)),
       '¿Cambiamos los precios?',
       'Sí, cambiarlos',
       'No, dejarlos como están',

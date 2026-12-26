@@ -1,8 +1,17 @@
 import type { Command } from 'commander';
 
 import { addItem, editItem, type ItemInput, saveItemPrices } from '../../modules/items/item-actions';
-import { itemDeleteConfirmationError, itemPricesConfirmationError } from '../../modules/items/item-errors';
-import { type ItemPricesRequest, planItemPrices } from '../../modules/items/item-prices';
+import {
+  itemDeleteConfirmationError,
+  itemPricesChangedError,
+  itemPricesConfirmationError,
+} from '../../modules/items/item-errors';
+import {
+  itemPricesFingerprint,
+  type ItemPricesPlan,
+  type ItemPricesRequest,
+  planItemPrices,
+} from '../../modules/items/item-prices';
 import { findItem, searchItems } from '../../modules/items/item-rules';
 import type { ItemStore, StoredItem } from '../../modules/items/item-store';
 import {
@@ -12,6 +21,8 @@ import {
   formatItemPricesSavedText,
   formatItemRemovalAsText,
   formatItemRemovedText,
+  otherCurrenciesNote,
+  otherCurrenciesText,
   serializeItemList,
   serializeItemPrices,
   serializeItemResult,
@@ -128,19 +139,34 @@ export async function removeItemCommand(ref: string, options: OptionValues, comm
   });
 }
 
-/** `aumentar` y `reducir`: la tabla con antes y después, la pregunta y, con "Sí" o `--confirmar`, todos o ninguno. */
-export async function changeItemPrices(
-  request: Pick<ItemPricesRequest, 'direction' | 'percentage' | 'refs'>,
-  options: OptionValues,
-  command: Command,
-): Promise<void> {
-  const context = createContext(command);
-  const confirmed = options.confirmar === true;
-  const plan = planItemPrices(await context.items.store.list(), {
+type PricesInput = Pick<ItemPricesRequest, 'direction' | 'percentage' | 'refs'>;
+
+const planPrices = async ({ items }: ItemsContext, request: PricesInput, options: OptionValues) =>
+  planItemPrices(await items.store.list(), {
     ...request,
     currency: pickString(options.moneda),
     rounding: pickString(options.redondear),
   });
+
+/** `shown`: la tabla ya se vio. `notes`: lo que se avisa en el JSON, además de lo que pasó en la base. */
+async function savePrices(
+  context: ItemsContext,
+  plan: ItemPricesPlan,
+  { notes, shown }: { readonly notes: readonly string[]; readonly shown: boolean },
+): Promise<void> {
+  const saved = await saveItemPrices(context.items.store, plan);
+
+  writeSaved(context, {
+    json: (warnings) => serializeItemPrices(plan, saved, [...notes, ...warnings]),
+    text: () => formatItemPricesSavedText(plan, { shown }),
+  });
+}
+
+/** `aumentar` y `reducir`: la tabla con antes y después, la pregunta y, con "Sí" o `--confirmar`, todos o ninguno. */
+export async function changeItemPrices(request: PricesInput, options: OptionValues, command: Command): Promise<void> {
+  const context = createContext(command);
+  const confirmed = options.confirmar === true;
+  const plan = await planPrices(context, request, options);
 
   await confirmUnless(
     { canAsk: context.canAsk, confirmed },
@@ -151,10 +177,22 @@ export async function changeItemPrices(
     itemPricesConfirmationError,
   );
 
-  const saved = await saveItemPrices(context.items.store, plan);
+  await savePrices(context, plan, { notes: otherCurrenciesNote(plan.otherCurrencies), shown: !confirmed });
+}
 
-  writeSaved(context, {
-    json: (warnings) => serializeItemPrices(plan, saved, warnings),
-    text: () => formatItemPricesSavedText(plan, { shown: !confirmed }),
-  });
+/** Guarda los precios que ya se vieron y confirmaron en otra corrida: si el plan de ahora no da la misma huella, ninguno. */
+export async function saveSeenItemPrices(
+  fingerprint: string,
+  request: PricesInput,
+  options: OptionValues,
+  command: Command,
+): Promise<void> {
+  const context = createContext(command);
+  const plan = await planPrices(context, request, options);
+
+  if (itemPricesFingerprint(plan) !== fingerprint) {
+    throw itemPricesChangedError();
+  }
+
+  await savePrices(context, plan, { notes: otherCurrenciesText(plan.otherCurrencies), shown: true });
 }
