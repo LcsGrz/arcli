@@ -60,7 +60,11 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
     ...(isTesting
       ? [{ comando: buildSummaryCommand({ anterior, environment: 'produccion' }), motivo: 'testing' } as const]
       : []),
-    ...[...asked.gaps, ...main.gaps, ...confirmationGap(input)].map((gap) => ({
+    ...[
+      ...asked.gaps,
+      ...main.gaps,
+      ...confirmationGap(input, buildSummaryCommand({ anterior, todoImportado: true })),
+    ].map((gap) => ({
       ...gap,
       comando: `${gap.comando}${suffix}`,
     })),
@@ -223,16 +227,21 @@ function measureRecord(
     : { cents };
 }
 
-/** Lo que no se emitió con ARCLI en esta computadora no se ve: que no falte nada de ahí lo tiene que decir la persona. */
-function confirmationGap({ anterior, confirmation, environment }: BilledSummaryInput): SummaryGap[] {
+/**
+ * Lo que no se emitió con ARCLI en esta computadora no se ve: que no falte nada de ahí lo tiene que decir la persona.
+ * `confirm`: el comando que lo afirma. Lo usa también `arcli cierre`.
+ */
+export function confirmationGap(
+  { confirmation, environment }: Pick<BilledSummaryInput, 'confirmation' | 'environment'>,
+  confirm: string,
+): SummaryGap[] {
   if (environment === 'testing' || confirmation === 'todo-importado') {
     return [];
   }
 
   return [
     {
-      comando:
-        confirmation === 'falta-importar' ? IMPORT_COMMAND : buildSummaryCommand({ anterior, todoImportado: true }),
+      comando: confirmation === 'falta-importar' ? IMPORT_COMMAND : confirm,
       motivo: 'sin-confirmar',
     },
   ];

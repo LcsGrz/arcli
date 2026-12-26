@@ -58,6 +58,7 @@ comando arcli acceso-directo
 comando arcli certificado
 comando arcli certificado generar
 comando arcli certificado importar
+comando arcli cierre
 comando arcli clientes
 comando arcli clientes agregar
 comando arcli clientes editar
@@ -172,6 +173,15 @@ flag arcli certificado importar --json
 flag arcli certificado importar --produccion
 flag arcli certificado importar --reemplazar
 flag arcli certificado importar --testing
+flag arcli cierre --carpeta
+flag arcli cierre --email
+flag arcli cierre --emisor
+flag arcli cierre --json
+flag arcli cierre --periodo
+flag arcli cierre --produccion
+flag arcli cierre --reemplazar
+flag arcli cierre --testing
+flag arcli cierre --todo-importado
 flag arcli clientes --emisor
 flag arcli clientes --json
 flag arcli clientes agregar --alias

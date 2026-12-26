@@ -353,6 +353,41 @@ export function createVatBookHelp(): string {
   ].join('\n');
 }
 
+export function createMonthClosingHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Juntar en una carpeta todo lo de un mes para el contador: la lista de comprobantes, los PDF y, si sos responsable inscripto, el Libro IVA de ventas.',
+        'Antes le pregunta a ARCA si falta algún comprobante. Si falta, arma lo que puede y dice cómo completarlo.',
+        'No emite ni manda nada. Con `--email` abre un borrador en tu programa de correo, para que lo envíes vos.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli cierre',
+        'arcli cierre --periodo 11/2026',
+        'arcli cierre --periodo 11/2026 --carpeta ~/Documentos',
+        'arcli cierre --email contador@ejemplo.com',
+        'arcli cierre --periodo 11/2026 --reemplazar',
+        'arcli cierre --todo-importado --json',
+      ]),
+    ),
+    '',
+    section(
+      'Si lo repetís',
+      compactList([
+        'Pregunta si está guardado lo que no hiciste con ARCLI: sin eso no puede decir que está todo. En un script lo afirmás con `--todo-importado`.',
+        'Hace solo lo que falta. Lo que ya está en la carpeta no se toca: para actualizarlo, sumá `--reemplazar`.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createSummaryHelp(): string {
   return [
     '',

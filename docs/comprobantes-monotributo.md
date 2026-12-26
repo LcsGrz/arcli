@@ -105,6 +105,7 @@ arcli comprobantes --desde -364       # en los últimos 12 meses
 arcli resumen                         # cuánto te queda del tope de tu categoría (experimental)
 arcli monotributo                     # los topes y las cuotas de cada categoría
 arcli pdf generar fc 125              # el PDF de una ya emitida
+arcli cierre                          # la lista y los PDF del mes anterior en una carpeta, y qué falta
 ```
 
 `arcli comprobantes` suma lo guardado en esta computadora: si facturaste en la web de ARCA, [importalo](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca) antes. Si algo se cortó al emitir, [mirá qué hacer](consultas.md#si-se-cortó-al-emitir) antes de cargarlo de nuevo.

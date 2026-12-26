@@ -1,8 +1,9 @@
 import { join, resolve } from 'node:path';
 
+import type { AppError } from '../lib/errors/app-error';
 import { countLatin1Lines } from '../lib/text/fixed-width';
 import { resolveCuit } from '../modules/config/arca-profile';
-import { buildVatBook } from '../modules/vat-book/vat-book';
+import { buildVatBook, type VatBookIncompleteDetails } from '../modules/vat-book/vat-book';
 import type { VatBookPeriod } from '../modules/vat-book/vat-book.period';
 import {
   VAT_BOOK_FILE_NAMES,
@@ -48,13 +49,30 @@ export type VatBookWriteResult =
   | { readonly folder: string; readonly kind: 'exists'; readonly periodo: string }
   | { readonly kind: 'written'; readonly output: VatBookOutput };
 
-export async function prepareVatBook({
+/** El libro armado, o lo que le falta con el error que lo cuenta. */
+export type VatBookPreparation =
+  | { readonly book: PreparedVatBook; readonly kind: 'ready' }
+  | { readonly details: VatBookIncompleteDetails; readonly error: AppError; readonly kind: 'incomplete' };
+
+/** Como `checkVatBook`; si falta algo, tira `VAT_BOOK_INCOMPLETE`. */
+export async function prepareVatBook(input: VatBookRunInput): Promise<PreparedVatBook> {
+  const result = await checkVatBook(input);
+
+  if (result.kind === 'incomplete') {
+    throw result.error;
+  }
+
+  return result.book;
+}
+
+/** Lee lo guardado y arma los archivos sin escribir nada. */
+export async function checkVatBook({
   carpeta,
   onWaiting,
   period,
   reemplazar,
   runtime,
-}: VatBookRunInput): Promise<PreparedVatBook> {
+}: VatBookRunInput): Promise<VatBookPreparation> {
   const cuit = resolveCuit(runtime.config);
   const clients = openLocalClients(runtime.config, { quiet: runtime.outputJson });
   // Los comandos sugeridos llevan el entorno solo si no es el de la config: así van a la misma base que el libro.
@@ -70,7 +88,7 @@ export async function prepareVatBook({
   });
 
   if (result.kind === 'incomplete') {
-    throw vatBookIncompleteError(
+    const error = vatBookIncompleteError(
       result.details,
       {
         ...(carpeta === undefined ? {} : { carpeta: resolve(carpeta) }),
@@ -81,15 +99,20 @@ export async function prepareVatBook({
       },
       result.porImportar,
     );
+
+    return { details: result.details, error, kind: 'incomplete' };
   }
 
   return {
-    cuit,
-    entorno: runtime.environment,
-    ...(result.kind === 'book' ? { files: result.files } : {}),
-    folder: join(resolve(carpeta ?? process.cwd()), vatBookFolderName(cuit, period.periodo, runtime.environment)),
-    periodo: period.periodo,
-    summary: result.summary,
+    book: {
+      cuit,
+      entorno: runtime.environment,
+      ...(result.kind === 'book' ? { files: result.files } : {}),
+      folder: join(resolve(carpeta ?? process.cwd()), vatBookFolderName(cuit, period.periodo, runtime.environment)),
+      periodo: period.periodo,
+      summary: result.summary,
+    },
+    kind: 'ready',
   };
 }
 

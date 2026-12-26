@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, parse } from 'node:path';
 
 import { withFilePath } from '../../lib/files/file-error';
 import { imageType } from '../../lib/files/image-type';
@@ -52,6 +52,39 @@ function resolvePdfTargetFolder(
   return environment === 'testing' ? join(folder, 'testing', cuit) : join(folder, cuit);
 }
 
+/** Dónde queda el PDF de un comprobante en la carpeta de los PDF (`pdfCarpeta`), esté o no. */
+function issuedPdfPath(
+  folder: string,
+  { cuit, environment }: { readonly cuit: string; readonly environment: BillingExecutionResult['environment'] },
+  fileName: string,
+): string {
+  return join(resolvePdfTargetFolder(folder, environment, cuit), fileName);
+}
+
+/**
+ * El último PDF que se generó de ese comprobante: rehacerlo no pisa el anterior, queda como `…-2.pdf` (`writeNewFile`).
+ * Por fecha y no por número, porque borrar uno libera su nombre.
+ */
+export function latestIssuedPdf(
+  folder: string,
+  owner: Parameters<typeof issuedPdfPath>[1],
+  fileName: string,
+): string | undefined {
+  const { dir, ext, name } = parse(issuedPdfPath(folder, owner, fileName));
+
+  if (!existsSync(dir)) {
+    return undefined;
+  }
+
+  return readdirSync(dir)
+    .filter(
+      (file) => file.startsWith(name) && file.endsWith(ext) && /^(?:-\d+)?$/.test(file.slice(name.length, -ext.length)),
+    )
+    .map((file) => join(dir, file))
+    .map((path) => ({ madeAt: statSync(path).mtimeMs, path }))
+    .toSorted((one, other) => other.madeAt - one.madeAt || other.path.length - one.path.length)[0]?.path;
+}
+
 interface VoucherPdfInput<Result extends BillingExecutionResult | ExportExecutionResult> {
   readonly config: Pick<ArcliConfig, 'cuit' | 'emisor'>;
   /** La E lo lleva todo en el comprobante: no tiene. */
@@ -77,11 +110,15 @@ export async function writeVoucherPdf<Result extends BillingExecutionResult | Ex
     logo: readLogoAsDataUrl(input.config.emisor.logo),
   };
   const { bytes, missingCharacters: texts } = await input.renderer.render(data, options);
-  const folder = resolvePdfTargetFolder(input.folder, result.environment, issuer.cuit);
+  const target = issuedPdfPath(
+    input.folder,
+    { cuit: issuer.cuit, environment: result.environment },
+    buildPdfFileName(result.voucherKind, data.puntoVenta, data.cbteDesde),
+  );
 
-  mkdirSync(folder, { recursive: true });
+  mkdirSync(dirname(target), { recursive: true });
 
-  const path = writeNewFile(join(folder, buildPdfFileName(result.voucherKind, data.puntoVenta, data.cbteDesde)), bytes);
+  const path = writeNewFile(target, bytes);
 
   return texts.length > 0 ? { missingCharacters: { itemCount: data.items.length, texts }, path } : { path };
 }

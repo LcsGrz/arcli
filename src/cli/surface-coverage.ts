@@ -91,6 +91,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'emitir-recibo': { en: withFlag(RECEIPTS, '--emitir') },
   'estado-arca': { en: ['estado'] },
   'exportar-libro-iva': { en: ['libro-iva'] },
+  'cerrar-mes': { en: ['cierre'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
   'generar-pdf-emitido': { en: ['pdf generar'] },
   'listar-ultimos': { en: ['ultimos'] },
@@ -188,6 +189,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'emitir-recibo': { en: ['Emitir recibo'] },
   'estado-arca': { en: ['Consultas > Estado de ARCA'] },
   'exportar-libro-iva': { en: ['Consultas > Libro IVA'] },
+  'cerrar-mes': {
+    en: [],
+    excepcion: 'docs/modo-interactivo.md: El cierre de mes está solo en los comandos, por ahora',
+  },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
   'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },

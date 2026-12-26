@@ -1421,6 +1421,67 @@ Si falta algo, el error es `VAT_BOOK_INCOMPLETE` y no se escribe nada. `detalles
 - `sinRevisar`: series de la E con demasiados comprobantes seguidos cerca del mes para revisarlas desde ARCLI, con `motivo: "demasiados-comprobantes"`: hay que revisarlas en el Portal.
 - `noRepresentables`: los que no se pueden escribir como pide ARCA, con `motivo`: `sin-nombre` (con `comando`: `arcli clientes agregar --cuit … --nombre "<nombre>"`, o `arcli clientes editar … --nombre "<nombre>"` si el cliente ya está guardado sin nombre), `documento-fuera-de-tabla`, `con-tributos`, `moneda-fuera-de-tabla`, `sin-codigo-de-operacion`, `total-no-cuadra`, `sin-dato-de-cabecera` (con `comando`), `sin-cuit-pais`, `alicuota-fuera-de-tabla`, `alicuota-repetida`, `importe-negativo`, `importe-fuera-de-rango`, `cotizacion-fuera-de-rango`, `punto-de-venta-fuera-de-rango`, `documento-invalido`, `fecha-invalida` o `numero-invalido`.
 
+## Cierre de mes (`cierre`)
+
+`arcli cierre --json` devuelve el resultado de cada paso y todo lo que falta:
+
+```json
+{
+  "avisos": [],
+  "carpeta": "/Users/ana/cierre-20111111112-202611",
+  "completo": false,
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "faltantes": [
+    {
+      "comando": "arcli consultar fc 2 --pv 3 --produccion",
+      "mensaje": "No está en ARCLI: factura C 2 del pv 3: `arcli consultar fc 2 --pv 3 --produccion`",
+      "paso": "numeracion"
+    }
+  ],
+  "pasos": {
+    "libroIva": { "archivos": [], "carpeta": null, "estado": "no-corresponde", "motivo": "…" },
+    "lista": {
+      "archivo": "/Users/ana/cierre-20111111112-202611/comprobantes-2026-11-01-a-2026-11-30.csv",
+      "cantidad": 1,
+      "estado": "escrito",
+      "totales": [{ "moneda": "PES", "total": 1000 }]
+    },
+    "numeracion": {
+      "estado": "incompleta",
+      "faltantes": [
+        {
+          "comando": "arcli consultar fc 2 --pv 3 --produccion",
+          "desde": 2,
+          "detalle": null,
+          "hasta": 2,
+          "motivo": "numeracion",
+          "puntoVenta": 3,
+          "tipoArca": 11
+        }
+      ]
+    },
+    "pdf": {
+      "carpeta": "/Users/ana/cierre-20111111112-202611/pdf",
+      "enLaWeb": [],
+      "fallidos": [],
+      "nuevos": ["/Users/ana/cierre-20111111112-202611/pdf/factura-c_0003-00000001.pdf"],
+      "yaEstaban": []
+    },
+    "pendientes": { "cantidad": 0, "error": null }
+  },
+  "periodo": "2026-11"
+}
+```
+
+- `completo`: `true` si `faltantes` está vacío. Con algo faltante también sale con `0`.
+- `faltantes[].paso`: `numeracion`, `pendientes`, `lista`, `pdf` o `libroIva`. `mensaje` ya trae el comando adentro.
+- `pasos.numeracion.estado`: `completa`, `incompleta` o `sin-comprobar` (ARCA no contestó algo o falta confirmar, con `--todo-importado`, lo que no se emitió con ARCLI: puede faltar más de lo que se ve). `faltantes` tiene la forma de los de [`resumen`](#resumen-del-monotributo-resumen).
+- `pasos.lista.estado`: `escrito`, `ya-estaba` (igual, no se reescribió), `distinto` (hay otra y falta `--reemplazar`: `archivo` es la que ya estaba), `no-escrito` (no se pudo guardar: el motivo está en `faltantes`) o `sin-comprobantes`.
+- `pasos.libroIva.estado`: `escrito`, `ya-estaba`, `distinto`, `no-escrito`, `incompleto` (`motivo` dice por qué), `no-corresponde` o `sin-movimiento`.
+- `pasos.pdf.enLaWeb`: los importados cuyo PDF se baja de la web de ARCA, con `tipoArca`, `puntoVenta` y `numero`. No cuentan como faltante.
+- `pasos.pdf.fallidos`: cada uno con `tipoArca`, `puntoVenta`, `numero`, `comando` y el `codigo` y `mensaje` del error.
+
 ## Configuración (`config` y `config revisar`)
 
 `arcli config --json` (y `config establecer` o `config eliminar` con `--json`, que devuelven la config resultante) muestra la config con las rutas enmascaradas. Las claves sin valor no aparecen:

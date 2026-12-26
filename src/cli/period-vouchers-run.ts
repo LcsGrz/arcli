@@ -5,6 +5,7 @@ import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors
 import { findPeriodVouchers, type PeriodVouchers } from '../modules/period-vouchers/period-vouchers';
 import type { PeriodVouchersOwner } from '../modules/period-vouchers/period-vouchers.export';
 import { findReceivedVouchers, type ReceivedVouchers } from '../modules/period-vouchers/received-vouchers';
+import { leftoverNotices as describeLeftovers } from '../modules/vat-book/vat-book.presenter';
 import { writeOwnerOnlyFiles } from '../services/files/write-owner-only-files';
 
 import type { CliLocalRuntime } from './arca-runtime';
@@ -89,7 +90,5 @@ export function writeNewExport(
 
 /** El aviso de las copias que quedaron al reemplazar un archivo. */
 export function leftoverNotices(leftovers: readonly string[]): Array<{ readonly text: string }> {
-  return leftovers.map((path) => ({
-    text: `Quedó una copia del archivo anterior en ${path}: borrala cuando no la necesites.`,
-  }));
+  return describeLeftovers(leftovers, 'archivo').map((text) => ({ text }));
 }
