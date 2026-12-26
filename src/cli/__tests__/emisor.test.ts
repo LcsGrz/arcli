@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEBUG_PREFIX, setDebugOutput } from '../../lib/debug/debug-log';
+import { withIssuerFlag } from '../../lib/shell/issuer-flag';
 import { addIssuer } from '../../modules/config/add-issuer';
 import { openConfigFiles } from '../../services/files/config-files';
 import { issuerEnvironment, selectIssuer, withConfigService } from '../config-service';
@@ -78,7 +79,7 @@ afterEach(() => {
 });
 
 /** Los que no trabajan con la config de un CUIT. */
-const WITHOUT_ISSUER = new Set(['acceso-directo', 'completado', 'ejemplos', 'storybook', 'temas']);
+const WITHOUT_ISSUER = new Set(['acceso-directo', 'completado', 'ejemplos', 'emisores', 'storybook', 'temas']);
 /** Cortan antes de abrir la config en un test: dos piden una terminal y el otro se queda atendiendo. */
 const NOT_RUN = new Set(['email configurar', 'interactivo', 'mcp']);
 
@@ -179,6 +180,15 @@ describe('con varios CUIT', () => {
         ...(args[0] === 'constatar' ? [...issuer, ...args] : [...args, ...issuer]),
         '--json',
       );
+
+      expect(JSON.parse(stderr)).toMatchObject({ error: 'No tenés configurado el emisor "otro".' });
+    },
+  );
+
+  it.each(runnableCommands().map((args) => [args.join(' '), args] as const))(
+    '`arcli %s` para copiar, con su --emisor, trabaja con ese',
+    async (_name, [name = '', ...args]) => {
+      const { stderr } = await run(...withIssuerFlag(`arcli ${name}`, 'otro').split(' ').slice(1), ...args, '--json');
 
       expect(JSON.parse(stderr)).toMatchObject({ error: 'No tenés configurado el emisor "otro".' });
     },

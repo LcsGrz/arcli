@@ -68,19 +68,20 @@ Con ejemplos, en [consultas](consultas.md).
 
 Se usan una vez, o cada tanto.
 
-| Comando                | Qué hace                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `arcli temas`          | Elegir los colores de ARCLI: listar, probar y usar un tema ([temas](configuration.md#temas-de-colores)) |
-| `arcli config`         | Guardar valores por defecto y revisar si está todo listo ([configuración](configuration.md))            |
-| `arcli certificado`    | Pedir el certificado de ARCA y cargarlo ([certificado de testing](certificado-testing.md))              |
-| `arcli clientes`       | La agenda de clientes de esta computadora ([clientes](clientes.md))                                     |
-| `arcli items`          | Lo que vendés siempre, con su precio ([ítems](items.md))                                                |
-| `arcli datos`          | Lo guardado en esta computadora, sus copias y cómo volver a una                                         |
-| `arcli email`          | Configurar y probar el email desde el que manda ARCLI ([email](email.md))                               |
-| `arcli pdf`            | Con qué versión se generan los PDF ([PDF](pdf-en-corto.md))                                             |
-| `arcli acceso-directo` | Un ícono para abrir ARCLI con doble clic                                                                |
-| `arcli mcp`            | Conectar ARCLI con Claude u otro programa de IA ([conectar](conectar-con-ia.md))                        |
-| `arcli completado`     | Autocompletado con Tab en bash, zsh o fish                                                              |
+| Comando                | Qué hace                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `arcli temas`          | Elegir los colores de ARCLI: listar, probar y usar un tema ([temas](configuration.md#temas-de-colores))   |
+| `arcli emisores`       | Tus CUIT: sumar otro, elegir con cuál facturar o eliminarlo ([varios CUIT](configuration.md#varios-cuit)) |
+| `arcli config`         | Guardar valores por defecto y revisar si está todo listo ([configuración](configuration.md))              |
+| `arcli certificado`    | Pedir el certificado de ARCA y cargarlo ([certificado de testing](certificado-testing.md))                |
+| `arcli clientes`       | La agenda de clientes de esta computadora ([clientes](clientes.md))                                       |
+| `arcli items`          | Lo que vendés siempre, con su precio ([ítems](items.md))                                                  |
+| `arcli datos`          | Lo guardado en esta computadora, sus copias y cómo volver a una                                           |
+| `arcli email`          | Configurar y probar el email desde el que manda ARCLI ([email](email.md))                                 |
+| `arcli pdf`            | Con qué versión se generan los PDF ([PDF](pdf-en-corto.md))                                               |
+| `arcli acceso-directo` | Un ícono para abrir ARCLI con doble clic                                                                  |
+| `arcli mcp`            | Conectar ARCLI con Claude u otro programa de IA ([conectar](conectar-con-ia.md))                          |
+| `arcli completado`     | Autocompletado con Tab en bash, zsh o fish                                                                |
 
 ## Ayuda
 

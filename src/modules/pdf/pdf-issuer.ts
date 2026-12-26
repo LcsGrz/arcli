@@ -1,3 +1,4 @@
+import { withIssuerFlag } from '../../lib/shell/issuer-flag';
 import { formatIvaConditionName } from '../catalog/arca-codes';
 import type { ArcliConfig } from '../config/config.schemas';
 
@@ -25,7 +26,8 @@ export function resolvePdfIssuer(config: Pick<ArcliConfig, 'cuit' | 'emisor'>, l
     const commands = missing.map((key) => {
       const example = REQUIRED_ISSUER_KEYS.find(([, configKey]) => configKey === key)?.[2] ?? '<valor>';
 
-      return `arcli config establecer ${key} ${example}`;
+      // Sin backticks: el flag del CUIT se agrega acá y no al mostrarlo.
+      return withIssuerFlag(`arcli config establecer ${key} ${example}`);
     });
 
     throw new PdfError('PDF_ISSUER_INCOMPLETE', `Faltan datos del emisor para el PDF: ${missing.join(', ')}.`, {

@@ -1458,6 +1458,63 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 
 `categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. Una clave privada que pueden leer otros usuarios suma un `warning` (`Permisos clave testing`, `Permisos clave producción` o los de exportación) con el `chmod 600` en `detalle`; lo mismo el archivo de la contraseña del email (`Email`). El email sin configurar es `ok`, y a medias, un `warning`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
 
+## Tus CUIT (`emisores`)
+
+`arcli emisores --json`:
+
+```json
+{
+  "conDatosGuardados": ["27111111114"],
+  "emisores": [
+    { "alias": null, "cuit": "20123456786", "enUso": true, "razonSocial": "Ana Pérez" },
+    { "alias": "estudio", "cuit": "30709965812", "enUso": false, "razonSocial": null }
+  ]
+}
+```
+
+`conDatosGuardados` son los que ya no están configurados y conservan datos. Si `ARCLI_EMISOR` elige uno distinto del que está en uso, se suma `avisos`; también en `usar`.
+
+`emisores ver` y `emisores agregar` devuelven uno, con lo que tiene guardado y lo que le falta para facturar (`dato` es `certificado`, `punto-de-venta`, `datos-del-pdf` o `entorno`). `agregar` suma `datosRecuperados`: `true` si ya había estado y volvió con lo suyo.
+
+```json
+{
+  "alias": "estudio",
+  "cuit": "30709965812",
+  "enUso": false,
+  "razonSocial": null,
+  "datos": {
+    "certificados": 1,
+    "claves": 1,
+    "clientes": 12,
+    "comprobantes": { "produccion": 40, "testing": 2 },
+    "items": 5,
+    "pendientes": { "produccion": 0, "testing": 0 },
+    "recibidos": { "produccion": 0, "testing": 0 }
+  },
+  "entorno": "produccion",
+  "faltaCargar": [
+    { "comando": "arcli config --emisor 30709965812 establecer puntoVenta <número>", "dato": "punto-de-venta" }
+  ],
+  "puntoVenta": null
+}
+```
+
+En `datos`, `null` es que esa base no se pudo leer. `pendientes` cuenta los que siguen sin resolver.
+
+`emisores usar` devuelve `{ "alias": "estudio", "cuit": "30709965812", "enUso": true }`. `emisores eliminar`:
+
+```json
+{
+  "alias": "estudio",
+  "cuit": "30709965812",
+  "datos": "conservados",
+  "eliminado": null,
+  "quedan": []
+}
+```
+
+Con `--con-datos`, `datos` es `eliminados`, `eliminado` trae lo que se borró (como `datos` de `ver`) y `quedan`, cada archivo que no se borró: `{ "motivo", "ruta" }`, con `motivo` `fuera-de-arcli`, `enlace`, `lo-usa-otro-cuit`, `no-reconocido` o `copia-de-la-config`.
+
 ## Temas de colores (`temas`)
 
 `arcli temas --json`:

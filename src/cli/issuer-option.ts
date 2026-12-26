@@ -1,16 +1,7 @@
 import type { Command, Option } from 'commander';
 
+import { COMMANDS_WITHOUT_ISSUER } from '../lib/shell/issuer-flag';
 import { COMPLETE_COMMAND } from '../modules/completion/shell-scripts';
-
-/** Los que no usan la config de un CUIT, solo la de quien usa ARCLI o ninguna. */
-const COMMANDS_WITHOUT_ISSUER: ReadonlySet<string> = new Set([
-  COMPLETE_COMMAND,
-  'acceso-directo',
-  'completado',
-  'ejemplos',
-  'storybook',
-  'temas',
-]);
 
 const ISSUER_FLAG = '--emisor';
 const ISSUER_OPTION = `${ISSUER_FLAG} <alias|CUIT>`;
@@ -32,7 +23,9 @@ let leadingIssuer: string | undefined;
  */
 export function registerIssuerOption(program: Command): void {
   for (const command of program.commands) {
-    if (!hasOwnIssuerFlag(command) && !COMMANDS_WITHOUT_ISSUER.has(command.name())) {
+    const usesIssuer = command.name() !== COMPLETE_COMMAND && !COMMANDS_WITHOUT_ISSUER.has(command.name());
+
+    if (usesIssuer && !hasOwnIssuerFlag(command)) {
       command.option(ISSUER_OPTION, 'con cuál de tus CUIT trabajar en esta ejecución; sin él, el que está en uso');
     }
   }

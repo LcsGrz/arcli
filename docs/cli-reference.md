@@ -204,7 +204,7 @@ En el [modo interactivo](modo-interactivo.md) (`arcli --debug`) no se escribe en
 
 #### Con cuál de tus CUIT
 
-`--emisor <alias|CUIT>` elige con qué CUIT trabajar en esa ejecución, si tenés [varios](configuration.md#varios-cuit); sin él, vale `ARCLI_EMISOR` y, si no está, el que está en uso. Lo aceptan todos los comandos que usan la config de un CUIT, con sus subcomandos (`arcli config ruta --emisor estudio`), y también va antes del comando (`arcli --emisor estudio fc 1`). No lo aceptan `acceso-directo`, `completado`, `ejemplos` ni `temas`.
+`--emisor <alias|CUIT>` elige con qué CUIT trabajar en esa ejecución, si tenés [varios](configuration.md#varios-cuit); sin él, vale `ARCLI_EMISOR` y, si no está, el que está en uso. Lo aceptan todos los comandos que usan la config de un CUIT, con sus subcomandos (`arcli config ruta --emisor estudio`), y también va antes del comando (`arcli --emisor estudio fc 1`). No lo aceptan `acceso-directo`, `completado`, `ejemplos`, `emisores` ni `temas`. Con más de un CUIT, los comandos que ARCLI muestra para copiar ya lo llevan.
 
 En `constatar`, `--emisor` después del comando es el CUIT de quien emitió el comprobante: para elegir el tuyo, ponelo antes (`arcli --emisor estudio constatar …`) o usá `ARCLI_EMISOR`.
 
@@ -531,6 +531,20 @@ Consultan a ARCA sin emitir nada. Usan el entorno y el punto de venta de la conf
 - En producción, `estado` avisa si el punto de venta configurado no existe para tu CUIT, está bloqueado o dado de baja.
 - `estado` con `listo: false` sale con exit code `0`: es un diagnóstico, no un error. Si ARCA no responde, el error es `ARCA_UNAVAILABLE`.
 - El JSON de cada uno está en [Entrada y salida](input-output.md#estado-de-arca-estado) y [tablas de ARCA](input-output.md#tablas-de-arca-parametros).
+
+### Comando `arcli emisores`
+
+Tus CUIT: con cuáles podés facturar y cuál está en uso. No consulta ARCA. Cómo se guarda cada uno y qué se borra al eliminarlo: [varios CUIT](configuration.md#varios-cuit).
+
+| Comando                                                                   | Descripción                                                                                                          |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `arcli emisores`                                                          | Lista los CUIT, con el que está en uso, y los que se sacaron conservando sus datos                                   |
+| `arcli emisores agregar <cuit> [--alias <alias>]`                         | Suma un CUIT y dice qué falta para facturar. Si ya había estado, vuelve con lo que tenía guardado                    |
+| `arcli emisores usar <alias\|CUIT>`                                       | Lo deja en uso, en todas las terminales. Lo que ya estaba abierto sigue con el suyo                                  |
+| `arcli emisores ver [alias\|CUIT]`                                        | Qué tiene guardado y qué le falta para facturar; sin argumento, el que está en uso                                   |
+| `arcli emisores eliminar <alias\|CUIT> [--conservar-datos] [--con-datos]` | Lo saca. Sin flag pregunta; sin terminal o con `--json`, hace falta uno de los dos. El que está en uso no se elimina |
+
+Todos aceptan `--json` ([formato](input-output.md#tus-cuit-emisores)). Los errores salen con `INPUT_VALIDATION_ERROR`: un CUIT que no está configurado o ya estaba, eliminar el que está en uso, eliminar sin decir qué hacer con los datos, o borrarlos con un comprobante pendiente.
 
 ### Comando `arcli temas`
 

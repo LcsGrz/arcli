@@ -1,0 +1,273 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BACK } from '../../../modules/interactive/wizard';
+import { askTextStep, chooseOne } from '../../interactive/prompts';
+
+import { invoice, location, queue, rows, run, seen, sent, usePendingCommands, writeConfig } from './pendientes.fixture';
+
+/** `arcli emisores` por el programa entero. Lo que se borra y los cortes, en issuer-folders.test.ts. */
+vi.mock('../../interactive/prompts', async (original) => ({
+  ...(await original<typeof import('../../interactive/prompts')>()),
+  askTextStep: vi.fn(),
+  chooseOne: vi.fn(),
+  confirm: vi.fn(),
+}));
+
+const ANA = '20111111112';
+const ESTUDIO = '30709965812';
+
+usePendingCommands();
+
+const inFolder = (...path: string[]) => join(location().dataDirectory, ...path);
+const root = () => JSON.parse(readFileSync(inFolder('config.json'), 'utf8')) as Record<string, unknown>;
+const jsonOf = async (...args: string[]) => {
+  const result = await run('emisores', ...args, '--json');
+
+  expect(result.stderr).toBe('');
+
+  return JSON.parse(result.stdout) as Record<string, unknown>;
+};
+const failsWith = async (error: RegExp, ...args: string[]) => {
+  const before = readFileSync(inFolder('config.json'), 'utf8');
+  const { code, stderr, stdout } = await run('emisores', ...args, '--json');
+
+  expect({ code, stdout }).toEqual({ code: 1, stdout: '' });
+  expect(JSON.parse(stderr)).toMatchObject({
+    codigo: 'INPUT_VALIDATION_ERROR',
+    error: expect.stringMatching(error) as string,
+  });
+  expect(readFileSync(inFolder('config.json'), 'utf8'), 'no se tocó nada').toBe(before);
+
+  return JSON.parse(stderr) as { sugerencia: string };
+};
+const inTerminal = () => {
+  process.stdin.isTTY = true;
+  process.stdout.isTTY = true;
+};
+
+describe('con un solo CUIT', () => {
+  it('lo lista sin tocar ningún archivo, y no se puede eliminar', async () => {
+    // El turno se crea siempre al abrir la config; guarda solo de quién es la vez.
+    const files = () => readdirSync(location().dataDirectory).filter((name) => !name.startsWith('.turno-'));
+    const before = files();
+
+    expect(await jsonOf()).toEqual({
+      conDatosGuardados: [],
+      emisores: [{ alias: null, cuit: ANA, enUso: true, razonSocial: null }],
+    });
+    expect(files()).toEqual(before);
+    await failsWith(/es el único CUIT/, 'eliminar', ANA, '--con-datos');
+  });
+
+  it('`ver` da los comandos sin --emisor', async () => {
+    writeConfig({ puntoVentaPorDefecto: undefined });
+
+    expect(await jsonOf('ver')).toMatchObject({
+      faltaCargar: expect.arrayContaining([
+        { comando: 'arcli config establecer puntoVenta <número>', dato: 'punto-de-venta' },
+      ]) as unknown[],
+    });
+  });
+
+  it('sin ninguno, dice cómo cargarlo', async () => {
+    writeFileSync(inFolder('config.json'), '{}');
+
+    expect(await jsonOf()).toEqual({ conDatosGuardados: [], emisores: [] });
+    expect(seen(await run('emisores'))).toContain('arcli config establecer cuit');
+  });
+});
+
+describe('agregar, usar y ver', () => {
+  it('agrega con lo que falta para facturar, y el que está en uso no cambia', async () => {
+    expect(await jsonOf('agregar', '30-70996581-2', '--alias', 'estudio')).toMatchObject({
+      alias: 'estudio',
+      cuit: ESTUDIO,
+      datosRecuperados: false,
+      enUso: false,
+      faltaCargar: [
+        { comando: `arcli certificado --emisor ${ESTUDIO} generar --produccion`, dato: 'certificado' },
+        { comando: `arcli config --emisor ${ESTUDIO} establecer puntoVenta <número>`, dato: 'punto-de-venta' },
+        { dato: 'datos-del-pdf' },
+        { dato: 'entorno' },
+      ],
+    });
+    expect(root()).toMatchObject({ emisorEnUso: ANA });
+    await failsWith(/ya/i, 'agregar', ESTUDIO);
+  });
+
+  it('`usar` cambia el que está en uso, por alias o CUIT, y repetido lo dice', async () => {
+    await run('emisores', 'agregar', ESTUDIO, '--alias', 'estudio');
+
+    expect(await jsonOf('usar', 'estudio')).toEqual({ alias: 'estudio', cuit: ESTUDIO, enUso: true });
+    expect(root()).toMatchObject({ emisorEnUso: ESTUDIO });
+    expect(seen(await run('emisores', 'usar', ESTUDIO))).toContain('ya es el que está en uso');
+    expect(await jsonOf('usar', '20-11111111-2')).toMatchObject({ alias: null, cuit: ANA });
+    await failsWith(/No tenés configurado/, 'usar', 'otro');
+  });
+
+  it('con ARCLI_EMISOR de otro, o de uno que no existe, anda y lo avisa', async () => {
+    await run('emisores', 'agregar', ESTUDIO, '--alias', 'estudio');
+
+    for (const value of ['estudio', 'no-existe']) {
+      vi.stubEnv('ARCLI_EMISOR', value);
+      expect(await jsonOf()).toMatchObject({ avisos: [expect.stringContaining(`"${value}"`)] });
+      expect(await jsonOf('usar', ANA)).toHaveProperty('avisos');
+      expect(await jsonOf('ver', 'estudio')).toMatchObject({ cuit: ESTUDIO });
+    }
+
+    vi.stubEnv('ARCLI_EMISOR', ANA);
+    expect(await jsonOf()).not.toHaveProperty('avisos');
+  });
+
+  it('la lista sale igual si la config de uno está rota', async () => {
+    await run('emisores', 'agregar', ESTUDIO);
+    writeFileSync(inFolder('datos', ESTUDIO, 'config.json'), '{ roto');
+
+    expect(await jsonOf()).toMatchObject({ emisores: [{ cuit: ANA }, { cuit: ESTUDIO, razonSocial: null }] });
+  });
+});
+
+describe('eliminar', () => {
+  beforeEach(async () => {
+    await run('emisores', 'agregar', ESTUDIO, '--alias', 'estudio');
+    await run('config', 'establecer', 'puntoVenta', '8', '--emisor', 'estudio');
+    mkdirSync(inFolder('certificados', ESTUDIO), { recursive: true });
+    writeFileSync(inFolder('certificados', ESTUDIO, 'produccion.crt'), 'ficticio');
+  });
+
+  const certificate = () => existsSync(inFolder('certificados', ESTUDIO, 'produccion.crt'));
+
+  it('sin decir qué hacer con los datos, con --json o sin terminal, es un error y no pregunta', async () => {
+    expect((await failsWith(/Falta decir/, 'eliminar', 'estudio')).sugerencia).toMatch(
+      /--conservar-datos.*--con-datos/,
+    );
+    expect(seen(await run('emisores', 'eliminar', 'estudio'))).toContain('Falta decir');
+    inTerminal();
+    await failsWith(/Falta decir/, 'eliminar', 'estudio');
+    expect(chooseOne).not.toHaveBeenCalled();
+    expect(certificate()).toBe(true);
+  });
+
+  it('los dos flags juntos, el que está en uso y el alias sin terminal son errores', async () => {
+    await failsWith(/no se combina/, 'eliminar', 'estudio', '--con-datos', '--conservar-datos');
+    await failsWith(/está en uso/, 'eliminar', ANA, '--conservar-datos');
+    await failsWith(/escribir el CUIT, no el alias/, 'eliminar', 'estudio', '--con-datos');
+    await failsWith(/No tenés configurado/, 'eliminar', '27111111115', '--con-datos');
+    expect(certificate()).toBe(true);
+  });
+
+  it('conserva los datos, y al agregarlo de nuevo vuelve con ellos y lo dice', async () => {
+    expect(await jsonOf('eliminar', 'estudio', '--conservar-datos')).toEqual({
+      alias: 'estudio',
+      cuit: ESTUDIO,
+      datos: 'conservados',
+      eliminado: null,
+      quedan: [],
+    });
+    expect(await jsonOf()).toMatchObject({ conDatosGuardados: [ESTUDIO], emisores: [{ cuit: ANA }] });
+    await failsWith(/ya no está configurado/, 'eliminar', ESTUDIO, '--conservar-datos');
+
+    const added = await run('emisores', 'agregar', ESTUDIO);
+
+    expect(seen(added)).toContain('ya había estado en esta computadora');
+    expect(await jsonOf('ver', ESTUDIO)).toMatchObject({ datos: { certificados: 1 }, puntoVenta: 8 });
+  });
+
+  it('con --con-datos y el CUIT borra lo suyo y no lo del otro; lo de afuera queda y lo dice', async () => {
+    const outside = inFolder('mio.crt');
+    writeFileSync(outside, 'ficticio');
+    writeFileSync(
+      inFolder('datos', ESTUDIO, 'config.json'),
+      JSON.stringify({ cert: { testing: outside }, cuit: ESTUDIO }),
+    );
+
+    expect(await jsonOf('eliminar', ESTUDIO, '--con-datos')).toMatchObject({
+      datos: 'eliminados',
+      eliminado: { certificados: 1 },
+      quedan: [{ motivo: 'fuera-de-arcli', ruta: outside }],
+    });
+    expect(certificate()).toBe(false);
+    expect(existsSync(outside)).toBe(true);
+    expect(existsSync(inFolder('datos', ANA, 'config.json'))).toBe(true);
+    expect(await jsonOf()).toMatchObject({ conDatosGuardados: [], emisores: [{ cuit: ANA }] });
+  });
+
+  it.each(['produccion', 'testing'] as const)(
+    'con un pendiente en %s no borra nada, ni pregunta',
+    async (environment) => {
+      await run('emisores', 'usar', 'estudio');
+      await sent(invoice(), { environment });
+
+      const { sugerencia } = await failsWith(/comprobante pendiente/, 'eliminar', ANA, '--con-datos');
+
+      expect(sugerencia).toContain(`arcli pendientes --emisor ${ANA} --${environment}`);
+      expect(await jsonOf()).toMatchObject({ emisores: [{ cuit: ANA }, { cuit: ESTUDIO }] });
+      inTerminal();
+      expect(seen(await run('emisores', 'eliminar', ANA, '--con-datos'))).toContain('comprobante pendiente');
+      expect(askTextStep).not.toHaveBeenCalled();
+      expect(rows(environment)).toHaveLength(1);
+    },
+  );
+
+  describe('en una terminal', () => {
+    beforeEach(() => {
+      inTerminal();
+      vi.mocked(chooseOne).mockReset();
+      vi.mocked(askTextStep).mockReset();
+    });
+
+    it('pregunta; borrar todo muestra qué se pierde y pide el CUIT', async () => {
+      vi.mocked(chooseOne).mockResolvedValue('con-datos');
+      vi.mocked(askTextStep).mockResolvedValue('30-70996581-2');
+
+      const result = seen(await run('emisores', 'eliminar', 'estudio'));
+
+      expect(result).toMatch(/Se borran para siempre.*Certificados: 1.*Lo que emitiste sigue en ARCA/);
+      expect(result).toContain('Se eliminó estudio');
+      expect(certificate()).toBe(false);
+
+      const { validate } = vi.mocked(askTextStep).mock.calls[0]?.[1] ?? {};
+
+      expect(validate?.('30-70996581-2')).toBe(true);
+      expect([validate?.('estudio'), validate?.('si'), validate?.(ANA)]).not.toContain(true);
+    });
+
+    it('conservar está marcado, y no pide nada más', async () => {
+      vi.mocked(chooseOne).mockResolvedValue('conservar');
+      await run('emisores', 'eliminar', 'estudio');
+
+      expect(vi.mocked(chooseOne).mock.calls[0]?.[2]).toBe('conservar');
+      expect(askTextStep).not.toHaveBeenCalled();
+      expect(certificate()).toBe(true);
+    });
+
+    it.each([
+      ['al elegir', 'cancelar'],
+      ['al escribir el CUIT', 'con-datos'],
+    ])('si se arrepiente %s, no cambia nada', async (_when, choice) => {
+      vi.mocked(chooseOne).mockResolvedValue(choice);
+      vi.mocked(askTextStep).mockResolvedValue(BACK);
+
+      const before = root();
+
+      expect(seen(await run('emisores', 'eliminar', 'estudio'))).toContain('No se eliminó nada');
+      expect(root()).toEqual(before);
+      expect(certificate()).toBe(true);
+    });
+
+    it('si mientras escribe el CUIT entra un pendiente, no borra nada', async () => {
+      await run('emisores', 'usar', 'estudio');
+      vi.mocked(askTextStep).mockImplementation(async () => {
+        await sent(invoice());
+
+        return ANA;
+      });
+
+      expect(seen(await run('emisores', 'eliminar', ANA, '--con-datos'))).toContain('comprobante pendiente');
+      expect(await queue().list()).toHaveLength(1);
+      expect(root().emisores).toHaveLength(2);
+    });
+  });
+});

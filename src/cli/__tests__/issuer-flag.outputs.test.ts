@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { setCommandIssuer } from '../../lib/shell/issuer-flag';
+import { EXPORT_VOUCHER_KINDS } from '../../modules/catalog/export-kinds';
+import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
+import { copyToClipboard } from '../../services/clipboard/clipboard';
+import { commandPanel, noticePanel, renderJson, stripAnsi } from '../../ui';
+import { copyCommandKey } from '../interactive/copy-command-key';
+import { answer } from '../mcp/mcp-answer';
+
+/** Por dónde sale un comando para copiar: la pantalla, el portapapeles, el JSON y las respuestas de `arcli mcp`. */
+vi.mock('../../services/clipboard/clipboard', () => ({ copyToClipboard: vi.fn(() => true) }));
+
+const CUIT = '30709965812';
+const KINDS = [...Object.values(VOUCHER_KIND_MAP), ...EXPORT_VOUCHER_KINDS].map(({ shortcut }) => shortcut);
+const COMMANDS = [...KINDS, 'pendientes reintentar', 'pdf generar', 'email enviar', 'clientes ver'];
+
+const OUTPUTS: ReadonlyArray<readonly [string, (command: string) => string]> = [
+  ['la pantalla de "Esto equivale a:"', (command) => stripAnsi(commandPanel('Esto equivale a:', command))],
+  ['un aviso', (command) => stripAnsi(noticePanel(`\`${command}\``, 'muted')).replace(/\s+/g, ' ')],
+  [
+    'el portapapeles',
+    (command) => {
+      copyCommandKey(() => command).run();
+
+      return vi.mocked(copyToClipboard).mock.lastCall?.[0] ?? '';
+    },
+  ],
+  ['el JSON', (command) => renderJson({ comando: command })],
+  ['una sugerencia en JSON', (command) => renderJson({ sugerencia: `Corré \`${command}\`.` })],
+  ['la respuesta a un programa de IA', (command) => answer({ comando: command }).content[0]?.text ?? ''],
+];
+
+afterEach(() => setCommandIssuer(() => undefined));
+
+describe.each(OUTPUTS)('%s', (_name, show) => {
+  it.each(COMMANDS)('arcli %s', (name) => {
+    const [command = '', ...rest] = `${name} 7`.split(' ');
+
+    expect(show(`arcli ${name} 7`)).toContain(`arcli ${name} 7`);
+    setCommandIssuer(() => CUIT);
+    expect(show(`arcli ${name} 7`)).toContain(['arcli', command, '--emisor', CUIT, ...rest].join(' '));
+  });
+});

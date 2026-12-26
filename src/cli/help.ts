@@ -15,6 +15,7 @@ export {
   createFceObligationHelp,
   createFceStatusHelp,
   createImportVouchersHelp,
+  createIssuersHelp,
   createLocalDataHelp,
   createMcpHelp,
   createMonotributoHelp,

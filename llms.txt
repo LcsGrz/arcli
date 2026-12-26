@@ -879,6 +879,18 @@ tabla guardada o la incluida: lo dicen `fuente` y `avisos`. `tuCategoria` es la 
 
 `{vigenteDesde, fuente: "arca"|"guardada"|"incluida", consultadaEl, url, tuCategoria, categorias: [{categoria, ingresosBrutosHasta, superficieHastaM2, energiaHastaKwh, alquileresHasta, precioUnitarioMaximo, impuestoIntegrado: {servicios, ventas}, aporteSipa, obraSocial, cuotaMensual: {servicios, ventas}}], avisos}`
 
+### `arcli emisores` | `emisores agregar <cuit> [--alias <alias>]` | `emisores usar <emisor>` | `emisores ver [emisor]` | `emisores eliminar <emisor>`
+
+Los CUIT con los que se factura. No consulta ARCA. `<emisor>` es el alias o el CUIT. `arcli emisores --json`:
+`{conDatosGuardados: [cuit], emisores: [{alias, cuit, enUso, razonSocial}], avisos?}`. `usar` cambia el que está en uso para
+todas las terminales: para un solo comando, mejor `--emisor`. `ver` y `agregar` dan `{alias, cuit, enUso, razonSocial, datos,
+entorno, faltaCargar: [{comando, dato}], puntoVenta}`; `agregar` suma `datosRecuperados`.
+
+- `eliminar` con `--json` o sin terminal pide `--conservar-datos` (sale de la lista y no se borra nada; `agregar` lo recupera) o
+  `--con-datos` (borra sus comprobantes, clientes, ítems, certificados y claves; no se puede deshacer y pide el CUIT, no el
+  alias). `--con-datos`, solo si la persona lo pidió con esas palabras. Con pendientes sin resolver, o si es el que está en uso,
+  `INPUT_VALIDATION_ERROR` y no se toca nada. Da `{alias, cuit, datos: "conservados"|"eliminados", eliminado, quedan: [{motivo, ruta}]}`.
+
 ### `arcli temas` | `temas probar <tema>` | `temas usar <tema>`
 
 Colores de la salida para quien la mira; no cambia datos ni `--json`. `arcli temas --json`: `{enUso, temas: [{nombre, fondo,
@@ -1085,7 +1097,7 @@ arcli config eliminar cuenta [nombre|CBU]
 - Con varios CUIT en la misma instalación, `--emisor <alias|CUIT>` o `ARCLI_EMISOR` eligen con cuál trabajar en esa
   ejecución; sin ninguno, el que está en uso. Uno que no está es `INPUT_VALIDATION_ERROR`. `--cuit` es siempre el del
   receptor y, en `constatar`, `--emisor` es quien emitió el comprobante: ahí el propio va antes del comando
-  (`arcli --emisor estudio constatar …`). Todavía no hay un comando para sumar un CUIT.
+  (`arcli --emisor estudio constatar …`). Los CUIT se suman con `arcli emisores agregar`.
 - A menos de 30 días de vencer un certificado, cada comando que va a ARCA avisa en stderr y la facturación lo suma a `avisos`.
 - Lo guardado está en `datos/<CUIT>/`, en la carpeta de la config.
 

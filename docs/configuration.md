@@ -36,7 +36,17 @@ En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `t
 
 ## Varios CUIT
 
-ARCLI puede tener la config de más de un CUIT en la misma instalación. Con uno solo no hay nada distinto: todo está en el `config.json`. Por ahora no hay un comando para sumar otro; hasta que esté, para trabajar con dos CUIT usá una carpeta para cada uno con [`ARCLI_CONFIG_DIR`](#variables-de-entorno).
+ARCLI puede tener la config de más de un CUIT en la misma instalación. Con uno solo no hay nada distinto: todo está en el `config.json`.
+
+```bash
+arcli emisores                                  # los que tenés y cuál está en uso
+arcli emisores agregar 30709965812 --alias estudio
+arcli emisores ver estudio                      # qué tiene guardado y qué le falta para facturar
+arcli emisores usar estudio                     # desde ahora facturás con ese
+arcli emisores eliminar estudio                 # pregunta si conservar sus datos
+```
+
+Cada CUIT necesita su propio certificado y su punto de venta: `agregar` dice qué falta y con qué comando se carga. El alias es optativo y sirve para no escribir el CUIT.
 
 Con varios, la config se reparte:
 
@@ -56,6 +66,29 @@ Con varios, la config se reparte:
 Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen hasta el final con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso.
 
 **Al sumar el segundo**, ARCLI copia el `config.json` como estaba a `config.antes-de-varios-cuit.json`, al lado, y después lo separa. Es todo o nada: si se corta, queda el `config.json` de antes.
+
+Con más de un CUIT, los comandos que ARCLI te muestra para copiar llevan `--emisor` con el suyo, así hacen lo mismo aunque después cambie el que está en uso.
+
+### Eliminar un CUIT
+
+`arcli emisores eliminar <alias|CUIT>` pregunta qué hacer con sus datos. Sin terminal o con `--json` hay que decirlo con un flag. El que está en uso no se elimina: primero elegí otro con `arcli emisores usar`.
+
+- **Conservarlos** (`--conservar-datos`): sale de la lista y no se borra ningún archivo. Con `arcli emisores agregar <CUIT>` vuelve con su configuración, sus certificados y todo lo guardado; el alias se elige de nuevo.
+- **Borrarlos** (`--con-datos`): muestra cuánto se pierde y pide escribir el CUIT; sin terminal o con `--json`, el comando tiene que llevar el CUIT y no el alias. No se puede deshacer. Si hay un comprobante pendiente sin resolver, en testing o en producción, no se borra nada.
+
+| Se borra con `--con-datos`                                                                                             | No se borra                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Su configuración y la contraseña del email (`datos/<CUIT>/`)                                                           | Lo emitido, que sigue en ARCA, y los PDF                                                                                          |
+| Comprobantes emitidos y recibidos, pendientes ya resueltos, clientes e ítems, con sus copias diarias (`datos/<CUIT>/`) | Certificados, claves y contraseñas que estén fuera de la carpeta de ARCLI: el comando los nombra                                  |
+| Sus certificados y claves (`certificados/<CUIT>/`)                                                                     | Enlaces a otra carpeta, archivos que ARCLI no reconoce y los que también usa otro de tus CUIT: el comando los nombra              |
+|                                                                                                                        | La copia `config.antes-de-varios-cuit.json`, que el comando nombra si era de ese CUIT                                             |
+|                                                                                                                        | El ticket de acceso a ARCA, que vence solo a las 12 horas, su categoría en `monotributo.json` y los archivos vacíos `.turno-*.db` |
+
+Si se corta mientras borra, el CUIT ya no está en la lista y `arcli emisores` dice que quedan datos: `arcli emisores eliminar <CUIT> --con-datos` termina de borrarlos.
+
+Si te queda uno solo, la config sigue repartida en los dos archivos y todo se ve como con un solo CUIT.
+
+### Volver a una versión anterior
 
 **Si volvés a una versión anterior** con varios CUIT, esa versión no encuentra el CUIT ni los certificados: el `config.json` ya no los tiene. No se pierde nada de `datos/` ni de `certificados/`. Para seguir con el CUIT de antes, guardá aparte el `config.json` y poné en su lugar la copia `config.antes-de-varios-cuit.json`; para volver a la versión nueva, devolvé el que guardaste. Lo que la versión anterior guarde en el `config.json` no pasa a la config de ningún CUIT. Con una anterior a la 2.8.0, alcanza con abrirla para que se borre la lista de CUIT: guardá el `config.json` antes.
 

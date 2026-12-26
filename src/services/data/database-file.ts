@@ -521,6 +521,8 @@ export async function openOrCreateDatabase(
       ensureFolders(spec);
       await withLockOf(driver, spec, async () => {
         if (!databaseExists(spec.file)) {
+          // De nuevo: mientras esperaba el turno, otro ARCLI pudo eliminar ese CUIT con sus carpetas.
+          ensureFolders(spec);
           await whenMissing();
         }
       });

@@ -1,0 +1,301 @@
+import { formatCuit } from '../../lib/identity/format-cuit';
+import { tildePath } from '../../lib/paths/mask-path';
+import {
+  attentionNoticesPanel,
+  attentionPanel,
+  formatTableRows,
+  listingPanel,
+  noticePanel,
+  sheetPanel,
+  tipPanel,
+} from '../../ui/components';
+import { markRow, panelContentWidth, renderKeyValueSections, uiSymbol } from '../../ui/primitives';
+
+import { type ArcliConfig, type ArcliEnvironment, formatEnvironmentLabel } from './config.schemas';
+import type { IssuerSavedData, MissingSetting } from './issuer-summary';
+import { type Issuer, issuerLabel } from './issuers';
+import type { LeftFile } from './remove-issuer';
+
+/** Un CUIT configurado, para la lista. */
+export interface ListedIssuer extends Issuer {
+  readonly inUse: boolean;
+  readonly name?: string;
+}
+
+/** Con cuál trabaja esta terminal, si `ARCLI_EMISOR` no es el que está en uso. */
+export const terminalIssuerNotice = (value: string): string =>
+  `En esta terminal la variable \`ARCLI_EMISOR\` elige "${value}": los comandos van con ese, no con el que está en uso. Para que no elija, borrala.`;
+
+interface IssuerJson {
+  readonly alias: string | null;
+  readonly cuit: string;
+  readonly enUso: boolean;
+  readonly razonSocial: string | null;
+}
+
+interface NoticesJson {
+  readonly avisos?: readonly string[];
+}
+
+interface IssuersJson extends NoticesJson {
+  readonly conDatosGuardados: readonly string[];
+  readonly emisores: readonly IssuerJson[];
+}
+
+interface IssuerDetailJson extends IssuerJson {
+  readonly datos: IssuerSavedData;
+  readonly entorno: ArcliEnvironment;
+  readonly faltaCargar: readonly MissingSetting[];
+  readonly puntoVenta: number | null;
+}
+
+interface RemovedIssuerJson extends Pick<IssuerJson, 'alias' | 'cuit'> {
+  readonly datos: 'conservados' | 'eliminados';
+  readonly eliminado: IssuerSavedData | null;
+  readonly quedan: readonly LeftFile[];
+}
+
+const serializeIssuer = ({ alias, cuit, inUse, name }: ListedIssuer): IssuerJson => ({
+  alias: alias ?? null,
+  cuit,
+  enUso: inUse,
+  razonSocial: name ?? null,
+});
+
+const withNotices = (notices: readonly string[]): NoticesJson => (notices.length > 0 ? { avisos: notices } : {});
+const noticesPanels = (notices: readonly string[]) =>
+  notices.length > 0 ? [attentionNoticesPanel('Avisos', notices)] : [];
+
+export function serializeIssuers(
+  issuers: readonly ListedIssuer[],
+  kept: readonly string[],
+  notices: readonly string[],
+): IssuersJson {
+  return { conDatosGuardados: kept, emisores: issuers.map(serializeIssuer), ...withNotices(notices) };
+}
+
+export function formatIssuersAsText(
+  issuers: readonly ListedIssuer[],
+  kept: readonly string[],
+  notices: readonly string[],
+): string {
+  if (issuers.length === 0) {
+    return noticePanel(
+      'Todavía no hay ningún CUIT configurado. Cargá el tuyo con `arcli config establecer cuit <CUIT>`.',
+      'muted',
+    );
+  }
+
+  const width = panelContentWidth('wide');
+  const { header, rows } = formatTableRows(
+    ['', 'CUIT', 'Alias', 'Razón social'],
+    issuers.map(({ alias = '', cuit, inUse, name = '' }) => [
+      inUse ? uiSymbol('pointer') : '',
+      formatCuit(cuit),
+      alias,
+      name,
+    ]),
+    { shrink: 3, width },
+  );
+  const several = issuers.length > 1;
+
+  return [
+    listingPanel(
+      'Tus CUIT',
+      [header, ...rows.map((row, index) => (issuers[index]?.inUse ? markRow(row, width) : row))],
+      {
+        legend: [
+          `${uiSymbol('pointer')} el que está en uso: con el que facturás si no elegís otro.`,
+          several
+            ? 'Para cambiarlo: `arcli emisores usar <alias|CUIT>`. Para un solo comando: `--emisor <alias|CUIT>`.'
+            : 'Para sumar otro: `arcli emisores agregar <CUIT>`.',
+          ...(kept.length > 0
+            ? [
+                `Ya no están configurados, pero sus datos siguen guardados: ${kept.map(formatCuit).join(', ')}. Agregalos para recuperarlos.`,
+              ]
+            : []),
+        ],
+      },
+    ),
+    ...noticesPanels(notices),
+  ].join('\n\n');
+}
+
+/** Un CUIT con lo que tiene cargado y guardado. */
+export interface IssuerDetail {
+  readonly config: ArcliConfig;
+  readonly data: IssuerSavedData;
+  readonly issuer: ListedIssuer;
+  readonly missing: readonly MissingSetting[];
+}
+
+const MISSING_TEXTS: Readonly<Record<MissingSetting['dato'], string>> = {
+  certificado: 'El certificado de producción, para conectarse con ARCA',
+  'datos-del-pdf': 'Los datos que van en el PDF (razón social, domicilio e inicio de actividades)',
+  entorno: 'Pasar a producción cuando tengas el certificado: en testing nada es de verdad',
+  'punto-de-venta': 'El punto de venta',
+};
+
+const amount = (value: number | null) => (value === null ? 'No se pudo leer' : value === 0 ? undefined : String(value));
+
+/** Lo guardado en esta computadora; lo que está en cero no va. */
+const savedDataRows = (data: IssuerSavedData): Array<readonly [string, string | undefined]> => [
+  ['Comprobantes', amount(data.comprobantes.produccion)],
+  ['Comprobantes de testing', amount(data.comprobantes.testing)],
+  ['Recibidos', amount(data.recibidos.produccion)],
+  ['Recibidos de testing', amount(data.recibidos.testing)],
+  ['Pendientes', amount(data.pendientes.produccion)],
+  ['Pendientes de testing', amount(data.pendientes.testing)],
+  ['Clientes', amount(data.clientes)],
+  ['Ítems', amount(data.items)],
+  ['Certificados', amount(data.certificados)],
+  ['Claves privadas', amount(data.claves)],
+];
+
+function issuerSheet({ config, data, issuer }: IssuerDetail, saved: boolean): string {
+  return sheetPanel(
+    issuerLabel(issuer),
+    renderKeyValueSections(
+      [
+        [
+          ['En uso', issuer.inUse ? 'Sí' : 'No'],
+          ['Razón social', issuer.name],
+          ['Entorno', formatEnvironmentLabel(config.entornoPorDefecto)],
+          ['Punto de venta', config.puntoVentaPorDefecto],
+        ],
+        { rows: savedDataRows(data), title: 'Guardado en esta computadora' },
+      ],
+      { preset: 'standard' },
+    ),
+    saved ? { footer: 'GUARDADO', footerTone: 'success' } : undefined,
+  );
+}
+
+const missingPanels = (missing: readonly MissingSetting[]) =>
+  missing.length > 0
+    ? [
+        tipPanel(
+          'Falta para facturar',
+          missing.map(({ comando, dato }) => `${uiSymbol('bullet')} ${MISSING_TEXTS[dato]}: \`${comando}\``),
+        ),
+      ]
+    : [];
+
+export const formatIssuerAsText = (detail: IssuerDetail): string =>
+  [issuerSheet(detail, false), ...missingPanels(detail.missing)].join('\n\n');
+
+export function serializeIssuerDetail({ config, data, issuer, missing }: IssuerDetail): IssuerDetailJson {
+  return {
+    ...serializeIssuer(issuer),
+    datos: data,
+    entorno: config.entornoPorDefecto,
+    faltaCargar: missing,
+    puntoVenta: config.puntoVentaPorDefecto ?? null,
+  };
+}
+
+const RECOVERED =
+  'Ese CUIT ya había estado en esta computadora: volvieron su configuración y todo lo que tenía guardado.';
+
+export function formatAddedIssuerAsText(detail: IssuerDetail, inUse: Issuer, recovered: boolean): string {
+  const { alias, cuit } = detail.issuer;
+
+  return [
+    issuerSheet(detail, true),
+    ...(recovered ? [noticePanel(RECOVERED, 'success')] : []),
+    ...missingPanels(detail.missing),
+    noticePanel(
+      `Seguís facturando con ${issuerLabel(inUse)}. Para pasar a este: \`arcli emisores usar ${alias ?? cuit}\`.`,
+      'info',
+    ),
+  ].join('\n\n');
+}
+
+export const serializeAddedIssuer = (
+  detail: IssuerDetail,
+  recovered: boolean,
+): { readonly datosRecuperados: boolean } & IssuerDetailJson => ({
+  ...serializeIssuerDetail(detail),
+  datosRecuperados: recovered,
+});
+
+export const formatUsedIssuerAsText = (issuer: Issuer, changed: boolean, notices: readonly string[]): string =>
+  [
+    changed
+      ? noticePanel(`Ahora facturás con ${issuerLabel(issuer)}, en todas las terminales.`, 'success')
+      : noticePanel(`${issuerLabel(issuer)} ya es el que está en uso.`, 'muted'),
+    ...noticesPanels(notices),
+  ].join('\n\n');
+
+export const serializeUsedIssuer = (
+  { alias, cuit }: Issuer,
+  notices: readonly string[],
+): NoticesJson & Omit<IssuerJson, 'razonSocial'> => ({
+  alias: alias ?? null,
+  cuit,
+  enUso: true,
+  ...withNotices(notices),
+});
+
+/** Antes de borrar todo: qué se pierde, y qué no se toca. */
+export function formatIssuerRemovalAsText(issuer: Issuer, data: IssuerSavedData, left: readonly LeftFile[]): string {
+  const rows = savedDataRows(data).flatMap(([label, value]) =>
+    value === undefined ? [] : [`${uiSymbol('bullet')} ${label}: ${value.toLowerCase()}`],
+  );
+
+  return attentionPanel(`Eliminar ${formatCuit(issuer.cuit)} con sus datos`, [
+    'Se borran para siempre de esta computadora, con sus copias:',
+    '',
+    `${uiSymbol('bullet')} La configuración de ese CUIT`,
+    ...rows,
+    '',
+    'Lo que emitiste sigue en ARCA. Los PDF que guardaste no se tocan.',
+    ...(data.claves > 0 ? ['Sin la clave privada, el certificado no sirve más: hay que sacar otro en ARCA.'] : []),
+    ...(left.length > 0 ? ['', ...leftTexts(left)] : []),
+  ]);
+}
+
+const LEFT_TEXTS: Readonly<Record<LeftFile['motivo'], string>> = {
+  'copia-de-la-config': 'No se borra la copia de tu configuración de cuando tenías un solo CUIT',
+  enlace: 'No se borran los enlaces a otra carpeta ni lo que hay ahí',
+  'fuera-de-arcli': 'No se borran los certificados, claves y contraseñas que están fuera de la carpeta de ARCLI',
+  'lo-usa-otro-cuit': 'No se borra lo que también usa otro de tus CUIT',
+  'no-reconocido': 'No se borra lo que ARCLI no reconoce como suyo',
+};
+
+/** Un renglón por motivo, con sus rutas. */
+function leftTexts(left: readonly LeftFile[]): string[] {
+  return [...new Set(left.map(({ motivo }) => motivo))].flatMap((reason) => [
+    `${LEFT_TEXTS[reason]}:`,
+    ...left.filter(({ motivo }) => motivo === reason).map(({ ruta }) => `${uiSymbol('bullet')} ${tildePath(ruta)}`),
+  ]);
+}
+
+export interface RemovedIssuer {
+  /** Sin `data`, se conservaron. */
+  readonly data?: IssuerSavedData;
+  readonly issuer: Issuer;
+  readonly left: readonly LeftFile[];
+}
+
+export function formatRemovedIssuerAsText({ data, issuer, left }: RemovedIssuer): string {
+  if (!data) {
+    return noticePanel(
+      `${issuerLabel(issuer)} ya no está configurado. Sus datos siguen guardados: vuelven con \`arcli emisores agregar ${issuer.cuit}\`.`,
+      'success',
+    );
+  }
+
+  return [
+    noticePanel(`Se eliminó ${issuerLabel(issuer)} con sus datos.`, 'success'),
+    ...(left.length > 0 ? [attentionPanel('Lo que quedó', leftTexts(left))] : []),
+  ].join('\n\n');
+}
+
+export const serializeRemovedIssuer = ({ data, issuer, left }: RemovedIssuer): RemovedIssuerJson => ({
+  alias: issuer.alias ?? null,
+  cuit: issuer.cuit,
+  datos: data ? 'eliminados' : 'conservados',
+  eliminado: data ?? null,
+  quedan: left,
+});

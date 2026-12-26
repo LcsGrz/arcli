@@ -212,6 +212,33 @@ export function createVoucherCheckHelp(): string {
   ].join('\n');
 }
 
+export function createIssuersHelp(): string {
+  return [
+    '',
+    section(
+      'Cómo funciona',
+      compactList([
+        'Cada CUIT tiene su configuración, sus certificados, sus comprobantes, sus clientes y sus ítems.',
+        'El que está en uso es con el que facturás. `usar` lo cambia en todas las terminales.',
+        'Para un solo comando, `--emisor <alias|CUIT>`; para una terminal, la variable ARCLI_EMISOR.',
+        '`eliminar` pregunta si conservar los datos. Sin terminal o con --json hay que decirlo con un flag.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli emisores',
+        'arcli emisores agregar 30709965812 --alias estudio',
+        'arcli emisores ver estudio',
+        'arcli emisores usar estudio',
+        'arcli emisores eliminar estudio --conservar-datos',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createThemesHelp(): string {
   return [
     '',

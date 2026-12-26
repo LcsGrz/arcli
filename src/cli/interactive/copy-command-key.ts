@@ -1,3 +1,4 @@
+import { withIssuerFlag } from '../../lib/shell/issuer-flag';
 import { copyToClipboard } from '../../services/clipboard/clipboard';
 import { colorize, uiSymbol } from '../../ui';
 
@@ -15,5 +16,5 @@ function copyNotice(copied: boolean): string {
  * la lista que esta debajo del comando, que sigue en pantalla salga como salga.
  */
 export function copyCommandKey(command: () => string): ListSelectKey {
-  return { action: 'copiar el comando', key: 'c', run: () => copyNotice(copyToClipboard(command())) };
+  return { action: 'copiar el comando', key: 'c', run: () => copyNotice(copyToClipboard(withIssuerFlag(command()))) };
 }

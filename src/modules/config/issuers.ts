@@ -48,11 +48,19 @@ export function readIssuers(root: StoredConfig, rootPath: string): SavedIssuers 
   return { inUse: result.data.emisorEnUso, issuers: result.data.emisores };
 }
 
-/**
- * El alias como se guarda: con las reglas del de un cliente.
- *
- * @internal Lo usa `addIssuer`, que todavía no tiene comando.
- */
+/** Los configurados y cuál está en uso, también con uno solo; sin ningún CUIT, `undefined`. */
+export function configuredIssuers(root: StoredConfig, rootPath: string): SavedIssuers | undefined {
+  const saved = readIssuers(root, rootPath);
+  const only = typeof root.cuit === 'string' ? parseCuit(root.cuit) : undefined;
+
+  return saved ?? (only?.ok ? { inUse: only.value, issuers: [{ cuit: only.value }] } : undefined);
+}
+
+/** `estudio (30-70996581-2)`, o el CUIT solo. */
+export const issuerLabel = ({ alias, cuit }: Issuer): string =>
+  alias === undefined ? formatCuit(cuit) : `${alias} (${formatCuit(cuit)})`;
+
+/** El alias como se guarda: con las reglas del de un cliente. */
 export function parseIssuerAlias(raw: string): string {
   const alias = normalizeClientAlias(raw, 'un CUIT');
 
@@ -67,33 +75,35 @@ export function parseIssuerAlias(raw: string): string {
   return alias.value;
 }
 
-/** `--emisor` o `ARCLI_EMISOR` con uno que no está. */
+/** `--emisor`, `ARCLI_EMISOR` o el argumento de `arcli emisores` (`source` vacío) con uno que no está. */
 export class UnknownIssuerError extends InputValidationError {
-  public constructor(ref: string, issuers: readonly Issuer[]) {
-    const names = issuers.map(({ alias, cuit }) =>
-      alias === undefined ? formatCuit(cuit) : `${alias} (${formatCuit(cuit)})`,
-    );
+  public constructor(
+    ref: string,
+    issuers: readonly Issuer[],
+    source = 'Revisá `--emisor` o la variable `ARCLI_EMISOR`. ',
+  ) {
+    const names = issuers.map(issuerLabel);
 
     super(
       `No tenés configurado el emisor "${ref.trim()}".`,
       undefined,
       names.length === 0
         ? 'Todavía no hay ningún CUIT configurado: sacá `--emisor` (o la variable `ARCLI_EMISOR`) y cargalo con `arcli config establecer cuit <valor>`.'
-        : `Revisá \`--emisor\` o la variable \`ARCLI_EMISOR\`. ${names.length === 1 ? 'El configurado es' : 'Los configurados son'} ${names.join(', ')}.`,
+        : `${source}${names.length === 1 ? 'El configurado es' : 'Los configurados son'} ${names.join(', ')}.`,
     );
     this.name = 'UnknownIssuerError';
   }
 }
 
 /** El de `<alias|CUIT>`: el CUIT, con guiones o sin ellos. */
-export function findIssuer(issuers: readonly Issuer[], ref: string): Issuer {
+export function findIssuer(issuers: readonly Issuer[], ref: string, source?: string): Issuer {
   const { kind, value } = parseClientRef(ref);
   const found = issuers.find((issuer) =>
     kind === 'document' ? issuer.cuit === value : issuer.alias !== undefined && issuer.alias === value,
   );
 
   if (!found) {
-    throw new UnknownIssuerError(ref, issuers);
+    throw new UnknownIssuerError(ref, issuers, source);
   }
 
   return found;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { ErrorCode } from '../../lib/errors/error-codes';
+import { issuerFlagReplacer } from '../../lib/shell/issuer-flag';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import type { ScriptResult } from '../../services/process/run-node-script';
 
@@ -14,7 +15,7 @@ export type McpAnswer = {
 };
 
 export const answer = (data: object, isError?: true): McpAnswer => ({
-  content: [{ text: JSON.stringify(data), type: 'text' }],
+  content: [{ text: JSON.stringify(data, issuerFlagReplacer), type: 'text' }],
   ...(isError ? { isError } : {}),
 });
 
