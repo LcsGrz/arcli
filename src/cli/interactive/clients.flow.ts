@@ -33,7 +33,7 @@ import { runInvoiceFlow } from './invoice.flow';
 import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { chooseStep, isPromptCancellation } from './prompts';
-import { isUnreadableClients, writeUnreadableClients } from './saved-clients';
+import { isUnreadableClients, withReadableBase, writeUnreadableClients } from './saved-clients';
 import { browseSavedList, runOptionMenu } from './saved-list-menu';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import type { ClientPreset } from './steps/client-add';
@@ -45,8 +45,8 @@ import type { ClientPreset } from './steps/client-add';
  * `clientes editar`.
  */
 
-/** Lo que dice el aviso de la base que no se puede leer, después del motivo. */
-const MENU_UNAVAILABLE = 'no se pueden ver ni guardar clientes';
+/** Lo que hace `withReadableBase` en este menú si la base no se puede leer. */
+const UNREADABLE = { otherwise: 'seguir', then: 'no se pueden ver ni guardar clientes' } as const;
 
 /**
  * Una opción que emite, abierta desde un menú que no emite: cancelarla (Ctrl+C) dice que no se emitió nada y vuelve al
@@ -63,24 +63,6 @@ export async function runEmissionFromMenu(run: () => Promise<Back | undefined | 
     writeTerminalOutput(noticePanel(CANCELLED_NOTICE, 'muted'));
 
     return undefined;
-  }
-}
-
-/**
- * Corre `run` con la base; si no se puede leer, lo avisa (una vez por intento) y sigue en el menú: el asistente no se
- * corta.
- */
-async function withReadableBase(run: () => Promise<ClientsOutcome>): Promise<ClientsOutcome> {
-  try {
-    return await run();
-  } catch (error) {
-    if (!isUnreadableClients(error)) {
-      throw error;
-    }
-
-    writeUnreadableClients(error, MENU_UNAVAILABLE);
-
-    return 'seguir';
   }
 }
 
@@ -292,7 +274,10 @@ export async function savedClientByCuit(
 
 /** "Guardarlo como cliente" de "Datos de un CUIT": lo que trajo el padrón, sin otra consulta. */
 export function saveQueriedClient(context: ClientsContext, preset: ClientPreset): Promise<ClientsOutcome> {
-  return withReadableBase(() => addClientFlow(context, (client) => editSavedClient(context, client), preset));
+  return withReadableBase<ClientsOutcome>(
+    () => addClientFlow(context, (client) => editSavedClient(context, client), preset),
+    UNREADABLE,
+  );
 }
 
 type ClientsOption = 'agregar' | 'buscar' | 'desde-comprobantes';
@@ -344,6 +329,7 @@ export async function runClientsMenu(
         'clientes-desde-comprobantes',
       ),
     ],
-    async (option) => (await withReadableBase(() => runClientsOption(context, option))) === 'menu',
+    async (option) =>
+      (await withReadableBase<ClientsOutcome>(() => runClientsOption(context, option), UNREADABLE)) === 'menu',
   );
 }

@@ -27,14 +27,22 @@ export const billingItemsSum = (items: readonly BillingItem[]): number => sumIte
 const unitTyped = (unit: number | string | undefined): string | undefined =>
   unit === undefined ? undefined : String(unit);
 
-/** Una de las comunes u otra escrita. Enter deja la que tenía el ítem o "unidad". */
-async function askUnit({ typed }: ItemPartQuestion): Promise<Back | true> {
-  const unit = await chooseOrTypeStep<string>('Unidad:', BILLING_UNIT_CHOICES, {
+/** La pregunta de la unidad: una de las comunes u otra escrita. Con Enter, `previous` o "unidad". */
+export function askItemUnit(
+  previous: string | undefined,
+  validate: (unit: string) => string | true,
+): Promise<Back | string> {
+  return chooseOrTypeStep<string>('Unidad:', BILLING_UNIT_CHOICES, {
     help: 'Elegí una o escribí otra, por ejemplo "sesión".',
     parse: (text) => text,
-    previous: unitTyped(typed.unit),
-    validate: billingItemUnitProblem(typed.description ?? ''),
+    previous,
+    validate,
   });
+}
+
+/** La unidad de un ítem del comprobante. Enter deja la que tenía el ítem o "unidad". */
+async function askUnit({ typed }: ItemPartQuestion): Promise<Back | true> {
+  const unit = await askItemUnit(unitTyped(typed.unit), billingItemUnitProblem(typed.description ?? ''));
 
   if (unit === BACK) {
     return BACK;

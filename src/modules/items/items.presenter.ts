@@ -90,7 +90,7 @@ export const serializeItemPrices = (
 });
 
 /** `$ 15.000`, o `$ 1.200 por kg` si no va por unidad. */
-const formatItemPrice = ({ moneda, precio, unidad }: ItemData): string =>
+export const formatItemPrice = ({ moneda, precio, unidad }: ItemData): string =>
   `${formatMoneyLabel(precio, moneda)}${unidad === DEFAULT_UNIT ? '' : ` por ${unidad}`}`;
 
 const countOf = (count: number) => (count === 1 ? '1 ítem' : `${count} ítems`);
@@ -142,18 +142,23 @@ export function formatItemAsText(item: StoredItem, { saved = false }: { readonly
   );
 }
 
+/** Qué pasa al eliminar. */
+export const formatItemRemovalNotice = ({ descripcion }: StoredItem): string =>
+  attentionPanel('Eliminar ítem', `Se elimina ${descripcion} de esta computadora. ${SAVED_REMOVAL_NOTE}`);
+
 /** Antes de eliminar (la pregunta la hace quien llama): la ficha y qué pasa. */
 export const formatItemRemovalAsText = (item: StoredItem): string =>
-  [
-    formatItemAsText(item),
-    attentionPanel('Eliminar ítem', `Se elimina ${item.descripcion} de esta computadora. ${SAVED_REMOVAL_NOTE}`),
-  ].join('\n\n');
+  [formatItemAsText(item), formatItemRemovalNotice(item)].join('\n\n');
 
 export const formatItemRemovedText = ({ descripcion }: StoredItem): string =>
   noticePanel(`Se eliminó ${descripcion}.`, 'success');
 
 /** Los que quedan igual por ser de otra moneda; ninguno, nada. */
-function otherCurrenciesNote(otherCurrencies: ItemPricesPlan['otherCurrencies']): string[] {
+function otherCurrenciesNote(
+  otherCurrencies: ItemPricesPlan['otherCurrencies'],
+  /** Cómo cambiar las otras; el asistente no lo dice: ahí se eligen. */
+  howToChoose = ' La moneda se elige con `--moneda`.',
+): string[] {
   if (otherCurrencies.length === 0) {
     return [];
   }
@@ -161,9 +166,7 @@ function otherCurrenciesNote(otherCurrencies: ItemPricesPlan['otherCurrencies'])
   const total = otherCurrencies.reduce((sum, { count }) => sum + count, 0);
   const listed = joinWithAnd(otherCurrencies.map(({ count, currency }) => `${count} en ${currency}`));
 
-  return [
-    `${total === 1 ? 'No cambia' : 'No cambian'} ${countOf(total)} de otra moneda (${listed}). La moneda se elige con \`--moneda\`.`,
-  ];
+  return [`${total === 1 ? 'No cambia' : 'No cambian'} ${countOf(total)} de otra moneda (${listed}).${howToChoose}`];
 }
 
 /** Cada ítem con el precio de antes y el nuevo. La descripción se recorta si no entra. */
@@ -189,8 +192,11 @@ function pricesTitle({ direction, percentage }: ItemPricesPlan): string {
 }
 
 /** Antes de cambiar los precios (la pregunta la hace quien llama). */
-export function formatItemPricesPlanAsText(plan: ItemPricesPlan): string {
-  const notes = [...otherCurrenciesNote(plan.otherCurrencies), 'Lo emitido no cambia.'];
+export function formatItemPricesPlanAsText(
+  plan: ItemPricesPlan,
+  { howToChoose }: { readonly howToChoose?: string } = {},
+): string {
+  const notes = [...otherCurrenciesNote(plan.otherCurrencies, howToChoose), 'Lo emitido no cambia.'];
 
   return attentionPanel(pricesTitle(plan), [...priceTable(plan.changes), '', ...notes]);
 }
