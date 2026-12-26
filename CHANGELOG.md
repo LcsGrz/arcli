@@ -15,6 +15,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 > - Con varios números seguidos sin guardar, el `comando` de `faltantes` en `comprobantes --json` y el de `huecos` en `VAT_BOOK_INCOMPLETE` puede ser `arcli comprobantes importar emitidos.csv`: ese archivo se baja de ARCA.
 > - La vista previa y la emisión pueden sumar un aviso en `avisos` si pasás el tope del monotributo. No cambia el código de salida.
 > - Si pegás una clave privada donde va su ruta, `detalles` de `CONFIGURATION_ERROR` sale en `null`.
+> - Un `--item` que empieza con `@` busca un ítem guardado; antes era una descripción. Para escribirla igual, dejá el código vacío: `"|@texto|1|100|unidad"`.
 >
 > Los demás comandos, flags, claves de config y campos de `--json` no cambian.
 
@@ -38,6 +39,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Facturas:** desde Claude, con `arcli mcp`, ves los comprobantes pendientes y resolvés uno; antes de emitirlo lo confirmás (#599).
 - **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604, #613).
 - **Asistente:** cargá ítems con cantidad y precio en A, B y C con Tab en "Monto total:", o dictáselos a tu IA (#609).
+- **Datos locales:** `arcli items` guarda lo que vendés siempre, con su precio, y aumenta o reduce todos juntos en un porcentaje (#617).
+- **Facturas:** facturá con un ítem guardado: `--item "@remera|2"`, en todos los comprobantes y en `--cargar` (#619).
+- **Asistente:** al cargar un comprobante elegís un ítem guardado y ponés solo la cantidad; con G guardás uno que escribiste (#623).
+- **Asistente:** menú Ítems para buscar, agregar, editar y eliminar tus ítems guardados, y aumentar o reducir sus precios (#620).
+- **Facturas:** desde Claude, con `arcli mcp`, usás tus ítems guardados y, con tu confirmación, los agregás, editás o les cambiás el precio (#621).
+- **Facturas:** el asistente pregunta la unidad de cada ítem en A, B y C, y la factura E acepta `kg`, `hora` y otras comunes (#616).
+- **FCE:** `arcli fce-estado` muestra si aceptaron o rechazaron las que emitiste y, con `--recibidas`, las que tenés para contestar (#622).
+- **Facturas:** `--pasaporte <numero>` identifica a un extranjero sin CUIT ni DNI en facturas, notas y recibos B y C (#624).
 - **Facturas:** `emisor.facturaA` dice qué A emitís: común, con pago en CBU informada o sujeta a retención (51 a 54), con su leyenda en el PDF (#597, #608).
 - **Consultas:** `consultar`, `ultimos`, `pdf generar` y `email enviar` aceptan el código de ARCA en lugar del atajo: `arcli consultar 51 5` (#608).
 - **Docs:** skill para que tu programa de IA use ARCLI sin que sepas los comandos y te acompañe en la página de ARCA (#595).
@@ -74,6 +83,20 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **Ítems desde el asistente y la conexión con IA.** En "Monto total:", Tab pasa a cargar ítems con el editor de la E; el total es la suma. Sirve en facturas, FCE, recibos, notas, "Repetir" y "Cargar un archivo"; "Repetir" y las notas copian los guardados. `arcli mcp` recibe `items` y el cuadro muestra cada uno antes de confirmar.
 
+**Ítems guardados.** `arcli items agregar "Remera lisa" --precio 15000 --alias remera` guarda un ítem con su precio final, su unidad y su moneda. `arcli items aumentar "8,3" --redondear 100` y `arcli items reducir` cambian todos los que están en pesos, o los que nombres: ves el precio de antes y el nuevo, confirmás y se guardan todos o ninguno. Quedan en la misma base que tus clientes, con sus mismas copias. Lo ya emitido no cambia. Ver [Ítems guardados](docs/items.md).
+
+**Facturar con ítems guardados.** `--item "@remera|2"` completa la descripción, el código, el precio y la unidad; con `"@remera|2|18000"` va otro precio solo en ese comprobante. En `--cargar`, `{ "item": "remera", "cantidad": 2 }`. El precio guardado no se convierte: en otra moneda es un error.
+
+**Ítems guardados en el asistente.** Con ítems guardados en la moneda del comprobante, cada ítem empieza en una lista con búsqueda y de uno guardado solo se pregunta la cantidad; "Otro ítem" sigue como antes. En el editor de ítems, G marca una fila y Enter la guarda, sin preguntar nada; si ya tenés uno igual, avisa y no crea otro. Un precio guardado en otra moneda no se puede confirmar hasta escribirlo. Sin ítems guardados, las preguntas son las de antes.
+
+**Ítems guardados desde la IA.** Un renglón puede ser `{ "item": "remera", "cantidad": 2 }`, con `precioUnitario` opcional. El cuadro muestra cada renglón con su precio, y se emite con ese. Si un precio cambia mientras confirmás, no se emite ni se guarda nada y se pide de nuevo. Eliminar un ítem se hace solo desde ARCLI.
+
+**La unidad de cada ítem.** Antes el asistente de A, B, C, FCE, recibos y notas no la preguntaba; ahora va después de la cantidad y con Enter queda "unidad". En el PDF y el resumen, una unidad común concuerda con la cantidad ("1 hora", "2 horas"). En la E, `--item` y `items` de `--cargar` aceptan los nombres comunes; `hora` va como 98 (otras unidades), con un aviso. Lo que ARCA recibe en A, B y C no cambia.
+
+**Estado de las FCE.** `arcli fce-estado` consulta el Registro de FCE: cada comprobante con su estado, desde cuándo y hasta qué día se puede contestar. También está en Consultas del asistente. Con `--recibidas`, las que te hicieron, primero las que vencen antes. Se filtra con `--desde`, `--hasta`, `--estado` y `--cuit`; sin fechas, los últimos 90 días. `--json` trae `comprobantes`, `filtros`, `periodo` y `recibidas`; si ARCA no puede contestar, el código es `FCE_STATUS_ERROR`. Necesita `wsfecred` autorizado y solo consulta: aceptar o rechazar sigue en la web de ARCA.
+
+**Pasaporte.** Antes el receptor iba con CUIT, CUIL, DNI o como consumidor final. Ahora también con `--pasaporte 123456`, en el asistente o, en `--cargar`, con `"tipoDocumento": "pasaporte"` y `"numeroDocumento": 123456`. Son de 1 a 11 dígitos: ARCA no recibe letras, y con ellas ARCLI frena antes de llamarla y muestra cómo quedaría. En A y FCE sigue siendo solo CUIT. Una B con pasaporte y sin `--receptor-nombre` avisa antes de emitir, porque sin el nombre no se arma el Libro IVA de ese mes; el asistente lo pregunta. Un receptor con pasaporte todavía no se guarda como cliente.
+
 **Qué factura A emitís.** La RG 5762/2025 separa las A en tres. `emisor.facturaA` puede ser `comun` (por defecto), `cbu-informada` (el código de siempre y la leyenda "PAGO EN CBU INFORMADA" en el PDF) o `sujeta-a-retencion` (códigos 51 a 54 y la leyenda "OPERACIÓN SUJETA A RETENCIÓN"). Se cambia con `arcli config establecer emisor.facturaA sujeta-a-retencion`. ARCLI no puede saber cuál te corresponde, porque ARCA no lo informa. Una nota sobre un comprobante sale según ese comprobante, y lo ya emitido se consulta y se reintenta con el código con que salió. Si existen una A común y una sujeta a retención con el mismo número, ARCLI pide el código.
 
 **Skill de ARCLI.** `skills/arcli` entiende pedidos como cuánto facturaste o cuánto te queda del tope, lleva paso a paso la importación de Mis Comprobantes y el certificado, y trae un mensaje para tu contador. Se copia del repo; no viene en el paquete de npm.
@@ -102,6 +125,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Consultas:** si faltan varios números seguidos que ningún comando trae juntos, `arcli comprobantes` y el Libro IVA mandan a importarlos y dicen cuáles (#580).
 - **Config:** cambiarla a la vez desde la terminal y desde `arcli mcp` ya no pierde ninguno de los dos cambios (#606).
+- **Factura E:** la de servicios ya no se rechaza (error 2053) cuando ARCA publica tarde la cotización del día anterior (#618).
 
 <details><summary>Detalle</summary>
 
