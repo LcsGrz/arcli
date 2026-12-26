@@ -12,6 +12,7 @@ import {
   isInQueue,
   newPending,
   oldestFirst,
+  scheduledOf,
 } from '../modules/pending/pending-transitions';
 
 /**
@@ -53,6 +54,7 @@ export function memoryPendingStore(clock: Clock): PendingStore {
     findAlike: async (keys) => structuredClone(findAlike([...rows.values()], keys, clock.now())),
     findByStart: async (start) => readAll().filter(({ id }) => id.startsWith(start)),
     list: async () => readAll().filter(isInQueue).sort(oldestFirst),
+    listScheduled: async () => structuredClone(scheduledOf([...rows.values()], clock.now())),
     record: async (ref, event) => saveIfDone(await decide(ref, event)),
     take: async (ref, solicitud) => saveIfDone(decideTake(rows.get(ref.id), ref, solicitud, clock.now())),
   };

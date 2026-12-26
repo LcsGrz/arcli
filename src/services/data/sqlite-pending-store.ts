@@ -22,6 +22,7 @@ import {
   isInQueue,
   newPending,
   oldestFirst,
+  scheduledOf,
 } from '../../modules/pending/pending-transitions';
 import type { LocalDataRecovery } from '../../modules/vouchers/voucher-record-store';
 
@@ -249,6 +250,8 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
         .filter(isInQueue)
         .sort(oldestFirst);
     },
+
+    listScheduled: async () => scheduledOf((await read(readOpenPendings)) ?? [], options.clock.now()),
 
     async record(ref, event) {
       validatePendingEvent(event);

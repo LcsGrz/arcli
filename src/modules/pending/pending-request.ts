@@ -83,13 +83,25 @@ export const typeToSend = ({ tipo }: Pick<StoredPending, 'tipo'>, request: SaleR
 /** Los campos que cambian al mandar la misma venta con otro número: no entran en la huella. */
 const NUMBER_FIELDS = new Set(['CbteDesde', 'CbteHasta', 'Cbte_nro', 'Id']);
 
-function fingerprint(request: PendingRequest): string {
+function fingerprint(request: SaleRequest, ignored: ReadonlySet<string> = NUMBER_FIELDS): string {
   const content = Object.entries(request)
-    .filter(([key]) => !NUMBER_FIELDS.has(key))
+    .filter(([key]) => !ignored.has(key))
     .sort(([a], [b]) => (a < b ? -1 : 1));
 
   return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
+
+/** Lo que puede cambiar entre que se programa y sale: el número, la fecha y el vencimiento, que no puede quedar antes. */
+const FIELDS_OF_THE_DAY = [...NUMBER_FIELDS, 'CbteFch', 'FchVtoPago', 'Fecha_cbte', 'Fecha_pago'];
+/** Y los importes, con el precio de un ítem guardado. */
+const AMOUNT_FIELDS = [
+  ...['ImpIVA', 'ImpNeto', 'ImpOpEx', 'ImpTotConc', 'ImpTotal', 'ImpTrib', 'Iva'],
+  ...['Imp_total', 'Items'],
+];
+
+/** La huella de lo que se mostró al programarlo: si ese día da otra, no es lo que se aprobó. */
+export const scheduledFingerprint = (request: SaleRequest, hasPricesOfTheDay: boolean): string =>
+  fingerprint(request, new Set([...FIELDS_OF_THE_DAY, ...(hasPricesOfTheDay ? AMOUNT_FIELDS : [])]));
 
 /**
  * Los datos de la solicitud, sin credenciales (`withoutCredentials`: el tipo no las admite, pero un objeto de más puede

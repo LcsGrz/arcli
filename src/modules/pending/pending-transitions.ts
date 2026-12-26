@@ -49,7 +49,18 @@ export function asRead(pending: StoredPending, now: Date): StoredPending {
 }
 
 /** Si se ve en la cola, ya leído con `asRead`. */
-export const isInQueue = (pending: StoredPending) => !isClosed(pending) && pending.estado !== 'enviando';
+export const isInQueue = ({ estado }: StoredPending) =>
+  estado === 'a-revisar' || estado === 'sin-confirmar' || estado === 'sin-enviar';
+
+/** Los programados sin cerrar (`PendingStore.listScheduled`), entre los guardados. */
+export function scheduledOf(all: readonly StoredPending[], now: Date): readonly StoredPending[] {
+  const day = ({ contexto }: StoredPending) => contexto?.programada?.para ?? '';
+
+  return all
+    .filter((pending) => !isClosed(pending) && pending.contexto?.programada !== undefined)
+    .map((pending) => asRead(pending, now))
+    .sort((a, b) => day(a).localeCompare(day(b)) || oldestFirst(a, b));
+}
 
 /** Del más viejo al más nuevo; los de un lote, por su orden. */
 export function oldestFirst(a: StoredPending, b: StoredPending): number {
@@ -58,7 +69,7 @@ export function oldestFirst(a: StoredPending, b: StoredPending): number {
   );
 }
 
-/** Uno nuevo: con solicitud, ya `enviando` en el intento 1; de la cola, `sin-enviar` en el 0. */
+/** Uno nuevo: con solicitud, ya `enviando` en el intento 1; de la cola, `sin-enviar` (o `programado`) en el 0. */
 export function newPending(input: NewPending, id: string, now: Date): StoredPending {
   const pending = cleanNewPending(input);
   const at = now.toISOString();
@@ -66,7 +77,7 @@ export function newPending(input: NewPending, id: string, now: Date): StoredPend
 
   return pending.origen === 'emision'
     ? { ...base, ...requestData(pending, pending.solicitud), enviadoEl: at, estado: 'enviando', intento: 1 }
-    : { ...base, estado: 'sin-enviar', intento: 0 };
+    : { ...base, estado: pending.contexto?.programada ? 'programado' : 'sin-enviar', intento: 0 };
 }
 
 /** El hallazgo nuevo, con las emitidas que la persona ya había dicho que son otra venta. */
@@ -218,6 +229,17 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
       return state === 'sin-enviar' || ((state === 'sin-confirmar' || rejected) && pending.verificadoEl !== undefined)
         ? change(pending, { estado: 'a-revisar', hallazgo: withAnswers(pending, event.hallazgo), motivo: 'dudoso' })
         : undefined;
+    case 'toca': {
+      const { entrada = pending.entrada, fecha, totalCentavos = pending.totalCentavos } = event;
+
+      return state === 'programado'
+        ? change(pending, { entrada, estado: 'sin-enviar', fecha, totalCentavos })
+        : undefined;
+    }
+    case 'no-salio':
+      return state === 'programado' || (state === 'sin-enviar' && pending.contexto?.programada)
+        ? change(pending, { error: event.error, estado: 'sin-enviar' })
+        : undefined;
     case 'es-otra-venta':
       return state === 'a-revisar' && pending.motivo === 'dudoso'
         ? change(pending, {
@@ -228,7 +250,8 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
           })
         : undefined;
     case 'descartado':
-      return state === 'sin-enviar' ||
+      return state === 'programado' ||
+        state === 'sin-enviar' ||
         state === 'a-revisar' ||
         (state === 'sin-confirmar' && pending.verificadoEl !== undefined)
         ? change(pending, { cerradoEl: at, estado: 'descartado', motivo: 'persona' })

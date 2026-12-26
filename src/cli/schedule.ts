@@ -1,0 +1,91 @@
+import { arcaDateToInstant, isoDateToArcaDate } from '../lib/dates/arca-date';
+import { exportCertificateView } from '../modules/config/certificate-expiry';
+import type { ArcliEnvironment } from '../modules/config/config.schemas';
+import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
+import type { NewPending, StoredPending } from '../modules/pending/pending-store';
+import {
+  certificateBeforeDayNotice,
+  formatScheduledAsSavedText,
+  formatScheduleQuestionAsText,
+  serializeScheduled,
+} from '../modules/pending/scheduled.presenter';
+import { attentionNoticesPanel, noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../ui';
+
+import { type CliArcaRuntime, loadArcaRuntime } from './arca-runtime';
+import { confirmBelow } from './confirm-below';
+import { EmissionCancelledError } from './emission-cancelled';
+import { isPromptCancellation } from './interactive/prompts';
+import { openLocalPendings } from './local-records';
+
+/** El aviso, si el certificado va a estar vencido el día de `pending`. Sin poder leerlo, nada: lo dice quien lo use. */
+export function certificateNotices(
+  environment: ArcliEnvironment,
+  { contexto, servicio }: Pick<StoredPending, 'contexto' | 'servicio'>,
+): string[] {
+  const para = contexto?.programada?.para;
+
+  if (para === undefined) {
+    return [];
+  }
+
+  try {
+    const runtime = loadArcaRuntime({ [environment]: true }, arcaDateToInstant(isoDateToArcaDate(para)));
+    const { certificateExpiry } = servicio === 'wsfex' ? exportCertificateView(runtime) : runtime;
+
+    return certificateExpiry?.expired ? [certificateBeforeDayNotice(certificateExpiry, para)] : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * `--programar`, igual en A, B, C, FCE, recibos y la E: muestra la vista previa del día en que sale, pregunta si nadie lo
+ * aprobó con `--emitir` y lo guarda. No emite nada.
+ */
+export async function scheduleVoucher(options: {
+  readonly asks: boolean;
+  readonly pending: NewPending;
+  /** La vista previa: en texto se escribe, y en el `--json` va en `vistaPrevia`. */
+  readonly preview: { readonly json: () => unknown; readonly text: () => string };
+  readonly runtime: CliArcaRuntime;
+}): Promise<void> {
+  const { asks, pending, preview, runtime } = options;
+  const { environment, outputJson } = runtime;
+  const notices = certificateNotices(environment, pending);
+
+  if (!outputJson) {
+    writeTerminalOutput(preview.text());
+
+    if (notices.length > 0) {
+      writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
+    }
+  }
+
+  if (asks && !(await askToSchedule(pending))) {
+    writeTerminalOutput(noticePanel('No se programó nada.', 'muted'));
+
+    return;
+  }
+
+  const pendings = openLocalPendings(runtime);
+  const stored = await pendings.store.create(pending).catch((error: unknown) => {
+    throw toLocalDataAppError(error, 'read', { base: 'pendientes', environment });
+  });
+  const scheduled = { environment, issuer: { cuit: String(runtime.cuit) }, pending: stored };
+
+  if (outputJson) {
+    writeTerminalJson({ ...serializeScheduled(scheduled), vistaPrevia: preview.json(), avisos: notices });
+  } else {
+    writeTerminalOutput(formatScheduledAsSavedText(scheduled));
+  }
+
+  await pendings.writeNotices();
+}
+
+async function askToSchedule(pending: NewPending): Promise<boolean> {
+  try {
+    return await confirmBelow(formatScheduleQuestionAsText(pending), '¿Lo programamos?', 'Sí, programarlo', 'No');
+  } catch (error) {
+    throw isPromptCancellation(error) ? new EmissionCancelledError() : error;
+  }
+}

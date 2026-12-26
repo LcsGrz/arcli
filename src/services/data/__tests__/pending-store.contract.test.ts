@@ -54,12 +54,19 @@ const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
   emitido: { cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 },
   'emitido (consulta)': { cae: CAE, fuente: 'consulta', hecho: 'emitido', numero: 41 },
   'es-otra-venta': { hecho: 'es-otra-venta' },
+  'no-salio': { error: ERROR, hecho: 'no-salio' },
   'numero-de-otro': { hallazgo: FINDING, hecho: 'numero-de-otro' },
   'numero-libre': { hecho: 'numero-libre' },
   rechazado: { error: ERROR, hecho: 'rechazado' },
   repetida: { hallazgo: { ...FINDING, numero: 45 }, hecho: 'repetida' },
   'sin-respuesta': { error: TIMEOUT, hecho: 'sin-respuesta' },
+  toca: { fecha: '2026-11-26', hecho: 'toca' },
 };
+
+const scheduledPending = (): NewPending => ({
+  ...queuedPending(),
+  contexto: { programada: { huella: 'h', para: '2026-11-28' } },
+});
 
 describe.each(STORES)('PendingStore en %s', (_name, open) => {
   function setup() {
@@ -194,6 +201,32 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     });
   });
 
+  describe('uno programado', () => {
+    it('no está en la cola ni se puede mandar hasta que le toque, y después queda atado a su día', async () => {
+      const { apply, store } = setup();
+      const pending = await store.create(scheduledPending());
+
+      expect(pending.estado).toBe('programado');
+      await expect(store.list()).resolves.toEqual([]);
+      await expect(store.listScheduled()).resolves.toEqual([pending]);
+      await expect(store.take(pending, billingRequest())).resolves.toEqual({ kind: 'not-allowed', pending });
+
+      const due = await apply(pending, EVENTS.toca);
+
+      expect(due).toMatchObject({ contexto: pending.contexto, estado: 'sin-enviar', fecha: '2026-11-26' });
+      await expect(store.list()).resolves.toEqual([due]);
+      await expect(store.listScheduled()).resolves.toEqual([due]);
+    });
+
+    it('le toca una sola vez: el segundo que lo leyó antes no lo cambia', async () => {
+      const { apply, store } = setup();
+      const pending = await store.create(scheduledPending());
+
+      await apply(pending, EVENTS.toca);
+      await expect(store.record(pending, EVENTS.toca)).resolves.toMatchObject({ kind: 'not-allowed' });
+    });
+  });
+
   describe('qué cambio vale desde cada estado', () => {
     type Setup = ReturnType<typeof setup>;
 
@@ -212,6 +245,9 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
 
         return pending;
       },
+      programado: ({ store }) => store.create(scheduledPending()),
+      'programado al que le tocó': async ({ apply, store }) =>
+        apply(await store.create(scheduledPending()), EVENTS.toca),
       'sin-confirmar': ({ unconfirmed }) => unconfirmed(),
       'sin-confirmar (verificado)': ({ verified }) => verified(),
       'sin-enviar': ({ store }) => store.create(queuedPending()),
@@ -269,6 +305,8 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         rechazado: 'a-revisar',
         'sin-respuesta': 'sin-confirmar',
       },
+      programado: { descartado: 'descartado', 'no-salio': 'sin-enviar', toca: 'sin-enviar' },
+      'programado al que le tocó': { descartado: 'descartado', 'no-salio': 'sin-enviar', repetida: 'a-revisar' },
       'sin-confirmar': {
         dudoso: 'a-revisar',
         emitido: 'emitido',

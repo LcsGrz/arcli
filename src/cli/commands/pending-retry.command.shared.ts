@@ -11,6 +11,7 @@ import {
   formatRetryAsText,
   formatRetryConfirmationAsText,
   formatRetryDatesAsText,
+  localSaveOfVoucher,
   notAcceptedDateText,
   retryClientNotices,
   retryLocalSaves,
@@ -30,7 +31,7 @@ import { formatEmissionQuestion } from '../emission-texts';
 import { recordEmission, recordExportEmission } from '../emitted-vouchers';
 import { actionChoice } from '../interactive/action-choice';
 import { askTextStep, chooseOne, isPromptCancellation } from '../interactive/prompts';
-import { openLocalVoucherRecords, writeLocalSaveNotices } from '../local-records';
+import { openLocalVoucherRecords, withLocalSaveWarnings, writeLocalSaveNotices } from '../local-records';
 
 import { writePendingNotices } from './pending.command.shared';
 
@@ -214,6 +215,24 @@ export function recordEmitted(results: readonly RetryResult[]): void {
       recordExportEmission(voucher.result);
     }
   }
+}
+
+/** Como en una emisión común: en el `--json`, lo que pasó al guardarlo va en los `avisos` del comprobante. */
+export function withSaveWarnings(result: RetryResult): RetryResult {
+  if (result.kind === 'sin-emitir' || !result.voucher) {
+    return result;
+  }
+
+  const { voucher } = result;
+  const subject = localSaveOfVoucher(voucher);
+
+  return {
+    ...result,
+    voucher:
+      voucher.servicio === 'wsfe'
+        ? { ...voucher, result: withLocalSaveWarnings(voucher.result, subject) }
+        : { ...voucher, result: withLocalSaveWarnings(voucher.result, subject) },
+  };
 }
 
 /** Lo que pasó, en texto: el panel, los avisos y lo que no se pudo guardar. */

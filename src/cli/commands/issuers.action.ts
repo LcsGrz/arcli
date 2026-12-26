@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { addIssuer } from '../../modules/config/add-issuer';
-import { type ArcliConfig, MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
+import { type ArcliConfig, type ArcliEnvironment, MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
 import { type ConfigFiles, readRootConfig } from '../../modules/config/issuer-config-store';
 import {
   hasSavedData,
@@ -29,6 +29,7 @@ import {
   formatUsedIssuerAsText,
   type IssuerDetail,
   keptPendingsNotice,
+  keptScheduledNotice,
   type ListedIssuer,
   serializeAddedIssuer,
   serializeIssuerDetail,
@@ -59,6 +60,7 @@ import { dataDirectory } from '../data-directory';
 import { askTextStep, chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
+import { openLocalPendings } from '../local-records';
 import { resolveOutputJson } from '../output-json';
 
 /*
@@ -147,6 +149,15 @@ export function listIssuers(command: Command): void {
     text: () => formatIssuersAsText(issuers, kept, notices),
   });
 }
+
+/** Los que todavía esperan su día. Una base que no se puede leer no frena sacarlo: sus datos quedan. */
+const countScheduled = (cuit: string, environment: ArcliEnvironment): Promise<number> =>
+  openLocalPendings({ cuit: Number(cuit), environment })
+    .store.listScheduled()
+    .then(
+      (scheduled) => scheduled.filter(({ estado }) => estado === 'programado').length,
+      () => 0,
+    );
 
 async function savedDataOf(cuit: string, scan: IssuerFilesScan, json: boolean): Promise<IssuerSavedData> {
   const localData = openLocalData({ cuit }, { quiet: json });
@@ -315,9 +326,22 @@ export async function removeIssuerCommand(
 
   if (!removesData) {
     const { pendientes } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
+    const [produccion, testing] = [
+      await countScheduled(issuer.cuit, 'produccion'),
+      await countScheduled(issuer.cuit, 'testing'),
+    ];
+    // Los programados están en la misma base, pero nunca se mandaron: se dicen aparte.
+    const sent = {
+      produccion: (pendientes.produccion ?? 0) - produccion,
+      testing: (pendientes.testing ?? 0) - testing,
+    };
 
     removeIssuer(files, issuer.cuit);
-    writeRemoved(json, { issuer, left: [], notices: keptPendingsNotice(issuer.cuit, pendientes) });
+    writeRemoved(json, {
+      issuer,
+      left: [],
+      notices: [...keptPendingsNotice(issuer.cuit, sent), ...keptScheduledNotice(issuer.cuit, produccion + testing)],
+    });
 
     return;
   }

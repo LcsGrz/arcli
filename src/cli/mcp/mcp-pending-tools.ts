@@ -93,7 +93,15 @@ const isOneOf = (reasons: readonly RetryReason[], reason: string | null) =>
 const NOT_ISSUED: readonly RetryReason[] = ['numero-tomado', 'rechazado'];
 
 /** Esta vez no se mandó. Si nunca se había mandado, no está emitido. */
-const NOT_SENT: readonly RetryReason[] = ['distinto-del-enviado', 'entrada-invalida', 'falta-emitir', 'fecha'];
+const NOT_SENT: readonly RetryReason[] = [
+  'a-destiempo',
+  'distinto-del-enviado',
+  'entrada-invalida',
+  'falta-emitir',
+  'fecha',
+  'item-guardado',
+  'programado',
+];
 
 /**
  * Si se sabe que no salió antes. Uno `sin-confirmar` pudo mandarse hace poco y llegar a ARCA después de consultarlo

@@ -6,8 +6,15 @@ import {
 } from '../pending/pending-retry.presenter';
 import type { StoredPending } from '../pending/pending-store';
 import { formatDiscardAsText, formatDiscardQuestionAsText, formatPendingsAsText } from '../pending/pendings.presenter';
+import {
+  formatCancelQuestionAsText,
+  formatScheduledAsSavedText,
+  formatScheduledAsText,
+  formatScheduledDetailAsText,
+  formatScheduleQuestionAsText,
+} from '../pending/scheduled.presenter';
 
-/* Los comprobantes pendientes del storybook: la lista, y lo que se pregunta y lo que pasó al descartar y al reintentar. Datos ficticios. */
+/* Los comprobantes pendientes y programados del storybook: la lista, y lo que se pregunta y lo que pasó al descartar y al reintentar. Datos ficticios. */
 
 const UNCERTAIN: StoredPending = {
   atajo: 'fc',
@@ -60,12 +67,22 @@ const REJECTED: StoredPending = {
   motivo: 'rechazado',
   numero: 42,
 };
+const SCHEDULED: StoredPending = {
+  ...UNCERTAIN,
+  contexto: { programada: { huella: '', para: '2026-11-28' }, receptorNombre: 'Juana Prueba' },
+  entrada: { concepto: 'servicios', items: [{ cantidad: 1, descripcion: 'Abono mensual', precioUnitario: 1234.35 }] },
+  estado: 'programado',
+  fecha: '2026-11-28',
+  id: '3c4d5e6f-0000-4000-8000-000000000004',
+  numero: undefined,
+};
 const ACCEPTED = { from: '2026-11-19', to: '2026-12-09' };
 
 /** `emitted`: el comprobante de los que se emitieron al reintentar. */
 export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
   const environment = 'produccion';
   const requested = { pending: UNCERTAIN };
+  const scope = { environment, issuer: { alias: 'estudio', cuit: '30709965812' } } as const;
 
   return [
     formatPendingsAsText([UNCERTAIN, DOUBTFUL], environment),
@@ -116,5 +133,10 @@ export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
     ),
     formatRetryAsText([{ item: { fecha: '2026-11-18', pending: UNCERTAIN }, kind: 'falta-emitir' }], environment),
     formatRetryAsText([], environment),
+    formatScheduleQuestionAsText(SCHEDULED),
+    formatScheduledAsSavedText({ ...scope, pending: SCHEDULED }),
+    formatScheduledAsText([SCHEDULED], scope),
+    formatScheduledDetailAsText({ ...scope, pending: SCHEDULED }),
+    formatCancelQuestionAsText({ ...scope, pending: SCHEDULED }),
   ];
 }

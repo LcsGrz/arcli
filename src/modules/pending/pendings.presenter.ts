@@ -133,12 +133,16 @@ export const rejectionText = ({ error }: Pick<StoredPending, 'error'>) =>
   error ? ` (${error.texto.replace(/\.$/, '')})` : '';
 
 /** Qué pasó con uno de la lista y qué quiere decir. */
-function statusText(pending: StoredPending): string {
-  const { enviadoEl, error, estado, hallazgo, motivo } = pending;
+export function statusText(pending: StoredPending): string {
+  const { contexto, enviadoEl, error, estado, hallazgo, motivo } = pending;
   const repetition = repetitionText(pending);
 
   if (repetition) {
     return `Para revisar: ${lowerFirst(repetition)}. No lo repitas sin compararlo.`;
+  }
+
+  if (estado === 'sin-enviar' && error && contexto?.programada) {
+    return `Sin enviar: estaba programado para el ${formatArgentineDate(contexto.programada.para)} y no salió, porque ${lowerFirst(error.texto.replace(/\.$/, ''))}. No está emitido.`;
   }
 
   if (estado === 'sin-enviar') {

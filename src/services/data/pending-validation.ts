@@ -37,6 +37,13 @@ const common = {
       descripcion: nonEmpty.optional(),
       itemsGuardados: z.array(nonEmpty.nullable()).optional(),
       paisNombre: nonEmpty.optional(),
+      programada: z
+        .strictObject({
+          huella: nonEmpty,
+          para: z.iso.date(),
+          preciosDelDia: z.array(nonEmpty.nullable()).optional(),
+        })
+        .optional(),
       receptorDomicilio: nonEmpty.optional(),
       receptorNombre: nonEmpty.optional(),
     })
@@ -74,6 +81,13 @@ const eventSchema = z.discriminatedUnion('hecho', [
     hallazgo: hallazgo.extend({ anterior: z.literal(true).optional(), numero: voucherNumber }),
     hecho: z.literal('repetida'),
   }),
+  z.strictObject({
+    entrada: z.union([billingJsonInputSchema, exportJsonInputSchema]).optional(),
+    fecha: z.iso.date(),
+    hecho: z.literal('toca'),
+    totalCentavos: cents.optional(),
+  }),
+  z.strictObject({ error, hecho: z.literal('no-salio') }),
   z.strictObject({ hecho: z.literal('es-otra-venta') }),
   // `visto` no se guarda: solo se compara.
   z.strictObject({ hecho: z.literal('descartado'), visto: z.record(z.string(), z.unknown()).optional() }),

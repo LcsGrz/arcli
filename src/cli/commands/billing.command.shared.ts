@@ -1,7 +1,9 @@
 import type { Command } from 'commander';
 
+import { expected } from '../../lib/objects/expected';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
+import { assertSchedulableBilling } from '../../modules/billing/billing.pending';
 import { type BillingPreviewItem, previewBilling, reviewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
@@ -52,8 +54,10 @@ import {
   interruptiblePdfSteps,
   withoutGeneratingPdfs,
 } from './billing.command.pdf';
+import { scheduleBilling } from './billing.command.schedule';
 import { assertLeavePendingApplies, readLeavePendingFlag, willAskToEmit } from './leave-pending-flag';
 import { readReviewFlag } from './review-flag';
+import { asksToSchedule, readScheduleFlag } from './schedule-flag';
 import { writeVoucherReview } from './voucher-review.output';
 
 /** Exit code cuando ARCA rechaza algun comprobante: la operacion corrio bien, pero no hay CAE. */
@@ -315,6 +319,8 @@ export async function executeBillingCommand(
     // Antes de leer nada: con un flag de emisión es un error de entrada.
     const reviewing = readReviewFlag(command);
     const leavesPending = readLeavePendingFlag(command);
+    const schedule = readScheduleFlag(command);
+    const clock = schedule?.clock ?? systemClock;
     const runtime = dependencies.resolveRuntime(globalOptions);
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o
     // con un ítem guardado.
@@ -329,9 +335,16 @@ export async function executeBillingCommand(
         list: savedClients.list,
         padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
       },
-      systemClock,
+      clock,
       { collectErrors: reviewing },
     );
+    const schedulesAsking =
+      schedule && asksToSchedule({ ...plan, emit: plan.inputs.every(({ emit }) => emit) }, runtime.outputJson);
+
+    if (schedule) {
+      plan.inputs.forEach(assertSchedulableBilling);
+    }
+
     const willAsk = willAskToEmit(plan.modeSource, runtime.outputJson);
     const wasForEmission = (input: BillingCommandInput) => input.emit || willAsk;
 
@@ -353,7 +366,7 @@ export async function executeBillingCommand(
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const emailWarnings = voucherEmailWarner(runtime.config);
     const previewOptions = {
-      clock: systemClock,
+      clock,
       extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
       gateways,
       // `--revisar` no emite, pero revisa lo que se va a emitir.
@@ -374,6 +387,21 @@ export async function executeBillingCommand(
         batch: plan.isBatch,
         environment: runtime.environment,
         outputJson: runtime.outputJson,
+      });
+
+      return;
+    }
+
+    if (schedule && schedulesAsking !== undefined) {
+      const [item] = await withPendingSpinner(runtime.outputJson ? null : 'Consultando ARCA...', () =>
+        previewBilling(previewOptions),
+      );
+
+      await scheduleBilling(expected(item, 'el comprobante que se programa'), {
+        asks: schedulesAsking,
+        raw: useRaw,
+        runtime,
+        schedule,
       });
 
       return;

@@ -94,9 +94,9 @@ export function checkProfileFromConfig(config: ArcliConfig, environment: ArcliEn
 
 /**
  * Config, credenciales y salida, sin escribir el aviso del certificado: lo usa quien lo muestra a su manera (la barra
- * del modo interactivo) o no lo muestra.
+ * del modo interactivo) o no lo muestra. `now`: a qué día se mira el vencimiento de los certificados.
  */
-export function loadArcaRuntime(options: GlobalCliOptions): CliArcaRuntime {
+export function loadArcaRuntime(options: GlobalCliOptions, now = new Date()): CliArcaRuntime {
   return withConfigService((service) => {
     const config = service.getConfig();
     const environment = resolveEnvironment(options, config);
@@ -105,7 +105,7 @@ export function loadArcaRuntime(options: GlobalCliOptions): CliArcaRuntime {
     restrictProfileFolders(service, config);
 
     return {
-      ...loadArcaProfile(config, { environment, now: new Date(), ticketPath: service.resolveTicketPath(config) }),
+      ...loadArcaProfile(config, { environment, now, ticketPath: service.resolveTicketPath(config) }),
       outputJson: options.json ?? config.output.jsonPorDefecto,
       outputRaw: options.bruto ?? config.output.brutoPorDefecto,
     };

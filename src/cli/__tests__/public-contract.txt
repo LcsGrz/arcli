@@ -144,6 +144,10 @@ comando arcli pdf instalar
 comando arcli pendientes
 comando arcli pendientes descartar
 comando arcli pendientes reintentar
+comando arcli programadas
+comando arcli programadas cancelar
+comando arcli programadas correr
+comando arcli programadas ver
 comando arcli ra
 comando arcli rb
 comando arcli rc
@@ -441,6 +445,7 @@ flag arcli fa --periodo-hasta
 flag arcli fa --ph
 flag arcli fa --previsualizar
 flag arcli fa --produccion
+flag arcli fa --programar
 flag arcli fa --punto-venta
 flag arcli fa --pv
 flag arcli fa --receptor-domicilio
@@ -543,6 +548,7 @@ flag arcli factura --permiso-existente
 flag arcli factura --ph
 flag arcli factura --previsualizar
 flag arcli factura --produccion
+flag arcli factura --programar
 flag arcli factura --punto-venta
 flag arcli factura --pv
 flag arcli factura --receptor-domicilio
@@ -630,6 +636,7 @@ flag arcli factura-credito-electronica --periodo-hasta
 flag arcli factura-credito-electronica --ph
 flag arcli factura-credito-electronica --previsualizar
 flag arcli factura-credito-electronica --produccion
+flag arcli factura-credito-electronica --programar
 flag arcli factura-credito-electronica --punto-venta
 flag arcli factura-credito-electronica --pv
 flag arcli factura-credito-electronica --receptor-domicilio
@@ -716,6 +723,7 @@ flag arcli fb --periodo-hasta
 flag arcli fb --ph
 flag arcli fb --previsualizar
 flag arcli fb --produccion
+flag arcli fb --programar
 flag arcli fb --punto-venta
 flag arcli fb --pv
 flag arcli fb --receptor-domicilio
@@ -802,6 +810,7 @@ flag arcli fc --periodo-hasta
 flag arcli fc --ph
 flag arcli fc --previsualizar
 flag arcli fc --produccion
+flag arcli fc --programar
 flag arcli fc --punto-venta
 flag arcli fc --pv
 flag arcli fc --receptor-domicilio
@@ -908,6 +917,7 @@ flag arcli fcea --periodo-hasta
 flag arcli fcea --ph
 flag arcli fcea --previsualizar
 flag arcli fcea --produccion
+flag arcli fcea --programar
 flag arcli fcea --punto-venta
 flag arcli fcea --pv
 flag arcli fcea --receptor-domicilio
@@ -994,6 +1004,7 @@ flag arcli fceb --periodo-hasta
 flag arcli fceb --ph
 flag arcli fceb --previsualizar
 flag arcli fceb --produccion
+flag arcli fceb --programar
 flag arcli fceb --punto-venta
 flag arcli fceb --pv
 flag arcli fceb --receptor-domicilio
@@ -1080,6 +1091,7 @@ flag arcli fcec --periodo-hasta
 flag arcli fcec --ph
 flag arcli fcec --previsualizar
 flag arcli fcec --produccion
+flag arcli fcec --programar
 flag arcli fcec --punto-venta
 flag arcli fcec --pv
 flag arcli fcec --receptor-domicilio
@@ -1138,6 +1150,7 @@ flag arcli fe --permiso
 flag arcli fe --permiso-existente
 flag arcli fe --previsualizar
 flag arcli fe --produccion
+flag arcli fe --programar
 flag arcli fe --punto-venta
 flag arcli fe --pv
 flag arcli fe --receptor-domicilio
@@ -1261,6 +1274,7 @@ flag arcli nca --periodo-hasta
 flag arcli nca --ph
 flag arcli nca --previsualizar
 flag arcli nca --produccion
+flag arcli nca --programar
 flag arcli nca --punto-venta
 flag arcli nca --pv
 flag arcli nca --receptor-domicilio
@@ -1347,6 +1361,7 @@ flag arcli ncb --periodo-hasta
 flag arcli ncb --ph
 flag arcli ncb --previsualizar
 flag arcli ncb --produccion
+flag arcli ncb --programar
 flag arcli ncb --punto-venta
 flag arcli ncb --pv
 flag arcli ncb --receptor-domicilio
@@ -1433,6 +1448,7 @@ flag arcli ncc --periodo-hasta
 flag arcli ncc --ph
 flag arcli ncc --previsualizar
 flag arcli ncc --produccion
+flag arcli ncc --programar
 flag arcli ncc --punto-venta
 flag arcli ncc --pv
 flag arcli ncc --receptor-domicilio
@@ -1494,6 +1510,7 @@ flag arcli nce --pdf
 flag arcli nce --permiso
 flag arcli nce --previsualizar
 flag arcli nce --produccion
+flag arcli nce --programar
 flag arcli nce --punto-venta
 flag arcli nce --pv
 flag arcli nce --receptor-domicilio
@@ -1571,6 +1588,7 @@ flag arcli ncea --periodo-hasta
 flag arcli ncea --ph
 flag arcli ncea --previsualizar
 flag arcli ncea --produccion
+flag arcli ncea --programar
 flag arcli ncea --punto-venta
 flag arcli ncea --pv
 flag arcli ncea --receptor-domicilio
@@ -1657,6 +1675,7 @@ flag arcli nceb --periodo-hasta
 flag arcli nceb --ph
 flag arcli nceb --previsualizar
 flag arcli nceb --produccion
+flag arcli nceb --programar
 flag arcli nceb --punto-venta
 flag arcli nceb --pv
 flag arcli nceb --receptor-domicilio
@@ -1743,6 +1762,7 @@ flag arcli ncec --periodo-hasta
 flag arcli ncec --ph
 flag arcli ncec --previsualizar
 flag arcli ncec --produccion
+flag arcli ncec --programar
 flag arcli ncec --punto-venta
 flag arcli ncec --pv
 flag arcli ncec --receptor-domicilio
@@ -1829,6 +1849,7 @@ flag arcli nda --periodo-hasta
 flag arcli nda --ph
 flag arcli nda --previsualizar
 flag arcli nda --produccion
+flag arcli nda --programar
 flag arcli nda --punto-venta
 flag arcli nda --pv
 flag arcli nda --receptor-domicilio
@@ -1915,6 +1936,7 @@ flag arcli ndb --periodo-hasta
 flag arcli ndb --ph
 flag arcli ndb --previsualizar
 flag arcli ndb --produccion
+flag arcli ndb --programar
 flag arcli ndb --punto-venta
 flag arcli ndb --pv
 flag arcli ndb --receptor-domicilio
@@ -2001,6 +2023,7 @@ flag arcli ndc --periodo-hasta
 flag arcli ndc --ph
 flag arcli ndc --previsualizar
 flag arcli ndc --produccion
+flag arcli ndc --programar
 flag arcli ndc --punto-venta
 flag arcli ndc --pv
 flag arcli ndc --receptor-domicilio
@@ -2062,6 +2085,7 @@ flag arcli nde --pdf
 flag arcli nde --permiso
 flag arcli nde --previsualizar
 flag arcli nde --produccion
+flag arcli nde --programar
 flag arcli nde --punto-venta
 flag arcli nde --pv
 flag arcli nde --receptor-domicilio
@@ -2139,6 +2163,7 @@ flag arcli ndea --periodo-hasta
 flag arcli ndea --ph
 flag arcli ndea --previsualizar
 flag arcli ndea --produccion
+flag arcli ndea --programar
 flag arcli ndea --punto-venta
 flag arcli ndea --pv
 flag arcli ndea --receptor-domicilio
@@ -2225,6 +2250,7 @@ flag arcli ndeb --periodo-hasta
 flag arcli ndeb --ph
 flag arcli ndeb --previsualizar
 flag arcli ndeb --produccion
+flag arcli ndeb --programar
 flag arcli ndeb --punto-venta
 flag arcli ndeb --pv
 flag arcli ndeb --receptor-domicilio
@@ -2311,6 +2337,7 @@ flag arcli ndec --periodo-hasta
 flag arcli ndec --ph
 flag arcli ndec --previsualizar
 flag arcli ndec --produccion
+flag arcli ndec --programar
 flag arcli ndec --punto-venta
 flag arcli ndec --pv
 flag arcli ndec --receptor-domicilio
@@ -2411,6 +2438,7 @@ flag arcli nota-credito --permiso
 flag arcli nota-credito --ph
 flag arcli nota-credito --previsualizar
 flag arcli nota-credito --produccion
+flag arcli nota-credito --programar
 flag arcli nota-credito --punto-venta
 flag arcli nota-credito --pv
 flag arcli nota-credito --receptor-domicilio
@@ -2498,6 +2526,7 @@ flag arcli nota-credito-electronica --periodo-hasta
 flag arcli nota-credito-electronica --ph
 flag arcli nota-credito-electronica --previsualizar
 flag arcli nota-credito-electronica --produccion
+flag arcli nota-credito-electronica --programar
 flag arcli nota-credito-electronica --punto-venta
 flag arcli nota-credito-electronica --pv
 flag arcli nota-credito-electronica --receptor-domicilio
@@ -2598,6 +2627,7 @@ flag arcli nota-debito --permiso
 flag arcli nota-debito --ph
 flag arcli nota-debito --previsualizar
 flag arcli nota-debito --produccion
+flag arcli nota-debito --programar
 flag arcli nota-debito --punto-venta
 flag arcli nota-debito --pv
 flag arcli nota-debito --receptor-domicilio
@@ -2685,6 +2715,7 @@ flag arcli nota-debito-electronica --periodo-hasta
 flag arcli nota-debito-electronica --ph
 flag arcli nota-debito-electronica --previsualizar
 flag arcli nota-debito-electronica --produccion
+flag arcli nota-debito-electronica --programar
 flag arcli nota-debito-electronica --punto-venta
 flag arcli nota-debito-electronica --pv
 flag arcli nota-debito-electronica --receptor-domicilio
@@ -2742,6 +2773,20 @@ flag arcli pendientes reintentar --fecha
 flag arcli pendientes reintentar --json
 flag arcli pendientes reintentar --produccion
 flag arcli pendientes reintentar --testing
+flag arcli programadas --emisor
+flag arcli programadas --json
+flag arcli programadas --produccion
+flag arcli programadas --testing
+flag arcli programadas cancelar --confirmar
+flag arcli programadas cancelar --json
+flag arcli programadas cancelar --produccion
+flag arcli programadas cancelar --testing
+flag arcli programadas correr --json
+flag arcli programadas correr --produccion
+flag arcli programadas correr --testing
+flag arcli programadas ver --json
+flag arcli programadas ver --produccion
+flag arcli programadas ver --testing
 flag arcli ra --ac
 flag arcli ra --acuit
 flag arcli ra --afecha
@@ -2809,6 +2854,7 @@ flag arcli ra --periodo-hasta
 flag arcli ra --ph
 flag arcli ra --previsualizar
 flag arcli ra --produccion
+flag arcli ra --programar
 flag arcli ra --punto-venta
 flag arcli ra --pv
 flag arcli ra --receptor-domicilio
@@ -2895,6 +2941,7 @@ flag arcli rb --periodo-hasta
 flag arcli rb --ph
 flag arcli rb --previsualizar
 flag arcli rb --produccion
+flag arcli rb --programar
 flag arcli rb --punto-venta
 flag arcli rb --pv
 flag arcli rb --receptor-domicilio
@@ -2981,6 +3028,7 @@ flag arcli rc --periodo-hasta
 flag arcli rc --ph
 flag arcli rc --previsualizar
 flag arcli rc --produccion
+flag arcli rc --programar
 flag arcli rc --punto-venta
 flag arcli rc --pv
 flag arcli rc --receptor-domicilio
@@ -3067,6 +3115,7 @@ flag arcli recibo --periodo-hasta
 flag arcli recibo --ph
 flag arcli recibo --previsualizar
 flag arcli recibo --produccion
+flag arcli recibo --programar
 flag arcli recibo --punto-venta
 flag arcli recibo --pv
 flag arcli recibo --receptor-domicilio

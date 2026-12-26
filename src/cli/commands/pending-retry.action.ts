@@ -6,7 +6,6 @@ import {
   hasRejection,
   isAllIssued,
   leftForReviewNotice,
-  localSaveOfVoucher,
   notDoubtfulError,
   notEmittedError,
   otherSaleIdError,
@@ -23,7 +22,7 @@ import { repeatedIdsNotice } from '../../modules/pending/pendings.presenter';
 import { writeCommandOutput } from '../command-output';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { guardEmission } from '../interruption';
-import { LOCAL_RECORDS_WAITING_TEXT, withLocalSaveWarnings, writeLocalSaveNoticesAfterJson } from '../local-records';
+import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNoticesAfterJson } from '../local-records';
 import { createProgress } from '../progress';
 
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
@@ -43,6 +42,7 @@ import {
   retrySubject,
   runRetry,
   untilCancelled,
+  withSaveWarnings,
   writeRetryReport,
 } from './pending-retry.command.shared';
 
@@ -55,24 +55,6 @@ export interface RetryPendingsOptions {
   readonly emitir?: boolean;
   readonly esOtraVenta?: boolean;
   readonly fecha?: string;
-}
-
-/** Como en una emisión común: en el `--json`, lo que pasó al guardarlo va en los `avisos` del comprobante. */
-function withSaveWarnings(result: RetryResult): RetryResult {
-  if (result.kind === 'sin-emitir' || !result.voucher) {
-    return result;
-  }
-
-  const { voucher } = result;
-  const subject = localSaveOfVoucher(voucher);
-
-  return {
-    ...result,
-    voucher:
-      voucher.servicio === 'wsfe'
-        ? { ...voucher, result: withLocalSaveWarnings(voucher.result, subject) }
-        : { ...voucher, result: withLocalSaveWarnings(voucher.result, subject) },
-  };
 }
 
 interface Selection {

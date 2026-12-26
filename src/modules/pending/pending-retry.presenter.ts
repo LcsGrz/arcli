@@ -22,7 +22,7 @@ import { issuedVoucherCommand } from '../pdf/issued-command';
 import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { fromCents } from '../vouchers/voucher-record.values';
 
-import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
+import { discardCommand, listCommand, retryCommand, RUN_SCHEDULED_COMMAND, shortId } from './pending-commands';
 import type { RequestedPending } from './pending-discard';
 import type {
   AcceptedDates,
@@ -199,6 +199,16 @@ function notEmittedText(
 
   // Exhaustivo: un motivo nuevo del motor no compila sin su texto.
   switch (reason) {
+    case 'a-destiempo':
+    case 'item-guardado': {
+      const why = cause instanceof AppError ? cause.message : 'ya no puede salir solo';
+
+      return `${label}: no se emitió, porque ${why}. Quedó en los pendientes: ${
+        inAssistant
+          ? `para emitirlo igual, ${choose} y "Emitirlo"; para sacarlo de la lista, "Descartarlo".`
+          : `para emitirlo igual, ${retryCommand(environment, id)}; para sacarlo de la lista, ${discardCommand(environment, id)}.`
+      }`;
+    }
     case 'arca-no-contesta':
       return `${label}: no se mandó, porque no pudimos consultar ARCA${causeText(cause)}. Sigue pendiente${pending.numero === undefined ? '' : ' y puede estar emitido'}: probá de nuevo en unos minutos. ${upperFirst(checkArcaText(surface))} ves si ARCA responde.`;
     case 'base-no-disponible':
@@ -237,6 +247,8 @@ function notEmittedText(
           ? `. ${waitingText(pending, waitsFor, environment, surface)}`
           : ', porque uno anterior de su tipo y punto de venta quedó en duda. Sigue pendiente: primero hay que saber qué pasó con ese.'
       }`;
+    case 'programado':
+      return `${label}: está programado y todavía no salió. El día que le toca lo emite ${RUN_SCHEDULED_COMMAND}.`;
     case 'rechazado':
       return `${label}: ARCA lo rechazó${rejectionText(pending)}, así que no está emitido. Quedó para revisar: ${
         inAssistant

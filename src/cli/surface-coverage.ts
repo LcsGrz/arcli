@@ -110,6 +110,11 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'pendientes-listar': { en: ['pendientes'] },
   'pendientes-reintentar': { en: ['pendientes reintentar'] },
   previsualizar: { en: withFlag([...WSFE, ...WSFEX], '--previsualizar') },
+  'programadas-cancelar': { en: ['programadas cancelar'] },
+  'programadas-correr': { en: ['programadas correr'] },
+  'programadas-listar': { en: ['programadas'] },
+  'programadas-ver': { en: ['programadas ver'] },
+  'programar-comprobante': { en: withFlag([...WSFE, ...WSFEX], '--programar') },
   'revisar-comprobantes': { en: withFlag([...WSFE, ...WSFEX], '--revisar') },
   'repetir-comprobante': {
     en: [],
@@ -125,6 +130,11 @@ const PENDINGS_SCREEN = ['Comprobantes pendientes'];
 const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
 
 const ITEMS_SEARCH = ['Ítems > Buscar un ítem'];
+
+const ONLY_COMMANDS_SCHEDULED = {
+  en: [],
+  excepcion: 'docs/architecture.md: Los comprobantes se programan solo con los comandos, por ahora',
+};
 
 const ONLY_COMMANDS_ISSUERS = {
   en: [],
@@ -211,6 +221,11 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'pendientes-listar': { en: PENDINGS_SCREEN },
   'pendientes-reintentar': { en: PENDINGS_SCREEN },
   previsualizar: { en: EMISSION_SCREENS },
+  'programadas-cancelar': ONLY_COMMANDS_SCHEDULED,
+  'programadas-correr': ONLY_COMMANDS_SCHEDULED,
+  'programadas-listar': ONLY_COMMANDS_SCHEDULED,
+  'programadas-ver': ONLY_COMMANDS_SCHEDULED,
+  'programar-comprobante': ONLY_COMMANDS_SCHEDULED,
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
   'revisar-comprobantes': {
     en: [],

@@ -126,11 +126,11 @@ export class OpenPendingsError extends InputValidationError {
     const command = withIssuerFlag(`arcli pendientes --${environment}`, cuit);
 
     super(
-      `${open === 1 ? 'Hay un comprobante pendiente' : `Hay ${open} comprobantes pendientes`} de ese CUIT en ${environment === 'produccion' ? 'producción' : 'testing'}: no se borró nada.`,
+      `${open === 1 ? 'Hay un comprobante pendiente o programado' : `Hay ${open} comprobantes pendientes o programados`} de ese CUIT en ${environment === 'produccion' ? 'producción' : 'testing'}: no se borró nada.`,
       undefined,
       listed
-        ? `Resolvelos primero: los ves con \`${command}\`. Si solo querés dejar de usar el CUIT, elegí \`--conservar-datos\`.`
-        : `Para resolverlos, volvé a agregar el CUIT con \`arcli emisores agregar ${cuit}\`: después los ves con \`${command}\`.`,
+        ? `Resolvelos primero: los ves con \`${command}\` y \`arcli programadas\`. Si solo querés dejar de usar el CUIT, elegí \`--conservar-datos\`.`
+        : `Para resolverlos, volvé a agregar el CUIT con \`arcli emisores agregar ${cuit}\`: después los ves con \`${command}\` y \`arcli programadas\`.`,
     );
     this.name = 'OpenPendingsError';
   }

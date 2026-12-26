@@ -4,6 +4,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 
 import { EMAIL_FLAG } from './email-flags';
 import { LEAVE_PENDING_FLAG } from './leave-pending-flag';
+import { SCHEDULE_FLAG } from './schedule-flag.texts';
 import { isWritten } from './written-flag';
 
 /** `--revisar`, en cada comando de comprobante: A, B, C, FCE, recibos, la E y sus notas. */
@@ -26,6 +27,7 @@ const FLAGS_ONLY_FOR_EMISSION = [
   EMAIL_FLAG,
   '--guardar-cliente',
   LEAVE_PENDING_FLAG,
+  SCHEDULE_FLAG,
 ];
 
 /**

@@ -310,6 +310,15 @@ export function keptPendingsNotice(cuit: string, { produccion, testing }: Issuer
   ];
 }
 
+/** Los programados de un CUIT que se saca: sin él configurado, `arcli programadas correr` no los emite. */
+export function keptScheduledNotice(cuit: string, count: number): string[] {
+  return count === 0
+    ? []
+    : [
+        `Ese CUIT tiene ${count === 1 ? 'un comprobante programado, que no va' : `${count} comprobantes programados, que no van`} a salir. Para que ${count === 1 ? 'salga' : 'salgan'}, volvé a agregarlo con \`arcli emisores agregar ${cuit}\`.`,
+      ];
+}
+
 export function formatRemovedIssuerAsText({ data, issuer, left, notices }: RemovedIssuer): string {
   if (!data) {
     return [

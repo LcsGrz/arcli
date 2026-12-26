@@ -7,7 +7,11 @@ import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import { emitExport, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
-import { unsentAfterExportPreview } from '../../modules/export/export.pending';
+import {
+  assertSchedulableExport,
+  scheduledFromExport,
+  unsentAfterExportPreview,
+} from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { serializeExportResult } from '../../modules/export/export.serialize';
 import type { ExportExecutionResult, ExportReadSoFar } from '../../modules/export/export.types';
@@ -37,6 +41,7 @@ import {
 } from '../local-records';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { savedWarningsFor } from '../saved-warnings';
+import { scheduleVoucher } from '../schedule';
 import { startSpinner } from '../spinner';
 import { voucherEmailWarner } from '../voucher-email';
 
@@ -47,6 +52,7 @@ import { loadExportCommandPlan, loadExportReviewPlan } from './export.command.pa
 import { attachExportPdf } from './export.command.pdf';
 import { assertLeavePendingApplies, readLeavePendingFlag, willAskToEmit } from './leave-pending-flag';
 import { readReviewFlag } from './review-flag';
+import { asksToSchedule, readScheduleFlag } from './schedule-flag';
 import { writeVoucherReview } from './voucher-review.output';
 
 function writeExportResult(
@@ -187,6 +193,8 @@ export async function executeExportCommand(
     // Antes de leer nada: con un flag de emisión es un error de entrada.
     const reviewing = readReviewFlag(command);
     const leavesPending = readLeavePendingFlag(command);
+    const schedule = readScheduleFlag(command);
+    const clock = schedule?.clock ?? systemClock;
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
     const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o
@@ -210,7 +218,16 @@ export async function executeExportCommand(
       { defaultEmit: runtime.config.output.emitirPorDefecto, emitterCuit: runtime.cuit, voucherKind },
       savedClients.find,
       savedClients,
+      clock,
     );
+    const schedulesAsking =
+      schedule &&
+      asksToSchedule({ emit: plan.input.emit, isBatch: false, modeSource: plan.modeSource }, runtime.outputJson);
+
+    if (schedule) {
+      assertSchedulableExport(plan.input);
+    }
+
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && isInteractiveTerminal();
 
@@ -221,14 +238,14 @@ export async function executeExportCommand(
 
     const pendings = openLocalPendings(runtime);
     const gateway = dependencies.createGateway(runtime);
-    const issuerWarning = asks ? undefined : missingIssuerWarning(runtime.config, plan.input.pdf);
+    const issuerWarning = asks || schedule ? undefined : missingIssuerWarning(runtime.config, plan.input.pdf);
 
     spinner = runtime.outputJson ? null : startSpinner('Consultando WSFEX...');
 
     let read: ExportReadSoFar = {};
 
     const { preview, resolved, warnings } = await previewExport({
-      clock: systemClock,
+      clock,
       // Los avisos de la resolucion (por ejemplo, la cotizacion de un dia anterior) van despues de estos.
       extraWarnings: [
         ...exportCertificateWarnings(runtime),
@@ -248,6 +265,10 @@ export async function executeExportCommand(
     }).catch((error: unknown) => {
       spinner?.stop();
 
+      if (schedule) {
+        throw error;
+      }
+
       return failLeavingPending(error, {
         environment: runtime.environment,
         flag: leavesPending,
@@ -264,6 +285,20 @@ export async function executeExportCommand(
 
     spinner?.stop();
     spinner = null;
+
+    if (schedulesAsking !== undefined) {
+      await scheduleVoucher({
+        asks: schedulesAsking,
+        pending: scheduledFromExport(plan.input, resolved, clock.now()),
+        preview: {
+          json: () => serializeExportResult(preview, { raw: useRaw }),
+          text: () => formatExportResultAsText(preview, { environment: runtime.environment, raw: useRaw }),
+        },
+        runtime,
+      });
+
+      return;
+    }
 
     let previewShown = false;
     let { input } = plan;
