@@ -136,7 +136,10 @@ function stackFrames(error: unknown): DebugFields[] {
     const match = /^\s+at (?:(.+?) (?:\[as [^\]]+\] )?\()?([^()]+?):(\d+):(\d+)\)?$/.exec(line);
     const place = placeInProgram(match?.[2] ?? '');
 
-    return match && place ? [{ funcion: match[1], lugar: `${place}:${match[3]}:${match[4]}` }] : [];
+    // Bun le dice `<anonymous>` a una función sin nombre; Node no dice nada.
+    const name = match?.[1] === '<anonymous>' ? undefined : match?.[1];
+
+    return match && place ? [{ funcion: name, lugar: `${place}:${match[3]}:${match[4]}` }] : [];
   });
 }
 
