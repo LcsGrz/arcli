@@ -66,7 +66,8 @@ const POSITIVE_INTEGER = 'tiene que ser un número entero positivo.';
 const CUIT_LENGTH = 'debe tener 11 dígitos, con o sin guiones.';
 const CUIT_CHECK_DIGIT = 'el dígito verificador no coincide; revisá que esté bien escrito.';
 const DNI_LENGTH = 'debe tener de 6 a 8 dígitos';
-const DATE_FORMAT = 'Usá D, DD, D-MM, D/MM, D-MM-YY, D/MM/YY, D-MM-YYYY o D/MM/YYYY. También: hoy, ayer, +N o -N';
+const DATE_FORMAT =
+  'Usá D, DD, D-MM, D/MM, D-MM-YY, D/MM/YY, D-MM-YYYY o D/MM/YYYY. También: hoy, ayer, mañana, +N o -N';
 const CURRENCY_LENGTH = 'tiene que tener 3 caracteres';
 const IVA_RATES = 'Usá general (21), reducida (10.5), incrementada (27), cero (0), 5 o 2.5.';
 

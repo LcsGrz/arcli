@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createPeriodVouchersHelp } from '../help';
-import { integerOption } from '../option-parsers';
+import { integerOption, pathOption } from '../option-parsers';
 
 import { registerImportVouchersCommand } from './import-vouchers.command';
 import type { PeriodVouchersOptions } from './period-vouchers.action';
@@ -19,7 +19,7 @@ export function registerPeriodVouchersCommand(program: Command): void {
     .description('ver y exportar los comprobantes guardados de un período, con su total')
     .option(
       '--periodo <periodo>',
-      'hoy, ayer, semana, mes, año, un día (15/11/2026), un mes (11/2026) o un año (2026); por defecto, el mes en curso',
+      'hoy, ayer, semana, mes, mes-pasado, año, un día (15/11/2026), un mes (11/2026) o un año (2026); por defecto, el mes en curso',
     )
     .option('--desde <fecha>', 'primer día, en lugar de --periodo; también hoy, ayer, -N, mes-actual o mes-pasado')
     .option('--hasta <fecha>', 'último día, con --desde (por defecto, hoy); acepta lo mismo que --desde')
@@ -27,7 +27,7 @@ export function registerPeriodVouchersCommand(program: Command): void {
     .option('--punto-venta <numero>', allPointsOfSale, integerOption('--punto-venta'))
     .option('--cliente <cliente>', 'solo los de un cliente guardado (alias o documento) o de un CUIT, CUIL o DNI')
     .option('--recibidos', 'los que te hicieron otros, importados de ARCA, en lugar de los emitidos')
-    .option('--exportar <archivo>', 'escribirlos en un archivo .csv (para Excel) o .json')
+    .option('--exportar <archivo>', 'escribirlos en un archivo .csv (para Excel) o .json', pathOption)
     .option('--reemplazar', 'pisar el archivo de --exportar si ya existe')
     .addHelpText('after', createPeriodVouchersHelp());
 

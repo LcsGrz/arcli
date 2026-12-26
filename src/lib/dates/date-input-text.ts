@@ -11,7 +11,7 @@ export const MAX_RELATIVE_DAYS = 999;
 const DATE_FORMATS_TEXT = 'D, DD, D-MM, D/MM, D-MM-YY, D/MM/YY, D-MM-YYYY o D/MM/YYYY';
 
 /** Las fechas relativas de un dia: la ayuda de las preguntas de fecha del asistente y parte de cada error. */
-export const RELATIVE_DAY_WORDS_TEXT = 'hoy, ayer, +N o -N';
+export const RELATIVE_DAY_WORDS_TEXT = 'hoy, ayer, mañana, +N o -N';
 
 const MONTH_WORDS_TEXT = 'mes-actual o mes-pasado';
 

@@ -31,6 +31,8 @@ const FORMAT_HINT = 'usá punto para miles y coma para decimales, por ejemplo 15
 /**
  * Un espacio en el medio no se saca: PowerShell cambia la coma sin comillas por un espacio (`1500,50` llega `1500 50`)
  * y sacarlo daria 150050. Tampoco se adivina: `1500 5` puede ser `1500,5` o `1500,05`.
+ *
+ * @internal Exportado para los tests.
  */
 export const SPACED_AMOUNT_REASON = 'no puede tener espacios entre los números';
 

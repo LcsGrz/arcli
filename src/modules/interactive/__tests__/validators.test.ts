@@ -127,7 +127,7 @@ describe('lo que una persona tipea mal', () => {
   });
 
   // TUI-18: las relativas, con la misma ventana que una fecha escrita a mano.
-  it('acepta hoy, ayer, +N y -N, con la ventana de ARCA sobre la fecha resuelta', () => {
+  it('acepta hoy, ayer, mañana, +N y -N, con la ventana de ARCA sobre la fecha resuelta', () => {
     const now = new Date('2026-11-18T15:00:00-03:00');
     const fc = getVoucherKindByShortcut('fc')!;
 

@@ -54,7 +54,7 @@ async function askMonth(now: Date, previous: string | undefined): Promise<Back |
   const answer = await askTextStep('¿Qué mes? (MM/AAAA)', {
     previousAnswer: previous,
     validate: (value) =>
-      parseMonthInput(value) === undefined
+      parseMonthInput(value, now) === undefined
         ? 'Escribí el mes como 11/2026.'
         : problemOf(() => parsePeriodRange({ periodo: value }, now)),
   });
@@ -63,7 +63,7 @@ async function askMonth(now: Date, previous: string | undefined): Promise<Back |
     return BACK;
   }
 
-  const { from } = parseMonthInput(answer) ?? { from: '' };
+  const { from } = parseMonthInput(answer, now) ?? { from: '' };
 
   return `${from.slice(4, 6)}/${from.slice(0, 4)}`;
 }

@@ -15,7 +15,7 @@ export function registerVoucherCheckCommand(program: Command): void {
     .option('--emisor <cuit>', 'CUIT de quien emitió el comprobante', cuitOption('--emisor'))
     .option(
       '-f, --fecha <fecha>',
-      'fecha del comprobante; acepta D, D/M, D/M/YY o D/M/YYYY con - o /, hoy, ayer, +N o -N (días desde hoy)',
+      'fecha del comprobante; acepta D, D/M, D/M/YY o D/M/YYYY con - o /, hoy, ayer, mañana, +N o -N (días desde hoy)',
     )
     .option(
       '-m, --monto <numero>',
