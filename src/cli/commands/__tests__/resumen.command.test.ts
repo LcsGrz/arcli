@@ -60,7 +60,11 @@ describe('completo', () => {
 
     expect(jsonOf(await resumen('--todo-importado', '--json'))).toEqual({
       anterior: false,
-      avisos: [EXPERIMENTAL_NOTICE, expect.stringContaining('superficie')],
+      avisos: [
+        EXPERIMENTAL_NOTICE,
+        expect.stringContaining('Es una estimación'),
+        expect.stringContaining('superficie'),
+      ],
       cantidad: 3,
       categoria: 'D',
       completo: true,
@@ -70,6 +74,15 @@ describe('completo', () => {
       periodo: { cierre: '2026-12-31', desde: '2026-01-01', hasta: '2026-11-18' },
       porcentaje: expect.any(Number),
       posteriores: { cantidad: 0, total: 0 },
+      // (1.000.000 - 250.000,50) / 6, de mayo a octubre; noviembre y diciembre suman uno cada uno.
+      proyeccion: {
+        categoria: 'A',
+        mesDelTope: null,
+        mesesPromediados: 6,
+        promedioMensual: 124_999.92,
+        resultado: 'no-se-pasa',
+        total: 1_999_999.34,
+      },
       resto: expect.any(Number),
       sinTope: null,
       tope: expect.any(Number),
@@ -94,11 +107,36 @@ describe('completo', () => {
     expect(terminal.asked).toEqual([]);
   });
 
-  it('pasado del tope', async () => {
+  it('pasado del tope: la estimación va sin mes', async () => {
     await saveAll();
     writeConfig({ monotributo: { tope: 1_000_000 } });
 
-    expect(seen(await resumen('--todo-importado'))).toMatch(/Te pasaste por \$ 749\.999,50/);
+    const text = seen(await resumen('--todo-importado'));
+
+    expect(text).toMatch(/Te pasaste por \$ 749\.999,50/);
+    expect(text).toContain('cerrarías el 31/12/2026 con $ 1.999.999,34. Por lo facturado');
+    expect(text).not.toContain('Estimación');
+  });
+
+  it('a este ritmo se pasa: el mes va en la ficha y los datos, en el aviso', async () => {
+    await saveAll();
+    // Noviembre cierra en 1.874.999,42 y diciembre, en 1.999.999,34.
+    writeConfig({ monotributo: { tope: 1_900_000 } });
+
+    const text = seen(await resumen('--todo-importado'));
+
+    expect(text).toContain('Estimación Pasarías el tope de `monotributo.tope` en 12/2026');
+    expect(text).toContain('al ritmo de los últimos 6 meses completos ($ 124.999,92 por mes)');
+  });
+
+  it('con pocos meses no estima, y dice por qué', async () => {
+    await save(emitted(invoiceC(1, { fecha: '2026-10-05', total: 100_000_000 })));
+    arcaSays({ 11: 1 });
+
+    const text = seen(await resumen('--todo-importado'));
+
+    expect(text).toContain('hacen falta al menos 3 meses completos desde tu primer comprobante y hay 0.');
+    expect(text).not.toContain('Estimación');
   });
 });
 

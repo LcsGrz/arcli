@@ -1260,6 +1260,8 @@ arcli resumen --todo-importado --json
 
 Si faltan varios seguidos y ningún comando los trae juntos, en producción manda a [importarlos](#importar-comprobantes-de-arca) y dice de qué número a qué número tiene que traer el archivo de Mis Comprobantes. En la E sugiere `arcli consultar` o `arcli ultimos`: el archivo no sirve para las que están en moneda extranjera. Uno con fecha posterior a hoy no está en el total, pero sí en el porcentaje y en lo que queda.
 
+**Estimación.** Con el tope y sin `--anterior`, dice cómo cerrarías el período al ritmo de los últimos 6 meses completos y en qué mes pasarías el tope. Con menos de 3 meses completos no estima y dice por qué; tampoco si tu categoría empezó dentro del período y no hay comprobantes de antes. Si ya lo pasaste, no estima el mes. Cómo hace la cuenta: [Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo).
+
 Si en el padrón no figurás como monotributista, o no se pudo saber tu categoría, muestra el total sin tope y dice por qué. Sale con `0` esté completo o no: lo dice `completo` en el [JSON](input-output.md#resumen-del-monotributo-resumen). Sale con `1` si no se pudo hacer.
 
 ## Libro IVA Digital

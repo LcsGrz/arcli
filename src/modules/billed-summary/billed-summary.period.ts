@@ -1,12 +1,15 @@
 import {
   addDaysToArcaDate,
+  arcaDateToInstant,
   arcaDateToIsoDate,
   calendarDateToArcaDate,
   formatDateAsArcaDate,
+  isoDateToArcaDate,
   lastDayOfArcaMonth,
   minArcaDate,
   toArgentineCalendarDate,
 } from '../../lib/dates/arca-date';
+import { monthArcaPeriod } from '../../lib/dates/periods';
 import type { VoucherDateRange } from '../vouchers/voucher-series';
 
 import type { SummaryPeriod } from './billed-summary.types';
@@ -30,6 +33,19 @@ export function summaryPeriod(now: Date, anterior: boolean): SummaryPeriod {
 
   return { cierre, desde, hasta: anterior ? cierre : arcaDateToIsoDate(formatDateAsArcaDate(now)) };
 }
+
+/** El mes (`yyyymm`) de una fecha `YYYY-MM-DD`. */
+export const monthOf = (iso: string): string => isoDateToArcaDate(iso).slice(0, 6);
+
+/** Los 12 meses (`yyyymm`) de un período. */
+export function periodMonths({ desde }: Pick<SummaryPeriod, 'desde'>): string[] {
+  const first = arcaDateToInstant(isoDateToArcaDate(desde));
+
+  return Array.from({ length: 12 }, (_, index) => monthArcaPeriod(first, -index).from.slice(0, 6));
+}
+
+/** El primer día de los 12 meses de antes de un período. */
+export const yearBefore = (desde: string): string => `${Number(desde.slice(0, 4)) - 1}${desde.slice(4)}`;
 
 /** Los últimos 12 meses corridos, con hoy: el 23/12/2026, desde el 24/12/2025. */
 export function lastTwelveMonths(now: Date): VoucherDateRange {

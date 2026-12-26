@@ -359,6 +359,7 @@ export function createSummaryHelp(): string {
         'En un script lo afirmás con --todo-importado, si ya está todo guardado. Lo que la importación dejó afuera no cuenta.',
         'Si falta algo o no se puede comprobar, el total es parcial, no hay tope y dice qué comando trae lo que falta.',
         'Las notas de crédito restan. En otra moneda, se suma en pesos con la cotización de cada comprobante.',
+        'Con el tope, estima en qué mes lo pasarías al ritmo de los últimos meses completos. Hacen falta al menos 3.',
         'En testing nunca se puede comprobar.',
       ]),
     ),

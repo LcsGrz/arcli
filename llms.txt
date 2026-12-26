@@ -910,11 +910,15 @@ julio y agosto. También está en el asistente (Consultas).
   otra computadora, controlador fiscal); lo que la importación dejó afuera no cuenta como guardado. No lo pases por tu
   cuenta: preguntale a la persona. Sin él, con `--json` nunca está completo.
 - Pasale siempre los `avisos`: el número hay que compararlo con el del Portal Monotributo antes de decidir.
+- `proyeccion` está solo si hay `tope` y sin `--anterior`: es una estimación al ritmo de los últimos meses completos (hasta 6).
+  Decí que es una estimación y con cuántos meses y qué promedio. No cuenta aumentos de
+  precios ni cambios de los topes. Con `pocos-meses` (menos de 3), `recien-inscripto` o sin el campo, no la calcules
+  por tu cuenta. `categoria: null` con `total` es que pasa la K y quedaría afuera del monotributo.
 - Exit `0` aunque no esté completo. En testing nunca lo está.
 - Al emitir o previsualizar en producción, si lo guardado más el comprobante (o el lote) pasa el tope, sale un texto en `avisos`,
   en el primero del lote. No frena ni cambia el exit code, y puede faltar algo: pasáselo a la persona.
 
-`{anterior, avisos, cantidad, categoria, completo, cuit, entorno, faltantes: [{comando, desde, detalle, hasta, motivo: "numeracion"|"consulta-fallida"|"sin-confirmar"|"sin-cotizacion"|"sin-total"|"testing", puntoVenta, tipoArca}], periodo: {cierre, desde, hasta}, porcentaje, posteriores: {cantidad, total}, resto, sinTope: "incompleto"|"no-monotributista"|"categoria-desconocida"|null, tope, topeOrigen: "categoria"|"config"|null, total}`
+`{anterior, avisos, cantidad, categoria, completo, cuit, entorno, faltantes: [{comando, desde, detalle, hasta, motivo: "numeracion"|"consulta-fallida"|"sin-confirmar"|"sin-cotizacion"|"sin-total"|"testing", puntoVenta, tipoArca}], periodo: {cierre, desde, hasta}, porcentaje, posteriores: {cantidad, total}, proyeccion?: {categoria, mesDelTope: "YYYY-MM"|null, mesesPromediados, promedioMensual, resultado: "se-pasa"|"no-se-pasa"|"ya-pasado"|"pocos-meses"|"recien-inscripto", total}, resto, sinTope: "incompleto"|"no-monotributista"|"categoria-desconocida"|null, tope, topeOrigen: "categoria"|"config"|null, total}`
 (`resto` negativo: se pasó)
 
 ### `arcli mcp`

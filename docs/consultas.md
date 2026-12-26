@@ -112,6 +112,8 @@ Suma lo que facturaste en los 12 meses que ARCA mira en la próxima recategoriza
 
 Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni resto, con la lista de lo que falta y el comando que lo trae. En testing nunca se puede comprobar.
 
+**Estimación.** Junto con el tope, en el período en curso, estima cómo cerrás si seguís facturando igual: el total, si pasarías el tope y en qué mes, y la categoría que te correspondería por lo facturado. Toma el promedio de los últimos 6 meses completos, con las notas de crédito restando y los meses sin facturar en 0. Al mes en curso le suma lo que le falta para llegar al promedio, y a cada mes que sigue, un promedio. Las notas de crédito de esos meses restan siempre. Si empezaste a facturar hace menos, promedia los meses completos desde tu primer comprobante (el mes en que empezaste cuenta solo si fue el día 1); con menos de 3, no estima y lo dice. Si tu categoría empezó dentro del período y no hay comprobantes tuyos del año de antes, tampoco estima: si te inscribiste entonces, ARCA puede proyectar lo facturado a 12 meses, y con menos meses el número quedaría corto. No cuenta aumentos de precios ni cambios de los topes.
+
 **Si faltan varios seguidos.** Cuando ningún comando los trae juntos, te manda a importarlos: bajá de Mis Comprobantes un archivo que incluya del primero al último que falta. Pasa, por ejemplo, entre un archivo que ya importaste y lo que emitiste con ARCLI.
 
 **Si falta algo de antes del período en lo importado.** Hace falta el número anterior al primero, para saber que no hay otro en el medio. Bajá de Mis Comprobantes un archivo que empiece antes, con ese número incluido: importar el mismo otra vez no alcanza.

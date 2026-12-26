@@ -62,6 +62,27 @@ export interface SummaryLimit {
   readonly topeCentavos: number;
 }
 
+/** Lo que se estima para el cierre del período si se sigue facturando igual. */
+interface SummaryEstimate {
+  /** La que correspondería por lo facturado; sin ella, el total pasa la más alta. */
+  readonly categoria?: MonotributoCategoryLetter;
+  /** Cuántos meses completos se promediaron. */
+  readonly meses: number;
+  /** Por mes. Con más notas de crédito que facturas, negativo. */
+  readonly promedioCentavos: number;
+  readonly totalCentavos: number;
+}
+
+/**
+ * En qué mes (`yyyymm`) se pasaría el tope. Solo existe con `limite` y en el período en curso. `ya-pasado`: el mes no se
+ * estima; `pocos-meses` y `recien-inscripto`: no se estima nada. El resultado es parte del `--json`.
+ */
+export type SummaryProjection =
+  | ({ readonly mesDelTope: string; readonly resultado: 'se-pasa' } & SummaryEstimate)
+  | ({ readonly resultado: 'no-se-pasa' | 'ya-pasado' } & SummaryEstimate)
+  | { readonly meses: number; readonly resultado: 'pocos-meses' }
+  | { readonly resultado: 'recien-inscripto' };
+
 interface SummaryAmount {
   readonly cantidad: number;
   readonly totalCentavos: number;
@@ -87,6 +108,7 @@ export interface BilledSummary extends SummaryAmount {
   readonly periodo: SummaryPeriod;
   /** Los fechados después de hoy, dentro del período: no están en el total, pero gastan tope. */
   readonly posteriores: SummaryAmount;
+  readonly proyeccion?: SummaryProjection;
   /** Lo que dijo el padrón, si se consultó. */
   readonly status?: MonotributoStatus;
   /** Los avisos de la tabla de categorías que se usó. */
