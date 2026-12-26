@@ -16,7 +16,9 @@ type Voucher = FceStatusListing['vouchers'][number];
 
 /** `Recibido (25/12/2026) · se puede contestar hasta el 17/01/2027`. */
 function stateLine({ aceptacion, contestarHasta, estado, estadoDesde }: Voucher): string {
-  const state = `${upperFirst(FCE_REGISTRY_STATE_LABELS[estado])}${aceptacion === 'tacita' ? ' por vencerse el plazo' : ''}`;
+  // Una informada conserva cómo se aceptó, pero no se informó por el plazo.
+  const expired = estado === 'Aceptado' && aceptacion === 'tacita' ? ' por vencerse el plazo' : '';
+  const state = `${upperFirst(FCE_REGISTRY_STATE_LABELS[estado])}${expired}`;
   const deadline =
     contestarHasta === undefined
       ? ''

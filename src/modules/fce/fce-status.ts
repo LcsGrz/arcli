@@ -41,7 +41,7 @@ export interface FceStatusVoucher extends Pick<
   StoredVoucherRecord,
   'fecha' | 'numero' | 'puntoVenta' | 'tipo' | 'totalCentavos'
 > {
-  /** Solo en uno aceptado: `tacita` si nadie contestó a tiempo. */
+  /** Cómo se aceptó, en uno aceptado o ya informado al agente de depósito: `tacita` si nadie contestó a tiempo. */
   readonly aceptacion?: 'expresa' | 'tacita';
   readonly contraparte: { readonly cuit: string; readonly nombre?: string };
   readonly estado: FceRegistryState;

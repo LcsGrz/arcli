@@ -362,6 +362,21 @@ describe('arcli fce-estado', () => {
     expect(text.match(/Si el plazo vence sin respuesta, ARCA la da por aceptada\./g)).toHaveLength(1);
   });
 
+  it('una aceptada por el plazo y después informada: el texto no dice que se informó por el plazo; el JSON lo conserva', async () => {
+    fceStatus.listVouchers.mockResolvedValue([{ ...EXPIRED, estado: 'InformadaAgDpto' }]);
+
+    await run('fce-estado', ...DECEMBER);
+
+    expect(stripAnsi(output())).toContain('Informado al agente de depósito (20/12/2026)');
+    expect(stripAnsi(output())).not.toContain('por vencerse el plazo');
+
+    written.length = 0;
+    runtime.outputJson = true;
+    await run('fce-estado', ...DECEMBER, '--json');
+
+    expect(JSON.parse(output())).toMatchObject({ comprobantes: [{ aceptacion: 'tacita', estado: 'informado' }] });
+  });
+
   it('sin resultados lo dice, con los días que miró', async () => {
     fceStatus.listVouchers.mockResolvedValue([]);
 

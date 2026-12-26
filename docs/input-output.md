@@ -895,7 +895,7 @@ Si el CUIT no figura, es el error `TAXPAYER_NOT_FOUND` (ver [códigos](#códigos
 | `comprobantes[].estado`         | `string`         | `pendiente`, `recibido`, `aceptado`, `rechazado` o `informado`, como en `--estado`                           |
 | `comprobantes[].estadoDesde`    | `string`         | Desde cuándo está en ese estado, ISO en UTC                                                                  |
 | `comprobantes[].contestarHasta` | `string \| null` | Último día para aceptarlo o rechazarlo; `null` si todavía no lo recibió, ya se contestó o venció             |
-| `comprobantes[].aceptacion`     | `string \| null` | En uno aceptado, `expresa` o `tacita` (venció el plazo sin respuesta)                                        |
+| `comprobantes[].aceptacion`     | `string \| null` | Cómo se aceptó: `expresa` o `tacita` (venció el plazo sin respuesta). En `aceptado` o `informado`            |
 | `comprobantes[].receptor`       | `object`         | `cuit` (texto) y `nombre` (o `null`) del comprador. Con `--recibidas`, la clave es `emisor` y es el vendedor |
 | `comprobantes[].atajo`          | `string \| null` | El atajo del tipo (`fcea`, `ncea`…)                                                                          |
 | `comprobantes[].moneda`         | `string`         | Código de ARCA (`PES`, `DOL`)                                                                                |
