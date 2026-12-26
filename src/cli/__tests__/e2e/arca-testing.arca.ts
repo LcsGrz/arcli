@@ -67,6 +67,27 @@ describe('ARCA testing', () => {
     expect(json).toMatchObject({ montoDesde: expect.any(Number), obligado: true });
   });
 
+  it('fce-estado: las FCE emitidas, con su estado', () => {
+    const { code, json } = arcli('fce-estado');
+
+    expect(code).toBe(0);
+    expect(json).toMatchObject({ comprobantes: expect.any(Array), entorno: 'testing', recibidas: false });
+
+    for (const comprobante of json.comprobantes as unknown[]) {
+      expect(comprobante).toMatchObject({
+        comprobante: expect.any(String),
+        estado: expect.stringMatching(/^(pendiente|recibido|aceptado|rechazado|informado)$/),
+        estadoDesde: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        fecha: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        numero: expect.any(Number),
+        puntoVenta: expect.any(Number),
+        receptor: { cuit: expect.stringMatching(/^\d{11}$/) },
+        tipoArca: expect.any(Number),
+        total: expect.any(Number),
+      });
+    }
+  });
+
   it('vista previa de una Factura C: consulta ARCA y no emite', () => {
     const { code, json } = arcli('fc', '-m', '1000', '--cs', '--cfinal', '--previsualizar');
 

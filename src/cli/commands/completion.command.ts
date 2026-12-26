@@ -43,6 +43,7 @@ import {
   type CompletionShell,
 } from '../../modules/completion/shell-scripts';
 import { BOOLEAN_CONFIG_KEYS, configPublicKeySchema } from '../../modules/config/config-key-table';
+import { FCE_REGISTRY_STATE_WORDS, FCE_REGISTRY_STATES } from '../../modules/fce/fce-registry';
 import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
 import { PERIOD_WORDS } from '../../modules/period-vouchers/period-vouchers.range';
@@ -64,6 +65,7 @@ const IVA_RATES = [...new Set([...Object.values(IVA_RATE_ALIASES), '5', '2.5', .
 const OPTION_VALUES: Readonly<Record<string, CompletionValues>> = {
   '--alicuota': IVA_RATES,
   '--concepto': ['productos', 'servicios', 'productos-servicios'],
+  '--estado': FCE_REGISTRY_STATES.map((state) => FCE_REGISTRY_STATE_WORDS[state]),
   '--ir': billingIvaConditionSchema.options,
   '--iva-receptor': billingIvaConditionSchema.options,
   '--mda': ISO_CURRENCY_ALIASES,

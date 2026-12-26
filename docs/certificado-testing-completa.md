@@ -27,13 +27,13 @@ usar, y algunos comandos usan uno distinto de `wsfe`. Si falta la autorización,
 rechaza el pedido aunque el certificado sea válido. Autorizá desde el principio lo que
 vayas a necesitar:
 
-| Para usar                                                                                      | Servicio que autorizás                                     | Punto de venta en producción                                                                        |
-| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Facturas y notas `A`, `B`, `C` y FCE                                                           | `wsfe` (Facturación Electrónica)                           | uno de web service ([ver cómo](certificado-produccion-completa.md#punto-de-venta-para-web-service)) |
-| `arcli padron` y el IVA del receptor desde el padrón                                           | `ws_sr_constancia_inscripcion` (Constancia de inscripción) | no usa                                                                                              |
-| `arcli fce-obligado`, el aviso de FCE (`verificarFce`) y el de las notas FCE con `--anulacion` | `wsfecred` (Factura de Crédito Electrónica MiPyMEs)        | no usa                                                                                              |
-| `arcli fe`, la factura de exportación `E`                                                      | `wsfex` (Factura Electrónica de Exportación)               | uno del sistema WSFEX, distinto del de `wsfe`                                                       |
-| `arcli constatar`, para constatar un comprobante que recibiste                                 | `wscdc` (Constatación de Comprobantes)                     | no usa                                                                                              |
+| Para usar                                                                                                          | Servicio que autorizás                                     | Punto de venta en producción                                                                        |
+| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Facturas y notas `A`, `B`, `C` y FCE                                                                               | `wsfe` (Facturación Electrónica)                           | uno de web service ([ver cómo](certificado-produccion-completa.md#punto-de-venta-para-web-service)) |
+| `arcli padron` y el IVA del receptor desde el padrón                                                               | `ws_sr_constancia_inscripcion` (Constancia de inscripción) | no usa                                                                                              |
+| `arcli fce-obligado`, `arcli fce-estado`, el aviso de FCE (`verificarFce`) y el de las notas FCE con `--anulacion` | `wsfecred` (Factura de Crédito Electrónica MiPyMEs)        | no usa                                                                                              |
+| `arcli fe`, la factura de exportación `E`                                                                          | `wsfex` (Factura Electrónica de Exportación)               | uno del sistema WSFEX, distinto del de `wsfe`                                                       |
+| `arcli constatar`, para constatar un comprobante que recibiste                                                     | `wscdc` (Constatación de Comprobantes)                     | no usa                                                                                              |
 
 Se puede sumar un servicio después, repitiendo solo el paso 3 con el mismo certificado.
 
