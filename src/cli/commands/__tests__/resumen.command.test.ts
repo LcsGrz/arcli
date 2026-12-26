@@ -125,7 +125,7 @@ describe('completo', () => {
 
     const text = seen(await resumen('--todo-importado'));
 
-    expect(text).toContain('Estimación Pasarías el tope en 12/2026');
+    expect(text).toContain('Estimación Pasarías el tope de `monotributo.tope` en 12/2026');
     expect(text).toContain('al ritmo de los últimos 6 meses completos ($ 124.999,92 por mes)');
   });
 

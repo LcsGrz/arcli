@@ -44,6 +44,9 @@ export function periodMonths({ desde }: Pick<SummaryPeriod, 'desde'>): string[] 
   return Array.from({ length: 12 }, (_, index) => monthArcaPeriod(first, -index).from.slice(0, 6));
 }
 
+/** El primer día de los 12 meses de antes de un período. */
+export const yearBefore = (desde: string): string => `${Number(desde.slice(0, 4)) - 1}${desde.slice(4)}`;
+
 /** Los últimos 12 meses corridos, con hoy: el 23/12/2026, desde el 24/12/2025. */
 export function lastTwelveMonths(now: Date): VoucherDateRange {
   const { day, month, year } = toArgentineCalendarDate(now);

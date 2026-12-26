@@ -44,7 +44,7 @@ function balance({ anterior, periodo }: BilledSummary, restoCentavos: number) {
 const totalLabel = ({ completo }: BilledSummary) => (completo ? 'Total' : 'Total parcial');
 
 function limitRows(summary: BilledSummary): KeyValueRow[] {
-  const { limite, proyeccion } = summary;
+  const { limite } = summary;
 
   if (!limite) {
     return [];
@@ -52,7 +52,7 @@ function limitRows(summary: BilledSummary): KeyValueRow[] {
 
   const { categoria, porcentaje, restoCentavos, topeCentavos } = limite;
   const { amount, label, until } = balance(summary, restoCentavos);
-  const outcome = proyeccion && projectionOutcome(proyeccion);
+  const outcome = projectionOutcome(summary);
 
   return [
     ['Categoría', categoria],

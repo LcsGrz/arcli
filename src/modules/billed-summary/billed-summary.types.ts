@@ -75,12 +75,13 @@ interface SummaryEstimate {
 
 /**
  * En qué mes (`yyyymm`) se pasaría el tope. Solo existe con `limite` y en el período en curso. `ya-pasado`: el mes no se
- * estima; `pocos-meses`: no se estima nada. El resultado es parte del `--json`.
+ * estima; `pocos-meses` y `recien-inscripto`: no se estima nada. El resultado es parte del `--json`.
  */
 export type SummaryProjection =
   | ({ readonly mesDelTope: string; readonly resultado: 'se-pasa' } & SummaryEstimate)
   | ({ readonly resultado: 'no-se-pasa' | 'ya-pasado' } & SummaryEstimate)
-  | { readonly meses: number; readonly resultado: 'pocos-meses' };
+  | { readonly meses: number; readonly resultado: 'pocos-meses' }
+  | { readonly resultado: 'recien-inscripto' };
 
 interface SummaryAmount {
   readonly cantidad: number;

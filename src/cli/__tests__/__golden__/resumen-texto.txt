@@ -26,7 +26,8 @@ exit: 0
 |                                                                              |
 |  Es una estimación: al ritmo de los últimos 6 meses completos ($ 124.999,92  |
 |  por mes), cerrarías el 31/12/2026 con $ 1.999.999,34 y no pasarías el       |
-|  tope. Por lo facturado, te correspondería la categoría A.                   |
+|  tope. Por lo facturado, te correspondería la categoría A. No cuenta         |
+|  aumentos de precios ni cambios de los topes.                                |
 |                                                                              |
 |  La categoría también mira la superficie, la luz y el alquiler, no solo lo   |
 |  facturado.                                                                  |

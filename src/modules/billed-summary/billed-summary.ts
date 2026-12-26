@@ -17,7 +17,7 @@ import { consultCommand, IMPORT_COMMAND, type VoucherDateRange } from '../vouche
 import { type MeasuredVoucher, sumCents } from './billed-summary.amounts';
 import { buildSummaryCommand } from './billed-summary.command-line';
 import { type AskedNumbers, askLastNumbers, numberingGaps } from './billed-summary.numbering';
-import { isRecategorizationMonth, lastTwelveMonths, monthOf, summaryPeriod } from './billed-summary.period';
+import { isRecategorizationMonth, lastTwelveMonths, monthOf, summaryPeriod, yearBefore } from './billed-summary.period';
 import { projectPeriod } from './billed-summary.projection';
 import type {
   BilledSummary,
@@ -95,17 +95,28 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
     limitCents(status.letter),
     sumCents(main.vouchers),
   );
+  const categoriaDesde = startsWithin(status.desde, periodo) ? status.desde : undefined;
   const recent = await measure(input, savedInWindow, window, asked);
-  const [firstDate] = [...main.vouchers, ...recent.vouchers].map(({ fecha }) => fecha).sort();
   const exclusion =
     recent.gaps.length > 0 ? undefined : exclusionRisk(recent.vouchers, window, limitCents(TOP_CATEGORY));
 
   return {
     ...summary,
-    ...(startsWithin(status.desde, periodo) ? { categoriaDesde: status.desde } : {}),
+    ...(categoriaDesde ? { categoriaDesde } : {}),
     ...(exclusion ? { exclusion } : {}),
     limite,
-    ...(anterior ? {} : { proyeccion: projectPeriod({ firstDate, limite, periodo, table, vouchers: main.vouchers }) }),
+    ...(anterior
+      ? {}
+      : {
+          proyeccion: projectPeriod({
+            categoriaDesde,
+            firstDate: firstKnownDate(saved, periodo),
+            limite,
+            periodo,
+            table,
+            vouchers: main.vouchers,
+          }),
+        }),
     tableNotices: notices,
   };
 }
@@ -117,6 +128,16 @@ function closedPeriod(
   const { desde, hasta } = summaryPeriod(now, true);
 
   return { comando: buildSummaryCommand({ anterior: true, environment }), desde, hasta };
+}
+
+/**
+ * Desde cuándo se sabe que factura: el primero del período o, si hay, uno de los 12 meses de antes. Algo más viejo no
+ * dice que venía facturando.
+ */
+function firstKnownDate({ boundaries, records }: VoucherPeriod, { desde }: VoucherDateRange): string | undefined {
+  const before = boundaries.flatMap(({ previous }) => (previous ? [previous.fecha] : []));
+
+  return [...before.filter((fecha) => fecha >= yearBefore(desde)), ...records.map(({ fecha }) => fecha)].sort()[0];
 }
 
 /** Lo que dice el padrón, en lo que le importa al resumen. Con lo que no alcanza para saberlo, no se adivina. */

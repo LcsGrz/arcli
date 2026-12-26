@@ -157,7 +157,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   defineTool({
     command: ({ anterior }) => ({ args: ['resumen', ...(anterior ? ['--anterior'] : [])], shown: summary }),
     description:
-      'Cuánto facturó la persona en los 12 meses que ARCA mira en la recategorización del monotributo y, solo si se comprobó que no falta ningún comprobante, cuánto le queda del tope. Si `completo` es false, el total es parcial: decilo, contá qué falta (`faltantes`) y no calcules cuánto queda del tope. `proyeccion` es una estimación del cierre del período al ritmo de los últimos meses: decilo, con cuántos meses promedió, y si no está o `resultado` es `pocos-meses`, no la calcules.',
+      'Cuánto facturó la persona en los 12 meses que ARCA mira en la recategorización del monotributo y, solo si se comprobó que no falta ningún comprobante, cuánto le queda del tope. Si `completo` es false, el total es parcial: decilo, contá qué falta (`faltantes`) y no calcules cuánto queda del tope. `proyeccion` es una estimación del cierre del período al ritmo de los últimos meses: decilo, con cuántos meses promedió, y si no está o `resultado` es `pocos-meses` o `recien-inscripto`, no la calcules.',
     input: {
       anterior: z
         .boolean()

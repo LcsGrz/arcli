@@ -16,6 +16,8 @@ const AVERAGED_MONTHS = 6;
 export const MIN_AVERAGED_MONTHS = 3;
 
 interface ProjectionInput {
+  /** La categoría empezó dentro del período. */
+  readonly categoriaDesde: string | undefined;
   /** La fecha del primer comprobante que se conoce, aunque sea de antes del período. */
   readonly firstDate: string | undefined;
   readonly limite: Pick<SummaryLimit, 'restoCentavos' | 'topeCentavos'>;
@@ -26,10 +28,17 @@ interface ProjectionInput {
   readonly vouchers: readonly MeasuredVoucher[];
 }
 
-export function projectPeriod({ firstDate, limite, periodo, table, vouchers }: ProjectionInput): SummaryProjection {
+export function projectPeriod(input: ProjectionInput): SummaryProjection {
+  const { categoriaDesde, firstDate, limite, periodo, table, vouchers } = input;
+
+  // Puede ser una inscripción: ARCA mira lo facturado llevado a 12 meses, y con los meses que hay el total queda corto.
+  if (categoriaDesde !== undefined && firstDate !== undefined && firstDate >= periodo.desde) {
+    return { resultado: 'recien-inscripto' };
+  }
+
   const currentMonth = monthOf(periodo.hasta);
   const months = periodMonths(periodo);
-  const billedIn = (month: string) => sumCents(vouchers.filter(({ fecha }) => monthOf(fecha) === month));
+  const vouchersOf = (month: string) => vouchers.filter(({ fecha }) => monthOf(fecha) === month);
   // El mes en que se empezó a facturar no está completo, salvo que el primer comprobante sea del día 1.
   const averaged = months
     .filter((month) => month < currentMonth && firstDate !== undefined && `${month}01` >= isoDateToArcaDate(firstDate))
@@ -39,15 +48,19 @@ export function projectPeriod({ firstDate, limite, periodo, table, vouchers }: P
     return { meses: averaged.length, resultado: 'pocos-meses' };
   }
 
-  const promedioCentavos = Math.round(averaged.reduce((sum, month) => sum + billedIn(month), 0) / averaged.length);
+  const promedioCentavos = Math.round(
+    averaged.reduce((sum, month) => sum + sumCents(vouchersOf(month)), 0) / averaged.length,
+  );
   let totalCentavos = sumCents(vouchers.filter(({ fecha }) => monthOf(fecha) < currentMonth));
   let mesDelTope: string | undefined;
 
-  // Lo ya emitido cuenta en su mes, aunque la fecha no haya llegado: se le suma solo lo que falta para el promedio.
+  // Lo ya emitido cuenta en su mes, aunque la fecha no haya llegado, y se le suma lo que falta para el promedio. Lo que
+  // falta se mide sin las notas de crédito: anular algo de antes resta, no quiere decir que se vaya a facturar más.
   for (const month of months.filter((one) => one >= currentMonth)) {
-    const billed = billedIn(month);
+    const issued = vouchersOf(month);
+    const billed = sumCents(issued.filter(({ cents }) => cents > 0));
 
-    totalCentavos += promedioCentavos > 0 ? Math.max(billed, promedioCentavos) : billed;
+    totalCentavos += sumCents(issued) + Math.max(0, promedioCentavos - billed);
     mesDelTope ??= totalCentavos > limite.topeCentavos ? month : undefined;
   }
 

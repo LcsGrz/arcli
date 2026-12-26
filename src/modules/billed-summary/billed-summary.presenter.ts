@@ -50,45 +50,48 @@ function noLimitReason({
   return completo ? 'categoria-desconocida' : 'incompleto';
 }
 
-/** Si se pasaría el tope y en qué mes; nada si ya se pasó o no se estima. */
-export function projectionOutcome(projection: SummaryProjection): string | undefined {
-  if (projection.resultado === 'se-pasa') {
-    return `pasarías el tope en ${formatArcaPeriodAsArgentinePeriod(projection.mesDelTope)}`;
+/** Si se pasaría el tope (cuál, si no es el de la categoría) y en qué mes; nada si ya se pasó o no se estima. */
+export function projectionOutcome({ limite, proyeccion: projection }: BilledSummary): string | undefined {
+  const tope = limite?.origen === 'config' ? 'el tope de `monotributo.tope`' : 'el tope';
+
+  if (projection?.resultado === 'se-pasa') {
+    return `pasarías ${tope} en ${formatArcaPeriodAsArgentinePeriod(projection.mesDelTope)}`;
   }
 
-  return projection.resultado === 'no-se-pasa' ? 'no pasarías el tope' : undefined;
+  return projection?.resultado === 'no-se-pasa' ? `no pasarías ${tope}` : undefined;
 }
 
 /** La estimación en palabras, con los datos que usa, o por qué no hay. */
-function projectionNotice(projection: SummaryProjection, cierre: string): string {
+function projectionNotice(summary: BilledSummary): string[] {
+  const { periodo, proyeccion: projection } = summary;
+
+  // Lo de quien recién se inscribió lo dice el aviso de la categoría.
+  if (!projection || projection.resultado === 'recien-inscripto') {
+    return [];
+  }
+
   if (projection.resultado === 'pocos-meses') {
-    return `No se estima cómo terminás el período: hacen falta al menos ${MIN_AVERAGED_MONTHS} meses completos desde tu primer comprobante y hay ${projection.meses}.`;
+    return [
+      `No se estima cómo terminás el período: hacen falta al menos ${MIN_AVERAGED_MONTHS} meses completos desde tu primer comprobante y hay ${projection.meses}.`,
+    ];
   }
 
   const { categoria, meses, promedioCentavos, totalCentavos } = projection;
-  const outcome = projectionOutcome(projection);
+  const outcome = projectionOutcome(summary);
 
-  return `Es una estimación: al ritmo de los últimos ${meses} meses completos (${pesos(promedioCentavos)} por mes), cerrarías el ${formatArgentineDate(cierre)} con ${pesos(totalCentavos)}${outcome ? ` y ${outcome}` : ''}. ${
-    categoria
-      ? `Por lo facturado, te correspondería la categoría ${categoria}.`
-      : `Eso pasa el tope de la categoría ${TOP_CATEGORY}, la más alta: quedarías afuera del monotributo.`
-  }`;
+  return [
+    `Es una estimación: al ritmo de los últimos ${meses} meses completos (${pesos(promedioCentavos)} por mes), cerrarías el ${formatArgentineDate(periodo.cierre)} con ${pesos(totalCentavos)}${outcome ? ` y ${outcome}` : ''}. ${
+      categoria
+        ? `Por lo facturado, te correspondería la categoría ${categoria}.`
+        : `Eso pasa el tope de la categoría ${TOP_CATEGORY}, la más alta: quedarías afuera del monotributo.`
+    } No cuenta aumentos de precios ni cambios de los topes.`,
+  ];
 }
 
 /** Lo que hay que saber antes de usar el número, en el orden en que se lee: primero, que es experimental. */
 export function summaryNotices(summary: BilledSummary): string[] {
-  const {
-    categoriaDesde,
-    cerrado,
-    completo,
-    exclusion,
-    limite,
-    periodo,
-    posteriores,
-    proyeccion,
-    status,
-    tableNotices,
-  } = summary;
+  const { categoriaDesde, cerrado, completo, exclusion, limite, posteriores, proyeccion, status, tableNotices } =
+    summary;
 
   return [
     EXPERIMENTAL_NOTICE,
@@ -124,11 +127,15 @@ export function summaryNotices(summary: BilledSummary): string[] {
       : []),
     ...(categoriaDesde
       ? [
-          `Tu categoría rige desde ${formatArcaPeriodAsArgentinePeriod(categoriaDesde)}, dentro de este período. Si te inscribiste entonces, ARCA puede proyectar lo facturado a 12 meses, y ARCLI no lo hace.`,
+          `Tu categoría rige desde ${formatArcaPeriodAsArgentinePeriod(categoriaDesde)}, dentro de este período. Si te inscribiste entonces, ARCA puede proyectar lo facturado a 12 meses${
+            proyeccion?.resultado === 'recien-inscripto'
+              ? '. ARCLI no lo hace, y por eso tampoco estima cómo terminás el período.'
+              : ', y ARCLI no lo hace.'
+          }`,
         ]
       : []),
     ...(limite?.origen === 'config' ? ['El tope es el de `monotributo.tope`, no el de tu categoría.'] : []),
-    ...(proyeccion ? [projectionNotice(proyeccion, periodo.cierre)] : []),
+    ...projectionNotice(summary),
     ...(limite ? [OTHER_LIMITS_NOTICE] : []),
     ...tableNotices,
   ];
@@ -185,14 +192,14 @@ function serializeProjection(projection: SummaryProjection | undefined) {
     return {};
   }
 
-  const estimate = projection.resultado === 'pocos-meses' ? undefined : projection;
+  const estimate = 'totalCentavos' in projection ? projection : undefined;
   const month = projection.resultado === 'se-pasa' ? projection.mesDelTope : undefined;
 
   return {
     proyeccion: {
       categoria: orNull(estimate?.categoria),
       mesDelTope: month === undefined ? null : `${month.slice(0, 4)}-${month.slice(4)}`,
-      mesesPromediados: projection.meses,
+      mesesPromediados: 'meses' in projection ? projection.meses : null,
       promedioMensual: orNull(optionalPesos(estimate?.promedioCentavos)),
       resultado: projection.resultado,
       total: orNull(optionalPesos(estimate?.totalCentavos)),

@@ -166,6 +166,55 @@ describe('el mes en curso y lo que ya tiene fecha', () => {
     });
   });
 
+  const credit = (numero: number, fecha: string, pesos: number) =>
+    voucherC(numero, fecha, { tipo: 13, totalCentavos: pesos * 100 });
+  const invoice = (numero: number, fecha: string, pesos: number) =>
+    voucherC(numero, fecha, { totalCentavos: pesos * 100 });
+
+  it.each<[string, Records, number, number]>([
+    // Promedio: (6 × 2.000.000 + 6.000.000) / 6. 18.000.000 + 6.000.000 - 6.000.000 + 3 × 3.000.000.
+    [
+      'anula en octubre una de septiembre',
+      [invoice(10, '2026-09-20', 6_000_000), credit(1, '2026-10-03', 6_000_000)],
+      3_000_000,
+      27_000_000,
+    ],
+    // 18.000.000 + 3 × 2.000.000 - 1.000.000.
+    ['con fecha de diciembre', [credit(1, '2026-12-05', 1_000_000)], 2_000_000, 23_000_000],
+    // Octubre: 500.000 - 300.000 + 1.500.000 que faltan. 18.000.000 + 1.700.000 + 2 × 2.000.000.
+    [
+      'en un mes con facturas, debajo del promedio',
+      [invoice(10, '2026-10-02', 500_000), credit(1, '2026-10-05', 300_000)],
+      2_000_000,
+      23_700_000,
+    ],
+    // Octubre: 5.000.000 - 1.000.000, y no falta nada. 18.000.000 + 4.000.000 + 2 × 2.000.000.
+    [
+      'en un mes con facturas, encima del promedio',
+      [invoice(10, '2026-10-02', 5_000_000), credit(1, '2026-10-05', 1_000_000)],
+      2_000_000,
+      26_000_000,
+    ],
+  ])('una nota de crédito resta siempre: %s', async (_name, extra, promedioMensual, total) => {
+    expect(await projectionOf([...nineOf(2_000_000), ...extra])).toMatchObject({
+      mesDelTope: null,
+      promedioMensual,
+      resultado: 'no-se-pasa',
+      total,
+    });
+  });
+
+  it('si pasa el tope en noviembre y una nota de diciembre lo baja, cuenta el cierre', async () => {
+    // Octubre, 20.000.000; noviembre, 22.000.000; diciembre, 24.000.000 - 6.000.000 = 18.000.000.
+    const records = [...nineOf(2_000_000), credit(1, '2026-12-05', 6_000_000)];
+
+    expect(await projectionOf(records, { configuredLimit: 21_000_000 })).toMatchObject({
+      mesDelTope: null,
+      resultado: 'no-se-pasa',
+      total: 18_000_000,
+    });
+  });
+
   it('el último día del período solo queda ese mes', async () => {
     // Junio a noviembre, 2.000.000. 22.000.000 + 2.000.000 de diciembre.
     const records = monthly(
@@ -265,6 +314,63 @@ describe('sin datos suficientes no estima y dice por qué', () => {
   });
 });
 
+describe('la categoría empezó dentro del período', () => {
+  const since = (desde: string): Changes => ({
+    status: async () => ({ desde, kind: 'monotributista', letter: 'D' }),
+  });
+
+  it('sin nada de antes, no estima: un solo aviso dice por qué', async () => {
+    const summary = await summaryOf(
+      monthly(
+        3,
+        Array.from({ length: 7 }, () => 2_000_000),
+      ),
+      {
+        now: OCTOBER,
+        ...since('202603'),
+      },
+    );
+    const about = summaryNotices(summary).filter((notice) => /12 meses|estima/i.test(notice));
+
+    expect(jsonOf(summary).proyeccion).toEqual({
+      categoria: null,
+      mesDelTope: null,
+      mesesPromediados: null,
+      promedioMensual: null,
+      resultado: 'recien-inscripto',
+      total: null,
+    });
+    expect(about).toEqual([
+      'Tu categoría rige desde 03/2026, dentro de este período. Si te inscribiste entonces, ARCA puede proyectar lo facturado a 12 meses. ARCLI no lo hace, y por eso tampoco estima cómo terminás el período.',
+    ]);
+  });
+
+  it('quien se recategorizó y factura desde antes sigue con estimación, aunque lo anterior tenga más de 12 meses corridos', async () => {
+    // El 23/12, lo del 10/12/2025 queda fuera de los últimos 12 meses. 11 × 2.000.000 + 2.000.000.
+    const records = [
+      voucherC(1, '2025-12-10', { puntoVenta: 5 }),
+      ...monthly(
+        1,
+        Array.from({ length: 11 }, () => 2_000_000),
+      ),
+    ];
+
+    expect(await projectionOf(records, { now: new Date('2026-12-23T15:00:00Z'), ...since('202608') })).toMatchObject({
+      mesesPromediados: 6,
+      resultado: 'no-se-pasa',
+      total: 24_000_000,
+    });
+  });
+
+  it('lo de más de un año antes del período no dice que venía facturando', async () => {
+    const old = voucherC(1, '2024-05-10', { puntoVenta: 5 });
+    const records = [old, ...monthly(8, [3_000_000, 3_000_000])];
+
+    expect(await projectionOf(records, since('202608'))).toMatchObject({ resultado: 'recien-inscripto' });
+    expect(await projectionOf(records)).toMatchObject({ mesesPromediados: 1, resultado: 'pocos-meses' });
+  });
+});
+
 describe('sin tope no hay proyección', () => {
   it.each<[string, Changes]>([
     ['--anterior', { anterior: true, now: new Date('2027-01-15T15:00:00Z') }],
@@ -284,6 +390,18 @@ it('el aviso dice que es una estimación, con qué datos, el total y la categor�
   const notices = summaryNotices(await summaryOf(nineOf(3_000_000), { now: OCTOBER }));
 
   expect(notices).toContain(
-    'Es una estimación: al ritmo de los últimos 6 meses completos ($ 3.000.000 por mes), cerrarías el 31/12/2026 con $ 36.000.000 y pasarías el tope en 11/2026. Por lo facturado, te correspondería la categoría E.',
+    'Es una estimación: al ritmo de los últimos 6 meses completos ($ 3.000.000 por mes), cerrarías el 31/12/2026 con $ 36.000.000 y pasarías el tope en 11/2026. Por lo facturado, te correspondería la categoría E. No cuenta aumentos de precios ni cambios de los topes.',
   );
+});
+
+it.each([
+  [
+    30_000_000,
+    'cerrarías el 31/12/2026 con $ 24.000.000 y no pasarías el tope de `monotributo.tope`. Por lo facturado, te correspondería la categoría C.',
+  ],
+  [23_000_000, 'y pasarías el tope de `monotributo.tope` en 12/2026.'],
+])('con `monotributo.tope` en %i, dice que es ese', async (configuredLimit, text) => {
+  const notices = summaryNotices(await summaryOf(nineOf(2_000_000), { configuredLimit, now: OCTOBER }));
+
+  expect(notices.join(' ')).toContain(text);
 });
