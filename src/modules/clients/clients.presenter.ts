@@ -34,6 +34,7 @@ import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import type { BillingConcept } from '../catalog/voucher-values';
 import { type BankAccount, findBankAccount } from '../config/bank-accounts';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
+import { SAVED_REMOVAL_NOTE } from '../local-data/local-save.presenter';
 import { formatVoucherTableLines } from '../vouchers/voucher-list.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
@@ -470,19 +471,13 @@ export function formatClientAsText(
   return [sheet, clientVouchersPanel(latest)].join('\n\n');
 }
 
-/**
- * Lo que se dice antes de eliminar: lo emitido no cambia y las copias diarias lo guardan unos días. También lo dice
- * el asistente (CLIENTES-1 PR 4), debajo de la ficha que ya mostró.
- */
-export const CLIENT_REMOVAL_NOTE = 'Lo emitido no cambia. Las copias de esta computadora lo guardan hasta 7 días.';
-
 /** Antes de eliminar (la pregunta la hace quien llama): la ficha y qué pasa con lo emitido y con las copias. */
 export function formatClientRemovalAsText(client: StoredClient): string {
   return [
     formatClientAsText(client),
     attentionPanel(
       'Eliminar cliente',
-      `Se elimina ${clientDisplayName(client)} de esta computadora. ${CLIENT_REMOVAL_NOTE}`,
+      `Se elimina ${clientDisplayName(client)} de esta computadora. ${SAVED_REMOVAL_NOTE}`,
     ),
   ].join('\n\n');
 }

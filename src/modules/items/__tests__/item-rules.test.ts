@@ -70,10 +70,19 @@ describe('findItem y searchItems', () => {
 
   it.each([
     ['el alias', 'REMERA', remera],
+    ['el alias con @, que acá sobra', '@remera', remera],
+    ['la descripción con @', '@Remera estampada', estampada],
     ['la descripción entera, sin tildes ni mayúsculas', 'remera  ESTAMPADA', estampada],
     ['el id', dolares.id.toUpperCase(), dolares],
   ])('lo encuentra por %s', (_name, ref, expected) => {
     expect(findItem(items, ref)).toBe(expected);
+  });
+
+  it('si el texto es el alias de uno y la descripción de otro, gana el alias', () => {
+    const other = storedItem({ descripcion: 'Remera' });
+
+    expect(findItem([other, remera], 'Remera')).toBe(remera);
+    expect(findItem([other, remera], other.id)).toBe(other);
   });
 
   it('con una descripción repetida no elige: los nombra con su alias o su id', () => {
@@ -89,7 +98,7 @@ describe('findItem y searchItems', () => {
     });
   });
 
-  it.each(['remer', '@remera'])('si "%s" no está, sugiere los parecidos', (ref) => {
+  it.each(['remer', '@remer'])('si "%s" no está, sugiere los parecidos', (ref) => {
     expect(thrown(() => findItem(items, ref))).toMatchObject({
       code: 'ITEM_NOT_FOUND',
       suggestion: expect.stringContaining('Remera lisa (remera)') as string,
@@ -99,6 +108,7 @@ describe('findItem y searchItems', () => {
   it('busca cada palabra en la descripción, el alias y el código; sin texto, todos', () => {
     expect(searchItems(items, 'rem')).toEqual([remera, estampada]);
     expect(searchItems(items, 'rem-1')).toEqual([remera]);
+    expect(searchItems(items, '@rem-1')).toEqual([remera]);
     expect(searchItems(items, 'fotografia ars')).toEqual([pesos]);
     expect(searchItems(items)).toEqual(items);
   });

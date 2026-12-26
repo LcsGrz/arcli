@@ -8,7 +8,7 @@ import type { OptionValues } from './option-values';
 
 const ITEM_ARGUMENT = 'el ítem: su alias, su descripción o su id';
 
-/** `--unidad`, `--moneda` y `--codigo`: los de `agregar`, que `editar` repite. */
+/** Los datos de un ítem que `agregar` y `editar` reciben con los mismos flags. */
 const registerItemOptions = (command: Command): Command =>
   command
     .option('--precio <numero>', 'el precio final, con IVA incluido: "15.000" o "1.500,50"')

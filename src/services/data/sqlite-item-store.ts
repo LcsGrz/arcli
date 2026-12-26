@@ -80,6 +80,10 @@ export function openSqliteItemStore(options: ClientsDatabaseOptions): ItemStore 
               throw itemChangedError();
             }
 
+            if (Object.keys(changes).length === 0) {
+              return stored;
+            }
+
             const item = normalizeItem(applyChanges<ItemData>(stored, changes));
 
             checkAlias(connection, item, id);

@@ -88,13 +88,14 @@ export async function editItem(
 
 /**
  * Guarda los precios del plan que se mostró, todos o ninguno. Si otro ARCLI cambió o eliminó uno desde entonces, no se
- * guarda nada (`ITEM_CHANGED`). Los devuelve en el orden del plan.
+ * guarda nada (`ITEM_CHANGED`): también cuenta uno que queda igual, que se controla pero no se escribe. Los devuelve en
+ * el orden del plan.
  */
 export async function saveItemPrices(store: ItemStore, { changes }: ItemPricesPlan): Promise<readonly StoredItem[]> {
   try {
     return await store.update(
       changes.map(({ item, newPrice }) => ({
-        changes: { precio: newPrice },
+        changes: newPrice === item.precio ? {} : { precio: newPrice },
         expectedUpdatedAt: item.updatedAt,
         id: item.id,
       })),

@@ -34,7 +34,7 @@ Las señas y las bonificaciones no se guardan como ítems: son de cada comproban
 
 `arcli items` lista todos. Con un texto, filtra por descripción, alias o código, sin importar tildes ni mayúsculas.
 
-`arcli items ver <item>` muestra la ficha. `<item>` es su alias, su descripción entera o su id. Si no está, `ITEM_NOT_FOUND` sugiere hasta 3 parecidos. Si dos ítems tienen la misma descripción (el mismo producto en pesos y en dólares, por ejemplo), hay que nombrarlo por su alias o su id: el error te los dice.
+`arcli items ver <item>` muestra la ficha. `<item>` es su alias, su descripción entera o su id; con una `@` adelante (`@remera`) es lo mismo. Si no está, `ITEM_NOT_FOUND` sugiere hasta 3 parecidos. Si dos ítems tienen la misma descripción (el mismo producto en pesos y en dólares, por ejemplo), hay que nombrarlo por su alias o su id: el error te los dice. Si `remera` es el alias de uno y la descripción de otro, gana el alias: al otro llegás por su id, que está en `arcli items --json`, y con el id le podés poner un alias (`arcli items editar <id> --alias …`).
 
 ## Aumentar o reducir los precios
 
@@ -42,7 +42,7 @@ Las señas y las bonificaciones no se guardan como ítems: son de cada comproban
 
 - **Cuáles cambian:** sin nombrar ninguno, todos los que están en pesos. Con `--moneda USD`, los que están en dólares. Los de otra moneda no cambian y ARCLI te dice cuántos son. Si nombrás algunos después del porcentaje, solo esos, sin importar la moneda.
 - **Redondeo:** con `--redondear`, cada precio va al múltiplo más cercano (la mitad, para arriba). 15.000 más 8,3 % son 16.245; con `--redondear 100`, 16.200. Sin `--redondear`, al centavo. Con un múltiplo grande para el precio, el redondeo puede dejarlo igual o hasta bajarlo: miralo en la tabla.
-- **Antes de guardar:** ves una tabla con el precio de antes y el nuevo de cada uno, y pregunta con "No" marcado. Sin terminal o con `--json` no se puede preguntar: hace falta `--confirmar`, o sale `ITEM_PRICES_CONFIRMATION` sin cambiar nada.
+- **Antes de guardar:** ves una tabla con el precio de antes y el nuevo de cada uno (`sin cambios` si queda igual, por el redondeo o porque está en 0: ese no se guarda), y pregunta con "No" marcado. Sin terminal o con `--json` no se puede preguntar: hace falta `--confirmar`, o sale `ITEM_PRICES_CONFIRMATION` sin cambiar nada.
 - **Todos o ninguno:** si un precio quedaría en 0, o si otro ARCLI cambió uno mientras mirabas la tabla, no se guarda ninguno.
 
 ```bash
@@ -63,7 +63,7 @@ Cambiar o eliminar un ítem no cambia lo que ya emitiste.
 
 En la misma base que tus [clientes](clientes.md#dónde-quedan-y-privacidad), `datos/<CUIT>/clientes.db`, una para testing y producción. No salen de esta computadora.
 
-Entran en las mismas copias: `arcli datos restaurar ultima --clientes` vuelve los clientes y los ítems, los dos, a como estaban en la copia. Un ítem eliminado sigue en las copias hasta 7 días.
+Entran en las mismas copias: `arcli datos restaurar ultima --clientes` vuelve los clientes y los ítems, los dos, a como estaban en la copia. Un ítem eliminado sigue en las copias diarias hasta 7 días, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
 
 ## JSON
 

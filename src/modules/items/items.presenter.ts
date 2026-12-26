@@ -11,9 +11,10 @@ import {
 } from '../../ui/components';
 import { panelContentWidth, renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
 import { formatCurrencyLabel, formatMoneyLabel } from '../catalog/labels';
+import { SAVED_REMOVAL_NOTE } from '../local-data/local-save.presenter';
 
 import type { ItemPriceChange, ItemPricesPlan } from './item-prices';
-import { DEFAULT_ITEM_UNIT } from './item-rules';
+import { DEFAULT_ITEM_UNIT, withoutItemMark } from './item-rules';
 import type { ItemData, StoredItem } from './item-store';
 
 /** Cómo se ven los ítems guardados: el `Item` del `--json` y los textos de `arcli items` y sus subcomandos. */
@@ -70,7 +71,7 @@ export const serializeRemovedItem = (
   eliminado: { alias: alias ?? null, descripcion, id },
 });
 
-/** `aumentar` y `reducir --json`: cada `Item` con el precio de antes. */
+/** `aumentar` y `reducir --json`: cada `Item` elegido con el precio de antes; si es igual a `precio`, no cambió. */
 export const serializeItemPrices = (
   { changes, otherCurrencies, percentage, rounding }: ItemPricesPlan,
   saved: readonly StoredItem[],
@@ -95,7 +96,7 @@ const countOf = (count: number) => (count === 1 ? '1 ítem' : `${count} ítems`)
 
 /** `arcli items [texto]`. Sin ninguno, cómo agregar el primero; con un texto sin resultados, cuál no encontró. */
 export function formatItemListAsText(items: readonly StoredItem[], filter?: string): string {
-  const searched = filter?.trim() ? filter.trim() : undefined;
+  const searched = withoutItemMark(filter ?? '') || undefined;
 
   if (items.length === 0) {
     return noticePanel(
@@ -144,10 +145,7 @@ export function formatItemAsText(item: StoredItem, { saved = false }: { readonly
 export const formatItemRemovalAsText = (item: StoredItem): string =>
   [
     formatItemAsText(item),
-    attentionPanel(
-      'Eliminar ítem',
-      `Se elimina ${item.descripcion} de esta computadora. Lo emitido no cambia. Las copias de esta computadora lo guardan hasta 7 días.`,
-    ),
+    attentionPanel('Eliminar ítem', `Se elimina ${item.descripcion} de esta computadora. ${SAVED_REMOVAL_NOTE}`),
   ].join('\n\n');
 
 export const formatItemRemovedText = ({ descripcion }: StoredItem): string =>
@@ -176,7 +174,7 @@ function priceTable(changes: readonly ItemPriceChange[]): string[] {
       item.alias ?? '',
       item.descripcion,
       formatMoneyLabel(item.precio, item.moneda),
-      formatMoneyLabel(newPrice, item.moneda),
+      newPrice === item.precio ? 'sin cambios' : formatMoneyLabel(newPrice, item.moneda),
     ]),
     { align: ['start', 'start', 'end', 'end'], shrink: 1, width: panelContentWidth('wide') },
   );
@@ -196,9 +194,9 @@ export function formatItemPricesPlanAsText(plan: ItemPricesPlan): string {
   return attentionPanel(pricesTitle(plan), [...priceTable(plan.changes), '', ...notes]);
 }
 
-/** Los precios ya guardados. `shown`: la tabla se acaba de ver al confirmar, alcanza con decir cuántos. */
+/** Los precios ya guardados; los que quedaron igual no se cuentan. `shown`: la tabla se acaba de ver al confirmar, alcanza con decir cuántos. */
 export function formatItemPricesSavedText(plan: ItemPricesPlan, { shown }: { readonly shown: boolean }): string {
-  const { length } = plan.changes;
+  const { length } = plan.changes.filter(({ item, newPrice }) => newPrice !== item.precio);
   const done = length === 1 ? 'Se guardó 1 precio nuevo.' : `Se guardaron ${length} precios nuevos.`;
 
   return shown

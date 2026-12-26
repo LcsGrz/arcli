@@ -1392,7 +1392,7 @@ Lo que se vende siempre, guardado en esta computadora con su precio, en la misma
 | `arcli items aumentar <porcentaje> [items...] [flags]`        | Muestra los precios de antes y los nuevos, pregunta y los guarda, todos o ninguno    |
 | `arcli items reducir <porcentaje> [items...] [flags]`         | Igual, para abajo                                                                    |
 
-`<item>` es su alias, su descripción entera o su id, sin importar tildes ni mayúsculas. Si no está, `ITEM_NOT_FOUND`, con hasta 3 parecidos en la sugerencia. Una descripción que tienen varios es `INPUT_VALIDATION_ERROR`, con cada uno en `detalles.items`.
+`<item>` es su alias, su descripción entera o su id, sin importar tildes ni mayúsculas; una `@` adelante se ignora. Si es el alias de uno y la descripción de otro, gana el alias: al otro se llega por su id, que está en `--json`, o poniéndole un alias. Si no está, `ITEM_NOT_FOUND`, con hasta 3 parecidos en la sugerencia. Una descripción que tienen varios es `INPUT_VALIDATION_ERROR`, con cada uno en `detalles.items`.
 
 | Flag                          | En                                | Descripción                                                                                                                               |
 | ----------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1419,6 +1419,7 @@ arcli items eliminar remera --confirmar
 ```
 
 - **El porcentaje** es mayor a 0, con hasta 2 decimales; para reducir, menor a 100. Si un precio mayor a 0 quedaría en 0, o si no cambiaría ninguno, es `INPUT_VALIDATION_ERROR` y no se guarda nada.
+- **Un precio que queda igual** (por el redondeo, o porque está en 0) sale como `sin cambios`, y ese ítem no se guarda ni se cuenta.
 - **Sin nombrar ítems** cambian los de una moneda; cuántos quedan igual por ser de otra se dice debajo de la tabla (en `--json`, en `avisos`).
 - **Sin confirmar** (sin terminal, con `--json` o contestando que no), `aumentar` y `reducir` dan `ITEM_PRICES_CONFIRMATION` y `eliminar`, `ITEM_DELETE_CONFIRMATION`. No tocan nada.
 - **Si otro ARCLI** cambió o eliminó uno de los ítems después de mostrar la tabla, `ITEM_CHANGED` y no se guarda ninguno.

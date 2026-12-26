@@ -938,7 +938,7 @@ Lo que se vende siempre, con su precio final (IVA incluido), guardado en esta co
 - `arcli items eliminar <item> --confirmar`: `{eliminado: {id, alias, descripcion}, avisos}`. Solo si la persona lo pide.
 - `arcli items aumentar <porcentaje> [items...] --confirmar` y `arcli items reducir`, igual: sin nombrar ítems, todos los que están
   en pesos, o en la de `--moneda`. `--redondear 100` lleva cada precio al múltiplo más cercano. Todos o ninguno:
-  `{items: [Item + precioAnterior], porcentaje, redondeo, avisos}`. Solo si la persona lo pide.
+  `{items: [Item + precioAnterior], porcentaje, redondeo, avisos}` (con `precioAnterior` igual a `precio`, ese no cambió). Solo si la persona lo pide.
 
 `Item`: `{id, descripcion, precio, moneda, unidad, alias, codigo, ultimoUsoEl, creadoEl, actualizadoEl}`, con lo vacío en `null`.
 `moneda` es el código de ARCA (`PES`, `DOL`).

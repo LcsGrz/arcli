@@ -1891,12 +1891,12 @@ Los comandos de los [ítems guardados](items.md). Un ítem (`Item`) tiene siempr
 
 Lo que devuelve cada comando:
 
-| Comando                           | JSON                                                                                                                                                                 |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `items [texto]`                   | `{ "items": [Item] }`, en el orden de la lista; sin ítems (o sin coincidencias), `[]`                                                                                |
-| `items ver`, `agregar` y `editar` | `Item` con `avisos`                                                                                                                                                  |
-| `items eliminar`                  | `{ "eliminado": { "id": "…", "alias": "remera", "descripcion": "Remera lisa" }, "avisos": [] }`, con `alias` en `null` si no tenía                                   |
-| `items aumentar` y `reducir`      | `{ "items": [Item], "porcentaje": 8.3, "redondeo": 100, "avisos": [] }`: los que se guardaron, cada uno con `precioAnterior`. `redondeo` es `null` sin `--redondear` |
+| Comando                           | JSON                                                                                                                                                                                                             |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `items [texto]`                   | `{ "items": [Item] }`, en el orden de la lista; sin ítems (o sin coincidencias), `[]`                                                                                                                            |
+| `items ver`, `agregar` y `editar` | `Item` con `avisos`                                                                                                                                                                                              |
+| `items eliminar`                  | `{ "eliminado": { "id": "…", "alias": "remera", "descripcion": "Remera lisa" }, "avisos": [] }`, con `alias` en `null` si no tenía                                                                               |
+| `items aumentar` y `reducir`      | `{ "items": [Item], "porcentaje": 8.3, "redondeo": 100, "avisos": [] }`: los elegidos, cada uno con `precioAnterior`; si es igual a `precio`, ese no cambió ni se guardó. `redondeo` es `null` sin `--redondear` |
 
 `avisos` es un `string[]`: la copia diaria que no se hizo y, en `aumentar` y `reducir`, cuántos ítems quedaron igual por ser de otra moneda. En texto, el de la copia sale en stderr.
 

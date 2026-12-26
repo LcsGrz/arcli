@@ -167,6 +167,22 @@ describe('SqliteItemStore: update cambia todos o ninguno', () => {
     await expect(pricesOf(store)).resolves.toEqual({ Dos: 200, Tres: 330, Uno: 110 });
   });
 
+  it('sin cambios, controla que siga igual pero no lo escribe', async () => {
+    const { saved, store } = await threeItems();
+    const [first, second] = saved;
+    const unchanged = { changes: {}, expectedUpdatedAt: second.updatedAt, id: second.id };
+
+    await expect(store.update([newPrice(first, 110), unchanged])).resolves.toEqual([
+      expect.objectContaining({ precio: 110 }),
+      second,
+    ]);
+
+    const [changed] = await store.update([newPrice(second, 999)]);
+
+    await expect(store.update([unchanged])).rejects.toMatchObject({ code: 'ITEM_CHANGED' });
+    expect(changed?.updatedAt).not.toBe(second.updatedAt);
+  });
+
   it.each<[string, string, (store: ItemStore, last: StoredItem) => Promise<number>]>([
     [
       'lo cambió otro ARCLI',

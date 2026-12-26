@@ -167,6 +167,39 @@ describe('arcli items aumentar y reducir', () => {
     await expect(savedPrices()).resolves.toEqual({ Consultoría: 60, 'Remera lisa': 16200, 'Yerba suelta': 4900 });
   });
 
+  // Uno de $ 100 redondeado a 100 y uno en 0 quedan igual: no se guardan ni se cuentan.
+  it('los que quedan con el mismo precio no se cuentan ni se tocan', async () => {
+    await add('Remera lisa', '--precio', '15000');
+    await add('Bolsa', '--precio', '100');
+    await add('Muestra', '--precio', '0');
+
+    const list = async () =>
+      json<{ items: ReadonlyArray<{ actualizadoEl: string; descripcion: string }> }>(await run('items', '--json'))
+        .items;
+    const before = await list();
+    const { stdout } = await run('items', 'aumentar', '10', '--redondear', '100', '--confirmar');
+
+    expect(plain(stdout)).toMatch(
+      /Bolsa \$ 100 sin cambios Muestra \$ 0 sin cambios Remera lisa \$ 15\.000 \$ 16\.500/,
+    );
+    expect(plain(stdout)).toContain('Se guardó 1 precio nuevo.');
+
+    const after = await list();
+
+    expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
+    expect(after[2]).toMatchObject({ descripcion: 'Remera lisa', precio: 16500 });
+
+    const result = json<{ items: readonly unknown[] }>(
+      await run('items', 'aumentar', '10', '--redondear', '100', '--confirmar', '--json'),
+    );
+
+    expect(result.items).toEqual([
+      { ...before[0], precioAnterior: 100 },
+      { ...before[1], precioAnterior: 0 },
+      expect.objectContaining({ precio: 18200, precioAnterior: 16500 }),
+    ]);
+  });
+
   it('reducir algunos, por nombre', async () => {
     await seedItems();
 

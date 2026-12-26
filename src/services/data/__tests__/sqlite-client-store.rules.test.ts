@@ -38,7 +38,7 @@ const asStored = (value: string) => Buffer.from(value, 'utf8').toString('latin1'
 const TOUCHED_AT = '2026-11-20T08:07:06.000Z';
 const LATER = '2026-11-26T16:00:00.000Z';
 
-/** Una menor 1002 de prueba: una columna nullable más en `clientes`. */
+/** Una menor 1003 de prueba: una columna nullable más en `clientes`. */
 const EXTRA_COLUMN: SqliteMigration = {
   up: (exec) => exec('ALTER TABLE clientes ADD COLUMN whatsapp TEXT'),
   version: 1003,

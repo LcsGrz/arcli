@@ -110,10 +110,13 @@ export function normalizeItem(data: ItemData): ItemData {
   };
 }
 
+/** La `@` marca un ítem guardado al facturar: en `arcli items` sobra, y `@remera` se lee como `remera`. */
+export const withoutItemMark = (text: string): string => text.trim().replace(/^@/, '');
+
 /** Los que tienen cada palabra de `term` en la descripción, el alias o el código, sin tildes ni mayúsculas. */
 export function searchItems(items: readonly StoredItem[], term = ''): readonly StoredItem[] {
   return items.filter(({ alias, codigo, descripcion }) =>
-    containsSearchWords([descripcion, alias, codigo].filter(Boolean).join('\n'), term),
+    containsSearchWords([descripcion, alias, codigo].filter(Boolean).join('\n'), withoutItemMark(term)),
   );
 }
 
@@ -125,23 +128,24 @@ const itemName = ({ alias, descripcion }: Pick<StoredItem, 'alias' | 'descripcio
   alias === undefined ? descripcion : `${descripcion} (${alias})`;
 
 /**
- * El ítem de `<item>`: por id, alias o descripción entera, en ese orden y sin importar tildes ni mayúsculas. Si la
+ * El ítem de `<item>`: por id, alias o descripción entera, en ese orden y sin importar tildes, mayúsculas ni una `@`
+ * adelante. Si la
  * descripción es de más de uno, un error que los nombra. Si no está, `ITEM_NOT_FOUND` con hasta 3 parecidos.
  */
 export function findItem(items: readonly StoredItem[], ref: string): StoredItem {
-  const key = searchWords(ref).join(' ');
+  const key = searchWords(withoutItemMark(ref)).join(' ');
   const direct = items.find(({ id }) => id === key) ?? items.find(({ alias }) => alias === key);
 
   if (direct) {
     return direct;
   }
 
-  const [found, ...others] = items.filter(({ descripcion }) => searchWords(descripcion).join(' ') === key);
+  const [found, ...others] = items.filter(
+    ({ descripcion }) => searchWords(withoutItemMark(descripcion)).join(' ') === key,
+  );
 
   if (found === undefined) {
-    // La `@` marca un ítem guardado al facturar: acá sobra, pero se escribe por costumbre.
-    const term = ref.trim().replace(/^@/, '');
-    const similar = term === '' ? [] : searchItems(items, term).slice(0, SIMILAR_ITEMS);
+    const similar = key === '' ? [] : searchItems(items, ref).slice(0, SIMILAR_ITEMS);
 
     throw itemNotFoundError(
       ref.trim(),

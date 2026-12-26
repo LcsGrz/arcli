@@ -32,6 +32,7 @@ export interface StoredItem extends ItemData {
 export type ItemChanges = { readonly [K in keyof ItemData]?: ItemData[K] | null };
 
 interface ItemUpdate {
+  /** Vacío, solo controla que el ítem siga como se vio: no lo escribe. */
   readonly changes: ItemChanges;
   /** El `updatedAt` del ítem que vio quien lo cambia. */
   readonly expectedUpdatedAt: string;

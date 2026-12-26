@@ -2,10 +2,10 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { noticePanel } from '../../../ui/components';
 import { stripAnsi } from '../../../ui/primitives';
+import { SAVED_REMOVAL_NOTE } from '../../local-data/local-save.presenter';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
 import type { StoredClient } from '../client-store';
 import {
-  CLIENT_REMOVAL_NOTE,
   formatClientAsText,
   formatClientRemovedText,
   serializeClientDetail,
@@ -121,7 +121,7 @@ describe('formatClientAsText con los últimos comprobantes', () => {
 
 describe('eliminar en texto', () => {
   it('lo que se dice antes y después', () => {
-    expect(CLIENT_REMOVAL_NOTE).toMatch(/7 días/);
+    expect(SAVED_REMOVAL_NOTE).toMatch(/7 días/);
     expect(plain(formatClientRemovedText(client))).toContain('Se eliminó Distribuidora Ñandú SRL');
   });
 });
