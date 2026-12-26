@@ -17,7 +17,8 @@ import { askTextStep, chooseStep, editRowsStep } from '../prompts';
 export interface TypedItem {
   description?: string;
   quantity?: string;
-  unit?: number;
+  /** En la E, el código de ARCA; en A, B y C, el texto. */
+  unit?: number | string;
   unitPrice?: string;
 }
 

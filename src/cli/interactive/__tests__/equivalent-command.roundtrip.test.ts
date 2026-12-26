@@ -274,9 +274,11 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
       [/Monto total/, TAB],
       [/Descripción del ítem 1:/, 'Remera'],
       [/Cantidad/, '2'],
+      [/^Unidad:/, ''],
       [/Precio unitario/, '150'],
       [/Descripción del ítem 2/, 'Envío'],
       [/Cantidad/, '1'],
+      [/^Unidad:/, ''],
       [/Importe/, '150'],
       [/Descripción del ítem 3/, ''],
       [/Importe total de la factura C: \$ 450 \(2 ítems\)/, 'Confirmar'],
@@ -287,6 +289,29 @@ describe('el comando equivalente del asistente pasa por el parser real y arma la
       /^arcli fc --item 'Remera\|2\|150' --item 'Envío\|1\|150' --cp /,
     );
     expect((await expectSameBillingRequest(itemized)).parsed.items).toEqual(itemized.items);
+  });
+
+  it('la unidad elegida va en el `--item` y ARCA recibe lo mismo que sin ella', async () => {
+    const steps = (unit: string, price: RegExp) =>
+      invoiceFrom([
+        [/comprobante/, 'Factura C'],
+        [/A quién/, 'Consumidor final'],
+        [/Qué estás facturando/, 'Productos'],
+        [/Monto total/, TAB],
+        [/Descripción del ítem 1:/, 'Remera'],
+        [/Cantidad/, '2'],
+        [/^Unidad:/, unit],
+        [price, '150'],
+        [/Descripción del ítem 2/, ''],
+        [/Importe total de la factura C/, 'Confirmar'],
+        [/Agregamos/, []],
+      ]);
+    const byWeight = await steps('kg', /^Precio por kg:$/);
+    const same = await expectSameBillingRequest(byWeight);
+
+    expect(same.line).toMatch(/^arcli fc --item 'Remera\|2\|150\|kg' /);
+    expect(same.parsed.items).toEqual(byWeight.items);
+    expect(await payloadOf(byWeight)).toEqual(await payloadOf(await steps('', /^Precio unitario:$/)));
   });
 
   it('los ítems copiados con código, unidad, comillas y decimales se vuelven a leer iguales', async () => {

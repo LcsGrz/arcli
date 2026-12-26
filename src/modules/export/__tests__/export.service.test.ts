@@ -116,6 +116,39 @@ const INPUT: ExportVoucherInput = {
 describe('ExportService.resolve', () => {
   const service = new ExportService({ clock: { now: () => NOW } });
 
+  const HOURS_WARNING =
+    'ARCA no tiene horas en sus unidades de la factura E: los ítems en horas van como "otras unidades" (98).';
+
+  const resolveUnits = (...units: string[]) =>
+    service.resolve(
+      {
+        ...INPUT,
+        amount: undefined,
+        items: units.map((unit) => ({ description: 'Trabajo', quantity: 2, unit, unitPrice: 750 })),
+      },
+      createGateway({
+        getUnits: async () => [
+          { id: 1, name: 'kilogramos' },
+          { id: 7, name: 'unidades' },
+          { id: 98, name: 'otras unidades' },
+        ],
+      }),
+      RUNTIME,
+    );
+
+  it('las unidades comunes van con su código y «hora», como 98 con un solo aviso', async () => {
+    const { payload, warnings } = await resolveUnits('kg', 'hora', 'horas');
+
+    expect(payload.Items.Item.map((item) => item.Pro_umed)).toEqual([1, 98, 98]);
+    expect(warnings?.filter((warning) => warning === HOURS_WARNING)).toHaveLength(1);
+  });
+
+  it('sin horas no hay aviso', async () => {
+    const { warnings } = await resolveUnits('kg', 'unidad');
+
+    expect(warnings).not.toContain(HOURS_WARNING);
+  });
+
   it('lee el reloj en cada resolucion, no al crear el servicio', async () => {
     let now = new Date('2026-06-02T02:59:59Z');
     const longLived = new ExportService({ clock: { now: () => now } });

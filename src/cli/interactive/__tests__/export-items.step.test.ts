@@ -166,8 +166,9 @@ describe('exportItemsStep (NAV-10)', () => {
 
     expect(message).toBe('Unidad:');
     expect(rows).toEqual([
-      { keywords: '5', label: 'litros', value: 5 },
+      // Las comunes primero, en el orden del catálogo; las demás, como las da ARCA.
       { keywords: '7', label: 'unidades', value: 7 },
+      { keywords: '5', label: 'litros', value: 5 },
       { keywords: '97', label: 'seña', value: 97 },
       { keywords: '99', label: 'bonificación', value: 99 },
     ]);

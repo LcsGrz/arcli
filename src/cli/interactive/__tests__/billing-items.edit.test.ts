@@ -148,6 +148,7 @@ const DAY: readonly [RegExp, ScriptedAnswer] = [/Período del servicio/, 'Un sol
 const LOAD_ITEM: Steps = [
   [/Descripción del ítem 1:/, 'Remera'],
   [/Cantidad/, '2'],
+  [/^Unidad:/, ''],
   [/Precio unitario/, '150'],
   [/Descripción del ítem 2/, ''],
   [/Importe total de/, 'Confirmar'],

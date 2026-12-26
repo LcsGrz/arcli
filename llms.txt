@@ -371,7 +371,8 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 - `-m, --monto <n>`: el importe total, con IVA incluido. Obligatorio, salvo con `--item` o varias `--alicuota`.
 - `--item <partes>` (repetible), en lugar de `--monto`: los renglones del PDF, `codigo|descripcion|cantidad|precio|unidad`
   (código y unidad opcionales), con el precio final (en A y B, **con IVA incluido**): `--item "Remera|2|15000" --item "Envío|1|3500"`. El
-  total es la suma y ARCA no recibe los ítems. Precio hasta 2 decimales, cantidad hasta 6; la unidad es un texto (`kg`).
+  total es la suma y ARCA no recibe los ítems. Precio hasta 2 decimales, cantidad hasta 6; la unidad es un texto (`kg`,
+  `hora`) que en el PDF concuerda con la cantidad.
   Descripción, código y unidad no llevan `|`.
   Error con `--monto`, `--exento`, `--nogravado` o `--alicuota TASA:MONTO`. En `--cargar`:
   `"items": [{"descripcion": "Remera", "cantidad": 2, "precioUnitario": 15000}]`, sin `montoTotal`. El asistente los
@@ -534,6 +535,8 @@ Obligatorio:
 - `--item <partes>` (repetible): `codigo|descripcion|cantidad|precio|unidad`. Con 4 partes se omite el código; con 3, también
   la unidad (va `unidad`, código `7`). **El total es la suma de los ítems.** Cantidad y precio, hasta 6 decimales. Un
   descuento es un ítem con unidad `99` e importe negativo (`"Descuento|1|-10|99"`); una seña o anticipo, con unidad `97`.
+  La unidad es el código de ARCA, el nombre de su tabla o uno común (`hora`, `kg`, `gramo`, `litro`, `metro`, `m2`, `docena`,
+  `pack`); `hora` va como `98` (otras unidades) con un aviso en `avisos`. Un nombre desconocido es error.
 - `--receptor-nombre <texto>` y `--receptor-domicilio <texto>`.
 - `--pais-destino <codigo|nombre>`: el nombre como lo escribe ARCA o su código (`212` o `Estados Unidos`, `203` o `Brasil`). La
   vista previa muestra cuál tomó en `exportacion.destino`.

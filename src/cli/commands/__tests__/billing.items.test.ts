@@ -266,12 +266,12 @@ it('sin PDF, el aviso de esa descripción sale una sola vez', async () => {
   expect(await avisos('--condicion-venta', 'contado')).toEqual([expect.stringContaining('PDF')]);
 });
 
-it('la unidad "unidad" dice lo mismo que sin unidad; otra va como se escribió', async () => {
-  const items = ['Remera|2|100|unidad', 'Gorra|1|100|Unidad', 'Cable|2|100|metro'];
+it('la unidad "unidad" dice lo mismo que sin unidad; una común concuerda y otra va como se escribió', async () => {
+  const items = ['Remera|2|100|unidad', 'Gorra|1|100|Unidad', 'Cable|2|100|metro', 'Clase|2|100|sesión'];
 
   await runBilling([...CONSUMER, ...items.flatMap((item) => ['--item', item]), '--emitir', '--pdf'], { json: true });
 
-  expect(drawn().items.map(({ unidadMedida }) => unidadMedida)).toEqual(['unidades', 'unidad', 'metro']);
+  expect(drawn().items.map(({ unidadMedida }) => unidadMedida)).toEqual(['unidades', 'unidad', 'metros', 'sesión']);
 });
 
 it('confirmado por consulta después de un corte: el PDF y lo guardado llevan los ítems', async () => {
