@@ -505,8 +505,9 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `{ resumen: { validos, conAvisos, conErrores }, comprobantes: [{ indice, estado, avisos, errores }] }`, con `estado`
   `valido`, `con-avisos` o `con-errores`. Exit `1` si alguno tiene errores. No va con `--emitir`, `--previsualizar`,
   `--exportar-pdf`, `--email` ni `--guardar-cliente`.
-- Toda ruta (`--cargar`, `--exportar`, `--carpeta`, las claves de config) acepta `~` como la carpeta personal.
-- `--cargar <archivo.json>`: uno (objeto) o varios (array). Los flags pisan lo del archivo.
+- Toda ruta (`--cargar`, `--exportar`, `--carpeta`, `arcli planilla`, las claves de config) acepta `~` como la carpeta personal.
+- `--cargar <archivo.json>`: uno (objeto) o varios (array). Los flags pisan lo del archivo. En `fa`, `fb` y `fc` también
+  un `.csv` (la planilla de `arcli planilla`): es un lote, y los errores y `--revisar` suman `fila`. Para un programa, usá el JSON.
 - `--bruto`: suma `respuesta`, la de ARCA sin procesar. Solo al facturar.
 - Si ya hay uno igual guardado (tipo, receptor, total, moneda y período) de hasta 6 días antes o después, o antes en el mismo
   lote, `avisos` lo dice ("Ya le hiciste…"). No frena ni cambia el exit code: antes de emitir, preguntale a la persona si es
@@ -1035,6 +1036,7 @@ Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido.
 
 ### Otros
 
+- `arcli planilla [ruta] [--reemplazar]`: crea la planilla CSV para que la persona la complete y la cargue con `--cargar`.
 - `arcli ejemplos`: comandos listos para copiar por tipo de comprobante.
 - `arcli <comando> --ayuda` (o `ayuda`): la ayuda. Con `--json`:
   `{ comando, descripcion, uso, argumentos: [{ nombre, descripcion, obligatorio }], opciones: [{ flags, descripcion }], comandos: [{ nombre, descripcion }], detalle }`.

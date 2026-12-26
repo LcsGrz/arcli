@@ -41,6 +41,7 @@ const BAD_DATES = [
 const CUIT_LENGTH = 'debe tener 11 dígitos, con o sin guiones';
 const COUNTRY_CUIT_LENGTH = 'tiene que tener 11 dígitos';
 const INTEGER = 'tiene que ser un número entero positivo';
+const SPREADSHEET_DATE = 'no es válida: escribila con el año, como 15/12/2026';
 
 const KINDS = {
   'CUIT del país': {
@@ -222,10 +223,15 @@ const CONFIG_KEYS: Readonly<Record<ConfigPublicKey, Classification>> = {
   verificarFce: OWN,
 };
 
-/** Los mismos valores, con el texto de las claves de config. */
+/** Los mismos valores, con otro texto. */
 const REASON_OF_PLACE: Readonly<Record<string, string>> = {
   'config establecer exportacion.actividad': 'tiene que ser un entero positivo',
   'config establecer puntoVenta': 'tiene que ser un entero positivo',
+  // Sin los formatos cortos: sin el año, Excel cambia la fecha.
+  'fc --cargar x.csv "Fecha"': SPREADSHEET_DATE,
+  'fc --cargar x.csv "Servicio desde"': SPREADSHEET_DATE,
+  'fc --cargar x.csv "Servicio hasta"': SPREADSHEET_DATE,
+  'fc --cargar x.csv "Vencimiento"': SPREADSHEET_DATE,
 };
 
 /** Lo que un comando acepta distinto a propósito, con el motivo: el valor que en el resto no va. */
@@ -237,6 +243,7 @@ const ACCEPTED_ANYWAY: Readonly<Record<string, readonly [value: string, why: str
 
 /** Lo que otro control rechaza antes, con el motivo: ese valor no se prueba ahí. */
 const READ_LATER: Readonly<Record<string, readonly [value: string, why: string]>> = {
+  'fc --cargar x.csv "Cliente"': ['ana', 'ahí un texto es el alias de un cliente guardado'],
   'nde --fecha': ['31/02/2026', 'en una nota E se lee después del asociado, que sale de ARCA'],
 };
 
@@ -399,7 +406,37 @@ function placesOf(program: Command): Place[] {
   return walk(program, '');
 }
 
+/** Las celdas de la planilla de `--cargar` que reciben un dato con más de una forma de escribirlo. */
+const SPREADSHEET_CELLS: ReadonlyArray<readonly [column: string, kind: KindName]> = [
+  ['Cliente', 'cuit'],
+  ['Cliente', 'dni'],
+  ['Monto', 'importe'],
+  ['Fecha', 'fecha de un día'],
+  ['Servicio desde', 'fecha de un rango'],
+  ['Servicio hasta', 'fecha de un rango'],
+  ['Vencimiento', 'fecha de un día'],
+];
+
+const spreadsheetPlace = ([column, kind]: (typeof SPREADSHEET_CELLS)[number]): Place => ({
+  argv: (value) => {
+    const row: Record<string, string> = {
+      Cliente: 'consumidor final',
+      Monto: '1000',
+      ...(column.startsWith('Servicio') && { 'Servicio desde': TODAY, 'Servicio hasta': TODAY }),
+      [column]: value,
+    };
+    const path = join(homedir(), 'planilla.csv');
+
+    writeFileSync(path, `${Object.keys(row).join(';')}\r\n${Object.values(row).join(';')}`);
+
+    return ['fc', '--cargar', path, '--cs', '--ir-cf', '--pv', '3', '--previsualizar'];
+  },
+  kind,
+  name: `fc --cargar x.csv "${column}"`,
+});
+
 const PLACES: readonly Place[] = [
+  ...SPREADSHEET_CELLS.map(spreadsheetPlace),
   ...placesOf(createProgram()),
   ...configPublicKeySchema.options.map((key): Place => ({
     argv: (value) => ['config', 'establecer', key, value],
@@ -442,7 +479,10 @@ async function errorOf(argv: readonly string[]): Promise<string> {
       throw error;
     }
 
-    return `${error.message} ${error instanceof AppError ? JSON.stringify(error.details ?? '') : ''}`;
+    // El de la única fila de una planilla, sin el del lote.
+    const message = error.message.replace(/^[^]*\nFila 2: (columna "[^"]+": )?/, '');
+
+    return `${message} ${error instanceof AppError ? JSON.stringify(error.details ?? '') : ''}`;
   }
 }
 
@@ -574,11 +614,27 @@ describe('una ruta va a la misma carpeta en todos los comandos', () => {
     expect(existsSync('~')).toBe(false);
   });
 
+  it('planilla crea la suya en la carpeta personal, y --reemplazar la pisa ahí', async () => {
+    const file = join(homedir(), 'modelo.csv');
+
+    expect(await errorOf(['planilla', '~/modelo.csv'])).toBe('');
+    writeFileSync(file, 'lo mío');
+    expect(await errorOf(['planilla', "'~/modelo.csv'"])).not.toBe('');
+    expect(await errorOf(['planilla', "'~/modelo.csv'", '--reemplazar'])).toBe('');
+    expect(readFileSync(file, 'utf8')).toContain('EJEMPLO: ');
+  });
+
   it('--cargar lee el archivo de la carpeta personal', async () => {
     writeFileSync(join(homedir(), 'venta.json'), JSON.stringify({ montoTotal: 1000 }));
+    writeFileSync(join(homedir(), 'ventas.csv'), 'Cliente;Monto\r\nconsumidor final;1000');
 
-    for (const command of ['fc', 'fe']) {
-      expect(await errorOf([command, '--cargar', '~/venta.json', '--previsualizar'])).not.toContain('No se pudo abrir');
+    for (const [command, path] of [
+      ['fc', '~/venta.json'],
+      ['fe', '~/venta.json'],
+      ['fc', '~/ventas.csv'],
+      ['fc', "'~/ventas.csv'"],
+    ] as const) {
+      expect(await errorOf([command, '--cargar', path, '--previsualizar'])).not.toMatch(/No se pudo abrir|no existe/);
     }
   });
 });

@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { writeCsv } from '../../lib/text/csv';
 import { renderJson } from '../../ui/primitives';
 import { arcaVoucherName, isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -166,11 +167,6 @@ function csvText(text: string): string {
   return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 }
 
-/** Entre comillas si tiene el separador, comillas o un salto de línea. */
-function csvCell(cell: string): string {
-  return /[;"\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
-}
-
 export type CsvColumn<R> = readonly [title: string, cell: (record: R) => string];
 
 export const voucherColumns = <R extends ExportedVoucher>(
@@ -195,11 +191,12 @@ export const voucherColumns = <R extends ExportedVoucher>(
   ['CAE', ({ cae }) => cae],
 ];
 
-/** Con BOM, para que Excel lea las tildes, y `;` entre columnas, que es lo que separa un Excel en español. */
+/** Los comprobantes como planilla, con el título de cada columna arriba. */
 export function toCsv<R>(columns: ReadonlyArray<CsvColumn<R>>, records: readonly R[]): string {
-  const rows = [columns.map(([title]) => title), ...records.map((record) => columns.map(([, cell]) => cell(record)))];
-
-  return `\uFEFF${rows.map((cells) => `${cells.map(csvCell).join(';')}\r\n`).join('')}`;
+  return writeCsv([
+    columns.map(([title]) => title),
+    ...records.map((record) => columns.map(([, cell]) => cell(record))),
+  ]);
 }
 
 // --- El archivo -------------------------------------------------------------------------------------------------------

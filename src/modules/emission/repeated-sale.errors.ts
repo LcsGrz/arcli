@@ -1,4 +1,6 @@
 import { AppError } from '../../lib/errors/app-error';
+import { type BatchRows, placeLabel } from '../../lib/text/batch-place';
+import { upperFirst } from '../../lib/text/title-case';
 import { formatVoucherWithArticle } from '../catalog/voucher-names';
 import { isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
@@ -92,8 +94,9 @@ export class RepeatedSaleError extends AppError {
   }
 }
 
-/** Una línea por cada una del lote que ya salió: `#2: la factura C …`. */
-export const repeatedSaleLine = (sale: RepeatedSale): string => `#${sale.index}: ${repeatedSaleLabel(sale)}`;
+/** Una línea por cada una del lote que ya salió: `#2: la factura C …` o, de una planilla, `Fila 5: …`. */
+export const repeatedSaleLine = (sale: RepeatedSale, rows: BatchRows): string =>
+  `${upperFirst(placeLabel(sale.index, rows))}: ${repeatedSaleLabel(sale)}`;
 
 export const repeatedSalesTitle = (count: number): string =>
   count === 1

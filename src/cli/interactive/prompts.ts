@@ -854,7 +854,7 @@ export async function browseBlocks<B extends string, V = never>(
  */
 export async function reviewBatchPanels(
   items: readonly BatchReviewItem[],
-  options: Pick<BatchReviewConfig, 'current' | 'editable' | 'kept'> = {},
+  options: Pick<BatchReviewConfig, 'current' | 'editable' | 'kept' | 'sheetRows'> = {},
 ): Promise<BatchReviewAnswer> {
   const config = { ...options, items };
 

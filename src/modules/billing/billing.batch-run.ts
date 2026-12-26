@@ -31,7 +31,7 @@ export async function prepareBatch<T, R>(options: {
   });
 
   if (errors.length > 0) {
-    throw new BatchValidationError(errors, plan.total);
+    throw new BatchValidationError(errors, plan.total, plan.rows);
   }
 
   return resolved;
@@ -75,5 +75,8 @@ export async function settleBatch<T, R>(options: {
     }
   }
 
-  return { errors: [...errors].sort((left, right) => left.index - right.index), resolved };
+  return {
+    errors: errors.sort((left, right) => left.index - right.index),
+    resolved,
+  };
 }

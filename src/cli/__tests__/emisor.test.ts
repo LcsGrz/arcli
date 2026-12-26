@@ -79,7 +79,15 @@ afterEach(() => {
 });
 
 /** Los que no trabajan con la config de un CUIT. */
-const WITHOUT_ISSUER = new Set(['acceso-directo', 'completado', 'ejemplos', 'emisores', 'storybook', 'temas']);
+const WITHOUT_ISSUER = new Set([
+  'acceso-directo',
+  'completado',
+  'ejemplos',
+  'emisores',
+  'planilla',
+  'storybook',
+  'temas',
+]);
 /** Cortan antes de abrir la config en un test: dos piden una terminal y el otro se queda atendiendo. */
 const NOT_RUN = new Set(['email configurar', 'interactivo', 'mcp']);
 
