@@ -1,3 +1,4 @@
+import { issuerJson } from '../../lib/identity/run-issuer';
 import { type SavedClientLink, serializeSavedClientLink } from '../clients/saved-client';
 import { missingCharacterNotices } from '../pdf/missing-characters';
 import type { PdfOutcome } from '../pdf/pdf.types';
@@ -45,6 +46,8 @@ export function emissionJsonHeader<Item>(
     ...(savedClient ? { clienteGuardado: serializeSavedClientLink(savedClient) } : {}),
     comprobante: voucherKind.displayName,
     ...(deprecated.length > 0 ? { deprecado: deprecated } : {}),
+    // Solo con más de un CUIT configurado (aditivo).
+    ...issuerJson(),
     entorno: environment,
     errores: errors.map(options.serializeItem),
     estado: response.status,

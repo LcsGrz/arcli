@@ -6,7 +6,7 @@ import { MISSING_CUIT_MESSAGE } from './config.schemas';
 import { issuerSettings, withUserSettings } from './config-scope';
 import type { StoredConfig } from './config-store';
 import type { ConfigFiles } from './issuer-config-store';
-import { type Issuer, parseIssuerAlias, readIssuers, type SavedIssuers } from './issuers';
+import { assertFreeAlias, type Issuer, parseIssuerAlias, readIssuers, type SavedIssuers } from './issuers';
 
 /**
  * Suma un CUIT; el que está en uso no cambia. Con el segundo, separa la config, en este orden:
@@ -20,14 +20,14 @@ import { type Issuer, parseIssuerAlias, readIssuers, type SavedIssuers } from '.
  * se corta antes, agregarlo de nuevo los reescribe; después, ya está completo. Corre con el turno del config.json.
  */
 export function addIssuer(files: ConfigFiles, input: Issuer): Issuer {
-  const cuit = requireCuit(input.cuit, (message) => new InputValidationError(message));
-  const alias = input.alias === undefined ? undefined : parseIssuerAlias(input.alias);
+  const added = parseNewIssuer(input);
+  const { cuit } = added;
 
   files.root.update((root) => {
     const saved = readIssuers(root, files.root.path);
     const { inUse, issuers } = saved ?? onlyIssuer(root);
 
-    assertNew(issuers, { alias, cuit });
+    assertNew(issuers, added);
 
     if (!saved) {
       const first = files.issuer(inUse);
@@ -43,14 +43,26 @@ export function addIssuer(files: ConfigFiles, input: Issuer): Issuer {
       ...(saved ? root : withUserSettings({}, root)),
       emisorEnUso: inUse,
       // Con lo guardado tal cual, por si una versión más nueva le sumó datos.
-      emisores: [
-        ...(Array.isArray(root.emisores) ? root.emisores : issuers),
-        { ...(alias === undefined ? {} : { alias }), cuit },
-      ],
+      emisores: [...(Array.isArray(root.emisores) ? root.emisores : issuers), added],
     };
   });
 
-  return { ...(alias === undefined ? {} : { alias }), cuit };
+  return added;
+}
+
+function parseNewIssuer(input: Issuer): Issuer {
+  const cuit = requireCuit(input.cuit, (message) => new InputValidationError(message));
+
+  return input.alias === undefined ? { cuit } : { alias: parseIssuerAlias(input.alias), cuit };
+}
+
+/** Lo mismo que mira `addIssuer`, sin guardar nada: para lo que se hace antes de sumarlo. */
+export function checkNewIssuer({ issuers }: SavedIssuers, input: Issuer): Issuer {
+  const issuer = parseNewIssuer(input);
+
+  assertNew(issuers, issuer);
+
+  return issuer;
 }
 
 function requireCuit(raw: string, error: (message: string) => Error): string {
@@ -79,7 +91,7 @@ function assertNew(issuers: readonly Issuer[], { alias, cuit }: Issuer): void {
     throw new InputValidationError(`El CUIT ${formatCuit(cuit)} ya está configurado.`);
   }
 
-  if (alias !== undefined && issuers.some((issuer) => issuer.alias === alias)) {
-    throw new InputValidationError(`El alias "${alias}" ya lo tiene otro CUIT.`, undefined, 'Usá otro alias.');
+  if (alias !== undefined) {
+    assertFreeAlias(issuers, alias);
   }
 }

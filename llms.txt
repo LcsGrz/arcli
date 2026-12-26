@@ -681,6 +681,8 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
   `FchVtoPago`, `DocNro`, `MonId` y `MonCotiz`, como los llama ARCA. En la E es el `Cmp` de WSFEX.
 - `guardadoLocal`: si se guardó en esta computadora. `null` si no hay CAE. Con `guardado: false` (y su `motivo`) **el
   comprobante está emitido igual**.
+- `emisor` (opcional): `{ alias, cuit, razonSocial }`, con cuál de sus CUIT se factura. Solo si tiene más de uno; también en
+  `--revisar` y `pendientes reintentar`.
 - `clienteGuardado` (opcional): `{ id, alias, nuevo }`, si se facturó a un cliente guardado o se guardó. `nuevo` solo con
   `--guardar-cliente`.
 - `email` está solo si se pidió: `{ "para": [], "enviado": true, "error"? }`. `enviado: null` es que no se sabe (`EMAIL_UNCERTAIN`). Con error el
@@ -881,12 +883,18 @@ tabla guardada o la incluida: lo dicen `fuente` y `avisos`. `tuCategoria` es la 
 
 `{vigenteDesde, fuente: "arca"|"guardada"|"incluida", consultadaEl, url, tuCategoria, categorias: [{categoria, ingresosBrutosHasta, superficieHastaM2, energiaHastaKwh, alquileresHasta, precioUnitarioMaximo, impuestoIntegrado: {servicios, ventas}, aporteSipa, obraSocial, cuotaMensual: {servicios, ventas}}], avisos}`
 
-### `arcli emisores` | `emisores agregar <cuit> [--alias <alias>]` | `emisores usar <emisor>` | `emisores ver [emisor]` | `emisores eliminar <emisor>`
+### `arcli emisores` | `emisores agregar <cuit> [--alias <alias>] [--copiar-de <emisor>]` | `emisores alias <emisor> <alias>` | `emisores usar <emisor>` | `emisores ver [emisor]` | `emisores eliminar <emisor>`
 
 Los CUIT con los que se factura. No consulta ARCA. `<emisor>` es el alias o el CUIT. `arcli emisores --json`:
 `{conDatosGuardados: [cuit], emisores: [{alias, cuit, enUso, razonSocial}], avisos?}`. `usar` cambia el que está en uso para
 lo que se abra después (un `arcli mcp` o un asistente ya abierto sigue con el anterior): para un solo comando, mejor
 `--emisor`. `ver` y `agregar` dan `{alias, cuit, enUso, razonSocial, datos, entorno, faltaCargar: [{comando, dato}], puntoVenta}`; `agregar` suma `datosRecuperados`.
+
+- `alias` pone o cambia el alias; `--sin-alias`, en lugar del nuevo, lo saca. Da `{alias, cuit, enUso, avisos?}`. Solo si ya
+  separó la config en varios CUIT; si no, si falta el alias nuevo o si es de otro, `INPUT_VALIDATION_ERROR`.
+- `agregar --copiar-de <emisor>` copia sus clientes e ítems, y nada más. Suma `copia: {clientes, clientesSinCuenta, de, items,
+  resultado: "copiado"|"sin-datos"|"ya-tiene"}`; con `ya-tiene`, el nuevo ya tenía y no se tocó. `clientesSinCuenta`: los que
+  tenían una cuenta bancaria habitual, que no se copia.
 
 - `eliminar` con `--json` o sin terminal pide `--conservar-datos` (sale de la lista y no se borra nada; `agregar` lo recupera) o
   `--con-datos` (borra sus comprobantes, clientes, ítems, certificados y claves; no se puede deshacer y pide el CUIT, no el

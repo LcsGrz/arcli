@@ -1,5 +1,7 @@
 import { AppError } from '../../lib/errors/app-error';
+import { formatCuit } from '../../lib/identity/format-cuit';
 import { maskPath } from '../../lib/paths/mask-path';
+import { withIssuerFlags } from '../../lib/shell/issuer-flag';
 import { upperFirst } from '../../lib/text/title-case';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
@@ -174,6 +176,33 @@ export function toLocalDataAppError(
   database?: AnyLocalDatabaseRef,
 ): unknown {
   return error instanceof LocalDataError ? localDataAppError(error, operation, database) : error;
+}
+
+/**
+ * Lo mismo al copiar los clientes de un CUIT a otro (`emisores agregar --copiar-de`): dice de cuál es la base, y el
+ * comando que la arregla lleva su `--emisor`. Sin él iría a la del que está en uso, que está sana. La del que se agrega
+ * (`isNew`) todavía no se puede nombrar en un comando.
+ */
+export function toClientsCopyError(
+  error: unknown,
+  { cuit, isNew }: { readonly cuit: string; readonly isNew: boolean },
+): unknown {
+  if (!(error instanceof LocalDataError)) {
+    return error;
+  }
+
+  const { code, details, message, suggestion } = localDataAppError(error, 'read', { base: 'clientes' });
+  const needsCopy = error.reason === 'damaged' || error.reason === 'mismatch';
+
+  return new AppError(`${message.replace(/\.$/, '')} (CUIT ${formatCuit(cuit)}).`, {
+    cause: error,
+    code,
+    details,
+    suggestion:
+      isNew && needsCopy
+        ? 'Es de cuando ese CUIT ya estuvo en esta computadora. Agregalo sin `--copiar-de` y después arreglala con una de sus copias.'
+        : suggestion && withIssuerFlags(suggestion, cuit),
+  });
 }
 
 /** Lo pedido como se muestra: una ruta, enmascarada (no deja la carpeta del usuario en el mensaje). */

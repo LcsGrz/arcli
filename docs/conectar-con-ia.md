@@ -71,7 +71,7 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Si facturás con más de un CUIT
 
-Claude usa el CUIT que estaba [en uso](configuration.md#varios-cuit) cuando se abrió. Si después lo cambiás con `arcli emisores usar`, sigue con el anterior: cerrá Claude del todo y volvé a abrirlo.
+Claude usa el CUIT que estaba [en uso](configuration.md#varios-cuit) cuando se abrió. Si después lo cambiás con `arcli emisores usar`, sigue con el anterior: cerrá Claude del todo y volvé a abrirlo. Antes de emitir, el cuadro dice arriba con cuál: `Emisor: estudio (30-70996581-2)`. Un sí vale solo para ese CUIT.
 
 ## Emitir un comprobante
 

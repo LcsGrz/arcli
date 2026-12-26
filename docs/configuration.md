@@ -41,12 +41,17 @@ ARCLI puede tener la config de más de un CUIT en la misma instalación. Con uno
 ```bash
 arcli emisores                                  # los que tenés y cuál está en uso
 arcli emisores agregar 30709965812 --alias estudio
+arcli emisores alias 20123456786 personal       # el alias del que ya estaba
 arcli emisores ver estudio                      # qué tiene guardado y qué le falta para facturar
 arcli emisores usar estudio                     # desde ahora facturás con ese
 arcli emisores eliminar estudio                 # pregunta si conservar sus datos
 ```
 
-Cada CUIT necesita su propio certificado y su punto de venta: `agregar` dice qué falta y con qué comando se carga. El alias es optativo y sirve para no escribir el CUIT.
+Cada CUIT necesita su propio certificado y su punto de venta: `agregar` dice qué falta y con qué comando se carga. El alias es optativo y sirve para no escribir el CUIT. Se pone al agregarlo o después con `arcli emisores alias <alias|CUIT> <alias nuevo>`, también al primero; con `--sin-alias` en lugar del nuevo, se saca.
+
+**Con cuál facturás se ve siempre.** Con más de un CUIT, la vista previa y el resultado empiezan con "Facturás con estudio (30-70996581-2)." y la pregunta antes de emitir también lo dice. Va el alias; si no tiene, la razón social de `emisor.razonSocial`. En un lote sale una sola vez, arriba. El `--json` suma [`emisor`](input-output.md#caso-simple).
+
+**Para no cargar de nuevo clientes e ítems**, `arcli emisores agregar <CUIT> --copiar-de <alias|CUIT>` copia los de otro. Es una copia: después, lo que cambies en uno no cambia en el otro. No se copian los comprobantes, los pendientes, los certificados, la contraseña del email ni la cuenta bancaria habitual de cada cliente, que es de la configuración del otro: si alguno tenía, te dice cuántos. Si el nuevo ya tenía clientes o ítems guardados, no se toca nada y lo dice. Si se corta, repetí el mismo comando.
 
 Con varios, la config se reparte:
 

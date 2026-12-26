@@ -538,15 +538,16 @@ Consultan a ARCA sin emitir nada. Usan el entorno y el punto de venta de la conf
 
 Tus CUIT: con cuáles podés facturar y cuál está en uso. No consulta ARCA. Cómo se guarda cada uno y qué se borra al eliminarlo: [varios CUIT](configuration.md#varios-cuit).
 
-| Comando                                                                   | Descripción                                                                                                                          |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `arcli emisores`                                                          | Lista los CUIT, con el que está en uso, y los que se sacaron conservando sus datos                                                   |
-| `arcli emisores agregar <cuit> [--alias <alias>]`                         | Suma un CUIT y dice qué falta para facturar. Si ya había estado, vuelve con lo que tenía guardado                                    |
-| `arcli emisores usar <alias\|CUIT>`                                       | Lo deja en uso. Lo que ya estaba abierto (el asistente, `arcli mcp`) sigue con el anterior hasta que lo cierres y lo vuelvas a abrir |
-| `arcli emisores ver [alias\|CUIT]`                                        | Qué tiene guardado y qué le falta para facturar; sin argumento, el que está en uso                                                   |
-| `arcli emisores eliminar <alias\|CUIT> [--conservar-datos] [--con-datos]` | Lo saca. Sin flag pregunta; sin terminal o con `--json`, hace falta uno de los dos. El que está en uso no se elimina                 |
+| Comando                                                                       | Descripción                                                                                                                                                |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli emisores`                                                              | Lista los CUIT, con el que está en uso, y los que se sacaron conservando sus datos                                                                         |
+| `arcli emisores agregar <cuit> [--alias <alias>] [--copiar-de <alias\|CUIT>]` | Suma un CUIT y dice qué falta para facturar. Si ya había estado, vuelve con lo que tenía guardado. `--copiar-de` le copia los clientes y los ítems de otro |
+| `arcli emisores alias <alias\|CUIT> <alias nuevo>`                            | Le pone o le cambia el alias; con `--sin-alias` en lugar del nuevo, se lo saca. Solo si ya separaste la config en varios CUIT                              |
+| `arcli emisores usar <alias\|CUIT>`                                           | Lo deja en uso. Lo que ya estaba abierto (el asistente, `arcli mcp`) sigue con el anterior hasta que lo cierres y lo vuelvas a abrir                       |
+| `arcli emisores ver [alias\|CUIT]`                                            | Qué tiene guardado y qué le falta para facturar; sin argumento, el que está en uso                                                                         |
+| `arcli emisores eliminar <alias\|CUIT> [--conservar-datos] [--con-datos]`     | Lo saca. Sin flag pregunta; sin terminal o con `--json`, hace falta uno de los dos. El que está en uso no se elimina                                       |
 
-Todos aceptan `--json` ([formato](input-output.md#tus-cuit-emisores)). Los errores salen con `INPUT_VALIDATION_ERROR`: un CUIT que no está configurado o ya estaba, eliminar el que está en uso, eliminar sin decir qué hacer con los datos, o borrarlos con un comprobante pendiente.
+Todos aceptan `--json` ([formato](input-output.md#tus-cuit-emisores)). Los errores salen con `INPUT_VALIDATION_ERROR`: un CUIT que no está configurado o ya estaba, un alias que ya tiene otro, eliminar el que está en uso, eliminar sin decir qué hacer con los datos, o borrarlos con un comprobante pendiente.
 
 ### Comando `arcli temas`
 

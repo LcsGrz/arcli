@@ -247,6 +247,8 @@ export function createIssuersHelp(): string {
         'Cada CUIT tiene su configuración, sus certificados, sus comprobantes, sus clientes y sus ítems.',
         'El que está en uso es con el que facturás. `usar` lo cambia; lo que ya está abierto sigue con el anterior.',
         'Para un solo comando, `--emisor <alias|CUIT>`; para una terminal, la variable ARCLI_EMISOR.',
+        '`alias` le pone o le cambia el nombre corto a un CUIT; con `--sin-alias`, se lo saca.',
+        '`agregar --copiar-de` trae los clientes y los ítems de otro. Es una copia: después cada uno cambia los suyos.',
         '`eliminar` pregunta si conservar los datos. Sin terminal o con --json hay que decirlo con un flag.',
       ]),
     ),
@@ -256,6 +258,8 @@ export function createIssuersHelp(): string {
       compactList([
         'arcli emisores',
         'arcli emisores agregar 30709965812 --alias estudio',
+        'arcli emisores alias 20111111112 personal',
+        'arcli emisores agregar 20333333334 --copiar-de estudio',
         'arcli emisores ver estudio',
         'arcli emisores usar estudio',
         'arcli emisores eliminar estudio --conservar-datos',

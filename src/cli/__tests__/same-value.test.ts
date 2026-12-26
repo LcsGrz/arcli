@@ -145,7 +145,7 @@ const OPTIONS = classify({
   mes: '--periodo',
   propio: `
     --ac --alias --alicuota --asunto --cae --caea --categoria --cbu --cliente --codigo --concepto --condicion-venta
-    --contacto --cuenta --cv --descripcion --domicilio --domicilio-cliente --email --emisor --estado --forma-pago
+    --contacto --copiar-de --cuenta --cv --descripcion --domicilio --domicilio-cliente --email --emisor --estado --forma-pago
     --guardar-cliente --id-impositivo --incoterm --incoterms-desc --ir --item --iva-receptor --mda --moneda --nombre
     --nombre-fantasia --notas --obs-comerciales --observaciones --pais-destino --pasaporte --permiso --qr
     --receptor-domicilio --receptor-nombre --telefono --tipo-expo --transferencia --unidad`,

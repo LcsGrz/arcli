@@ -203,9 +203,9 @@ function documentedSummaryKeys(): string[] {
 
 /**
  * Opcionales: `clienteGuardado` solo con un cliente guardado (`--cliente`), `deprecado` solo con errores o eventos de
- * ARCA, y `pdf` solo si se intento generar.
+ * ARCA, `emisor` solo con mas de un CUIT, y `pdf` solo si se intento generar.
  */
-const OPTIONAL_KEYS = new Set(['email', 'clienteGuardado', 'deprecado', 'pdf']);
+const OPTIONAL_KEYS = new Set(['email', 'clienteGuardado', 'deprecado', 'emisor', 'pdf']);
 
 /** El contrato tambien escrito aca, para que un cambio en la doc o en el codigo se vea en el diff del test. */
 const SUMMARY_KEYS = [
