@@ -1,5 +1,5 @@
-import { formatIndexRuns } from '../../lib/text/format-index-runs';
-import { joinWithAnd } from '../../lib/text/join-with-and';
+import { type BatchRows, ofPlace, placeList } from '../../lib/text/batch-place';
+import { upperFirst } from '../../lib/text/title-case';
 import { BatchValidationError } from '../billing/billing.batch';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { BatchEmissionError } from '../emission/batch.errors';
@@ -12,13 +12,21 @@ import type { LeftPendings } from './unsent';
 interface LeftScope {
   readonly environment: ArcliEnvironment;
   readonly isBatch: boolean;
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
 }
 
-const places = (items: ReadonlyArray<{ readonly index: number }>) =>
-  joinWithAnd(formatIndexRuns(items.map(({ index }) => index)));
+const places = (items: ReadonlyArray<{ readonly index: number }>, rows: BatchRows) =>
+  placeList(
+    items.map(({ index }) => index),
+    rows,
+  );
 
 /** Los que quedaron, o `undefined`. Uno solo, con su id. */
-export function savedPendingsText({ saved }: LeftPendings, { environment, isBatch }: LeftScope): string | undefined {
+export function savedPendingsText(
+  { saved }: LeftPendings,
+  { environment, isBatch, rows }: LeftScope,
+): string | undefined {
   const [first] = saved;
 
   if (!first) {
@@ -30,14 +38,14 @@ export function savedPendingsText({ saved }: LeftPendings, { environment, isBatc
   const note = saved.some(({ withEmail }) => withEmail) ? ` ${RETRY_SENDS_NO_EMAIL}` : '';
 
   if (saved.length > 1) {
-    return `Quedaron pendientes en esta computadora ${places(saved)}: no están emitidos y no hace falta cargarlos de nuevo. Los ves con ${list} y, cuando ARCA conteste, los emitís con ${retryCommand(environment)}.${note}`;
+    return `Quedaron pendientes en esta computadora ${places(saved, rows)}: no están emitidos y no hace falta cargarlos de nuevo. Los ves con ${list} y, cuando ARCA conteste, los emitís con ${retryCommand(environment)}.${note}`;
   }
 
-  return `Quedó pendiente en esta computadora${isBatch ? ` el ${places(saved)}` : ''} (${id}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con ${list} y, cuando ARCA conteste, lo emitís con ${retryCommand(environment, id)}.${note}`;
+  return `Quedó pendiente en esta computadora${isBatch ? ` el ${ofPlace(first.index, rows)}` : ''} (${id}): no está emitido y no hace falta cargarlo de nuevo. Lo ves con ${list} y, cuando ARCA conteste, lo emitís con ${retryCommand(environment, id)}.${note}`;
 }
 
 /** Los que no se pudieron guardar y por qué, o `undefined`. */
-export function notSavedPendingsText({ notSaved }: LeftPendings, { isBatch }: LeftScope): string | undefined {
+export function notSavedPendingsText({ notSaved }: LeftPendings, { isBatch, rows }: LeftScope): string | undefined {
   const [first] = notSaved;
 
   if (!first) {
@@ -45,7 +53,7 @@ export function notSavedPendingsText({ notSaved }: LeftPendings, { isBatch }: Le
   }
 
   const plural = notSaved.length > 1;
-  const subject = `No ${plural ? 'quedaron pendientes' : 'quedó pendiente'}${isBatch ? ` ${plural ? '' : 'el '}${places(notSaved)}` : ''}`;
+  const subject = `No ${plural ? 'quedaron pendientes' : 'quedó pendiente'}${isBatch ? ` ${plural ? places(notSaved, rows) : `el ${ofPlace(first.index, rows)}`}` : ''}`;
 
   return `${subject}: ${reasonText(first.reason)}. Cuando ARCA conteste, ${plural ? 'cargalos' : 'cargalo'} de nuevo.`;
 }
@@ -54,7 +62,7 @@ export function notSavedPendingsText({ notSaved }: LeftPendings, { isBatch }: Le
  * Los del lote que no quedaron ni se intentó guardar, y hay que volver a cargar sin los demás: con `BatchValidationError`,
  * los que tienen errores; con `BatchEmissionError`, los sin procesar que no se iban a emitir.
  */
-export function leftOutText(error: unknown, { notSaved, saved }: LeftPendings): string | undefined {
+export function leftOutText(error: unknown, { notSaved, saved }: LeftPendings, rows?: BatchRows): string | undefined {
   const mustFix = error instanceof BatchValidationError;
   const candidates = mustFix
     ? error.errors.filter(({ unanswered }) => unanswered === undefined).map(({ index }) => index)
@@ -64,21 +72,23 @@ export function leftOutText(error: unknown, { notSaved, saved }: LeftPendings): 
   const handled = new Set([...saved, ...notSaved].map(({ index }) => index));
   const indexes = candidates.filter((index) => !handled.has(index));
 
+  const [first] = indexes;
+
   // Sin ninguno guardado, la sugerencia de siempre ya dice qué hacer.
-  if (saved.length === 0 || indexes.length === 0) {
+  if (saved.length === 0 || first === undefined) {
     return undefined;
   }
 
-  const which = joinWithAnd(formatIndexRuns(indexes));
+  const which = placeList(indexes, rows);
   const plural = indexes.length > 1;
 
   if (mustFix) {
     return plural
       ? `Corregí ${which}, y cargalos de nuevo sin los que quedaron pendientes.`
-      : `Corregí el ${which} y cargalo de nuevo, sin los que quedaron pendientes.`;
+      : `Corregí el ${ofPlace(first, rows)} y cargalo de nuevo, sin los que quedaron pendientes.`;
   }
 
   return plural
-    ? `${which} no quedaron pendientes: cargalos de nuevo, sin los demás.`
-    : `El ${which} no quedó pendiente: cargalo de nuevo, sin los demás.`;
+    ? `${upperFirst(which)} no quedaron pendientes: cargalos de nuevo, sin los demás.`
+    : `El ${ofPlace(first, rows)} no quedó pendiente: cargalo de nuevo, sin los demás.`;
 }

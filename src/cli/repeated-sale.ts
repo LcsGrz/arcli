@@ -1,3 +1,4 @@
+import type { BatchRows } from '../lib/text/batch-place';
 import type { ArcliEnvironment } from '../modules/config/config.schemas';
 import type { EmissionOutcome } from '../modules/emission/emission-outcome';
 import type { RepeatedSale } from '../modules/pending/repeated-sale';
@@ -17,7 +18,7 @@ import { isPromptCancellation } from './prompt-cancellation';
 /** Esc y Ctrl+C son "No". */
 async function isAnotherSale(
   sales: readonly RepeatedSale[],
-  options: Pick<RepeatedSalesOptions, 'environment' | 'isBatch'>,
+  options: Pick<RepeatedSalesOptions, 'environment' | 'isBatch' | 'rows'>,
 ): Promise<boolean> {
   const { message, no, yes } = repeatedSalesQuestion(sales.length);
 
@@ -39,6 +40,8 @@ export interface RepeatedSalesOptions {
   readonly cleanUp: () => Promise<void>;
   readonly environment: ArcliEnvironment;
   readonly isBatch: boolean;
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
   /** Los avisos de la cola (`LocalPendings.writeNotices`), si se contesta que no: si no, salen con lo emitido. */
   readonly writeNotices: () => Promise<void>;
 }

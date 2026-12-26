@@ -5,6 +5,7 @@ import {
   isoDateToArcaDate,
 } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
+import { type BatchRows, ofPlace } from '../../lib/text/batch-place';
 import { documentTypeCode } from '../catalog/arca-codes';
 import { formatMoneyLabel } from '../catalog/labels';
 import { isNote } from '../catalog/voucher-kind-map';
@@ -39,6 +40,8 @@ type Comparable = Omit<VoucherToIssue, 'cotizacion' | 'index'>;
 export async function findRepeatedVouchers(
   vouchers: readonly VoucherToIssue[],
   records: Pick<VoucherRecordStore, 'readPeriod'>,
+  /** La fila de cada lugar, si vino de una planilla. */
+  rows?: BatchRows,
 ): Promise<ReadonlyArray<readonly string[]>> {
   const saved = await readSaved(vouchers.filter(canRepeat), records).catch(() => []);
 
@@ -52,7 +55,10 @@ export async function findRepeatedVouchers(
       .toSorted(newestVoucherFirst);
     const inBatch = vouchers.slice(0, position).findLast((other) => isAlike(other, voucher));
 
-    return [...(issued ? [issuedWarning(issued, voucher)] : []), ...(inBatch ? [batchWarning(inBatch, voucher)] : [])];
+    return [
+      ...(issued ? [issuedWarning(issued, voucher)] : []),
+      ...(inBatch ? [batchWarning(inBatch, voucher, rows)] : []),
+    ];
   });
 }
 
@@ -129,8 +135,8 @@ function issuedWarning(issued: StoredVoucherRecord, voucher: VoucherToIssue): st
   return `Ya le hiciste ${formatVoucherWithIndefiniteArticle(namedVoucherKind(tipo))} ${saleText(voucher, issued)} el ${formatArgentineDate(fecha)} (${formatVoucherNumber(puntoVenta, numero)}). ${IF_ANOTHER}`;
 }
 
-const batchWarning = (other: VoucherToIssue, voucher: VoucherToIssue): string =>
-  `El comprobante #${other.index} de este lote es igual: ${formatVoucherLabel(namedVoucherKind(other.tipo))} ${saleText(voucher, other)}. ${IF_ANOTHER}`;
+const batchWarning = (other: VoucherToIssue, voucher: VoucherToIssue, rows: BatchRows): string =>
+  `El comprobante ${ofPlace(other.index, rows)} de este lote es igual: ${formatVoucherLabel(namedVoucherKind(other.tipo))} ${saleText(voucher, other)}. ${IF_ANOTHER}`;
 
 /** `a ACME S.A. por $ 1.000`; sin el nombre, `al CUIT 30-71111111-1 por $ 1.000`. */
 function saleText(voucher: VoucherToIssue, made: Comparable): string {
