@@ -141,10 +141,14 @@ Aduana: despachos que aprueba el INV. Probado contra ARCA testing: solo el estad
 | `AprobarDespacho`               | **Escribe** | `argAprobarDespacho?`    |
 | `DenegarDespacho`               | **Escribe** | `argDenegarDespacho?`    |
 | `AsignarEstadoVUCEA`            | **Escribe** | `argAsignarEstadoVUCEA?` |
-| `ConsultaVUCEAPendientes`       | Consulta    | `argIdTransaccion`       |
+| `ConsultaVUCEAPendientes`       | **Escribe** | `argIdTransaccion`       |
 | `ConsultaIdTransaccionDespacho` | Consulta    | `argIdDespacho?`         |
-| `ConsultaDespachosPendientes`   | Consulta    | `argIdTransaccion`       |
+| `ConsultaDespachosPendientes`   | **Escribe** | `argIdTransaccion`       |
 | `Dummy`                         | Consulta    |                          |
+
+**`ConsultaDespachosPendientes`.** Trae lo que tiene novedades sin transmitir. El manual no aclara si después de contestar las da por transmitidas, así que cuenta como escritura: guardá la respuesta.
+
+**`ConsultaVUCEAPendientes`.** Trae lo que tiene novedades sin transmitir. El manual no aclara si después de contestar las da por transmitidas, así que cuenta como escritura: guardá la respuesta.
 
 ## `wgesprecintosdepfis`
 
@@ -316,13 +320,17 @@ Constatación de comprobantes. Probado contra ARCA testing: todo.
 
 Exportaciones de economía del conocimiento. Probado contra ARCA testing: nada.
 
-| Operación                                 | Qué hace | Recibe                      |
-| ----------------------------------------- | -------- | --------------------------- |
-| `dummy`                                   | Consulta |                             |
-| `obtenerConsultas`                        | Consulta | `filtro`, `pagina`          |
-| `consultarComprobantesExpoInscripcion`    | Consulta | `cuit`, `pagina`            |
-| `consultarComprobantesExpoPeriodo`        | Consulta | `cuit`, `periodo`, `pagina` |
-| `consultarComprobantesExpoCodigoConsulta` | Consulta | `codigoConsulta `, `pagina` |
+| Operación                                 | Qué hace    | Recibe                      |
+| ----------------------------------------- | ----------- | --------------------------- |
+| `dummy`                                   | Consulta    |                             |
+| `obtenerConsultas`                        | Consulta    | `filtro`, `pagina`          |
+| `consultarComprobantesExpoInscripcion`    | **Escribe** | `cuit`, `pagina`            |
+| `consultarComprobantesExpoPeriodo`        | **Escribe** | `cuit`, `periodo`, `pagina` |
+| `consultarComprobantesExpoCodigoConsulta` | Consulta    | `codigoConsulta`, `pagina`  |
+
+**`consultarComprobantesExpoInscripcion`.** Da de alta una consulta en ARCA, que puede seguir corriendo después de contestar, y no se puede repetir mientras esté pendiente. Si no hubo respuesta, buscala con `obtenerConsultas`; el resultado se trae con `consultarComprobantesExpoCodigoConsulta`.
+
+**`consultarComprobantesExpoPeriodo`.** Da de alta una consulta en ARCA, que puede seguir corriendo después de contestar, y no se puede repetir mientras esté pendiente. Si no hubo respuesta, buscala con `obtenerConsultas`; el resultado se trae con `consultarComprobantesExpoCodigoConsulta`.
 
 ## `wscpe`
 
@@ -853,10 +861,12 @@ Remito electrónico de harinas de trigo. Probado contra ARCA testing: solo el es
 
 Percepción de IVA en plataformas digitales. Probado contra ARCA testing: nada.
 
-| Operación                       | Qué hace | Recibe                  |
-| ------------------------------- | -------- | ----------------------- |
-| `dummy`                         | Consulta |                         |
-| `consultarConstanciaPorLote_v2` | Consulta | `datosTransaccionArray` |
+| Operación                       | Qué hace    | Recibe                  |
+| ------------------------------- | ----------- | ----------------------- |
+| `dummy`                         | Consulta    |                         |
+| `consultarConstanciaPorLote_v2` | **Escribe** | `datosTransaccionArray` |
+
+**`consultarConstanciaPorLote_v2`.** Según el manual, ARCA le informa la alícuota a cada CUIT consultado con una comunicación digital. No aclara si sale una por consulta, así que cuenta como escritura.
 
 ## `wsseg`
 

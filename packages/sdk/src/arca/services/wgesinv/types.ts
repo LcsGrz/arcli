@@ -364,8 +364,8 @@ export interface Service_wgesinv {
     },
     AsignarEstadoVUCEAResponse
   >;
-  /** Consulta de Formularios VUCEA Pendientes. */
-  readonly ConsultaVUCEAPendientes: Query<
+  /** Consulta de Formularios VUCEA Pendientes. Trae lo que tiene novedades sin transmitir. El manual no aclara si después de contestar las da por transmitidas, así que cuenta como escritura: guardá la respuesta. */
+  readonly ConsultaVUCEAPendientes: Write<
     Omit<ConsultaVUCEAPendientes, 'argAutentica'> & {
       readonly argAutentica: Omit<Autenticacion, 'Cuit' | 'Sign' | 'Token'>;
     },
@@ -378,8 +378,8 @@ export interface Service_wgesinv {
     },
     ConsultaIdTransaccionDespachoResponse
   >;
-  /** Consulta de Despachos Pendientes. */
-  readonly ConsultaDespachosPendientes: Query<
+  /** Consulta de Despachos Pendientes. Trae lo que tiene novedades sin transmitir. El manual no aclara si después de contestar las da por transmitidas, así que cuenta como escritura: guardá la respuesta. */
+  readonly ConsultaDespachosPendientes: Write<
     Omit<ConsultaDespachosPendientes, 'argAutentica'> & {
       readonly argAutentica: Omit<Autenticacion, 'Cuit' | 'Sign' | 'Token'>;
     },

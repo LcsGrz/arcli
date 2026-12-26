@@ -74,7 +74,8 @@ class WsdlError extends Error {
 
 const named = (element: XmlElement, name: string): readonly XmlElement[] =>
   element.children.filter((child) => child.name === name);
-const nameOf = (element: XmlElement): string => element.attributes.get('name') ?? '';
+/** Sin los espacios de los bordes: `wscec` publica un campo como `"codigoConsulta "`, y para XML son el mismo nombre. */
+const nameOf = (element: XmlElement): string => element.attributes.get('name')?.trim() ?? '';
 const localName = (qualified: string): string => qualified.slice(qualified.indexOf(':') + 1);
 
 function scopeOf(element: XmlElement, outer: Scope): Scope {

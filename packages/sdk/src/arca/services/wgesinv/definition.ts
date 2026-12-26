@@ -38,7 +38,7 @@ export const wgesinv: ServiceDefinition = {
         namespace: 'ar.gov.afip.dia.serviciosweb.WGesINV',
         type: 'ConsultaVUCEAPendientes',
       },
-      kind: 'query',
+      kind: 'write',
       output: { element: 'ConsultaVUCEAPendientesResponse', type: 'ConsultaVUCEAPendientesResponse' },
     },
     ConsultaIdTransaccionDespacho: {
@@ -60,7 +60,7 @@ export const wgesinv: ServiceDefinition = {
         namespace: 'ar.gov.afip.dia.serviciosweb.WGesINV',
         type: 'ConsultaDespachosPendientes',
       },
-      kind: 'query',
+      kind: 'write',
       output: { element: 'ConsultaDespachosPendientesResponse', type: 'ConsultaDespachosPendientesResponse' },
     },
     Dummy: {

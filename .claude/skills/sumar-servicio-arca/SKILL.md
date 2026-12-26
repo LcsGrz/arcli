@@ -29,7 +29,7 @@ En `writes` va cada operación que emite, informa, acepta, anula, confirma o mod
 
 **Ningún test detecta una mala clasificación**: solo esta lectura.
 
-La expresión `READS` reconoce los nombres que solo leen. Si una consulta tiene otro nombre, va en `reads`, en la entrada del servicio; sumá un prefijo a `READS` solo si es seguro para todos. `generar` frena si abarca una operación que está en `writes`, pero no avisa si abarca una que falta en `writes`: revisá qué nombres nuevos reconoce.
+La expresión `READS` reconoce los nombres que solo leen. Si una consulta tiene otro nombre, va en `reads`, en la entrada del servicio; sumá un prefijo a `READS` solo si es seguro para todos. Si reconoce una operación que está en `writes`, gana `writes`, y `generar` no avisa si falta ahí: revisá qué nombres nuevos reconoce, también los que empiezan con `consultar` (dos de `wscec` dan de alta una consulta en ARCA).
 
 ## 3. Bajar y generar
 

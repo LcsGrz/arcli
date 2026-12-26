@@ -133,7 +133,9 @@ function assertKnown(service, operations) {
   const { notes = {}, reads = [], writes = [] } = SERVICES[service];
   const names = Object.keys(operations);
   const missing = [...reads, ...writes].filter((name) => !names.includes(name));
-  const unknown = names.filter((name) => writes.includes(name) === (reads.includes(name) || READS.test(name)));
+  const unknown = names.filter((name) =>
+    writes.includes(name) ? reads.includes(name) : !reads.includes(name) && !READS.test(name),
+  );
 
   if (missing.length > 0) throw new Error(`${service} ya no tiene ${missing.join(', ')}.`);
 

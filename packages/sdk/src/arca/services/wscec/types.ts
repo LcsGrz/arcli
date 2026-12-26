@@ -1,5 +1,5 @@
 // Generado por `bun run --filter @arcli/sdk generar` a partir del WSDL de ARCA. No se edita a mano.
-import type { Query } from '../operation.js';
+import type { Query, Write } from '../operation.js';
 
 export interface ArrayComprobanteAsociadoType {
   readonly comprobanteAsociado: readonly ComprobanteAsociadoType[];
@@ -69,7 +69,7 @@ export interface ComprobanteExportacionType {
 
 export interface ConsultarComprobantesExpoCodigoConsultaRequestType {
   readonly autenticacion: AuthType;
-  readonly 'codigoConsulta ': number;
+  readonly codigoConsulta: number;
   readonly pagina: number;
 }
 
@@ -151,11 +151,13 @@ export interface returnDummyResponseType {
 export interface Service_wscec {
   readonly dummy: Query<Readonly<Record<string, never>>, dummyResponseType>;
   readonly obtenerConsultas: Query<Omit<ObtenerConsultasRequestType, 'autenticacion'>, ObtenerConsultasResponseType>;
-  readonly consultarComprobantesExpoInscripcion: Query<
+  /** Da de alta una consulta en ARCA, que puede seguir corriendo después de contestar, y no se puede repetir mientras esté pendiente. Si no hubo respuesta, buscala con `obtenerConsultas`; el resultado se trae con `consultarComprobantesExpoCodigoConsulta`. */
+  readonly consultarComprobantesExpoInscripcion: Write<
     Omit<ConsultarComprobantesExpoInscripcionRequestType, 'autenticacion'>,
     ConsultarComprobantesExpoResponseType
   >;
-  readonly consultarComprobantesExpoPeriodo: Query<
+  /** Da de alta una consulta en ARCA, que puede seguir corriendo después de contestar, y no se puede repetir mientras esté pendiente. Si no hubo respuesta, buscala con `obtenerConsultas`; el resultado se trae con `consultarComprobantesExpoCodigoConsulta`. */
+  readonly consultarComprobantesExpoPeriodo: Write<
     Omit<ConsultarComprobantesExpoPeriodoRequestType, 'autenticacion'>,
     ConsultarComprobantesExpoResponseType
   >;

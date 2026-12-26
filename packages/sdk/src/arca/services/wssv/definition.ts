@@ -161,7 +161,7 @@ export const wssv: ServiceDefinition = {
     ],
   },
   url: {
-    produccion: 'https://wsw.arca.gob.ar/wssv/service.asmx',
+    produccion: 'https://wsw.afip.gob.ar/wssv/service.asmx',
     testing: 'https://wswhomo.afip.gov.ar/wssv/service.asmx',
   },
 };

@@ -162,11 +162,11 @@ Una consulta se puede cancelar con `{ senal }`. Lo que emite, informa o acepta a
 | `wgesinv`                                                                      | Aduana: despachos que aprueba el INV                      | Solo el estado                |
 | `wsaa`                                                                         | Login: lo usa `ArcaAccess`                                | Todo                          |
 
-"Solo el estado" quiere decir que ARCA contestó que el servicio anda. El resto no se pudo probar, porque cada servicio necesita su autorización en testing. Muchos son de un rubro, y ARCA los habilita solo a quien está inscripto en él.
+"Solo el estado" quiere decir que ARCA contestó la consulta de estado del servicio. En `wDigDepFiel`, `wEnysa`, `wGesTabRef`, `wconsdepfiel`, `wdepMovimientos`, `wdiautides`, `wgesinv` y `wgesprecintosdepfis` contestó que la aplicación y la base andan, pero su login no (26/12/2026). El resto no se pudo probar, porque cada servicio necesita su autorización en testing. Muchos son de un rubro, y ARCA los habilita solo a quien está inscripto en él.
 
-"Nada" es que ni el estado contestó en testing (26/12/2026). Esos tres salen del WSDL de producción, y `wssv`, del de testing: ARCA no publica el otro.
+"Nada" es que ni el estado contestó en testing (26/12/2026). Esos tres salen del WSDL de producción, y `wssv`, del de testing: ARCA no publica el otro. En producción, `wssv` puede no andar: cada pedido lleva la dirección de testing, y su servidor nos cortó la conexión sin contestar.
 
-`wsicdb`, `wsjaza`, `miargentina-ws`, `wscec`, `wscta` y los de aduana son para organismos, bancos o agentes habilitados. En los de aduana va además el tipo de agente y el rol, junto a la credencial que agrega el SDK: `arca.wGesTabRef.ListaEmpresas({ Autentica: { TipoAgente: 'IMEX', Rol: 'EXTE' } })`.
+`wsicdb`, `wsjaza`, `miargentina-ws`, `wscec`, `wscta` y los de aduana son para organismos, bancos o agentes habilitados. En casi todos los de aduana va además el tipo de agente y el rol, junto a la credencial que agrega el SDK (en `wEnysa` se llaman `tipoAgente` y `usuRol`, y `wssv` no los lleva): `arca.wGesTabRef.ListaEmpresas({ Autentica: { TipoAgente: 'IMEX', Rol: 'EXTE' } })`.
 
 En `veconsumerws`, **leer una comunicación con `consumirComunicacion` equivale a notificarse** (RG 4280, art. 7) y puede hacer correr plazos legales. `consultarComunicaciones` las lista sin abrirlas, y con `soloLectura` no se puede leer ninguna. Ojo: aunque nadie la abra, queda notificada el lunes siguiente a la publicación.
 

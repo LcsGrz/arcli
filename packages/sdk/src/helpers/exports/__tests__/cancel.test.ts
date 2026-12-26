@@ -53,8 +53,15 @@ const items = (...rows: readonly Partial<Item>[]): Partial<ClsFEXGetCMPR> => {
   return { Imp_total: Item.reduce((sum, { Pro_total_item }) => sum + Pro_total_item, 0), Items: { Item } };
 };
 
-it('una de bienes, entera: la nota lleva todo lo del original y su cotización', async () => {
-  expect(await cancel()).toEqual({
+it('una de bienes, entera: la nota lleva todo lo del original y su cotización, menos permisos y observaciones', async () => {
+  const extra = {
+    Obs: 'Obs',
+    Obs_comerciales: 'Comercial',
+    Permiso_existente: 'S',
+    Permisos: { Permiso: [{ Dst_merc: 212, Id_permiso: '99999AAXX999999A' }] },
+  };
+
+  expect(await cancel(extra)).toEqual({
     actividad: 620_100,
     asociado: { numero: 7, puntoVenta: 4, tipo: 19 },
     clase: 'nota de credito',

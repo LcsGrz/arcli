@@ -2,7 +2,7 @@
  * Los servicios que trae el SDK. Lo demás sale de sus WSDL, que se bajan de `url` y quedan en
  * `src/arca/services/<servicio>/wsdl`. `writes` son las operaciones que emiten, informan o aceptan algo: no se pueden
  * cancelar. `notes` es lo que hay que saber antes de llamar a una operación. Una que no está ahí ni parece una consulta (`READS`) frena la generación.
- * `reads` son las consultas con un nombre que `READS` no reconoce. `publishedIn` va si ARCA publica el WSDL en un solo entorno.
+ * `reads` son las consultas con un nombre que `READS` no reconoce, y `writes` gana sobre `READS`: algunas se llaman `consultar` y dejan algo en ARCA. `publishedIn` va si ARCA publica el WSDL en un solo entorno.
  * `withoutCuit`, si la credencial no lo lleva.
  */
 const NET = { produccion: 'https://servicios1.afip.gov.ar', testing: 'https://wswhomo.afip.gov.ar' };
@@ -98,9 +98,21 @@ export const SERVICES = {
   },
   wgesinv: {
     title: 'Aduana: despachos que aprueba el INV',
-    reads: ['ConsultaDespachosPendientes', 'ConsultaIdTransaccionDespacho', 'ConsultaVUCEAPendientes'],
+    notes: Object.fromEntries(
+      ['ConsultaDespachosPendientes', 'ConsultaVUCEAPendientes'].map((name) => [
+        name,
+        'Trae lo que tiene novedades sin transmitir. El manual no aclara si después de contestar las da por transmitidas, así que cuenta como escritura: guardá la respuesta.',
+      ]),
+    ),
+    reads: ['ConsultaIdTransaccionDespacho'],
     url: at(ADUANA, '/Dia/Ws/WGesINV/WGesINV.asmx'),
-    writes: ['AprobarDespacho', 'AsignarEstadoVUCEA', 'DenegarDespacho'],
+    writes: [
+      'AprobarDespacho',
+      'AsignarEstadoVUCEA',
+      'ConsultaDespachosPendientes',
+      'ConsultaVUCEAPendientes',
+      'DenegarDespacho',
+    ],
   },
   wgesprecintosdepfis: {
     title: 'Aduana: precintos electrónicos de depósitos',
@@ -168,8 +180,15 @@ export const SERVICES = {
   wscec: {
     title: 'Exportaciones de economía del conocimiento',
     publishedIn: 'produccion',
+    notes: Object.fromEntries(
+      ['consultarComprobantesExpoInscripcion', 'consultarComprobantesExpoPeriodo'].map((name) => [
+        name,
+        'Da de alta una consulta en ARCA, que puede seguir corriendo después de contestar, y no se puede repetir mientras esté pendiente. Si no hubo respuesta, buscala con `obtenerConsultas`; el resultado se trae con `consultarComprobantesExpoCodigoConsulta`.',
+      ]),
+    ),
     reads: ['obtenerConsultas'],
     url: at(JAVA, '/wscec/CECService'),
+    writes: ['consultarComprobantesExpoInscripcion', 'consultarComprobantesExpoPeriodo'],
   },
   wscpe: {
     title: 'Carta de porte electrónica',
@@ -386,7 +405,12 @@ export const SERVICES = {
   wsrgiva: {
     title: 'Percepción de IVA en plataformas digitales',
     publishedIn: 'produccion',
+    notes: {
+      consultarConstanciaPorLote_v2:
+        'Según el manual, ARCA le informa la alícuota a cada CUIT consultado con una comunicación digital. No aclara si sale una por consulta, así que cuenta como escritura.',
+    },
     url: at(JAVA, '/wsrgiva/services/RegimenPercepcionIVAService'),
+    writes: ['consultarConstanciaPorLote_v2'],
   },
   wsseg: {
     title: 'Seguros de caución',
@@ -398,7 +422,7 @@ export const SERVICES = {
     publishedIn: 'testing',
     reads: ['ListarAlarmas', 'ListarTraslado', 'ListarTrasladosActivos'],
     url: {
-      produccion: 'https://wsw.arca.gob.ar/wssv/service.asmx',
+      produccion: 'https://wsw.afip.gob.ar/wssv/service.asmx',
       testing: 'https://wswhomo.afip.gov.ar/wssv/service.asmx',
     },
     writes: ['Reporte', 'TrasladoBegin', 'TrasladoEnd'],

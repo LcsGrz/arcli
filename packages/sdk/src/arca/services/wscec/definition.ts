@@ -29,7 +29,7 @@ export const wscec: ServiceDefinition = {
         namespace: 'http://ar.gov.afip.wscec/CECService/',
         type: 'ConsultarComprobantesExpoInscripcionRequestType',
       },
-      kind: 'query',
+      kind: 'write',
       output: {
         element: 'consultarComprobantesExpoInscripcionResponse',
         type: 'ConsultarComprobantesExpoResponseType',
@@ -43,7 +43,7 @@ export const wscec: ServiceDefinition = {
         namespace: 'http://ar.gov.afip.wscec/CECService/',
         type: 'ConsultarComprobantesExpoPeriodoRequestType',
       },
-      kind: 'query',
+      kind: 'write',
       output: { element: 'consultarComprobantesExpoPeriodoResponse', type: 'ConsultarComprobantesExpoResponseType' },
     },
     consultarComprobantesExpoCodigoConsulta: {
@@ -168,7 +168,7 @@ export const wscec: ServiceDefinition = {
     ],
     ConsultarComprobantesExpoCodigoConsultaRequestType: [
       { name: 'autenticacion', reference: 'AuthType' },
-      { name: 'codigoConsulta ', type: 'integer' },
+      { name: 'codigoConsulta', type: 'integer' },
       { name: 'pagina', type: 'integer' },
     ],
   },

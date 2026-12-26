@@ -18,7 +18,7 @@ export const wsrgiva: ServiceDefinition = {
         namespace: 'http://impl.service.wsrgiva.afip.gov.ar/RegimenPercepcionIVAService/',
         type: 'ConsultarConstanciaPorLoteRequestType_v2',
       },
-      kind: 'query',
+      kind: 'write',
       output: { element: 'consultarConstanciaPorLote_v2Response', type: 'ConsultarConstanciaPorLoteResponseType' },
     },
   },

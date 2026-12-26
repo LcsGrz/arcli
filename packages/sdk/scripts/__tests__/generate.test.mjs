@@ -58,7 +58,16 @@ describe('los servicios generados', () => {
         .flatMap(([service, { writes: names = [] }]) => names.map((name) => `${service}.${name}`))
         .toSorted(),
     );
-    expect(writes).toHaveLength(182);
+    expect(writes).toHaveLength(187);
+  });
+
+  it('todos los nombres de los campos se pueden mandar', () => {
+    const names = Object.values(DEFINITIONS).flatMap(({ name, types }) =>
+      Object.entries(types).flatMap(([type, fields]) => fields.map((field) => `${name}.${type}.${field.name}`)),
+    );
+
+    expect(names.length).toBeGreaterThan(1000);
+    expect(names.filter((name) => !/^[\w.-]+$/.test(name))).toEqual([]);
   });
 
   it('cada operación que no es de estado ni el login lleva la credencial', () => {
