@@ -7,10 +7,19 @@ import * as arcaEntry from '../arca/index.js';
 import * as helpersEntry from '../index.js';
 import * as testingEntry from '../testing/index.js';
 
-/** Los ejemplos del README, corridos de verdad: contra la ARCA simulada, y con respuestas como las de ARCA testing. */
-const blocks = [
-  ...readFileSync(new URL('../../README.md', import.meta.url), 'utf8').matchAll(/^```js\n(.*?)^```/gmsu),
-].map(([, code = '']) => code);
+/** Los ejemplos de la documentación, corridos de verdad: contra la ARCA simulada, y con respuestas como las de ARCA testing. */
+const blocks = ['README.md', 'llms.txt', 'docs/plataformas.md'].flatMap((file) =>
+  [...readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8').matchAll(/^```js\n(.*?)^```/gmsu)].map(
+    ([, code = '']) => ({ code, file }),
+  ),
+);
+/** Lo que usan del paquete `pg`. */
+class FakeDatabase {
+  public connect = async () => Promise.resolve();
+  public end = async () => Promise.resolve();
+  public on = () => this;
+  public query = async () => Promise.resolve({ rows: [] });
+}
 const folder = mkdtempSync(join(tmpdir(), 'readme-'));
 const receptor = {
   condicionIva: 'responsable inscripto',
@@ -121,6 +130,8 @@ async function context(): Promise<Record<string, unknown>> {
     },
     certificado: '',
     clave: '',
+    Client: FakeDatabase,
+    cola: arca.cola(helpersEntry.ventasEnMemoria()),
     console: silent,
     crearArca: () => arca,
     createService: () => ({ llamar: async () => Promise.resolve({}), operaciones: [] }),
@@ -145,6 +156,8 @@ async function context(): Promise<Record<string, unknown>> {
     entorno: 'testing',
     factura: { cuitEmisor: '20333333334', numero: 1, puntoVenta: 3, tipo: 201 },
     fetch: async () => Promise.resolve({ text: async () => Promise.resolve('') }),
+    Pool: FakeDatabase,
+    process: { env: { ARCA_CERTIFICADO: '', ARCA_CLAVE: '', ARCA_CUIT: '', DATABASE_URL: '' } },
     generateInvoicePdf: async () => Promise.resolve(new Uint8Array()),
     resultado,
     tickets: arcaEntry.memoryTickets(),
@@ -160,10 +173,10 @@ afterAll(() => {
   rmSync(folder, { force: true, recursive: true });
 });
 
-describe('los ejemplos del README', () => {
-  it.each(blocks.map((code, index) => [index + 1, code.trim().split('\n')[0] ?? '', code] as const))(
-    '%i: %s',
-    async (_index, _title, code) => {
+describe('los ejemplos de la documentación', () => {
+  it.each(blocks.map(({ code, file }) => [file, code.trim().split('\n')[0] ?? '', code] as const))(
+    '%s: %s',
+    async (_file, _title, code) => {
       const imports = [...code.matchAll(/^import \{ (.*?) \} from '(.*?)';$/gmu)];
 
       for (const [, names = '', from] of imports) {
@@ -175,7 +188,10 @@ describe('los ejemplos del README', () => {
       }
 
       const given = await context();
-      const body = code.replaceAll(/^import .*$/gmu, '').replaceAll("'./", `'${folder.replaceAll('\\', '/')}/`);
+      const body = code
+        .replaceAll(/^import .*$/gmu, '')
+        .replaceAll(/^export /gmu, '')
+        .replaceAll("'./", `'${folder.replaceAll('\\', '/')}/`);
 
       const run = new Function(...Object.keys(given), `return (async () => { ${body}\n })();`) as (
         ...values: readonly unknown[]

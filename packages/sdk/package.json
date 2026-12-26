@@ -37,7 +37,8 @@
     "dist",
     "docs",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "llms.txt"
   ],
   "engines": {
     "node": ">=22.22.1"

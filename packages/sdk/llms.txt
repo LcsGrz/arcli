@@ -1,0 +1,61 @@
+# @arcli/sdk
+
+> SDK de TypeScript para los web services de ARCA (ex AFIP, Argentina), sin dependencias: factura electrónica A, B, C, M,
+> E y FCE, consultas, padrón y constatación. Necesita Node 22.22.1 o posterior; no corre en el navegador ni en "edge".
+
+Para quien programa con este SDK usando un asistente de IA. Los nombres están en español: usá los de la referencia y no
+los inventes.
+
+## Reglas
+
+1. **Emitir es irreversible en producción**: tiene validez fiscal y solo se compensa con una nota de crédito. Escribí y
+   probá con `entorno: 'testing'` o con `simularArca`. Pasar a `produccion` lo decide la persona.
+2. **`emitir` no lanza un error si ARCA rechaza**: mirá siempre `resultado.estado`. `aprobado` trae `cae` y `numero`;
+   `rechazado`, `motivos`; `dudoso`, `error`.
+3. **Un `dudoso` puede haber salido: nunca lo emitas de nuevo sin consultar antes.** Si el programa factura solo, usá la
+   cola (`arca.cola`), que lo resuelve con una clave por venta.
+4. **Guardá los tickets** (`tickets: fileTickets({ carpeta })` o una base de datos). ARCA no da otro hasta que el
+   anterior vence, unas 12 horas: sin eso, al reiniciar aparece `TICKET_EN_USO`.
+5. **No calcules el IVA a mano.** Pasá los precios en `items` y `preciosConIva`; el SDK calcula los importes.
+6. **Si solo vas a consultar, usá `soloLectura: true`.** Así no se puede emitir ni por error.
+7. **La clave privada no va en el código, en el repositorio ni en el navegador.** No la muestres ni la registres.
+8. **Los errores se distinguen por `error.codigo`**, no por el mensaje. `error.enviado` dice si el pedido pudo llegar a
+   ARCA.
+9. **No abras comunicaciones** (`veconsumerws.consumirComunicacion`) sin que la persona lo pida: equivale a notificarse
+   y puede hacer correr plazos legales. Tampoco contestes una FCE por tu cuenta: aceptar o rechazar no se deshace.
+
+## Entradas
+
+- `@arcli/sdk`: las ayudas, con nombres claros. Empezá por `crearArca`.
+- `@arcli/sdk/arca`: los servicios de ARCA tal como son. También están en `arca.servicios`.
+- `@arcli/sdk/pruebas`: `simularArca`, una ARCA en memoria para los tests.
+
+## Emitir
+
+```js
+import { crearArca } from '@arcli/sdk';
+import { fileTickets } from '@arcli/sdk/arca';
+
+const arca = crearArca({
+  certificado,
+  clave,
+  cuit: '20333333334',
+  entorno: 'testing',
+  tickets: fileTickets({ carpeta: './tickets' }),
+});
+const resultado = await arca.facturas.emitir({
+  letra: 'B',
+  puntoVenta: 4,
+  preciosConIva: true,
+  items: [{ precio: 12100, cantidad: 2, iva: 21 }],
+});
+
+if (resultado.estado === 'aprobado') console.log(resultado.cae, resultado.numero);
+```
+
+## Documentación
+
+- [README](README.md): un ejemplo de cada cosa, los límites y la tabla de errores.
+- [Referencia de las ayudas](docs/ayudas.md): cada método, con sus tipos.
+- [Referencia de los servicios de ARCA](docs/arca.md): cada operación, y cuáles escriben.
+- [Usar el SDK en un servidor](docs/plataformas.md): Next.js, serverless y Postgres.
