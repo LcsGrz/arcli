@@ -214,6 +214,8 @@ export function migrate(
     }
 
     if (migrated) {
+      backup.migrated?.(from, latestVersion(migrations));
+
       if (!historyLost) {
         backup.settle();
       }
@@ -265,5 +267,7 @@ const MIGRATION_ROUNDS = 3;
 export interface MigrationBackup {
   take(): string;
   discard(copy: string): void;
+  /** Migró: de qué esquema a cuál. */
+  migrated?(from: number, to: number): void;
   settle(): void;
 }

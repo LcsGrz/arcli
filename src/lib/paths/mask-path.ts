@@ -1,4 +1,5 @@
-import { basename, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, dirname, sep } from 'node:path';
 
 /**
  * La ruta sin la carpeta del usuario, para que no quede en capturas ni logs: `.../<carpeta>/<archivo>`. Con `depth`
@@ -38,4 +39,9 @@ export function shortenPath(filePath: string): string {
   const arcliIndex = segments.lastIndexOf('arcli');
 
   return arcliIndex > 0 ? `.../${segments.slice(arcliIndex).join('/')}` : maskPath(filePath);
+}
+
+/** La ruta entera, para poder abrirla, con la carpeta del usuario como `~`. */
+export function tildePath(filePath: string, home = homedir()): string {
+  return filePath.startsWith(`${home}${sep}`) ? `~${filePath.slice(home.length)}` : filePath;
 }

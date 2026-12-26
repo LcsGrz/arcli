@@ -26,12 +26,12 @@ import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
 import { savedEmailAccount, saveEmailAccount, sendTestEmail } from '../email-account';
-import { formatCliError } from '../error-output';
 
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import { askSecretStep, askTextStep, chooseStep, confirm, isPromptCancellation } from './prompts';
 import { runOptionMenu } from './saved-list-menu';
+import { showStepError } from './show-assistant-error';
 import { validateConfigKey } from './validate-config-key';
 
 interface EmailAnswers {
@@ -242,7 +242,7 @@ async function offerTest(): Promise<void> {
         throw error;
       }
 
-      writeTerminalOutput(formatCliError(error));
+      showStepError(error);
 
       if (!(error instanceof AppError) || error.code !== 'EMAIL_AUTH_ERROR') {
         return;

@@ -149,6 +149,7 @@ comando arcli temas probar
 comando arcli temas usar
 comando arcli ultimos
 flag arcli --bruto
+flag arcli --debug
 flag arcli --json
 flag arcli --produccion
 flag arcli --testing

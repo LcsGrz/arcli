@@ -31,6 +31,7 @@ import { registerThemesCommand } from './commands/themes.command';
 import { registerVatBookCommand } from './commands/vat-book.command';
 import { registerVoucherCheckCommand } from './commands/voucher-check.command';
 import { registerVoucherQueryCommands } from './commands/vouchers.command';
+import { registerDebugOption } from './debug';
 import { registerGlobalOptions } from './global-options';
 import { configureSpanishHelp, createProgramHeader, createProgramHelp } from './help';
 import { warnAboutIgnoredGlobalOptions } from './ignored-global-options';
@@ -56,6 +57,7 @@ export function createProgram(): Command {
   matchVersionByLongFlagOnly(program);
   configureSpanishHelp(program);
   registerGlobalOptions(program);
+  registerDebugOption(program);
   warnAboutIgnoredGlobalOptions(program);
   rejectConflictingAliases(program);
 

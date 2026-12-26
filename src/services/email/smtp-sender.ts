@@ -1,3 +1,4 @@
+import { type DebugFields, debugLog, elapsedMs } from '../../lib/debug/debug-log';
 import { EMAIL_CONNECT_TIMEOUT_MS, EMAIL_SOCKET_TIMEOUT_MS } from '../../lib/time/times';
 import { type EmailFailure, emailFailure } from '../../modules/email/email.errors';
 import type { EmailSender } from '../../modules/email/email.types';
@@ -85,6 +86,10 @@ export const smtpSender: EmailSender = {
       tls: { rejectUnauthorized: true },
     });
 
+    const start = performance.now();
+    // El servidor no: puede ser el dominio propio.
+    const debugSent = (fields: DebugFields) =>
+      debugLog('email', { puerto: account.port, ms: elapsedMs(start), ...fields });
     let handedOver = false;
 
     // Se lee hasta el final recién cuando el servidor pidió el email, y ahí se cierra: desde entonces puede salir.
@@ -109,6 +114,8 @@ export const smtpSender: EmailSender = {
         to: to.map(mailbox),
       });
 
+      debugSent({ resultado: 'ok' });
+
       return { rejected };
     } catch (error) {
       // Cortado después de entregarlo puede haber salido: eso gana sobre el corte.
@@ -116,7 +123,16 @@ export const smtpSender: EmailSender = {
         signal?.throwIfAborted();
       }
 
-      throw emailFailure(classifyFailure(error as SmtpError, handedOver), account);
+      const smtpError = error as SmtpError;
+      const failure = classifyFailure(smtpError, handedOver);
+
+      debugSent({
+        resultado: 'error',
+        motivo: failure,
+        codigoExterno: smtpError.code,
+        smtp: smtpError.responseCode,
+      });
+      throw emailFailure(failure, account);
     } finally {
       transport.close();
     }

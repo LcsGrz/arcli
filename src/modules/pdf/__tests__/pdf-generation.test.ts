@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { setDebugOutput } from '../../../lib/debug/debug-log';
 import { InputValidationError } from '../../../lib/errors/app-error';
 import type { BillingExecutionResult } from '../../billing/billing.types.internal';
 import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
@@ -189,6 +190,33 @@ describe('generatePdfs al cortar', () => {
       await generatePdfs({ config: CONFIG, createExporter, signal: AbortSignal.abort(), vouchers: VOUCHERS }),
     ).toEqual([CUT, CUT, CUT]);
     expect(createExporter).not.toHaveBeenCalled();
+  });
+
+  it('en un lote, el error que los frena a todos se anota una vez con --debug', async () => {
+    const lines: string[] = [];
+    const errors = () => lines.splice(0).filter((line) => line.includes(' error '));
+    const run = (options: Partial<Parameters<typeof generatePdfs>[0]>) =>
+      generatePdfs({ config: CONFIG, createExporter: () => ({ export: never }), vouchers: VOUCHERS, ...options });
+
+    setDebugOutput((line) => lines.push(line));
+
+    try {
+      await run({ config: { cuit: CONFIG.cuit, emisor: {} } });
+      expect(errors()).toHaveLength(1);
+
+      await run({ signal: AbortSignal.abort() });
+      expect(errors()).toHaveLength(1);
+
+      const controller = new AbortController();
+
+      await run({
+        createExporter: () => ({ export: () => (controller.abort(), never()) }),
+        signal: controller.signal,
+      });
+      expect(errors()).toHaveLength(1);
+    } finally {
+      setDebugOutput(undefined);
+    }
   });
 
   it('un error de antes de cortar queda con su motivo', async () => {

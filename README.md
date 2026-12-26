@@ -153,7 +153,7 @@ ARCLI usa [versionado semántico](https://semver.org/lang/es/): los comandos y s
 - **Vulnerabilidades:** en privado, como dice [SECURITY.md](https://github.com/LcsGrz/arcli/blob/main/SECURITY.md).
 - **Colaborar:** [CONTRIBUTING.md](https://github.com/LcsGrz/arcli/blob/main/CONTRIBUTING.md).
 
-No pegues certificados, claves, tickets ni la salida de `--bruto` en ningún lado. Si te sirve, dejale una estrella o invitame un [Cafecito](https://cafecito.app/lcsgrz).
+Para un bug, sumá las líneas `[debug]` del mismo comando con `--debug`: no traen datos privados. No pegues certificados, claves, tickets ni la salida de `--bruto` en ningún lado. Si te sirve, dejale una estrella o invitame un [Cafecito](https://cafecito.app/lcsgrz).
 
 <a id="agradecimientos"></a>
 

@@ -11,12 +11,12 @@ import { listMissingIssuerKeys } from '../../modules/pdf/pdf-issuer';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { withConfigService } from '../config-service';
-import { formatCliError } from '../error-output';
 import { emailIsReady, voucherEmailWarner } from '../voucher-email';
 
 import { wasAssistantOpened } from './output-guard';
 import { askTextStep, isPromptCancellation } from './prompts';
 import { readyEmailAccount } from './send-email';
+import { showStepError } from './show-assistant-error';
 
 type IssuerKey = 'cuit' | 'emisor.domicilio' | 'emisor.inicioActividades' | 'emisor.razonSocial';
 
@@ -155,7 +155,7 @@ async function offerEmailAccount(): Promise<ArcliConfig['email']> {
       throw error;
     }
 
-    writeTerminalOutput(formatCliError(error));
+    showStepError(error);
 
     return undefined;
   }

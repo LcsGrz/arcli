@@ -34,8 +34,8 @@ afterEach(async () => {
 });
 
 /** Lanza `arcli mcp` y se conecta. `legacy`: como los programas de antes de la revisión 2026-07-28 del protocolo. */
-async function connect(mode: 'auto' | 'legacy' = 'auto', confirms = false) {
-  const { args, command, env } = arcliCommand('mcp');
+async function connect(mode: 'auto' | 'legacy' = 'auto', confirms = false, flags: readonly string[] = []) {
+  const { args, command, env } = arcliCommand('mcp', ...flags);
 
   temporary = file('temporal');
   mkdirSync(temporary, { recursive: true });
@@ -559,4 +559,23 @@ describe('no queda nada corriendo', () => {
     expect(await asked).toBeInstanceOf(Error);
     await vi.waitFor(() => expect(running()).toEqual([]), { timeout: 10_000 });
   });
+});
+
+it('con --debug, lo que hacen los comandos va por stderr y las respuestas no cambian', async () => {
+  arca().respond((operation) => (operation === 'getPersona_v2' ? { estado: 503 } : undefined));
+
+  const plain = await ask('consultar_cuit', { cuit: CLIENT.documento });
+
+  await client?.close();
+
+  const { errors } = await connect('auto', false, ['--debug']);
+
+  expect(await ask('consultar_cuit', { cuit: CLIENT.documento })).toEqual(plain);
+  expect(plain.isError).toBe(true);
+
+  const lines = errors.join('').trim().split('\n');
+
+  expect(lines.filter((line) => !line.startsWith('[debug] '))).toEqual([]);
+  expect(lines.join('\n')).toMatch(/operacion=getPersona_v2 ms=\d+ resultado=error .*http=503/);
+  expect(lines.join('\n')).not.toContain(CLIENT.documento);
 });

@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import { debugLog } from '../../lib/debug/debug-log';
 import { RENAME_PAUSE_MS } from '../../lib/time/times';
 import { renameWithRetry } from '../files/rename-with-retry';
 
@@ -78,10 +79,19 @@ export class FileTicketStorage implements ITicketStoragePort {
       await writeFile(path, data, { encoding: 'utf8', mode: OWNER_ONLY });
       await ownerOnly(path);
     }
+
+    debugLog('ticket', { servicio: serviceName, origen: 'nuevo' });
   }
 
-  public get(serviceName: ArcaServiceName): Promise<AccessTicket | null> {
-    return this.sdk.get(serviceName);
+  public async get(serviceName: ArcaServiceName): Promise<AccessTicket | null> {
+    const ticket = await this.sdk.get(serviceName);
+
+    // Uno vencido no se usa: el SDK pide otro.
+    if (ticket && !ticket.isExpired()) {
+      debugLog('ticket', { servicio: serviceName, origen: 'guardado' });
+    }
+
+    return ticket;
   }
 
   public delete(serviceName: ArcaServiceName): Promise<void> {

@@ -1,6 +1,8 @@
 import { closeSync, fstatSync, mkdirSync, openSync, readSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 
+import { errorFields } from '../../lib/debug/debug-error';
+import { debugLog, elapsedMs } from '../../lib/debug/debug-log';
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import { restrictFolderToOwner } from '../files/restrict-to-owner';
 
@@ -70,6 +72,9 @@ export interface DatabaseSpec {
    */
   readonly rebuildEmpty?: boolean;
 }
+
+/** Cuál es, para `--debug`: nunca la ruta, que lleva el CUIT. */
+export const debugBase = ({ identity }: Pick<DatabaseSpec, 'identity'>): string | undefined => identity.base;
 
 const ERRNO_REASONS: Readonly<Record<string, LocalDataErrorReason>> = {
   EACCES: 'read-only',
@@ -264,6 +269,7 @@ export function openVerified(
   context: MigrationContext,
   options: OpenVerifiedOptions = {},
 ): SqliteConnection {
+  const start = performance.now();
   const connection = openConnection(driver, spec.file, spec);
 
   try {
@@ -271,7 +277,10 @@ export function openVerified(
     applyConnectionPragmas(connection, spec);
     checkHealthAndIdentity(connection, spec);
     assertParentTables(driver, connection, spec);
-    migrate(connection, spec.migrations, context, migrationBackup(connection, spec, context));
+    migrate(connection, spec.migrations, context, {
+      ...migrationBackup(connection, spec, context),
+      migrated: (desde, hasta) => debugLog('datos', { base: debugBase(spec), accion: 'migrada', desde, hasta }),
+    });
 
     if (options.restoreMissingTables) {
       assertWritableSchema(driver, connection, spec);
@@ -280,13 +289,20 @@ export function openVerified(
     const restored = options.restoreMissingTables ? restoreMissingTables(driver, connection, spec, context) : [];
 
     if (restored.length > 0) {
+      debugLog('datos', { base: debugBase(spec), accion: 'tablas-repuestas' });
       options.onTablesRestored?.(restored);
     }
+
+    debugLog('datos', { base: debugBase(spec), accion: 'abierta', ms: elapsedMs(start) });
 
     return connection;
   } catch (error) {
     connection.close();
-    throw toLocalDataError(error);
+
+    const mapped = toLocalDataError(error);
+
+    debugLog('datos', { base: debugBase(spec), accion: 'no-abre', ...errorFields(mapped) });
+    throw mapped;
   }
 }
 
@@ -441,6 +457,7 @@ export function createDatabase(driver: SqliteDriver, spec: DatabaseSpec, context
     spec,
     buildTemporary(spec, context, (temporary) => buildEmptyDatabase(driver, spec, context, temporary)),
   );
+  debugLog('datos', { base: debugBase(spec), accion: 'creada' });
 }
 
 /**

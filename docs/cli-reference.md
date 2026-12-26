@@ -132,7 +132,7 @@ Hay varias combinaciones de flags que no podés usar juntas (entorno, modo de ej
 
 ## Flags globales
 
-Usalos cuando necesitás controlar el entorno, la salida o el modo de inspección del resultado. Cada comando acepta solo los que usa:
+Usalos cuando necesitás controlar el entorno, la salida o el modo de inspección del resultado. [`--debug`](#--debug) va con cualquier comando; de los demás, cada uno acepta solo los que usa:
 
 | Comando                                                                                                                           | Flags globales que acepta                        |
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
@@ -159,6 +159,37 @@ Si ARCA no contesta claro después de recibir un comprobante, ARCLI consulta ese
 
 Si cargás de nuevo una venta que quedó sin confirmar y ya estaba emitida, no se manda. Formato y casos: [Emisión sin confirmar](input-output.md#emisión-sin-confirmar) y [Una venta igual que ya está emitida](input-output.md#una-venta-igual-que-ya-está-emitida). Paso a paso: [Consultas](consultas.md#si-se-cortó-al-emitir).
 
+### `--debug`
+
+Con `--debug`, o con `ARCLI_DEBUG=1`, ARCLI escribe en stderr qué va haciendo, una línea por paso, para ver dónde falló algo o para [reportarlo](troubleshooting.md#reportar-un-problema). La salida, el `--json` y el código de salida no cambian.
+
+```text
+[debug] +0ms inicio arcli=2.11.0 node=v24.11.0 sistema=darwin-arm64
+[debug] +31ms comando comando=ultimos flags=--testing,--debug entorno=testing
+[debug] +34ms ticket servicio=wsfe origen=guardado
+[debug] +5120ms pedido servicio=wsfe operacion=FECompUltimoAutorizado ms=5086 resultado=error clase=Error codigoExterno=ECONNRESET
+[debug] +5121ms error clase=Error codigoExterno=ECONNRESET
+[debug] +5121ms en funcion=TLSSocket.socketOnEnd lugar=node:_http_client:599:25
+```
+
+Cada línea lleva el tiempo desde que empezó, el paso y sus datos:
+
+| Paso              | Qué cuenta                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inicio`          | La versión de ARCLI y de Node, y el sistema                                                                                                                     |
+| `comando`         | El comando, los nombres de sus flags (sin lo que les pasaste) y el entorno                                                                                      |
+| `ticket`          | Si el permiso de acceso de ARCA estaba guardado o se pidió uno nuevo                                                                                            |
+| `pedido`          | Cada pedido a ARCA: servicio, operación, cuánto tardó, cómo salió y los códigos de error de ARCA. También la lectura de la página de categorías del monotributo |
+| `espera`          | Una espera antes de volver a consultar                                                                                                                          |
+| `datos`           | Las bases de esta computadora: si se abrieron, crearon, migraron o repusieron, y los reintentos                                                                 |
+| `email`           | Si el email salió y, si no, por qué                                                                                                                             |
+| `error` y `causa` | Qué clase de error fue y sus códigos, y el error que lo causó                                                                                                   |
+| `en`              | En qué parte de ARCLI, o de una librería, nació el error                                                                                                        |
+
+Nunca muestra claves, certificados, tickets, contraseñas, CBU, CUIT, lo que se le manda a ARCA ni lo que contesta, ni datos de tus clientes. Tampoco los mensajes de error, que pueden traerlos: el mensaje está en el error de siempre, así que revisalo antes de compartirlo.
+
+En el [modo interactivo](modo-interactivo.md) (`arcli --debug`) no se escribe en la pantalla: va a un archivo `debug-<número>.log`, en la [carpeta de la config](configuration.md#ubicación-del-archivo), y al salir te dice dónde quedó. Hay uno por cada asistente abierto y, al abrir otro con `--debug`, se borran los de los que ya cerraste. Ninguno pasa de 2 MB y solo los puede leer tu usuario. Con `arcli mcp --debug` va por stderr, también lo de los comandos que corre tu programa de IA.
+
 ### Flags de entorno y salida
 
 | Flag           | Alias   | Tipo      | Valor por defecto                    | Descripción                                   |
@@ -167,10 +198,11 @@ Si cargás de nuevo una venta que quedó sin confirmar y ya estaba emitida, no s
 | `--produccion` | ninguno | `boolean` | `false`                              | Fuerza entorno `produccion` en esta ejecución |
 | `--json`       | ninguno | `boolean` | `config.json` (`false` por defecto)  | Devuelve salida estructurada                  |
 | `--bruto`      | ninguno | `boolean` | `config.bruto` (`false` por defecto) | Agrega respuesta cruda de ARCA cuando exista  |
+| `--debug`      | ninguno | `boolean` | `ARCLI_DEBUG` (apagado por defecto)  | Cuenta en stderr qué hace ARCLI paso a paso   |
 
 `arcli --testing` o `arcli --produccion` sin comando hacen lo mismo que `arcli` solo, en ese entorno: en una terminal abren el [modo interactivo](modo-interactivo.md) y, sin terminal, muestran la ayuda.
 
-Si pasás una de estas opciones a un comando que no la usa (por ejemplo `arcli padron 20201797064 --bruto`), el comando corre igual y en stderr aparece una caja `AVISOS` que dice `` `--bruto` no aplica a `arcli padron`, se ignora. ``
+Si pasás una de estas opciones, salvo `--debug`, a un comando que no la usa (por ejemplo `arcli padron 20201797064 --bruto`), el comando corre igual y en stderr aparece una caja `AVISOS` que dice `` `--bruto` no aplica a `arcli padron`, se ignora. ``
 
 Todos los comandos con `--json` lo resuelven igual: el flag o, si no está, la clave de config `json`. También los errores de uso (opción desconocida, valor faltante, comando que no existe): con `--json` o `json=true` salen como `INPUT_VALIDATION_ERROR` en el [formato de error JSON](input-output.md#errores-json-de-uso); sin JSON, en el mismo panel que el resto de los errores. La sugerencia manda a la ayuda; si la opción desconocida tiene un solo guion y el comando lleva argumentos (`arcli padron 20333333334 -j`), además muestra el comando con `--` antes de los valores, por si era un valor (ver [Errores JSON de uso](input-output.md#errores-json-de-uso)).
 

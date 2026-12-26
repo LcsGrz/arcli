@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type * as Nodemailer from 'nodemailer';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { setDebugOutput } from '../../../lib/debug/debug-log';
 import {
   createSelfSignedCertificate,
   OPENSSL_WARM_UP_TIMEOUT_MS,
@@ -395,11 +396,16 @@ describe('sin email configurado: el borrador', () => {
   });
 
   it('si no se abre, dice por qué y dónde está el PDF, con el comprobante emitido', async () => {
+    const lines: string[] = [];
+
+    onTestFinished(() => setDebugOutput(undefined));
+    setDebugOutput((line) => lines.push(line));
     openDraft.mockRejectedValue(new Error('el sistema no encontró un programa de correo.'));
 
     const run = await emit([...FC, DRAFT, [ADDRESS, TO]]);
 
     expect(shown(run)).toContain('No se pudo abrir el borrador: el sistema no encontró un programa de correo.');
+    expect(lines.filter((line) => line.includes(' error '))).toHaveLength(1);
     expect(shown(run)).toContain('adjuntá el PDF');
     expect(shown(run).replaceAll(' ', '')).toContain(String(openDraft.mock.calls[0]?.[0].attachmentPath));
     notSaidSent(run);

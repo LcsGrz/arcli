@@ -104,6 +104,15 @@ function usedFlags(command: Command): string[] {
   );
 }
 
+/** Los nombres de esos flags, sin lo que se les pasó. */
+export function usedFlagNames(command: Command): string[] {
+  return commandChain(command).flatMap((current) =>
+    current.options
+      .filter((option) => current.getOptionValueSource(option.attributeName()) === 'cli')
+      .map((option) => option.long ?? option.short ?? ''),
+  );
+}
+
 /**
  * `arcli config establecer --json -- cuenta <CBU> -Ventas.sa`: el comando con sus flags y `--` antes de los valores.
  * En Windows va `'--'`: PowerShell se queda con un `--` sin comillas al llamar al script que instala npm.
