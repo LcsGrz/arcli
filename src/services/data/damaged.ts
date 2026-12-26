@@ -2,6 +2,7 @@ import { existsSync, renameSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
+import { debugLog } from '../../lib/debug/debug-log';
 import { RECENT_DAMAGE_MS, RECENT_DAMAGE_WAIT_MS } from '../../lib/time/times';
 import { LocalDataError, type LocalDataErrorReason } from '../../modules/local-data/local-data-error';
 import type { LocalDataRecovery } from '../../modules/vouchers/voucher-record-store';
@@ -13,6 +14,7 @@ import {
   createDatabase,
   databaseExists,
   type DatabaseSpec,
+  debugBase,
   openOrCreateDatabase,
   openVerified,
   openVerifiedCopy,
@@ -376,6 +378,7 @@ export async function openRecoveringDatabase(
   const noteRecovered = (now: LocalDataRecovery | undefined) => {
     if (now !== undefined) {
       recovered = now;
+      debugLog('datos', { base: debugBase(spec), accion: 'repuesta' });
       onRecovered(now);
     }
   };

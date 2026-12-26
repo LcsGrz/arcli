@@ -1,3 +1,4 @@
+import { debugError } from '../../lib/debug/debug-error';
 import { writeTerminalError, writeTerminalOutput } from '../../ui';
 import { isOutputLost, settleOutput } from '../closed-output';
 import { formatCliError } from '../error-output';
@@ -10,6 +11,8 @@ import { ReportedError } from '../reported-error';
  * ya se mostro no se repite.
  */
 export async function showAssistantError(error: unknown): Promise<void> {
+  debugError(error);
+
   if (error instanceof ReportedError) {
     return;
   }

@@ -1079,6 +1079,12 @@ arcli config eliminar cuenta [nombre|CBU]
 Para leer desde un programa, siempre `--json`. En texto, `NO_COLOR` apaga los colores, `FORCE_COLOR=1` los fuerza,
 `ARCLI_ASCII=1` dibuja sin símbolos especiales y `FORCE_HYPERLINK=0` apaga los links. Con la salida redirigida no hay colores.
 
+### Si algo falla
+
+`--debug`, en cualquier comando, o `ARCLI_DEBUG=1`: cuenta en stderr qué hizo ARCLI, cuánto tardó ARCA y dónde falló, en líneas
+que empiezan con `[debug]`. No cambia stdout, el JSON ni el exit code, y no trae claves, CUIT ni datos de clientes. Con `--json`,
+en stderr también va el JSON del error: sacá esas líneas antes de leerlo.
+
 ## Más detalle
 
 Los docs no vienen en el paquete de npm: están en GitHub y en https://arcli.com.ar/.

@@ -62,6 +62,49 @@ afterEach(() => {
   rmSync(configDir, { force: true, recursive: true });
 });
 
+describe('--debug', () => {
+  const isDebug = (line: string) => line.startsWith('[debug] ');
+  const withoutDebug = ({ stderr, ...rest }: Run): Run => ({
+    ...rest,
+    stderr: stderr
+      .split('\n')
+      .filter((line) => !isDebug(line))
+      .join('\n'),
+  });
+
+  it.each([
+    [['config', 'ruta'], 0, 'comando=config ruta'],
+    [['consultar', 'fc', '1', '--pv', '1', '--json'], 1, 'error clase=ConfigurationError codigo=CONFIGURATION_ERROR'],
+    [['fc', '--no-existe', '--json'], 1, 'codigoExterno=commander.unknownOption'],
+  ] as const)('%j: suma solo sus líneas en stderr', (args, code, shown) => {
+    const plain = run(...args);
+    const byFlag = run(...args, '--debug');
+
+    vi.stubEnv('ARCLI_DEBUG', '1');
+
+    const byVariable = run(...args);
+
+    vi.unstubAllEnvs();
+    expect(plain.code).toBe(code);
+    expect(plain.stderr.split('\n').filter(isDebug)).toEqual([]);
+    for (const result of [byFlag, byVariable]) {
+      expect(result.stderr).toMatch(/^\[debug\] \+\d+ms inicio arcli=/);
+      expect(result.stderr).toContain(shown);
+      expect(result.stderr.split('\n').filter(isDebug).join()).not.toContain('no-existe');
+      expect(withoutDebug(result)).toEqual(plain);
+    }
+  });
+
+  it('el autocompletado no escribe nada, aunque la variable esté', () => {
+    vi.stubEnv('ARCLI_DEBUG', '1');
+
+    const result = run('__completar', '--', '--deb');
+
+    vi.unstubAllEnvs();
+    expect(result).toEqual({ code: 0, stderr: '', stdout: '--debug\n' });
+  });
+});
+
 describe('arcli compilado', () => {
   it('--version imprime la versión de package.json', () => {
     const result = run('--version');

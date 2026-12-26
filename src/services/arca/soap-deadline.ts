@@ -3,6 +3,7 @@ import { SoapClient } from '@arcasdk/core';
 import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
 import { ARCA_EMISSION_TIMEOUT_MS, ARCA_LOGIN_TIMEOUT_MS, ARCA_QUERY_TIMEOUT_MS } from '../../lib/time/times';
 
+import { withDebugRequest } from './debug-request';
 import { currentLoginSignal, currentQuerySignal } from './query-cancellation';
 
 const LOGIN_OPERATION = 'loginCms';
@@ -91,7 +92,7 @@ async function withDeadline<T>(
   }
 }
 
-function addDeadlines<T extends object>(client: T): T {
+function addDeadlines<T extends object>(client: T, wsdl: string): T {
   return new Proxy(client, {
     get(target, property) {
       const value: unknown = Reflect.get(target, property);
@@ -110,11 +111,13 @@ function addDeadlines<T extends object>(client: T): T {
         const context =
           operation === LOGIN_OPERATION ? currentLoginSignal() : cancellable ? currentQuerySignal() : undefined;
 
-        return withDeadline(operation, context, async (deadline) => {
-          const signal = external ? AbortSignal.any([deadline, external]) : deadline;
+        return withDebugRequest(wsdl, operation, () =>
+          withDeadline(operation, context, async (deadline) => {
+            const signal = external ? AbortSignal.any([deadline, external]) : deadline;
 
-          return call(args, { ...options, signal }, ...rest);
-        });
+            return call(args, { ...options, signal }, ...rest);
+          }),
+        );
       };
 
       return callWithDeadline;
@@ -137,7 +140,7 @@ export function installSoapDeadlines(): void {
   }
 
   async function createClientWithDeadlines(this: SoapClient, ...args: unknown[]): Promise<object> {
-    return addDeadlines(await createClient.apply(this, args));
+    return addDeadlines(await createClient.apply(this, args), String(args[0]));
   }
 
   prototype.createClient = Object.assign(createClientWithDeadlines, { [INSTALLED]: true });

@@ -100,5 +100,6 @@ Sirven en casi todos los comandos.
 | `--dejar-pendiente`             | Al emitir, si ARCA no contesta, lo guarda para después; si contesta, se emite      |
 | `--testing` \| `--produccion`   | El entorno, si no es el de la config                                               |
 | `--json` \| `--bruto`           | Salida en JSON para scripts e IAs; `--bruto` suma la respuesta cruda de ARCA       |
+| `--debug`                       | Cuenta en stderr qué hace ARCLI, sin datos privados, para reportar un problema     |
 
 Todos los flags en un solo lugar, con sus valores y reglas, en la [referencia completa del CLI](cli-reference.md).

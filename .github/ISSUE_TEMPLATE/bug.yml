@@ -25,7 +25,7 @@ body:
     id: comando
     attributes:
       label: Comando y salida
-      description: El comando que corriste y lo que mostró. Si usás `--json`, mejor.
+      description: El comando que corriste, con `--debug`, y lo que mostró. Las líneas `[debug]` no traen datos privados; el resto puede traerlos.
       render: shell
     validations:
       required: true

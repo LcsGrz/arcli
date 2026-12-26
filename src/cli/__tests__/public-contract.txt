@@ -143,6 +143,7 @@ comando arcli recibo
 comando arcli resumen
 comando arcli ultimos
 flag arcli --bruto
+flag arcli --debug
 flag arcli --json
 flag arcli --produccion
 flag arcli --testing

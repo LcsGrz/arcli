@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { maskPath, shortenPath } from '../mask-path';
+import { maskPath, shortenPath, tildePath } from '../mask-path';
+
+it.runIf(process.platform !== 'win32')('tildePath cambia solo la carpeta del usuario', () => {
+  expect(tildePath('/Users/ana/arcli/debug.log', '/Users/ana')).toBe('~/arcli/debug.log');
+  expect(tildePath('/Users/anabel/debug.log', '/Users/ana')).toBe('/Users/anabel/debug.log');
+});
 
 describe('mask-path', () => {
   it('keeps the filename and last directory only', () => {

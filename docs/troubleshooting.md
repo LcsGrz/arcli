@@ -53,6 +53,22 @@ Si la salida humana no alcanza para entender qué pasó, agregá `--json`, `--br
 
 Formatos: [Entrada y salida](input-output.md).
 
+### Reportar un problema
+
+Si no lo podés resolver, corré el mismo comando con `--debug` y abrí un [issue](https://github.com/LcsGrz/arcli/issues/new/choose) con esas líneas:
+
+```bash
+arcli ultimos fc --testing --debug
+```
+
+Las líneas que empiezan con `[debug]` cuentan qué hizo ARCLI, cuánto tardó ARCA y dónde falló. No traen claves, tickets, CUIT ni datos de tus clientes, así que las podés copiar tal cual. El resto de la salida sí puede traerlos: tapalos antes de compartirla.
+
+- **Para guardarlo en un archivo:** `arcli ultimos fc --testing --debug 2> debug.txt`. Ahí queda también el mensaje de error.
+- **En el modo interactivo:** abrilo con `arcli --debug`, repetí lo que falló y salí: te dice en qué archivo quedó.
+- **En un script o un servidor:** definí `ARCLI_DEBUG=1`.
+
+Qué dice cada línea: [`--debug`](cli-reference.md#--debug).
+
 ## Config
 
 ### Falta CUIT del emisor
