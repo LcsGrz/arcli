@@ -16,8 +16,6 @@ import { isAbsolute, join, resolve, sep } from 'node:path';
 import { normalizeDroppedPath } from '../../lib/paths/dropped-path';
 import { bold, colorize, keysHelpSeparator, pointerRow, scrollWindow, uiSymbol, withScrollHints } from '../../ui';
 
-import { promptColors } from './prompt-theme';
-
 /** Las sugerencias que se ven a la vez debajo del campo; el resto, con "↓ N más" (`scrollHint`). */
 const MAX_SUGGESTIONS = 8;
 
@@ -241,7 +239,7 @@ function keysLine(escapeLabel: string | undefined, hasSuggestions: boolean): str
  * Devuelve la ruta absoluta. Como `textInput`, la validación es sincrona y su error se ve debajo del campo.
  */
 export const pathInput = createPrompt((config: PathInputConfig, done: (value: string) => void) => {
-  const theme = makeTheme(promptColors(), config.theme);
+  const theme = makeTheme(config.theme);
   const [status, setStatus] = useState<'done' | 'idle'>('idle');
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);

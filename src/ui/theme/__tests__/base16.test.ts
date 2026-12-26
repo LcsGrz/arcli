@@ -7,6 +7,17 @@ import { UI_THEME, type UiColorToken } from '../theme';
 
 const textTokens = (Object.keys(UI_THEME.colors) as UiColorToken[]).filter((token) => token !== 'mark');
 const background = (theme: Base16Theme) => hexToRgb(theme.palette[0]);
+/** Los que no pueden confundirse: dicen cosas distintas. */
+const DISTINCT_PAIRS: ReadonlyArray<readonly [UiColorToken, UiColorToken]> = [
+  ['danger', 'warning'],
+  ['danger', 'success'],
+  ['danger', 'neutral'],
+  ['warning', 'success'],
+  ['warning', 'neutral'],
+  ['success', 'neutral'],
+  ['warning', 'info'],
+  ['warning', 'muted'],
+];
 
 describe('los temas incluidos', () => {
   it('son 10, cinco oscuros y cinco claros, más arcli', () => {
@@ -34,6 +45,17 @@ describe('los temas incluidos', () => {
 
         expect(contrastRatio(colors[token], background(theme)), token).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(ansi256Rgb(index), background(theme)), `${token} en 256`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('error, aviso, éxito y texto común se distinguen, y el aviso también de info y de atenuado', () => {
+      const colors = themeColors(theme);
+      const sequences = themeSequences(theme, 8);
+      const in256 = (token: UiColorToken) => ansi256Rgb(Number(/;5;(\d+)m/.exec(sequences[token])?.[1]));
+
+      for (const [one, other] of DISTINCT_PAIRS) {
+        expect(colorDistance(colors[one], colors[other]), `${one} y ${other}`).toBeGreaterThanOrEqual(25);
+        expect(colorDistance(in256(one), in256(other)), `${one} y ${other} en 256`).toBeGreaterThanOrEqual(15);
       }
     });
 
@@ -71,12 +93,11 @@ describe('la conversión de base16', () => {
   });
 
   it('un tema que deja parecidos los entornos usa los de arcli', () => {
-    const [testing, production] = [themeColors(dracula).testing, themeColors(dracula).production];
-    const tokyo = themeColors(findBase16Theme('tokyo-night-dark') as Base16Theme);
+    const palette = dracula.palette.map((color, index) => (index === 13 ? dracula.palette[9] : color));
+    const colors = themeColors({ ...dracula, palette: palette as unknown as Base16Theme['palette'] });
 
-    expect(testing).not.toEqual(tokyo.testing);
-    expect(production).not.toEqual(tokyo.production);
-    expect(tokyo.testing).toEqual([255, 135, 0]);
-    expect(tokyo.production).toEqual([135, 215, 255]);
+    expect(colors.testing).toEqual([255, 135, 0]);
+    expect(colors.production).toEqual([135, 215, 255]);
+    expect(themeColors(dracula).testing).not.toEqual(colors.testing);
   });
 });

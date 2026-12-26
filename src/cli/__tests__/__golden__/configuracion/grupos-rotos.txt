@@ -134,10 +134,6 @@ ivaReceptorPorDefecto
   error: La configuración guardada tiene un dato inválido. `ivaReceptor`: tiene un valor no soportado. Valores válidos: cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado.
   detalles: [{"mensaje":"`ivaReceptorPorDefecto` tiene un valor no soportado. Valores válidos: cliente-del-exterior, consumidor-final, iva-liberado, iva-no-alcanzado, monotributista-social, monotributo-trabajador-independiente-promovido, proveedor-del-exterior, responsable-inscripto, responsable-monotributo, sujeto-exento, sujeto-no-categorizado.","ruta":["ivaReceptorPorDefecto"]}]
   sugerencia: Corregilo con `arcli config establecer ivaReceptor <valor>` o borralo con `arcli config eliminar ivaReceptor`.
-tema
-  error: La configuración guardada tiene un dato inválido. `tema`: tiene que ser un texto.
-  detalles: [{"mensaje":"`tema` tiene que ser un texto.","ruta":["tema"]}]
-  sugerencia: Corregilo con `arcli config establecer tema <valor>` o borralo con `arcli config eliminar tema`.
 email.asunto
   error: La configuración guardada tiene un dato inválido. `email.asunto`: tiene que ser un texto.
   detalles: [{"mensaje":"`email.asunto` tiene que ser un texto.","ruta":["email","asunto"]}]

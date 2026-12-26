@@ -236,10 +236,10 @@ Preguntas
       "dracula" dracula
       "catppuccin-mocha" catppuccin-mocha
       "github-dark" github-dark
-      "tokyo-night-dark" tokyo-night-dark
+      "gruvbox-dark-hard" gruvbox-dark-hard
       "arcli-claro" arcli-claro
       "github" github
-      "tokyo-city-light" tokyo-city-light
+      "precious-light-white" precious-light-white
       "dayfox" dayfox
       "measured-light" measured-light
       propone "arcli"
@@ -500,10 +500,10 @@ Preguntas
       "dracula" dracula · en uso
       "catppuccin-mocha" catppuccin-mocha
       "github-dark" github-dark
-      "tokyo-night-dark" tokyo-night-dark
+      "gruvbox-dark-hard" gruvbox-dark-hard
       "arcli-claro" arcli-claro
       "github" github
-      "tokyo-city-light" tokyo-city-light
+      "precious-light-white" precious-light-white
       "dayfox" dayfox
       "measured-light" measured-light
       propone "dracula"

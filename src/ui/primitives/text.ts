@@ -1,7 +1,7 @@
 import stringWidth from 'string-width';
 
 import { DOCUMENTED_ENV_VARS } from '../../lib/env-vars';
-import { hasActiveTheme, themeColor } from '../theme/active-theme';
+import { themeColor } from '../theme/active-theme';
 import type { ColorDepth } from '../theme/base16';
 import { UI_THEME, type UiColorToken } from '../theme/theme';
 
@@ -66,18 +66,37 @@ export function shouldUseColor(target: OutputTarget = defaultTarget): boolean {
   return stream.isTTY === true;
 }
 
+// Preguntarle a Node cuesta decenas de microsegundos y se pinta cientos de veces por pantalla. La clave: las variables
+// que pueden cambiar la respuesta.
+const depths = new WeakMap<NodeJS.WriteStream, { readonly depth: ColorDepth; readonly env: string }>();
+
 /** Cuántos colores admite la terminal de `target`; sin terminal (`FORCE_COLOR`), lo que pida la variable. */
 function colorDepth(target: OutputTarget): ColorDepth {
   const stream = target === 'stderr' ? process.stderr : process.stdout;
 
   if (stream.isTTY === true && typeof stream.getColorDepth === 'function') {
+    const env = [process.env.FORCE_COLOR, process.env.COLORTERM, process.env.TERM].join();
+    const known = depths.get(stream);
+
+    if (known?.env === env) {
+      return known.depth;
+    }
+
     // Sin `NO_COLOR` (vacia, o no se pintaria): con `FORCE_COLOR`, Node avisa por stderr que la ignora.
     const bits = stream.getColorDepth({ ...process.env, NO_COLOR: undefined });
+    const depth = bits >= 24 ? 24 : bits >= 8 ? 8 : 4;
 
-    return bits >= 24 ? 24 : bits >= 8 ? 8 : 4;
+    depths.set(stream, { depth, env });
+
+    return depth;
   }
 
   return process.env.FORCE_COLOR === '3' ? 24 : process.env.FORCE_COLOR === '2' ? 8 : 4;
+}
+
+/** Si la salida pinta con los 16 colores de la terminal, donde un tema no cambia nada. */
+export function usesTerminalPalette(target: OutputTarget = defaultTarget): boolean {
+  return shouldUseColor(target) && colorDepth(target) === 4;
 }
 
 function resolveTextColor(color: UiTextColor, target: OutputTarget): string {
@@ -101,8 +120,9 @@ export function colorize(value: string, color: UiTextColor, target: OutputTarget
   }
 
   const open = resolveTextColor(color, target);
-  // Con un tema, lo atenuado es un color: el cierre de uno de adentro lo apagaría, asi que se vuelve a abrir.
-  const inner = color === 'muted' && hasActiveTheme() ? value.replaceAll(COLOR_OFF, open) : value;
+  // Con un tema, lo atenuado puede ser un color: el cierre de uno de adentro lo apagaría, asi que se vuelve a abrir. El
+  // atenuado de siempre (tambien en 16 colores) no: reabrirlo en lugar de cerrar dejaria prendido el de adentro.
+  const inner = color === 'muted' && open !== DIM ? value.replaceAll(COLOR_OFF, open) : value;
 
   return wrapLines(inner, open, closingCode(open));
 }

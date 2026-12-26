@@ -1,5 +1,5 @@
 import { findBase16Theme, THEME_NAMES } from '../lib/themes/themes';
-import { THEME_VARIANT_LABELS } from '../modules/config/theme-name';
+import { type ThemeBackground, themeBackground } from '../modules/config/theme-name';
 import {
   attentionNoticesPanel,
   colorize,
@@ -16,28 +16,37 @@ import {
   testingBanner,
   themeSwatch,
   uiSymbol,
+  usesTerminalPalette,
   withTheme,
 } from '../ui';
 
-/** Lo que se dice de cada tema, en `arcli temas`, su JSON y la lista del asistente. */
-export function describeTheme(name: string): { author: string; label: string; name: string } {
-  const theme = findBase16Theme(name);
-  const variant = theme?.variant ?? 'terminal';
+const BACKGROUND_LABELS: Readonly<Record<ThemeBackground, string>> = {
+  claro: 'claro',
+  oscuro: 'oscuro',
+  terminal: 'según tu terminal',
+};
 
-  return {
-    author: theme?.author ?? 'ARCLI',
-    label: THEME_VARIANT_LABELS[variant],
-    name,
-  };
+/** Lo que se dice de cada tema, en `arcli temas`, su JSON y la lista del asistente. */
+export function describeTheme(name: string): { author: string; background: ThemeBackground; label: string } {
+  const background = themeBackground(name);
+
+  return { author: findBase16Theme(name)?.author ?? 'ARCLI', background, label: BACKGROUND_LABELS[background] };
+}
+
+/** En una terminal de 16 colores los temas usan los suyos: hay que decirlo, o parece que no se guardó. */
+export function terminalPaletteNotices(): string[] {
+  return usesTerminalPalette()
+    ? ['Tu terminal muestra 16 colores: ahí los temas no se notan, se ven los colores de la terminal.']
+    : [];
 }
 
 export function serializeThemes(inUse: string): object {
   return {
     enUso: inUse,
     temas: THEME_NAMES.map((name) => {
-      const { author, label } = describeTheme(name);
+      const { author, background } = describeTheme(name);
 
-      return { autor: author, enUso: name === inUse, fondo: label, nombre: name };
+      return { autor: author, enUso: name === inUse, fondo: background, nombre: name };
     }),
   };
 }
@@ -59,6 +68,7 @@ export function formatThemesAsText(inUse: string): string {
       legend: [
         'Miralo antes con `arcli temas probar <nombre>` y elegilo con `arcli temas usar <nombre>`.',
         'ARCLI no pinta el fondo: elegí uno claro u oscuro como tu terminal.',
+        ...terminalPaletteNotices(),
       ],
     },
   );

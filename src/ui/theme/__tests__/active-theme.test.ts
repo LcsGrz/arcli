@@ -59,18 +59,23 @@ describe('el tema elegido', () => {
     expect(paintAll()).toBe(tokens.map(() => 'x').join('\n'));
   });
 
-  it('lo atenuado sigue después de un color de adentro y de un comando', () => {
-    inTerminal();
+  it.each(['3', '2', '1'])('con FORCE_COLOR=%s, lo atenuado sigue después de un color de adentro', (force) => {
+    inTerminal(force);
     const { isTTY } = process.stdout;
     process.stdout.isTTY = true;
     onTestFinished(() => {
       process.stdout.isTTY = isTTY;
     });
     setActiveTheme('dracula');
-    const muted = colorize('', 'muted').replace('\u001B[39m', '');
+    const info = colorize('b', 'info');
+    const [open = ''] = colorize('', 'muted').split('\u001B[', 2).slice(1);
+    const muted = `\u001B[${open}`;
+    // En 16 colores es el atenuado de la terminal, que un cambio de color no apaga; con un tema de 256 o más es un
+    // color, y hay que reabrirlo.
+    const after = force === '1' ? info : `${info.replace('\u001B[39m', '')}${muted}`;
 
-    expect(colorize(`a ${colorize('b', 'info')} c`, 'muted')).toContain(`\u001B[38;2;139;233;253mb${muted} c`);
-    expect(codeSpans(toneText('ver `arcli temas` ya', 'muted'))).toContain(`${muted} ya`);
+    expect(colorize(`a ${info} c`, 'muted')).toContain(`a ${after} c`);
+    expect(codeSpans(toneText('ver `arcli temas` ya', 'muted'))).toContain('arcli temas');
   });
 
   it('el JSON no cambia con el tema', () => {

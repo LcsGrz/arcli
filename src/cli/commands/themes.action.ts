@@ -7,7 +7,7 @@ import { writeCommandOutput } from '../command-output';
 import { resolveOutputJson } from '../output-json';
 import { saveTheme } from '../save-theme';
 import { currentThemeName } from '../theme';
-import { formatThemeSample, formatThemesAsText, serializeThemes } from '../themes-output';
+import { formatThemeSample, formatThemesAsText, serializeThemes, terminalPaletteNotices } from '../themes-output';
 
 export function listThemes(command: Command): void {
   const inUse = currentThemeName();
@@ -18,6 +18,9 @@ export function listThemes(command: Command): void {
   });
 }
 
+const noticesPanels = (notices: readonly string[]) =>
+  notices.length > 0 ? [attentionNoticesPanel('Avisos', notices)] : [];
+
 export function tryTheme(value: string): void {
   const name = requireThemeName(value);
   const warning = themeBackgroundWarning(name);
@@ -26,7 +29,7 @@ export function tryTheme(value: string): void {
     [
       formatThemeSample(name),
       noticePanel(`No se guardó nada. Para usarlo: \`arcli temas usar ${name}\`.`, 'muted'),
-      ...(warning ? [attentionNoticesPanel('Avisos', [warning])] : []),
+      ...noticesPanels([...(warning ? [warning] : []), ...terminalPaletteNotices()]),
     ].join('\n\n'),
   );
 }
@@ -41,7 +44,8 @@ export function useTheme(value: string, command: Command): void {
 
       return { tema: name, ...(notices.length > 0 ? { avisos: notices } : {}) };
     },
-    text: () => noticePanel(`Tema ${name} guardado.`, 'success'),
+    text: () =>
+      [noticePanel(`Tema ${name} guardado.`, 'success'), ...noticesPanels(terminalPaletteNotices())].join('\n\n'),
   });
 
   if (!json) {

@@ -1134,20 +1134,20 @@ tema
   "arcli"
     guarda tema = "arcli"
   "nord"
-    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "nord" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, tokyo-night-dark, arcli-claro, github, tokyo-city-light, dayfox, measured-light.
-    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","tokyo-night-dark","arcli-claro","github","tokyo-city-light","dayfox","measured-light"]}
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "nord" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
     asistente: lo mismo
   "x"
-    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "x" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, tokyo-night-dark, arcli-claro, github, tokyo-city-light, dayfox, measured-light.
-    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","tokyo-night-dark","arcli-claro","github","tokyo-city-light","dayfox","measured-light"]}
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "x" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
     asistente: lo mismo
   ""
-    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, tokyo-night-dark, arcli-claro, github, tokyo-city-light, dayfox, measured-light.
-    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","tokyo-night-dark","arcli-claro","github","tokyo-city-light","dayfox","measured-light"]}
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "" no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
     asistente: lo mismo
   "  "
-    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "  " no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, tokyo-night-dark, arcli-claro, github, tokyo-city-light, dayfox, measured-light.
-    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","tokyo-night-dark","arcli-claro","github","tokyo-city-light","dayfox","measured-light"]}
+    INPUT_VALIDATION_ERROR, sugerencia 5: El tema "  " no existe. Disponibles: arcli, arcli-oscuro, dracula, catppuccin-mocha, github-dark, gruvbox-dark-hard, arcli-claro, github, precious-light-white, dayfox, measured-light.
+    detalles: {"disponibles":["arcli","arcli-oscuro","dracula","catppuccin-mocha","github-dark","gruvbox-dark-hard","arcli-claro","github","precious-light-white","dayfox","measured-light"]}
     asistente: lo mismo
 cuenta
   "0170099220000067797370" "otro.alias"

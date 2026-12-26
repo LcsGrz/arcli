@@ -5,7 +5,7 @@ import { BACK } from '../../modules/interactive/wizard';
 import { noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { saveTheme } from '../save-theme';
 import { currentThemeName } from '../theme';
-import { describeTheme, formatThemeSample } from '../themes-output';
+import { describeTheme, formatThemeSample, terminalPaletteNotices } from '../themes-output';
 
 import { equivalentCommandPanel } from './equivalent-command-panel';
 import { chooseStep, confirm, fitPageSize } from './prompts';
@@ -16,6 +16,10 @@ import { chooseStep, confirm, fitPageSize } from './prompts';
  */
 export async function runThemesMenu(): Promise<void> {
   let last = currentThemeName();
+
+  for (const notice of terminalPaletteNotices()) {
+    writeTerminalOutput(noticePanel(notice, 'muted'));
+  }
 
   for (;;) {
     const inUse = currentThemeName();

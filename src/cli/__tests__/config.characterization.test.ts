@@ -499,7 +499,8 @@ it('la sugerencia de cada grupo roto y de cada clave rota', async () => {
     'output',
     'asistente',
   ];
-  const keys = Object.keys(flatten(JSON.parse(storedBytes())));
+  // Sin `tema`: con cualquier valor la config se lee igual (se usa `arcli` y lo dice `config revisar`).
+  const keys = Object.keys(flatten(JSON.parse(storedBytes()))).filter((key) => key !== 'tema');
   const lines: string[] = [];
 
   for (const path of [...groups, ...keys, 'comprobantesPorLista']) {

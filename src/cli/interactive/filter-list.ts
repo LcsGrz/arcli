@@ -13,7 +13,6 @@ import { containsSearchWords, sameSearch, searchWords, sortBySearchRank } from '
 import { colorize, pointerRow, scrollWindow, stripAnsi, withScrollHints } from '../../ui';
 
 import { isCursorKey, useListCursor } from './list-cursor';
-import { promptColors } from './prompt-theme';
 import type { HelpKey } from './terminal';
 
 export { sameSearch, searchWords } from '../../lib/text/search';
@@ -205,7 +204,7 @@ const NO_ROW = -2;
  * el encabezado, asi que se arma sobre @inquirer/core, como la seleccion multiple.
  */
 export const filterList = createPrompt(<T>(config: FilterListConfig<T>, done: (value: T | undefined) => void) => {
-  const theme = makeTheme<FilterListStyle>(promptColors(), config.theme);
+  const theme = makeTheme<FilterListStyle>(config.theme);
   const [status, setStatus] = useState<'done' | 'idle'>('idle');
   const [term, setTerm] = useState(config.initialTerm ?? '');
   // El error de lo escrito ("Usar lo escrito" que no valida), hasta la proxima tecla.

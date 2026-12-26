@@ -1,5 +1,6 @@
 import { DEFAULT_THEME, THEME_NAMES } from '../lib/themes/themes';
 import { configFilePath } from '../modules/config/config-store';
+import { normalizeThemeName } from '../modules/config/theme-name';
 import { readJsonFile } from '../services/files/read-json-file';
 import { setActiveTheme } from '../ui/theme';
 
@@ -10,7 +11,7 @@ function savedThemeName(): string | undefined {
   try {
     const { tema } = readJsonFile<{ tema?: unknown }>(configFilePath(dataDirectory()));
 
-    return typeof tema === 'string' ? tema.trim() : undefined;
+    return normalizeThemeName(tema);
   } catch {
     // Sin config, o rota: los colores de siempre; el error de la config lo dice el comando que la usa.
     return undefined;

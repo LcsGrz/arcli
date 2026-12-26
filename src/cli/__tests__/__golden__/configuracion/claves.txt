@@ -66,4 +66,4 @@ email.remitente: (nada)
 email.asunto: (nada)
 email.cuerpo: (nada)
 email.copia: si no
-tema: arcli arcli-oscuro dracula catppuccin-mocha github-dark tokyo-night-dark arcli-claro github tokyo-city-light dayfox measured-light
+tema: arcli arcli-oscuro dracula catppuccin-mocha github-dark gruvbox-dark-hard arcli-claro github precious-light-white dayfox measured-light

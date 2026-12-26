@@ -25,7 +25,6 @@ import {
   searchWords,
 } from './filter-list';
 import { isCursorKey, useListCursor } from './list-cursor';
-import { promptColors } from './prompt-theme';
 import { CURSOR_HIDE, type HelpKey } from './terminal';
 
 export interface ListSelectChoice<T> {
@@ -228,7 +227,7 @@ function filteredPageSize(pageSize: number, total: number, shown: number, filter
  */
 export const listSelect = createPrompt(
   <T, B = never>(config: ListSelectConfig<T, B>, done: (value: B | T) => void): string => {
-    const theme = makeTheme<ListSelectStyle>(promptColors(), config.theme);
+    const theme = makeTheme<ListSelectStyle>(config.theme);
     const filterable = config.filter === true;
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [term, setTerm] = useState(filterable ? (config.initialTerm ?? '') : '');

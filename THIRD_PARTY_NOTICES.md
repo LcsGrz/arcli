@@ -1,6 +1,6 @@
 # Avisos de terceros
 
-ARCLI trae datos de color de estos proyectos, todos con licencia MIT. `arcli-oscuro` y `arcli-claro` son propios. ARCLI puede mover la luminosidad de un color para que se lea (contraste 4,5:1).
+ARCLI trae datos de color de estos proyectos, con licencia MIT o ISC. `arcli-oscuro` y `arcli-claro` son propios. ARCLI puede mover la luminosidad de un color para que se lea (contraste 4,5:1).
 
 ## Paletas base16 (tinted-theming/schemes, commit fde4a9bbdf33e2acdb997b4a4edaaf0cd27ce7de)
 
@@ -113,41 +113,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Tokyo Night
+## gruvbox
 
-https://github.com/tokyo-night/tokyo-night-vscode-theme — `tokyo-night-dark`: versión base16 de Michaël Ball.
+https://github.com/morhetz/gruvbox — `gruvbox-dark-hard`: versión base16 de Dawid Kurek. El proyecto declara la licencia MIT en su README y en su `package.json`; no trae un archivo de licencia aparte.
 
 ```text
 The MIT License (MIT)
 
-Copyright (c) 2018-present Enkia
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-## Tokyo City
-
-https://github.com/huytd/vscode-tokyo-city — `tokyo-city-light`: versión base16 de Michaël Ball.
-
-```text
-Copyright Huy Tran
+Copyright (c) Pavel Pertsev <morhetz@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -166,6 +139,28 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Precious themes
+
+https://github.com/precious-themes — `precious-light-white`, de 4lex4. La licencia ISC es la que publican sus temas (por ejemplo, `precious-themes-vscode`); el repositorio de las paletas base16 no trae una aparte.
+
+```text
+ISC License
+
+Copyright (c) 2023  4lex4 <4lex49@zoho.com>
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ## Nightfox

@@ -20,7 +20,6 @@ import { BACK, type Back } from '../../modules/interactive/wizard';
 import { renderRowActionsList, type RowActionsListRow, uiSymbol } from '../../ui';
 
 import { cursorRows, isCursorKey, useListCursor } from './list-cursor';
-import { promptColors } from './prompt-theme';
 import { CURSOR_HIDE, type HelpKey } from './terminal';
 
 /** Sin ancho conocido (un pipe, los tests), el de una terminal comun. */
@@ -60,7 +59,7 @@ export interface RowActionsListConfig {
  */
 export const rowActionsList = createPrompt(
   (config: RowActionsListConfig, done: (value: Back | RowEdits) => void): string => {
-    const theme = makeTheme<RowActionsListStyle>(promptColors(), config.theme);
+    const theme = makeTheme<RowActionsListStyle>(config.theme);
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [marks, setMarks] = useState<RowMarks>(() => config.rows.map(() => undefined));
     const [saves, setSaves] = useState<readonly number[]>([]);

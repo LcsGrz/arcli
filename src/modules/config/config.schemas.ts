@@ -15,6 +15,7 @@ import { unknownEmailVariable } from '../email/email-template';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import { describeInvalidBankAccountName, parseBankAccountName } from './bank-accounts';
+import { normalizeThemeName } from './theme-name';
 
 export const arcliEnvironmentSchema = z.enum(['testing', 'produccion']);
 export const arcliDefaultConceptSchema = billingConceptValueSchema;
@@ -118,8 +119,8 @@ export const arcliConfigSchema = z.object({
   conceptoPorDefecto: arcliDefaultConceptSchema.optional(),
   ivaReceptorPorDefecto: arcliDefaultIvaConditionSchema.optional(),
   monedaPorDefecto: arcliDefaultCurrencySchema.optional(),
-  /** El tema de colores. Cualquier texto: uno de una versión más nueva no puede romper los comandos. */
-  tema: z.string().trim().min(1).optional(),
+  /** El tema de colores. Cualquier valor: uno desconocido o mal escrito a mano no puede romper los comandos. */
+  tema: z.preprocess((value) => normalizeThemeName(value), z.string().optional()).optional(),
   cotizacionPorDefecto: z.number().positive().optional(),
   /** Datos del emisor que ARCA no guarda y solo se usan en el PDF. */
   emisor: z

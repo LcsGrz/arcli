@@ -498,11 +498,11 @@ Consultan a ARCA sin emitir nada. Usan el entorno y el punto de venta de la conf
 
 Los colores de los comandos y del asistente. No consulta ARCA. Cómo se ven y qué temas hay: [configuración](configuration.md#temas-de-colores).
 
-| Comando                     | Descripción                                                                                                                                           |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `arcli temas`               | Lista los temas, con su muestra, si son para fondo claro u oscuro y cuál está en uso. Con `--json`: `{enUso, temas: [{nombre, fondo, autor, enUso}]}` |
-| `arcli temas probar <tema>` | Pantallas de ejemplo con ese tema, sin guardarlo                                                                                                      |
-| `arcli temas usar <tema>`   | Lo guarda en la clave `tema`. Con `--json`: `{tema, avisos?}`                                                                                         |
+| Comando                     | Descripción                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `arcli temas`               | Lista los temas, con su muestra, si son para fondo claro u oscuro y cuál está en uso. Con `--json`, ver [Temas de colores](input-output.md#temas-de-colores-temas) |
+| `arcli temas probar <tema>` | Pantallas de ejemplo con ese tema, sin guardarlo                                                                                                                   |
+| `arcli temas usar <tema>`   | Lo guarda en la clave `tema`                                                                                                                                       |
 
 Un nombre que no existe sale con `INPUT_VALIDATION_ERROR` y los disponibles.
 

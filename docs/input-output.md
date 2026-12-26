@@ -1458,6 +1458,33 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 
 `categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. Una clave privada que pueden leer otros usuarios suma un `warning` (`Permisos clave testing`, `Permisos clave producción` o los de exportación) con el `chmod 600` en `detalle`; lo mismo el archivo de la contraseña del email (`Email`). El email sin configurar es `ok`, y a medias, un `warning`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
 
+## Temas de colores (`temas`)
+
+`arcli temas --json`:
+
+```json
+{
+  "enUso": "dracula",
+  "temas": [
+    { "autor": "ARCLI", "enUso": false, "fondo": "terminal", "nombre": "arcli" },
+    { "autor": "clach04 (https://github.com/clach04)", "enUso": true, "fondo": "oscuro", "nombre": "dracula" }
+  ]
+}
+```
+
+`fondo` es `claro`, `oscuro` o `terminal` (sigue los colores de la terminal). `temas` trae todos los incluidos.
+
+`arcli temas usar <tema> --json` devuelve el nombre guardado y, si hay algo para avisar, `avisos`:
+
+```json
+{
+  "tema": "dracula",
+  "avisos": ["`dracula` es un tema oscuro: en una terminal clara se lee mal, porque ARCLI no pinta el fondo."]
+}
+```
+
+`temas probar` no tiene `--json`.
+
 ## Estado del PDF (`pdf estado`)
 
 `arcli pdf --json`, `arcli pdf estado --json` y `arcli pdf instalar --json` devuelven:

@@ -185,7 +185,7 @@ Para scripts, automatización y las listas.
 
 #### Temas de colores
 
-`arcli`, el de siempre, usa los colores de tu terminal. Los otros 10 traen los suyos: `arcli-oscuro`, `dracula`, `catppuccin-mocha`, `github-dark` y `tokyo-night-dark` para una terminal oscura, y `arcli-claro`, `github`, `tokyo-city-light`, `dayfox` y `measured-light` para una clara. ARCLI no pinta el fondo: un tema claro en una terminal oscura se lee mal, y al revés.
+`arcli`, el de siempre, usa los colores de tu terminal. Los otros 10 traen los suyos: `arcli-oscuro`, `dracula`, `catppuccin-mocha`, `github-dark` y `gruvbox-dark-hard` para una terminal oscura, y `arcli-claro`, `github`, `precious-light-white`, `dayfox` y `measured-light` para una clara. ARCLI no pinta el fondo: un tema claro en una terminal oscura se lee mal, y al revés.
 
 ```bash
 arcli temas
@@ -196,8 +196,8 @@ arcli config eliminar tema
 
 - Todo texto de un tema llega a 4,5:1 de contraste contra su fondo: si un color no llega, ARCLI le mueve la luminosidad sin cambiarle el tono.
 - Testing y producción se distinguen en todos.
-- Con 24 bits se ven los colores del tema; en una terminal de 256, los más parecidos; en una de 16, los de tu terminal. Con `NO_COLOR` no hay colores, y `--json` no cambia con el tema.
-- Si la config trae un tema que esta versión no conoce, se usa `arcli` y `arcli config revisar` lo dice.
+- Con 24 bits se ven los colores del tema; en una terminal de 256, los más parecidos; en una de 16, los de tu terminal, y ahí los temas no se notan (`arcli temas` y `temas usar` lo dicen). Con `NO_COLOR` no hay colores, y `--json` no cambia con el tema.
+- Si la config trae un tema que esta versión no conoce, o mal escrito a mano (vacío, un número), se usa `arcli` y `arcli config revisar` lo dice. Las mayúsculas no importan.
 
 Autores y licencias: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { colorize, setActiveTheme, stripAnsi } from '../../ui';
 import { applyConfiguredTheme, currentThemeName } from '../theme';
@@ -30,12 +30,14 @@ describe('arcli temas', () => {
 
     expect(list.enUso).toBe('arcli');
     expect(list.temas).toHaveLength(11);
-    expect(list.temas[0]).toEqual({ autor: 'ARCLI', enUso: true, fondo: 'según tu terminal', nombre: 'arcli' });
+    expect(list.temas[0]).toEqual({ autor: 'ARCLI', enUso: true, fondo: 'terminal', nombre: 'arcli' });
     expect(list.temas.find(({ nombre }) => nombre === 'github')).toMatchObject({ enUso: false, fondo: 'claro' });
+    expect(new Set(list.temas.map(({ fondo }) => fondo))).toEqual(new Set(['claro', 'oscuro', 'terminal']));
 
     const text = stripAnsi((await runCli('temas')).stdout);
 
     expect(text).toContain('TEMAS DE COLORES');
+    expect(text).toContain('según tu terminal');
     expect(text).toContain('measured-light');
   });
 
@@ -112,6 +114,31 @@ describe('un tema guardado que esta versión no conoce', () => {
     });
   });
 
+  it.each([[''], [5], [null], [{}]])(
+    'con `tema` mal escrito (%o) la config se lee igual y revisar lo dice',
+    async (tema) => {
+      writeFileSync(configPath(), JSON.stringify({ puntoVenta: 3, tema }));
+
+      expect((await runCli('config', '--json')).code).toBe(0);
+      expect(currentThemeName()).toBe('arcli');
+
+      const report = (await json('config', 'revisar')) as { chequeos: Array<Record<string, string>> };
+
+      expect(report.chequeos.map(({ etiqueta }) => etiqueta)).toContain('Tema');
+    },
+  );
+
+  it('con mayúsculas en el archivo se reconoce', async () => {
+    writeFileSync(configPath(), JSON.stringify({ tema: ' Dracula ' }));
+
+    expect(currentThemeName()).toBe('dracula');
+    expect((await json('config')).tema).toBe('dracula');
+
+    const report = (await json('config', 'revisar')) as { chequeos: Array<Record<string, string>> };
+
+    expect(report.chequeos.map(({ etiqueta }) => etiqueta)).not.toContain('Tema');
+  });
+
   it('con un tema conocido, config revisar no suma nada', async () => {
     writeFileSync(configPath(), JSON.stringify({ tema: 'dracula' }));
 
@@ -119,6 +146,34 @@ describe('un tema guardado que esta versión no conoce', () => {
 
     expect(report.chequeos.map(({ etiqueta }) => etiqueta)).not.toContain('Tema');
   });
+});
+
+describe('en una terminal de 16 colores', () => {
+  const inTerminal = (forceColor: string) => {
+    const { isTTY } = process.stdout;
+
+    process.stdout.isTTY = true;
+    onTestFinished(() => {
+      process.stdout.isTTY = isTTY;
+    });
+    vi.stubEnv('NO_COLOR', '');
+    vi.stubEnv('FORCE_COLOR', forceColor);
+  };
+
+  const shown = async (...args: string[]) => stripAnsi((await runCli(...args)).stdout).replace(/[│╏\s]+/g, ' ');
+
+  it.each(['temas', 'temas usar dracula', 'temas probar dracula'])(
+    '%s dice que los temas no se notan',
+    async (line) => {
+      const command = line.split(' ');
+
+      inTerminal('1');
+      expect(await shown(...command)).toContain('16 colores');
+
+      inTerminal('3');
+      expect(await shown(...command)).not.toContain('16 colores');
+    },
+  );
 });
 
 describe('el tema al arrancar', () => {
