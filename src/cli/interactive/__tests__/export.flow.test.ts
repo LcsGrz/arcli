@@ -539,8 +539,15 @@ describe('runExportFlow', () => {
 
       // Servicios en dólares: la vista previa usa la de aduana del día hábil anterior a la fecha elegida (EXPO-7). El
       // aviso de la cotización, antes de elegir la fecha, mostró la del día hábil anterior a hoy (NAV-9). ARCA da una
-      // más vieja que la pedida, así que cada una se consulta también al día siguiente.
-      expect(quotations.mock.calls).toEqual([['20261117'], ['20261118'], ['20261115'], ['20261116']]);
+      // más vieja que la pedida, así que cada una se consulta también a los dos días siguientes.
+      expect(quotations.mock.calls.flat()).toEqual([
+        '20261117',
+        '20261118',
+        '20261119',
+        '20261115',
+        '20261116',
+        '20261117',
+      ]);
       expect(printed()).toContain('--fecha 16/11/2026');
       expect(printed()).toContain('--fecha-pago 17/11/2026');
     });

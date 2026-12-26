@@ -147,11 +147,15 @@ export function findExportQuotation(
   return quotations.find((entry) => entry.code.trim().toUpperCase() === code);
 }
 
+/** Cuantos dias despues del pedido se mira si ARCA ya tiene la que falta. */
+const LATER_QUOTATION_DAYS = [1, 2] as const;
+
 /**
  * Las cotizaciones de ARCA que valen para esa moneda. Pedida a un dia, WSFEX no siempre devuelve la ultima publicada
- * hasta ese dia: en testing, el 25/12/2026, pedida al 24 dio la del 23 y pedida al 25, la del 24, que es la que exige al
- * emitir (2053). Por eso, si tiene que ser la del dia habil anterior y vino una mas vieja que la pedida, se pide tambien
- * al dia siguiente, y va esa si es mas nueva y no pasa del dia anterior. Si esa consulta falla, vale la primera.
+ * hasta ese dia, aunque es la que exige al emitir (2053). En testing: el 25/12/2026 la del 24 solo salia pedida al 25, y
+ * el 26, la del 25 solo pedida al 27. Por eso, si tiene que ser la del dia habil anterior y vino una mas vieja que la
+ * pedida, se pide tambien a los dos dias siguientes, y va la mas nueva que no pase del dia anterior. Si esas consultas
+ * fallan, vale la primera.
  */
 export async function readExportQuotations(
   gateway: Pick<ExportGateway, 'getQuotations'>,
@@ -159,16 +163,22 @@ export async function readExportQuotations(
   { date, rule }: ExportQuotationDate,
 ): Promise<readonly ExportQuotation[]> {
   const quotations = await gateway.getQuotations(date);
-  const first = findExportQuotation(currencyCode, quotations)?.date;
+  const dayOf = (table: readonly ExportQuotation[]) => findExportQuotation(currencyCode, table)?.date;
+  const first = dayOf(quotations);
 
   if (rule !== 'previous-business-day' || !first || first >= date) {
     return quotations;
   }
 
-  const nextDay = await gateway.getQuotations(addDaysToArcaDate(date, 1)).catch(() => []);
-  const second = findExportQuotation(currencyCode, nextDay)?.date;
+  const later = await Promise.all(
+    LATER_QUOTATION_DAYS.map((days) => gateway.getQuotations(addDaysToArcaDate(date, days)).catch(() => [])),
+  );
 
-  return second && second > first && second <= date ? nextDay : quotations;
+  return later.reduce<readonly ExportQuotation[]>((best, table) => {
+    const day = dayOf(table);
+
+    return day && day <= date && day > (dayOf(best) ?? first) ? table : best;
+  }, quotations);
 }
 
 /**
