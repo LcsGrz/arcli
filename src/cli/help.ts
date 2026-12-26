@@ -23,6 +23,7 @@ export {
   createPadronHelp,
   createPdfGenerateHelp,
   createPeriodVouchersHelp,
+  createSpreadsheetHelp,
   createStorybookHelp,
   createSummaryHelp,
   createThemesHelp,

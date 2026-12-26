@@ -1,3 +1,4 @@
+import type { BatchRows } from '../../lib/text/batch-place';
 import { upperFirst } from '../../lib/text/title-case';
 import { attentionPanel } from '../../ui/components';
 import { bold } from '../../ui/primitives';
@@ -15,7 +16,11 @@ import type { RepeatedSale } from './repeated-sale';
 /** Lo que se muestra arriba de "¿Es otra venta?": las que ya salieron, a quién y por cuánto. */
 export function formatRepeatedSalesAsText(
   sales: readonly RepeatedSale[],
-  { environment, isBatch }: { readonly environment: ArcliEnvironment; readonly isBatch: boolean },
+  {
+    environment,
+    isBatch,
+    rows,
+  }: { readonly environment: ArcliEnvironment; readonly isBatch: boolean; readonly rows?: BatchRows },
 ): string {
   const notices = [...new Set(sales.flatMap((sale) => repeatedSaleNotices(sale, environment)))];
 
@@ -25,7 +30,7 @@ export function formatRepeatedSalesAsText(
       : 'Hay una venta igual, que había quedado sin confirmar y ya está emitida. Todavía no se mandó nada.',
     ...sales.flatMap((sale) => [
       '',
-      bold(upperFirst(isBatch ? repeatedSaleLine(sale) : repeatedSaleLabel(sale))),
+      bold(upperFirst(isBatch ? repeatedSaleLine(sale, rows) : repeatedSaleLabel(sale))),
       `  ${saleLine(sale.pending)}`,
     ]),
     ...notices.flatMap((notice) => ['', notice]),

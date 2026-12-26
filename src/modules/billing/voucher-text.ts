@@ -14,6 +14,8 @@ import { formatArcaMessages, formatResponseCountRows } from '../catalog/labels';
 export interface BatchPosition {
   /** Desde 1. */
   readonly index: number;
+  /** La fila de la planilla, si vino de una: va en lugar de contar. */
+  readonly row?: number;
   readonly total: number;
 }
 
@@ -77,9 +79,15 @@ function numberedList(items: readonly string[]): string {
   return items.map((item, index) => `${index + 1}. ${item}`).join('\n');
 }
 
-/** "Factura A · 3 de 7": el título con el lugar en el lote, el mismo en la vista previa y en la emisión. */
+/** "Factura A · 3 de 7" o, de una planilla, "Factura A · Fila 5": el título con el lugar en el lote, el mismo en la vista previa y en la emisión. */
 function formatBatchTitle(title: string, position?: BatchPosition): string {
-  return position ? `${title} ${uiSymbol('separator')} ${position.index} de ${position.total}` : title;
+  if (!position) {
+    return title;
+  }
+
+  const place = position.row === undefined ? `${position.index} de ${position.total}` : `Fila ${position.row}`;
+
+  return `${title} ${uiSymbol('separator')} ${place}`;
 }
 
 function previewPanel(parts: VoucherTextParts, options: VoucherTextOptions): string {

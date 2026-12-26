@@ -1,3 +1,4 @@
+import { type BatchRows, rowOf } from '../../lib/text/batch-place';
 import type { ReadAssociated } from '../../modules/billing/billing.associated-lookup';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import {
@@ -253,6 +254,8 @@ export function billingEmissionClosing(
   session: InteractiveSession,
   options: {
     readonly batch?: boolean;
+    /** La fila de cada lugar, si vino de una planilla. */
+    readonly rows?: BatchRows;
     readonly equivalentCommand?: () => string;
     readonly pdf: boolean | undefined;
     readonly preview: () => Promise<BillingPreviewItem>;
@@ -297,7 +300,7 @@ export function billingEmissionClosing(
         records: openLocalVoucherRecords(runtime, { onWaiting }),
         runtime: { ...runtime, config },
         savedItems: savedClients?.itemStore() ?? usedItems?.store,
-        scope: batch ? BATCH_OF_ONE : SINGLE,
+        scope: batch ? { ...BATCH_OF_ONE, rows: options.rows } : SINGLE,
         seenSales,
       });
 
@@ -307,7 +310,7 @@ export function billingEmissionClosing(
     format: (result, { previewShown }) =>
       formatBillingOutputs([result], {
         environment: runtime.environment,
-        positions: batch ? [{ index: 1, total: 1 }] : undefined,
+        positions: batch ? [{ index: 1, row: rowOf(1, options.rows), total: 1 }] : undefined,
         previewShown,
         raw: false,
       }),

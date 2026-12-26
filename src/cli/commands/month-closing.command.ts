@@ -3,6 +3,7 @@ import type { Command } from 'commander';
 import { OUTSIDE_SOURCES } from '../../modules/billed-summary/billed-summary.sources';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createMonthClosingHelp } from '../help';
+import { pathOption } from '../option-parsers';
 
 import { collectEmails } from './email-flags';
 import type { MonthClosingOptions } from './month-closing.action';
@@ -15,8 +16,8 @@ export function registerMonthClosingCommand(program: Command): void {
   const command = program
     .command('cierre')
     .description('juntar en una carpeta los comprobantes de un mes, sus PDF y el Libro IVA, y decir qué falta')
-    .option('--periodo <mes>', 'el mes: MM/AAAA, AAAA-MM o AAAAMM (por defecto, el mes anterior)')
-    .option('--carpeta <ruta>', 'dónde crear la carpeta del cierre (por defecto, la actual)')
+    .option('--periodo <mes>', 'el mes: MM/AAAA, AAAA-MM, AAAAMM o mes-pasado (por defecto, el mes anterior)')
+    .option('--carpeta <ruta>', 'dónde crear la carpeta del cierre (por defecto, la actual)', pathOption)
     .option(
       '--email <emails>',
       'abrir un borrador para tu contador con los archivos, sin mandarlo; varias direcciones, separadas por coma',

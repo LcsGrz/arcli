@@ -3,8 +3,7 @@ import type { ErrorCode } from '../../lib/errors/error-codes';
 import { causeDetails } from '../../lib/errors/error-summary';
 import { errorText } from '../../lib/files/file-error';
 import { expected } from '../../lib/objects/expected';
-import { formatIndexRuns } from '../../lib/text/format-index-runs';
-import { joinWithAnd } from '../../lib/text/join-with-and';
+import { type BatchRows, hasPlaceRange, ofPlace, placeList, rowOf } from '../../lib/text/batch-place';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { RepeatedSale } from '../pending/repeated-sale';
 
@@ -16,6 +15,8 @@ import { RepeatedSaleError, repeatedSaleLine, repeatedSaleNotices, repeatedSales
 type BatchEmissionDetails = {
   readonly procesados: number;
   readonly fallo: number;
+  /** La fila de `fallo`, solo si `--cargar` trajo una planilla. */
+  readonly fila?: number;
   readonly sinProcesar: readonly number[];
   /** Solo si el que fallo puede haberse emitido, o una venta igual ya está emitida (`ventasIguales`). */
   readonly sinConfirmar?: number;
@@ -26,6 +27,8 @@ type BatchEmissionDetails = {
   /** Las que no se mandaron porque una igual, que había quedado sin confirmar, ya está emitida. */
   readonly ventasIguales?: ReadonlyArray<{
     readonly cae: string;
+    /** Solo si `--cargar` trajo una planilla. */
+    readonly fila?: number;
     readonly indice: number;
     readonly numero: number;
     readonly pendiente: string;
@@ -35,35 +38,33 @@ type BatchEmissionDetails = {
   readonly codigoCausa: ErrorCode;
 };
 
-/** Con un rango, tambien la cantidad. */
-function formatCount(indexes: readonly number[], labels: readonly string[]): string {
-  return labels.length < indexes.length ? ` (${indexes.length})` : '';
-}
+/** Los lugares y, con un rango, tambien cuantos son. */
+const countedPlaces = (
+  indexes: readonly number[],
+  rows: BatchRows,
+  join?: (labels: readonly string[]) => string,
+): string => `${placeList(indexes, rows, join)}${hasPlaceRange(indexes, rows) ? ` (${indexes.length})` : ''}`;
 
 /** Los que quedaron sin procesar: los ultimos del lote, salvo los que se sacaron. */
-function describePending(pending: readonly number[]): string[] {
-  const labels = formatIndexRuns(pending);
-
-  return labels.length > 0 ? [`Sin procesar: ${labels.join(', ')}${formatCount(pending, labels)}.`] : [];
+function describePending(pending: readonly number[], rows: BatchRows): string[] {
+  return pending.length > 0
+    ? [`Sin procesar: ${countedPlaces(pending, rows, rows ? undefined : (labels) => labels.join(', '))}.`]
+    : [];
 }
 
 /** Los que se sacaron del lote antes de emitir: no se emiten ni quedan pendientes. */
-function describeExcluded(excluded: readonly number[]): string[] {
-  const labels = formatIndexRuns(excluded);
-
-  return labels.length > 0
+function describeExcluded(excluded: readonly number[], rows: BatchRows): string[] {
+  return excluded.length > 0
     ? [
-        `No se ${excluded.length === 1 ? 'emite porque lo' : 'emiten porque los'} sacaste: ${joinWithAnd(labels)}${formatCount(excluded, labels)}.`,
+        `No se ${excluded.length === 1 ? 'emite porque lo' : 'emiten porque los'} sacaste: ${countedPlaces(excluded, rows)}.`,
       ]
     : [];
 }
 
 /** Los que tienen CAE, en un lote que corto quien lo corrio. */
-function describeIssued(issued: readonly number[]): string[] {
-  const labels = formatIndexRuns(issued);
-
-  return labels.length > 0
-    ? [`Ya se ${issued.length === 1 ? 'emitió' : 'emitieron'}: ${joinWithAnd(labels)}${formatCount(issued, labels)}.`]
+function describeIssued(issued: readonly number[], rows: BatchRows): string[] {
+  return issued.length > 0
+    ? [`Ya se ${issued.length === 1 ? 'emitió' : 'emitieron'}: ${countedPlaces(issued, rows)}.`]
     : [];
 }
 
@@ -104,23 +105,31 @@ function describeNextSteps(batch: {
 /** Que hacer con el que quedo sin confirmar: su id en la cola o, si no se guardo, verificar su numero. */
 function describeUncertain(
   { details: { entorno, pendiente }, finding, retryNote, verifyComparison }: EmissionUncertainError,
-  index: number,
+  place: string,
 ): string {
   return pendiente === undefined
-    ? [`Verificá el #${index} antes de reintentarlo.`, verifyComparison].filter(Boolean).join(' ')
-    : [suggestQueued({ environment: entorno, finding, pendingId: pendiente }, `El #${index}`), retryNote]
+    ? [`Verificá el ${place} antes de reintentarlo.`, verifyComparison].filter(Boolean).join(' ')
+    : [suggestQueued({ environment: entorno, finding, pendingId: pendiente }, `El ${place}`), retryNote]
         .filter(Boolean)
         .join(' ');
 }
 
+/** `fila`, si vino de una planilla. */
+function rowDetail(index: number, rows: BatchRows): { readonly fila?: number } {
+  const fila = rowOf(index, rows);
+
+  return fila === undefined ? {} : { fila };
+}
+
 /** `sinConfirmar`, `numero` y `pendiente` son del primero, como en un lote cortado. */
-function repeatedDetails(sales: readonly RepeatedSale[]) {
+function repeatedDetails(sales: readonly RepeatedSale[], rows: BatchRows) {
   const [first] = sales;
 
   return {
     ...(first && { numero: first.numero, pendiente: first.pending.id, sinConfirmar: first.index }),
     ventasIguales: sales.map(({ cae, index, numero, pending }) => ({
       cae,
+      ...rowDetail(index, rows),
       indice: index,
       numero,
       pendiente: pending.id,
@@ -138,23 +147,30 @@ export class RepeatedBatchError extends AppError {
   public constructor(options: {
     readonly environment: ArcliEnvironment;
     readonly excluded?: readonly number[];
+    readonly rows?: BatchRows;
     /** Al menos una, por su lugar. */
     readonly sales: readonly RepeatedSale[];
     readonly total: number;
   }) {
-    const { environment, sales, total } = options;
+    const { environment, rows, sales, total } = options;
+    const { index: failed } = expected(sales[0], 'la venta igual');
     const skipped = new Set([...(options.excluded ?? []), ...sales.map(({ index }) => index)]);
     const notices = sales.flatMap((sale) => repeatedSaleNotices(sale, environment));
 
     super(
-      [`No se mandó ninguno. ${repeatedSalesTitle(sales.length)}.`, '', ...sales.map(repeatedSaleLine)].join('\n'),
+      [
+        `No se mandó ninguno. ${repeatedSalesTitle(sales.length)}.`,
+        '',
+        ...sales.map((sale) => repeatedSaleLine(sale, rows)),
+      ].join('\n'),
       {
         code: 'BATCH_EMISSION_ERROR',
         details: {
           procesados: 0,
-          fallo: expected(sales[0], 'la venta igual').index,
+          fallo: failed,
+          ...rowDetail(failed, rows),
           sinProcesar: Array.from({ length: total }, (_, offset) => offset + 1).filter((index) => !skipped.has(index)),
-          ...repeatedDetails(sales),
+          ...repeatedDetails(sales, rows),
           total,
           codigoCausa: 'EMISSION_UNCERTAIN',
         } satisfies BatchEmissionDetails,
@@ -189,11 +205,14 @@ export class BatchEmissionError extends AppError {
     /** Los lugares del lote que se sacaron antes de emitir: no cuentan en el total ni quedan sin procesar. */
     readonly excluded?: readonly number[];
     readonly failedIndex: number;
+    /** La fila de cada lugar, si vino de una planilla. */
+    readonly rows?: BatchRows;
     /** Lo corto quien lo corrio y no un fallo: como se dice y los indices que tienen CAE. */
     readonly stopped?: { readonly issued: readonly number[]; readonly message: string };
     readonly total: number;
   }) {
-    const { stopped } = options;
+    const { rows, stopped } = options;
+    const failed = ofPlace(options.failedIndex, rows);
     const uncertain = options.cause instanceof EmissionUncertainError ? options.cause : undefined;
     const repeated = options.cause instanceof RepeatedSaleError ? options.cause.sale : undefined;
     // Si el fallo fue antes de la llamada que emite (login, ultimo numero), ese comprobante tampoco se proceso. Uno que ya
@@ -209,24 +228,27 @@ export class BatchEmissionError extends AppError {
     const nextSteps = describeNextSteps({
       emitted: stopped ? stopped.issued.length : options.emitted,
       pending,
-      uncertain: uncertain && describeUncertain(uncertain, options.failedIndex),
+      uncertain: uncertain && describeUncertain(uncertain, failed),
     });
 
     super(
       [
         ...(stopped
-          ? [stopped.message, ...describeIssued(stopped.issued)]
-          : [`El lote se interrumpió en el comprobante #${options.failedIndex}: ${errorText(options.cause)}`]),
+          ? [stopped.message, ...describeIssued(stopped.issued, rows)]
+          : [`El lote se interrumpió en el comprobante ${failed}: ${errorText(options.cause)}`]),
         `Procesados: ${options.emitted} de ${emitting}.`,
-        ...describePending(pending),
-        ...describeExcluded([...excluded].sort((left, right) => left - right)),
+        ...describePending(pending, rows),
+        ...describeExcluded(
+          [...excluded].sort((left, right) => left - right),
+          rows,
+        ),
         // Con el corte de quien lo corrio, el mensaje de la causa no va: lo que se vio en su numero, si.
         ...(stopped && uncertain?.findingText ? [uncertain.findingText] : []),
         ...(uncertain
           ? [
               uncertain.details.pendiente === undefined
-                ? `El #${options.failedIndex} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`
-                : `El #${options.failedIndex} puede haberse emitido.`,
+                ? `El ${failed} puede haberse emitido: verificalo con \`${uncertain.verifyCommand}\` antes de reintentarlo.`
+                : `El ${failed} puede haberse emitido.`,
             ]
           : []),
       ].join('\n'),
@@ -235,6 +257,7 @@ export class BatchEmissionError extends AppError {
         details: {
           procesados: options.emitted,
           fallo: options.failedIndex,
+          ...rowDetail(options.failedIndex, rows),
           sinProcesar: pending,
           ...(uncertain
             ? {
@@ -243,7 +266,7 @@ export class BatchEmissionError extends AppError {
                 ...(uncertain.details.pendiente === undefined ? {} : { pendiente: uncertain.details.pendiente }),
               }
             : {}),
-          ...(repeated ? repeatedDetails([repeated]) : {}),
+          ...(repeated ? repeatedDetails([repeated], rows) : {}),
           total: options.total,
           ...causeDetails(options.cause),
         } satisfies BatchEmissionDetails,
@@ -251,7 +274,7 @@ export class BatchEmissionError extends AppError {
         suggestion: [
           nextSteps.done,
           nextSteps.retry,
-          repeated && `El #${options.failedIndex} ya está emitido: si es otra venta, volvé a cargarlo.`,
+          repeated && `El ${failed} ya está emitido: si es otra venta, volvé a cargarlo.`,
         ]
           .filter(Boolean)
           .join(' '),

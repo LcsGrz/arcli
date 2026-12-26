@@ -403,7 +403,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `-d, --dia <n>` está deprecado: usá `--vto`.
 - Formatos: día primero (`D`, `D/M`, `D/M/YY`, `D/M/YYYY`, con `/` o `-`). Sin mes, el actual; sin año, el de la fecha más
   cercana a hoy.
-- Relativas, en todo flag de fecha y en `--cargar`: `hoy`, `ayer`, `+N` y `-N` (días desde hoy, hasta 999). `mes-actual` y
+- Relativas, en todo flag de fecha y en `--cargar`: `hoy`, `ayer`, `mañana`, `+N` y `-N` (días desde hoy, hasta 999). `mes-actual` y
   `mes-pasado`, solo en un desde (el día 1) o un hasta (el último día).
 - "Hoy" es la fecha argentina, aunque el equipo esté en UTC. La vista previa y el `--json` muestran la fecha resuelta.
 
@@ -506,7 +506,9 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `{ resumen: { validos, conAvisos, conErrores }, comprobantes: [{ indice, estado, avisos, errores }] }`, con `estado`
   `valido`, `con-avisos` o `con-errores`. Exit `1` si alguno tiene errores. No va con `--emitir`, `--previsualizar`,
   `--exportar-pdf`, `--email` ni `--guardar-cliente`.
-- `--cargar <archivo.json>`: uno (objeto) o varios (array). Los flags pisan lo del archivo.
+- Toda ruta (`--cargar`, `--exportar`, `--carpeta`, `arcli planilla`, las claves de config) acepta `~` como la carpeta personal.
+- `--cargar <archivo.json>`: uno (objeto) o varios (array). Los flags pisan lo del archivo. En `fa`, `fb` y `fc` también
+  un `.csv` (la planilla de `arcli planilla`): es un lote, y los errores y `--revisar` suman `fila`. Para un programa, usá el JSON.
 - `--bruto`: suma `respuesta`, la de ARCA sin procesar. Solo al facturar.
 - Si ya hay uno igual guardado (tipo, receptor, total, moneda y período) de hasta 6 días antes o después, o antes en el mismo
   lote, `avisos` lo dice ("Ya le hiciste…"). No frena ni cambia el exit code: antes de emitir, preguntale a la persona si es
@@ -572,7 +574,7 @@ Opcional:
 - `--forma-pago <texto>` (por defecto `Transferencia Internacional`), `--idioma <1|2|3>` (español, inglés, portugués),
   `--observaciones <texto>`, `--obs-comerciales <texto>`.
 - `--actividad <codigo>`: de la tabla de WSFEX, que no es la del padrón (`620100` está, `620900` no). Sin ella, no se informa.
-- `--punto-venta` (`--pv`), `--numero <n>` y `--id-solicitud <n>` (por defecto, los siguientes de ARCA), `--cuit-pais <n>`.
+- `--punto-venta` (`--pv`), `--numero <n>` y `--id-solicitud <n>` (por defecto, los siguientes de ARCA), `--cuit-pais <n>` (con o sin guiones).
 - En bienes: `--incoterm <codigo>` (obligatorio), `--incoterms-desc <texto>` (hasta 20 caracteres), y `--permiso <id>` (repetible) con
   `--permiso-existente`. Cada permiso se consulta en ARCA: si no es válido, no se emite.
 - `--exportar-pdf`, `--sin-pdf`, `--email`, `--asunto`, `--emitir`, `--previsualizar`, `--revisar`, `--dejar-pendiente`, `--cargar`, `--guardar-cliente`,
@@ -716,7 +718,7 @@ solo lo que falta. Uno que existe y no se pudo leer va con `numero`, `cae` y `er
 
 ### `arcli comprobantes [atajo]`
 
-`[--periodo hoy|ayer|semana|mes|año|<día>|MM/AAAA|AAAA] [--desde <fecha> [--hasta <fecha>]] [--pv N] [--cliente <alias|documento>] [--recibidos] [--exportar <archivo.csv|.json>] [--reemplazar]`
+`[--periodo hoy|ayer|semana|mes|mes-pasado|año|<día>|MM/AAAA|AAAA] [--desde <fecha> [--hasta <fecha>]] [--pv N] [--cliente <alias|documento>] [--recibidos] [--exportar <archivo.csv|.json>] [--reemplazar]`
 
 Los guardados en esta computadora de un período (por defecto, el mes en curso), con el total por moneda. No va a ARCA.
 
@@ -811,7 +813,7 @@ emitió con otros tributos o con CAEA.
 `arcli pdf [estado|instalar|desinstalar]`: con qué versión se generan. `instalar` está deprecado y no hace nada;
 `desinstalar` borra el plugin de una versión anterior.
 
-### `arcli libro-iva [--periodo MM/AAAA] [--carpeta <ruta>] [--reemplazar]`
+### `arcli libro-iva [--periodo MM/AAAA|mes-pasado] [--carpeta <ruta>] [--reemplazar]`
 
 Los dos TXT de **ventas** del Libro IVA Digital de un mes cerrado (por defecto, el anterior), desde lo guardado en esta
 computadora. Entran A, B y E, con sus notas, recibos y FCE. No arma compras ni anulados.
@@ -824,7 +826,7 @@ computadora. Entran A, B y E, con sus notas, recibos y FCE. No arma compras ni a
   `avisos` a la persona: con comprobantes importados piden compararlo con Mis Comprobantes.
 - Si falta algo, `VAT_BOOK_INCOMPLETE` (hay receta). Para un monotributista o exento, `VAT_BOOK_NOT_APPLICABLE`.
 
-### `arcli cierre [--periodo MM/AAAA] [--carpeta <ruta>] [--reemplazar] [--todo-importado] [--email <emails>]`
+### `arcli cierre [--periodo MM/AAAA|mes-pasado] [--carpeta <ruta>] [--reemplazar] [--todo-importado] [--email <emails>]`
 
 Junta en `cierre-<CUIT>-<AAAAMM>/` lo de un mes cerrado (por defecto, el anterior): la lista en CSV, los PDF y, si
 corresponde, el Libro IVA. Antes compara la numeración con ARCA y mira los pendientes. No emite ni manda nada.
@@ -1048,6 +1050,7 @@ Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido.
 
 ### Otros
 
+- `arcli planilla [ruta] [--reemplazar]`: crea la planilla CSV para que la persona la complete y la cargue con `--cargar`.
 - `arcli ejemplos`: comandos listos para copiar por tipo de comprobante.
 - `arcli <comando> --ayuda` (o `ayuda`): la ayuda. Con `--json`:
   `{ comando, descripcion, uso, argumentos: [{ nombre, descripcion, obligatorio }], opciones: [{ flags, descripcion }], comandos: [{ nombre, descripcion }], detalle }`.

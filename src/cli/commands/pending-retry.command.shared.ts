@@ -1,4 +1,5 @@
 import { arcaDateToIsoDate, formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { RELATIVE_DAY_WORDS_TEXT } from '../../lib/dates/date-input-text';
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { AppError } from '../../lib/errors/app-error';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
@@ -95,7 +96,7 @@ export async function askRetryDate(question: RetryDateQuestion): Promise<string 
     }
 
     const typed = await askTextStep('¿Con qué fecha?', {
-      inputHelp: 'DD/MM/AAAA',
+      inputHelp: RELATIVE_DAY_WORDS_TEXT,
       validate: (value) => validateDate(value, accepted),
     });
 

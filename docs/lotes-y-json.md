@@ -2,7 +2,67 @@
 
 # Lotes, JSON y automatización
 
-Para emitir desde un script, una planilla o un sistema propio: datos en JSON con `--cargar`, varios comprobantes en un lote y salida `--json` estable. El formato completo está en [entrada y salida](input-output.md). Si lo usás con un asistente de IA, ver [automatizar con IA](automatizar-con-ia.md); si lo llama tu sistema, [usar ARCLI desde tu backend](usar-desde-backend.md).
+Para emitir varios comprobantes juntos, desde una planilla, un script o un sistema propio: una [planilla](#desde-una-planilla) o datos en JSON con `--cargar`, y salida `--json` estable. El formato completo está en [entrada y salida](input-output.md). Si lo usás con un asistente de IA, ver [automatizar con IA](automatizar-con-ia.md); si lo llama tu sistema, [usar ARCLI desde tu backend](usar-desde-backend.md).
+
+## Desde una planilla
+
+### Cuándo usarlo
+
+Cuando hacés varias facturas A, B o C y te resulta más cómodo completar una planilla que escribir un JSON.
+
+### Cómo se usa
+
+1. Creá la planilla:
+
+   ```bash
+   arcli planilla facturas.csv
+   ```
+
+2. Abrila con Excel, Numbers o Google Sheets. Borrá la fila de ejemplo, completá una fila por factura y guardala en CSV (en Excel, "CSV UTF-8").
+3. Cargala. Ves cada factura antes de emitir, como en cualquier [lote](#la-vista-del-lote-en-la-terminal):
+
+   ```bash
+   arcli fc --cargar facturas.csv
+   ```
+
+Todas las facturas de una planilla son del tipo del comando: `fa`, `fb` o `fc`. En el asistente se carga con **Cargar un archivo**; la planilla se crea solo con el comando: es un archivo para completar.
+
+### Las columnas
+
+| Columna                       | Qué va                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Cliente**                   | Un CUIT, un DNI, el alias de un [cliente guardado](clientes.md) o `consumidor final`. Obligatoria |
+| **Monto**                     | El total, con coma para los decimales: `1500,50`. Obligatorio, salvo con un ítem                  |
+| **Ítem** y **Cantidad**       | En lugar del monto, un [ítem guardado](items.md) y cuántos van                                    |
+| **Descripción**               | Lo que se factura, para el PDF                                                                    |
+| **Concepto**                  | `Productos`, `Servicios` o `Productos y servicios`; vacío, el de tu config                        |
+| **Fecha**                     | La de la factura; vacía, la de hoy                                                                |
+| **Servicio desde**, **hasta** | El período, si facturás servicios                                                                 |
+| **Vencimiento**               | El del pago, si facturás servicios                                                                |
+| **Email**                     | A quién mandarle el PDF al emitir; varios, separados por coma                                     |
+
+- El orden no importa y las opcionales se pueden borrar. Una columna tuya, como "Notas", no se usa, y te avisa. Una que cambia la factura, como "Moneda" o "Punto de venta", es un error: esos datos van con un flag, iguales para todas, o en un JSON.
+- Las fechas se escriben con el año: `15/12/2026`. También valen `hoy`, `ayer` y `mañana`.
+- Si el CUIT o el DNI es de un [cliente guardado](clientes.md), la factura lleva sus datos, como con el alias.
+- La condición de IVA del cliente no tiene columna: sale del padrón o de tu config, como siempre. Si falta, guardá el cliente con su condición.
+- Un flag del comando vale para toda la planilla: `--cs` hace que todas sean de servicios.
+
+Al revisar y al emitir, cada factura se nombra por su fila (`Factura C · Fila 5`), también si el lote se corta: así sabés cuáles volver a cargar.
+
+### Errores comunes
+
+Si algo está mal, ARCLI lista todos los errores con la fila y la columna, y no emite ninguna:
+
+```text
+Fila 3: columna "Monto": "1500.50" no es válido: usá coma para los decimales.
+Fila 5: columna "Cliente": Excel cambió el número a "2,03E+10" y se perdieron dígitos. Escribilo con guiones (20-12345678-6): así Excel no lo cambia.
+```
+
+- la fila de ejemplo sin borrar: es un error, no una factura
+- un CUIT que Excel cambió o cortó: escribilo con guiones
+- una fecha que Excel cambió, como `10-ene`: poné la columna en formato Texto y escribila de nuevo, con el año
+- los montos en otro formato: la planilla va con formato argentino, así que un Excel en inglés puede guardar mal los montos y las fechas
+- el archivo guardado como Excel (`.xlsx`): guardalo en CSV
 
 ## Carga desde JSON
 

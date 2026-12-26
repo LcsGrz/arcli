@@ -20,7 +20,7 @@ Para mirar lo que facturaste. Nada de esta página emite comprobantes, salvo [`a
 
 ```bash
 arcli comprobantes                                     # los del mes en curso
-arcli comprobantes --periodo semana                    # también hoy, ayer, mes o año
+arcli comprobantes --periodo semana                    # también hoy, ayer, mes, mes-pasado o año
 arcli comprobantes fb --periodo 11/2026 --pv 3         # las facturas B de noviembre del punto de venta 3
 arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme
 arcli comprobantes --periodo 2026 --exportar 2026.csv  # para abrirlo en Excel
@@ -131,7 +131,7 @@ Arma los dos archivos de ventas del Libro IVA Digital de un mes (`LIBRO_IVA_DIGI
 
 ```bash
 arcli libro-iva                       # el mes anterior, en una carpeta adentro de la actual
-arcli libro-iva --periodo 11/2026     # otro mes cerrado (también 2026-11 o 202611)
+arcli libro-iva --periodo 11/2026     # otro mes cerrado (también 2026-11, 202611 o mes-pasado)
 ```
 
 Paso a paso:

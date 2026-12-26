@@ -1,4 +1,5 @@
 import { AppError } from '../lib/errors/app-error';
+import type { BatchRows } from '../lib/text/batch-place';
 import { BatchValidationError } from '../modules/billing/billing.batch';
 import type { ArcliEnvironment } from '../modules/config/config.schemas';
 import { BatchEmissionError } from '../modules/emission/batch.errors';
@@ -23,6 +24,8 @@ export interface LeavePendingOptions {
   /** Vino en un lote de más de uno: cada comprobante se nombra por su lugar. */
   readonly isBatch: boolean;
   readonly pendings: LocalPendings;
+  /** La fila de cada lugar, si vino de una planilla. */
+  readonly rows?: BatchRows;
   readonly unsent: readonly UnsentVoucher[];
   /** Mientras se entrega una emisión, las preguntas van ahí (`DeliveryInterruption`). */
   readonly whileAsking?: DeliveryInterruption['whileAsking'];
@@ -76,7 +79,9 @@ export function withoutRetry(error: unknown): unknown {
 
 async function tell(error: unknown, left: LeftPendings, options: LeavePendingOptions): Promise<void> {
   const saved = savedPendingsText(left, options);
-  const notSaved = [notSavedPendingsText(left, options), leftOutText(error, left)].filter(Boolean).join(' ');
+  const notSaved = [notSavedPendingsText(left, options), leftOutText(error, left, options.rows)]
+    .filter(Boolean)
+    .join(' ');
 
   if (saved) {
     writeTerminalError(() => noticePanel(saved, 'success'));
@@ -125,7 +130,7 @@ function withPendings(
   const notices = [
     savedPendingsText(left, options),
     notSavedPendingsText(left, options),
-    leftOutText(error, left),
+    leftOutText(error, left, options.rows),
     options.notLeft,
     ...options.pendings.takeNotices().map(({ text }) => text),
   ];

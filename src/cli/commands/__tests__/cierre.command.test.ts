@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -578,8 +578,21 @@ describe('--email', () => {
   });
 });
 
+it('`mes-pasado` y una ruta con `~` entre comillas valen, como en `libro-iva`', async () => {
+  const { code, stderr, stdout } = await run(
+    ...['cierre', '--produccion', '--periodo', 'mes-pasado', '--carpeta', "'~/cierres'", '--json'],
+  );
+
+  expect(code, stderr).toBe(0);
+  expect(JSON.parse(stdout)).toMatchObject({
+    carpeta: join(homedir(), 'cierres/cierre-20111111112-202610'),
+    periodo: '2026-10',
+  });
+});
+
 it.each<[string, string]>([
   ['el mes en curso', '11/2026'],
+  ['el mes en curso, con su nombre', 'mes-actual'],
   ['mal escrito', '13/2026'],
 ])('--periodo, %s: es un error antes de hacer nada', async (_name, periodo) => {
   const result: Run = await cierre('--periodo', periodo);

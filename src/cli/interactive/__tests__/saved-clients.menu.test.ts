@@ -1145,7 +1145,7 @@ describe('un guardado de cliente que falla vuelve al formulario con lo cargado',
       ...fromSheet(US_ACTIONS),
     ]);
 
-    expect(written).toContain('El CUIT del país 123 no es válido: tiene que tener 11 dígitos.');
+    expect(written).toContain('El CUIT del país "123" no es válido: tiene que tener 11 dígitos, con o sin guiones.');
     expect(written).toContain('El país de destino "Narnia" no existe');
     expect(written).not.toMatch(/--cuit-pais|--pais-destino|arcli` >/);
     expect(cursorsOf(EDIT_LIST).slice(-3)).toEqual(['cuitPais', 'paisDestino', 'paisDestino']);
@@ -1222,7 +1222,7 @@ describe('un guardado de cliente que falla vuelve al formulario con lo cargado',
       ...toMenu,
     ]);
 
-    expect(written).toContain('El CUIT del país 123 no es válido: tiene que tener 11 dígitos.');
+    expect(written).toContain('El CUIT del país "123" no es válido: tiene que tener 11 dígitos, con o sin guiones.');
     expect(written).toContain('El país de destino "Narnia" no existe');
     expect(written).not.toMatch(/--cuit-pais|--pais-destino|arcli` >/);
     expect(optionsOf(FIX_LIST)[0]).toEqual(

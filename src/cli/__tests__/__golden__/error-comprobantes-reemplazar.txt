@@ -10,6 +10,6 @@ exit: 1
     "ruta": "<carpeta>/noviembre.csv"
   },
   "error": "Ya existe <carpeta>/noviembre.csv: no se tocó.",
-  "sugerencia": "Para pisarlo, sumá `--reemplazar`; para dejarlo, exportá con otro nombre."
+  "sugerencia": "Para pisarlo, sumá `--reemplazar`; para dejarlo, usá otro nombre."
 }
 

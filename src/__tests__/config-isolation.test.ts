@@ -1,11 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import os, { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openConfigService } from '../cli/config-service';
 import { dataDirectory } from '../cli/data-directory';
 import { checkCliUpdate } from '../cli/update-check';
+import { expandTypedPath } from '../lib/paths/dropped-path';
 import { resolveConfigLocation } from '../modules/config/config.service';
 
 import { assertConfigIsolated, assertUsualDirectoryUnused, isInsideDirectory } from './config-isolation';
@@ -69,6 +70,11 @@ describe('assertConfigIsolated', () => {
       await expect(checkCliUpdate({ signal })).rejects.toThrow(/no usan la carpeta de datos real/);
     },
   );
+
+  // En Bun y en un worker thread, `os.homedir()` no ve el HOME del setup.
+  it('con el setup de la suite, `~` es el temporal', () => {
+    expect([homedir(), os.homedir(), expandTypedPath('~')]).toEqual(Array(3).fill(process.env.HOME));
+  });
 
   it('con el setup de la suite, la config y los tickets quedan en el temporal', () => {
     const home = process.env.HOME ?? '';

@@ -31,6 +31,8 @@ const PERIODS: readonly PeriodCase[] = [
   { args: ['--periodo', 'ayer'], desde: '2026-12-14', hasta: '2026-12-14', name: 'ayer' },
   { args: ['--periodo', 'semana'], desde: '2026-12-14', hasta: '2026-12-20', name: 'semana: de lunes a domingo' },
   { args: ['--periodo', 'mes'], desde: '2026-12-01', hasta: '2026-12-31', name: 'mes' },
+  { args: ['--periodo', 'mes-actual'], desde: '2026-12-01', hasta: '2026-12-31', name: 'mes-actual, igual que mes' },
+  { args: ['--periodo', 'mes-pasado'], desde: '2026-11-01', hasta: '2026-11-30', name: 'mes-pasado' },
   { args: ['--periodo', 'año'], desde: '2026-01-01', hasta: '2026-12-31', name: 'año' },
   { args: ['--periodo', 'anio'], desde: '2026-01-01', hasta: '2026-12-31', name: 'anio, para quien no tiene la ñ' },
   { args: ['--periodo', '5/11/2026'], desde: '2026-11-05', hasta: '2026-11-05', name: 'un día, D/MM/YYYY' },

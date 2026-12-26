@@ -24,11 +24,11 @@
   = A un período
 
 ? [texto] Período desde:
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   = "01/10/2026"
 
 ? [texto] Período hasta:
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   = "31/10/2026"
 
 ? [lista] ¿A quién va la nota?
@@ -110,12 +110,12 @@ arcli ncc -m 1000 --cs --consumidor-final --pd 01/10/2026 --ph 31/10/2026 --test
   = Período asociado — 01/10/2026 al 31/10/2026
 
 ? [texto] Período desde:
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   arranca escrito: "01/10/2026"
   = "01/09/2026"
 
 ? [texto] Período hasta:
-  ayuda: hoy, ayer, +N o -N
+  ayuda: hoy, ayer, mañana, +N o -N
   arranca escrito: "31/10/2026"
   = "30/09/2026"
 

@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
+import { pathOption } from '../option-parsers';
 
 import type { CertificateCommandOptions } from './certificate.action';
 
@@ -30,7 +31,7 @@ export function registerCertificateCommand(program: Command): void {
   const importarCommand = registerJsonOption(
     certificateCommand
       .command('importar')
-      .argument('<archivo>', 'el .crt que bajaste de ARCA')
+      .argument('<archivo>', 'el .crt que bajaste de ARCA', pathOption)
       .description('validar el certificado, guardarlo y configurarlo; el entorno sale del certificado')
       .option('--testing', 'es de testing: solo si ARCLI no reconoce quién lo firmó')
       .option('--produccion', 'es de producción: solo si ARCLI no reconoce quién lo firmó'),

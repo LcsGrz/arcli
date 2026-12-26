@@ -7,13 +7,7 @@ import {
   parseArgentineDateInputAsArcaDate,
 } from './arca-date';
 import { dateInputHint, type DateInputRole, MAX_RELATIVE_DAYS, RELATIVE_DAY_WORDS_TEXT } from './date-input-text';
-import { monthArcaPeriod } from './periods';
-
-const MONTH_WORDS = { 'mes-actual': 0, 'mes-pasado': 1 } as const;
-
-function isMonthWord(value: string): value is keyof typeof MONTH_WORDS {
-  return value in MONTH_WORDS;
-}
+import { parseMonthWord } from './periods';
 
 /** Una palabra (letras y guiones) o algo que empieza con `+`/`-`: nunca es una fecha escrita a mano. */
 function looksRelative(value: string): boolean {
@@ -30,14 +24,15 @@ export function relativeDateTooFarReason(value: string): string | undefined {
 }
 
 /**
- * La fecha ARCA (yyyymmdd) de una fecha relativa (`hoy`, `ayer`, `+N`, `-N`, `mes-actual`, `mes-pasado`), sin
- * distinguir mayusculas. `now` es la referencia: "hoy" es su fecha argentina. Devuelve `undefined` si el valor no es
+ * La fecha ARCA (yyyymmdd) de una fecha relativa (`hoy`, `ayer`, `mañana`, `+N`, `-N`, `mes-actual`,
+ * `mes-pasado`), sin distinguir mayusculas. `now` es la referencia: "hoy" es su fecha argentina. Devuelve `undefined` si el valor no es
  * relativo (una fecha escrita a mano sigue su camino de siempre) y tira si parece relativo pero no es valido.
  *
  * @internal Exportado para los tests.
  */
 export function parseRelativeDateAsArcaDate(value: string, role: DateInputRole, now: Date): string | undefined {
-  const normalized = value.trim().toLowerCase();
+  // `mañana` escrito desde macOS puede traer la tilde de la ñ aparte.
+  const normalized = value.trim().toLowerCase().normalize('NFC');
 
   if (!looksRelative(normalized)) {
     return undefined;
@@ -53,16 +48,20 @@ export function parseRelativeDateAsArcaDate(value: string, role: DateInputRole, 
     return addDaysToArcaDate(today, -1);
   }
 
-  if (isMonthWord(normalized)) {
+  if (normalized === 'mañana') {
+    return addDaysToArcaDate(today, 1);
+  }
+
+  const month = parseMonthWord(normalized, now);
+
+  if (month) {
     if (role === 'day') {
       throw new InputValidationError(
         `\`${value.trim()}\` es un mes y esta fecha es de un día: las palabras de mes valen solo en desde y hasta (\`--sd\`/\`--sh\`, \`--pd\`/\`--ph\`). Acá usá una fecha o ${RELATIVE_DAY_WORDS_TEXT}.`,
       );
     }
 
-    const period = monthArcaPeriod(now, MONTH_WORDS[normalized]);
-
-    return role === 'from' ? period.from : period.to;
+    return role === 'from' ? month.from : month.to;
   }
 
   const offset = /^([+-])(\d+)$/.exec(normalized);

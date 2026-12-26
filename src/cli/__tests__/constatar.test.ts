@@ -887,7 +887,7 @@ describe('arcli constatar: entradas inválidas', () => {
     },
   );
 
-  it.each(['31/02/2026', 'mañana', '20261110x'])('-f %s no es válida', async (date) => {
+  it.each(['31/02/2026', 'pasado', '20261110x'])('-f %s no es válida', async (date) => {
     await expectInputError([...FA_TO_ME.slice(0, 4), '-f', date, ...FA_TO_ME.slice(6)], new RegExp(date));
   });
 

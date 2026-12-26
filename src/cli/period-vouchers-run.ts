@@ -1,5 +1,6 @@
 import { basename, dirname, resolve } from 'node:path';
 
+import { AppError } from '../lib/errors/app-error';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import { findPeriodVouchers, type PeriodVouchers } from '../modules/period-vouchers/period-vouchers';
 import type { PeriodVouchersOwner } from '../modules/period-vouchers/period-vouchers.export';
@@ -66,6 +67,25 @@ export function writePeriodVouchersExport(
   return written.kind === 'exists'
     ? { kind: 'exists', leftovers: [], path }
     : { kind: 'written', leftovers: written.leftovers, path };
+}
+
+/** El archivo exportado; uno que ya está no se pisa sin `--reemplazar`. */
+export function writeNewExport(
+  file: string,
+  content: string,
+  replace: boolean,
+): ReturnType<typeof writePeriodVouchersExport> {
+  const written = writePeriodVouchersExport(file, content, replace);
+
+  if (written.kind === 'exists') {
+    throw new AppError(`Ya existe ${written.path}: no se tocó.`, {
+      code: 'FILE_REPLACE_CONFIRMATION',
+      details: { path: written.path },
+      suggestion: 'Para pisarlo, sumá `--reemplazar`; para dejarlo, usá otro nombre.',
+    });
+  }
+
+  return written;
 }
 
 /** El aviso de las copias que quedaron al reemplazar un archivo. */
