@@ -47,6 +47,16 @@ describe('describeFileError', () => {
     );
   });
 
+  it('el de `rmSync` desde Node 24, que se escribe con una coma', () => {
+    const error = Object.assign(new Error(`EACCES, Permission denied: '${PATH}'`), {
+      code: 'EACCES',
+      path: PATH,
+      syscall: 'rm',
+    });
+
+    expect(describeFileError(error)?.message).toBe('No se pudo borrar .../facturas/datos.json: no tenés permiso.');
+  });
+
   it.each([
     nodeError('EACCES', 'open', `${CONFIG}.tmp-1763999999999a1b2c3`),
     nodeError('EACCES', 'rename', `${CONFIG}.tmp-1763999999999a1b2c3`, CONFIG),

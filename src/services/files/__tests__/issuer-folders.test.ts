@@ -401,12 +401,16 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     const folder = join(dir, 'certificados', ESTUDIO);
     chmodSync(folder, 0o500);
 
-    await expect(removeIssuerAndData(files, foldersWith(), ESTUDIO)).rejects.toMatchObject({
+    const error = await removeIssuerAndData(files, foldersWith(), ESTUDIO).catch((cause: unknown) => cause);
+
+    // Antes de mirar nada: si algo falla, la carpeta temporal se tiene que poder borrar.
+    chmodSync(folder, 0o700);
+    expect(error).toMatchObject({
+      message: expect.stringContaining('no tenés permiso') as string,
       suggestion: expect.stringContaining(`arcli emisores eliminar ${ESTUDIO} --con-datos`) as string,
     });
     expect(existsSync(inData('config.json'))).toBe(true);
 
-    chmodSync(folder, 0o700);
     await removeIssuerAndData(files, foldersWith(), ESTUDIO);
     expect([...filesOf(inData()), ...filesOf(folder)]).toEqual([]);
   },

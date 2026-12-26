@@ -81,12 +81,12 @@ export function fileErrorReason(code: string | undefined): string | undefined {
 /**
  * Un error de archivo de Node: que se quiso hacer, sobre que (ruta abreviada), por que y que hacer. Sin definir si es
  * de otra cosa o no se conoce. La red y los procesos comparten codigos (`connect EACCES`, `spawn npm EACCES`): los de
- * archivo empiezan con el codigo y dos puntos.
+ * archivo empiezan con el codigo y dos puntos, o con el codigo y una coma los de `rmSync` desde Node 24.
  */
 export function describeFileError(
   error: unknown,
 ): { readonly message: string; readonly suggestion: string } | undefined {
-  if (!isFileSystemError(error) || !error.message.startsWith(`${error.code}: `)) {
+  if (!isFileSystemError(error) || ![': ', ', '].some((mark) => error.message.startsWith(`${error.code}${mark}`))) {
     return undefined;
   }
 
