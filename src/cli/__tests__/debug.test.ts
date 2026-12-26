@@ -55,7 +55,8 @@ describe('en el asistente', () => {
     const onExit = once.mock.calls.find(([event]) => event === 'exit')?.[1] as () => void;
 
     onExit();
-    expect(panelText(stderr)).toContain(file);
+    // El renglón se puede cortar en medio del nombre, según el largo de la carpeta.
+    expect(panelText(stderr).replaceAll(' ', '')).toContain(file);
   });
 });
 
