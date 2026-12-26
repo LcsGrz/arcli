@@ -2,7 +2,7 @@
 
 # Factura de Crédito Electrónica (FCE)
 
-La Factura de Crédito Electrónica MiPyMEs corresponde cuando le facturás a una empresa obligada a recibirla y el monto supera el mínimo que fija ARCA. `arcli fce-obligado <cuit>` te dice si el receptor está obligado y desde qué monto; con `verificarFce` en la config, ARCLI lo revisa solo al facturar. Atajos: `fcea`, `fceb`, `fcec` y sus notas `ncea`…`ndec`.
+La Factura de Crédito Electrónica MiPyMEs corresponde cuando le facturás a una empresa obligada a recibirla y el monto supera el mínimo que fija ARCA. `arcli fce obligado <cuit>` te dice si el receptor está obligado y desde qué monto; con `verificarFce` en la config, ARCLI lo revisa solo al facturar. Atajos: `fcea`, `fceb`, `fcec` y sus notas `ncea`…`ndec`.
 
 ## Factura de crédito electrónica (FCE)
 
@@ -54,8 +54,8 @@ arcli ncea -m 1500000 --cs --cuit 30546689979 --ir-ri \
 ### Saber si la aceptaron o la rechazaron
 
 ```bash
-arcli fce-estado               # las que emitiste, con su estado y hasta cuándo pueden contestar
-arcli fce-estado --recibidas   # las que te hicieron, primero las que vencen antes
+arcli fce estado               # las que emitiste, con su estado y hasta cuándo pueden contestar
+arcli fce estado --recibidas   # las que te hicieron, primero las que vencen antes
 ```
 
 Se filtra por fecha de emisión, `--estado` y `--cuit` ([todos los flags](cli-reference.md#consultar-el-estado-de-las-fce)). Si el plazo vence sin respuesta, ARCA la da por aceptada. ARCLI solo consulta: para aceptar o rechazar una que te hicieron, entrá al servicio "Sistema de Cuentas Corrientes de Facturas de Crédito Electrónica MiPyMEs" de ARCA. En el asistente está en **Consultas**, **Estado de las FCE**.

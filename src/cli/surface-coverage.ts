@@ -60,8 +60,9 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'config-ver': { en: ['config'] },
   'consultar-comprobante': { en: ['consultar'] },
   'consultar-cotizacion': { en: ['parametros'] },
-  'consultar-fce-estado': { en: ['fce-estado'] },
-  'consultar-fce-obligado': { en: ['fce-obligado'] },
+  // `fce` solo agrupa las dos consultas de FCE.
+  'consultar-fce-estado': { en: ['fce', 'fce estado'] },
+  'consultar-fce-obligado': { en: ['fce obligado', 'fce-obligado'] },
   'consultar-monotributo': { en: ['monotributo'] },
   'consultar-padron': { en: ['padron'] },
   'consultar-resumen': { en: ['resumen'] },

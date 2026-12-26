@@ -99,7 +99,7 @@ export function createFceObligationHelp(): string {
     '',
     section(
       'Ejemplos',
-      ['  - arcli fce-obligado 30546689979', '  - arcli fce-obligado 30546689979 --fecha 15/10 --json'].join('\n'),
+      ['  - arcli fce obligado 30546689979', '  - arcli fce obligado 30546689979 --fecha 15/10 --json'].join('\n'),
     ),
     '',
     section(
@@ -127,10 +127,10 @@ export function createFceStatusHelp(): string {
     section(
       'Ejemplos',
       compactList([
-        'arcli fce-estado',
-        'arcli fce-estado --recibidas',
-        'arcli fce-estado --desde 1/12/2026 --hasta 31/12/2026 --estado rechazado',
-        'arcli fce-estado --cuit 30546689979 --json',
+        'arcli fce estado',
+        'arcli fce estado --recibidas',
+        'arcli fce estado --desde 1/12/2026 --hasta 31/12/2026 --estado rechazado',
+        'arcli fce estado --cuit 30546689979 --json',
       ]),
     ),
     '',

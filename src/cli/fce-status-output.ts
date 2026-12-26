@@ -10,7 +10,7 @@ import { listingPanel, noticePanel, uiSymbol } from '../ui';
 import { plural } from './output-texts';
 import { formatRange, tableRows } from './period-vouchers-output';
 
-/* Lo que ve quien corre `arcli fce-estado`: la tabla de `comprobantes`, con el estado debajo de cada uno. */
+/* Lo que ve quien corre `arcli fce estado`: la tabla de `comprobantes`, con el estado debajo de cada uno. */
 
 type Voucher = FceStatusListing['vouchers'][number];
 

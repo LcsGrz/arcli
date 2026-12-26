@@ -137,7 +137,7 @@ Usalos cuando necesitás controlar el entorno, la salida o el modo de inspecció
 | Comando                                                                                                                           | Flags globales que acepta                        |
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                                                  | `--testing`, `--produccion`, `--json`, `--bruto` |
-| `padron`, `fce-obligado`, `fce-estado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen`     | `--testing`, `--produccion`, `--json`            |
+| `padron`, `fce obligado`, `fce estado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen`     | `--testing`, `--produccion`, `--json`            |
 | `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)                                   | `--testing`, `--produccion`, `--json`            |
 | `pdf generar`, `email enviar`, `clientes ver`, `clientes agregar`, `clientes editar`                                              | `--testing`, `--produccion`, `--json`            |
 | `certificado generar`, `certificado importar`                                                                                     | `--testing`, `--produccion`, `--json`            |
@@ -1035,11 +1035,11 @@ arcli comprobantes importar recibidos.csv
 
 ## Consultar el régimen FCE
 
-`arcli fce-obligado <cuit>` le pregunta a ARCA si un receptor está obligado a recibir Factura de Crédito Electrónica y desde qué monto. Con eso sabés si corresponde `fa/fb/fc` o `fcea/fceb/fcec`.
+`arcli fce obligado <cuit>` le pregunta a ARCA si un receptor está obligado a recibir Factura de Crédito Electrónica y desde qué monto. Con eso sabés si corresponde `fa/fb/fc` o `fcea/fceb/fcec`.
 
 ```bash
-arcli fce-obligado 30546689979
-arcli fce-obligado 30546689979 --fecha 15/10 --json
+arcli fce obligado 30546689979
+arcli fce obligado 30546689979 --fecha 15/10 --json
 ```
 
 | Flag                                  | Alias   | Descripción                                                                       |
@@ -1051,17 +1051,19 @@ Usa el servicio `wsfecred`, que hay que autorizar aparte de `wsfe`. Ver [Autoriz
 
 Si activás `arcli config establecer verificarFce true`, la misma consulta corre en cada factura con CUIT del receptor y deja un aviso si el comprobante no coincide con el régimen. Por ejemplo, una `fa` a un receptor obligado por encima del mínimo. El aviso no frena la emisión. Ver [Régimen FCE del receptor](validation-rules.md#régimen-fce-del-receptor).
 
+El nombre anterior, `arcli fce-obligado`, sigue andando igual.
+
 El JSON está en [Entrada y salida](input-output.md#régimen-fce-fce-obligado).
 
 ## Consultar el estado de las FCE
 
-`arcli fce-estado` muestra qué pasó en el Registro de FCE con las que emitiste: si el comprador las recibió, las aceptó o las rechazó, y hasta cuándo puede contestar. Con `--recibidas`, las que te hicieron a vos. Solo consulta: aceptar o rechazar se hace en la web de ARCA.
+`arcli fce estado` muestra qué pasó en el Registro de FCE con las que emitiste: si el comprador las recibió, las aceptó o las rechazó, y hasta cuándo puede contestar. Con `--recibidas`, las que te hicieron a vos. Solo consulta: aceptar o rechazar se hace en la web de ARCA.
 
 ```bash
-arcli fce-estado
-arcli fce-estado --recibidas
-arcli fce-estado --desde 1/12/2026 --hasta 31/12/2026 --estado rechazado
-arcli fce-estado --cuit 30546689979 --json
+arcli fce estado
+arcli fce estado --recibidas
+arcli fce estado --desde 1/12/2026 --hasta 31/12/2026 --estado rechazado
+arcli fce estado --cuit 30546689979 --json
 ```
 
 | Flag                                  | Alias   | Descripción                                                                                                     |
@@ -1077,7 +1079,7 @@ arcli fce-estado --cuit 30546689979 --json
 - Las emitidas van de la más nueva a la más vieja. Las recibidas, primero las que hay que contestar, por vencimiento.
 - "Recibido" es que ya está a disposición del comprador, que puede contestar. Si el plazo vence sin respuesta, ARCA la da por aceptada, y se ve como "Aceptado por vencerse el plazo".
 
-Usa el servicio `wsfecred`, como [`fce-obligado`](#consultar-el-régimen-fce). El JSON está en [Entrada y salida](input-output.md#estado-de-las-fce-fce-estado).
+Usa el servicio `wsfecred`, como [`fce obligado`](#consultar-el-régimen-fce). El JSON está en [Entrada y salida](input-output.md#estado-de-las-fce-fce-estado).
 
 ## Consultar el padrón
 

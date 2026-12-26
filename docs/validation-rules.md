@@ -91,7 +91,7 @@ Los nombres se comparan sin distinguir mayúsculas, tildes ni espacios, y una mo
 - Topes de los campos de WSFEv1 en A, B, C, FCE y recibos, también en `--cargar` y en la config: los importes (`--monto`, `--exento`, `--nogravado` y los de `--alicuotas`) tienen hasta 13 enteros, hasta `9.999.999.999.999,99` (`Double (13+2)`); `--pv` va de 1 a 99.998 (ARCA 10004), `--apv` también (10058), y `--ar` de 1 a 99.999.999 (`Long (8)`, 10059). Más es error de entrada antes de la vista previa, con el máximo. Si el último número emitido en el punto de venta ya es 99.999.999, es error de entrada al emitir y no se manda nada: usá otro punto de venta. En la `E` los topes son los de WSFEX: ver [Factura de exportación](#factura-de-exportación-e)
 - `--dia` (deprecado: usá `--vencimiento` o `--vto`) debe ser un entero entre `1` y `31`. Fija solo el vencimiento: este mes si el día todavía no pasó y si no, el siguiente; si ese mes no tiene ese día (`--dia 31` en abril), da error. No se combina con `--vencimiento`/`--vto`
 - `--punto-venta`, `--pv`, `--at`, `--apv`, `--ar` deben ser enteros positivos, escritos solo con dígitos (`3a` da error)
-- `--cuit`, `--cuil`, `--acuit`, `--dni` y `--pasaporte` aceptan guiones, puntos y espacios (`20-33333333-4`, `20 33333333 4`), pero nada más, también en el asistente. Lo mismo el CUIT de `arcli padron`, `arcli fce-obligado`, `config establecer cuit` y `comprobanteAsociado.cuit` en el JSON
+- `--cuit`, `--cuil`, `--acuit`, `--dni` y `--pasaporte` aceptan guiones, puntos y espacios (`20-33333333-4`, `20 33333333 4`), pero nada más, también en el asistente. Lo mismo el CUIT de `arcli padron`, `arcli fce obligado`, `config establecer cuit` y `comprobanteAsociado.cuit` en el JSON
 - `--at` se valida igual que `--ac`: una NC A no puede asociar una factura B. Si en el JSON vienen `tipo` y `atajo`, tienen que coincidir (`fa` vale con 1 y con 51)
 - `--cotizacion-moneda` y `--cm` deben ser números positivos, con hasta 6 decimales; en moneda extranjera no pueden ser `1`
 - El asistente rechaza en la misma pregunta lo que rechazan los flags y `--cargar`, con el mismo motivo
@@ -124,7 +124,7 @@ Si el formato no coincide, ARCLI corta antes de armar el payload.
 
 #### Fechas relativas
 
-En los flags de fecha de la facturación y de `fce-obligado`, y en las claves de fecha del JSON de `--cargar`, también valen estas palabras, sin distinguir mayúsculas. En las preguntas de fecha del [modo interactivo](modo-interactivo.md#opcionales) valen `hoy`, `ayer`, `+N` y `-N`, y el comando equivalente lleva la fecha resuelta:
+En los flags de fecha de la facturación y de `fce obligado`, y en las claves de fecha del JSON de `--cargar`, también valen estas palabras, sin distinguir mayúsculas. En las preguntas de fecha del [modo interactivo](modo-interactivo.md#opcionales) valen `hoy`, `ayer`, `+N` y `-N`, y el comando equivalente lleva la fecha resuelta:
 
 | Palabra      | Dónde vale                                               | Da                                                                  |
 | ------------ | -------------------------------------------------------- | ------------------------------------------------------------------- |

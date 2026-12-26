@@ -266,12 +266,14 @@ describe('arcli padron', () => {
   });
 });
 
-describe('arcli fce-obligado', () => {
+describe.each([['fce obligado'], ['fce-obligado']])('arcli %s', (name) => {
+  const obligado = name.split(' ');
+
   it('consulta con la fecha de --fecha y devuelve el JSON', async () => {
     runtime.outputJson = true;
     fce.getObligation.mockResolvedValue({ minimumAmount: 3958316, obligated: true });
 
-    await run('fce-obligado', '30546689979', '--fecha', '01/11/2026', '--json');
+    await run(...obligado, '30546689979', '--fecha', '01/11/2026', '--json');
 
     expect(fce.getObligation).toHaveBeenCalledWith(30546689979, '20261101');
     expect(JSON.parse(output())).toMatchObject({ obligado: true });
@@ -280,11 +282,11 @@ describe('arcli fce-obligado', () => {
   it('un error de ARCA sale tal cual', async () => {
     fce.getObligation.mockRejectedValue(new Error('socket hang up'));
 
-    await expect(run('fce-obligado', '30546689979')).rejects.toThrow('socket hang up');
+    await expect(run(...obligado, '30546689979')).rejects.toThrow('socket hang up');
   });
 });
 
-describe('arcli fce-estado', () => {
+describe('arcli fce estado', () => {
   const DECEMBER = ['--desde', '1/12/2026', '--hasta', '31/12/2026'];
   const PENDING = {
     contraparte: { cuit: '30709965812', nombre: 'Empresa de Ejemplo SA' },
@@ -313,7 +315,7 @@ describe('arcli fce-estado', () => {
     runtime.outputJson = true;
     fceStatus.listVouchers.mockResolvedValue([PENDING, EXPIRED]);
 
-    await run('fce-estado', ...DECEMBER, '--recibidas', '--estado', 'recibido', '--cuit', '30-70996581-2', '--json');
+    await run('fce', 'estado', ...DECEMBER, '--recibidas', '--estado', 'recibido', '--cuit', '30-70996581-2', '--json');
 
     expect(fceStatus.listVouchers).toHaveBeenCalledWith({
       cuit: '30709965812',
@@ -351,7 +353,7 @@ describe('arcli fce-estado', () => {
   it('en texto, el estado con su día en la Argentina y hasta cuándo se puede contestar', async () => {
     fceStatus.listVouchers.mockResolvedValue([PENDING, EXPIRED]);
 
-    await run('fce-estado', ...DECEMBER);
+    await run('fce', 'estado', ...DECEMBER);
 
     const text = stripAnsi(output());
 
@@ -365,14 +367,14 @@ describe('arcli fce-estado', () => {
   it('una aceptada por el plazo y después informada: el texto no dice que se informó por el plazo; el JSON lo conserva', async () => {
     fceStatus.listVouchers.mockResolvedValue([{ ...EXPIRED, estado: 'InformadaAgDpto' }]);
 
-    await run('fce-estado', ...DECEMBER);
+    await run('fce', 'estado', ...DECEMBER);
 
     expect(stripAnsi(output())).toContain('Informado al agente de depósito (20/12/2026)');
     expect(stripAnsi(output())).not.toContain('por vencerse el plazo');
 
     written.length = 0;
     runtime.outputJson = true;
-    await run('fce-estado', ...DECEMBER, '--json');
+    await run('fce', 'estado', ...DECEMBER, '--json');
 
     expect(JSON.parse(output())).toMatchObject({ comprobantes: [{ aceptacion: 'tacita', estado: 'informado' }] });
   });
@@ -380,7 +382,7 @@ describe('arcli fce-estado', () => {
   it('sin resultados lo dice, con los días que miró', async () => {
     fceStatus.listVouchers.mockResolvedValue([]);
 
-    await run('fce-estado', ...DECEMBER, '--recibidas', '--estado', 'rechazado');
+    await run('fce', 'estado', ...DECEMBER, '--recibidas', '--estado', 'rechazado');
 
     expect(stripAnsi(output()).replace(/[\s│]+/g, ' ')).toContain(
       'No hay FCE recibidas con esos filtros: 01/12/2026 a 31/12/2026, testing.',
@@ -388,7 +390,46 @@ describe('arcli fce-estado', () => {
   });
 
   it('un estado que no existe es un error de entrada, sin consultar', async () => {
-    await expect(run('fce-estado', '--estado', 'pagado')).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
+    await expect(run('fce', 'estado', '--estado', 'pagado')).rejects.toMatchObject({ code: 'INPUT_VALIDATION_ERROR' });
     expect(fceStatus.listVouchers).not.toHaveBeenCalled();
+  });
+});
+
+describe('arcli fce: solo agrupa las consultas', () => {
+  it.each([
+    [['fce', 'obligado', '--fecha', '01/11/2026', '30546689979']],
+    [['fce', 'obligado', '30546689979', '-f', '01/11/2026']],
+    [['fce', 'obligado', '--testing', '--json', '30546689979', '--fecha', '01/11/2026']],
+    [['--json', 'fce', 'obligado', '30546689979', '--produccion', '--fecha=01/11/2026']],
+  ])('%j llega a la consulta', async (argv) => {
+    fce.getObligation.mockResolvedValue({ minimumAmount: 1, obligated: true });
+
+    await run(...argv);
+
+    expect(fce.getObligation).toHaveBeenCalledWith(30546689979, '20261101');
+  });
+
+  it.each([
+    [['fce', 'a']],
+    [['fce-estado']],
+    [['fce', '--emitir', 'estado']],
+    [['fce', 'estado', '--emitir']],
+    [['fce', 'estado', '--monto', '100', '--emitir']],
+    [['fce', 'obligado', '30546689979', '--cuit', '30546689979']],
+  ])('%j es un error de uso, sin consultar', async (argv) => {
+    await expect(run(...argv)).rejects.toMatchObject({ code: expect.stringMatching(/^commander\./) });
+    expect(fce.getObligation).not.toHaveBeenCalled();
+    expect(fceStatus.listVouchers).not.toHaveBeenCalled();
+  });
+
+  it('la ayuda general muestra `fce` y no el nombre viejo', () => {
+    const program = createProgram();
+    const names = program
+      .createHelp()
+      .visibleCommands(program)
+      .map((command) => command.name());
+
+    expect(names).toContain('fce');
+    expect(names).not.toContain('fce-obligado');
   });
 });

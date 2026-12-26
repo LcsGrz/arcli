@@ -225,7 +225,7 @@ Ej.: `--cargar facturas.json`
 
 ## Para tener en cuenta
 
-- Para saber si el receptor está obligado: `arcli fce-obligado <CUIT>`.
+- Para saber si el receptor está obligado: `arcli fce obligado <CUIT>`.
 - Si se corta al emitir, no lo cargues de nuevo sin mirar: [qué hacer](../consultas.md#si-se-cortó-al-emitir).
 
 ## No aplica
