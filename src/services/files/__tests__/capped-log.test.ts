@@ -1,9 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { openCappedLog } from '../capped-log';
+import { openCappedLog, openSessionLog } from '../capped-log';
 
 let folder = '';
 
@@ -49,4 +50,26 @@ it('al llegar al tope se queda con la primera línea y lo último', () => {
   }
 
   expect(read(path)).toMatch(/^inicio\n\(se borró lo anterior.*\)\n(?:paso \d+\n)*paso 99\n$/);
+});
+
+it('dos abiertos a la vez no se pisan, y el próximo borra solo los de los que ya cerraron', () => {
+  const closed = spawnSync(process.execPath, ['-e', '']).pid;
+
+  openSessionLog(folder, 1000, closed).write('de antes');
+  writeFileSync(join(folder, 'config.json'), '{}');
+
+  const first = openSessionLog(folder, 1000, process.ppid);
+
+  first.write('uno');
+
+  const second = openSessionLog(folder, 1000);
+
+  second.write('dos');
+  first.write('tres');
+
+  expect(read(first.path)).toBe('uno\ntres\n');
+  expect(read(second.path)).toBe('dos\n');
+  expect(readdirSync(folder).sort()).toEqual(
+    ['config.json', `debug-${process.pid}.log`, `debug-${process.ppid}.log`].sort(),
+  );
 });

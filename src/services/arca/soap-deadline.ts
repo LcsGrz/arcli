@@ -3,7 +3,7 @@ import { SoapClient } from '@arcasdk/core';
 import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
 import { ARCA_EMISSION_TIMEOUT_MS, ARCA_LOGIN_TIMEOUT_MS, ARCA_QUERY_TIMEOUT_MS } from '../../lib/time/times';
 
-import { withDebugRequest } from './debug-request';
+import { withDebugSoapRequest } from './debug-request';
 import { currentLoginSignal, currentQuerySignal } from './query-cancellation';
 
 const LOGIN_OPERATION = 'loginCms';
@@ -111,7 +111,7 @@ function addDeadlines<T extends object>(client: T, wsdl: string): T {
         const context =
           operation === LOGIN_OPERATION ? currentLoginSignal() : cancellable ? currentQuerySignal() : undefined;
 
-        return withDebugRequest(wsdl, operation, () =>
+        return withDebugSoapRequest(wsdl, operation, () =>
           withDeadline(operation, context, async (deadline) => {
             const signal = external ? AbortSignal.any([deadline, external]) : deadline;
 

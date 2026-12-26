@@ -271,6 +271,27 @@ describe('nada privado en lo que escribe --debug', () => {
 });
 
 describe('--debug no cambia nada más', () => {
+  it.each([
+    ['una emisión devuelve su CAE', [...FC, '--emitir', '--json'], {}, 0, /"cae": "\d+"/],
+    ['un error se muestra igual', ['ultimos', 'fc', '--testing'], { FECompUltimoAutorizado: FAILED }, 1, /ERROR/],
+  ] as const)('si no se puede escribir, %s', async (_name, args, answers, exitCode, shown) => {
+    arcaAnswers(answers);
+
+    const plain = await execute(args);
+    const failing = vi.fn(() => {
+      throw new Error('disco lleno');
+    });
+
+    setDebugOutput(failing);
+
+    const run = await execute(args);
+
+    expect(failing).toHaveBeenCalled();
+    expect(run.exitCode).toBe(exitCode);
+    expect(run.rest).toBe(plain.rest);
+    expect(run.stdout + run.rest).toMatch(shown);
+  });
+
   it.each([[['--json']], [[]]] as const)('la salida, los errores y el código son los mismos con %j', async (extra) => {
     const args = ['ultimos', 'fc', '--testing', ...extra];
 

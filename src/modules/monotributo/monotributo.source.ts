@@ -1,3 +1,5 @@
+import { debugError } from '../../lib/debug/debug-error';
+import { withDebugRequest } from '../../lib/debug/debug-request';
 import { MONOTRIBUTO_FETCH_TIMEOUT_MS } from '../../lib/time/times';
 
 import { MONOTRIBUTO_CATEGORIES_URL } from './monotributo';
@@ -21,20 +23,27 @@ export async function fetchMonotributoPage(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
-  try {
+  async function request(): Promise<MonotributoPageFetch> {
     const response = await fetchImpl(MONOTRIBUTO_CATEGORIES_URL, {
       signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
     });
 
-    if (!response.ok) {
-      return { ok: false, reason: 'error-http', status: response.status };
-    }
+    return response.ok
+      ? { html: await response.text(), ok: true }
+      : { ok: false, reason: 'error-http', status: response.status };
+  }
 
-    return { html: await response.text(), ok: true };
+  try {
+    return await withDebugRequest({ operacion: 'categorias', servicio: 'monotributo' }, request, (page) =>
+      'status' in page ? { http: page.status, resultado: 'error' } : {},
+    );
   } catch (error) {
     if (signal?.aborted) {
       throw signal.reason ?? error;
     }
+
+    // Acá termina: a quien la pidió solo le llega el motivo.
+    debugError(error);
 
     return { ok: false, reason: controller.signal.aborted ? 'sin-respuesta' : 'sin-conexion' };
   } finally {

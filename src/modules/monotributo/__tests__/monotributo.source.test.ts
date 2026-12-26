@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setDebugOutput } from '../../../lib/debug/debug-log';
 import { QueryCancelledError } from '../../../lib/errors/query-cancelled';
 import { fetchMonotributoPage } from '../monotributo.source';
 
@@ -89,5 +90,43 @@ describe('fetchMonotributoPage con señal', () => {
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await page;
+  });
+});
+
+describe('con --debug anota el pedido', () => {
+  const lines: string[] = [];
+
+  beforeEach(() => {
+    lines.length = 0;
+    setDebugOutput((line) => lines.push(line));
+  });
+  afterEach(() => setDebugOutput(undefined));
+
+  it.each([
+    ['bien', async () => new Response('<html>Juana</html>'), /ms=\d+ resultado=ok$/],
+    ['con un error HTTP', async () => new Response('', { status: 503 }), /ms=\d+ resultado=error http=503$/],
+    [
+      'sin conexión',
+      async () => {
+        throw new TypeError('fetch failed Juana', {
+          cause: Object.assign(new Error('Juana'), { code: 'ECONNREFUSED' }),
+        });
+      },
+      /ms=\d+ resultado=error clase=TypeError$/,
+    ],
+  ])('%s', async (_name, fetchImpl, shown) => {
+    await fetchMonotributoPage(fetchImpl);
+
+    expect(lines[0]).toContain(' pedido servicio=monotributo operacion=categorias ');
+    expect(lines[0]).toMatch(shown);
+    expect(lines.join()).not.toContain('Juana');
+  });
+
+  it('sin conexión también da la causa, que no se ve en ningún otro lado', async () => {
+    await fetchMonotributoPage(async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code: 'ECONNREFUSED' }) });
+    });
+
+    expect(lines.join('\n')).toContain('causa clase=Error codigoExterno=ECONNREFUSED');
   });
 });

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { debugLog, isDebugging, setDebugOutput } from '../../lib/debug/debug-log';
 import { panelText } from '../../testing/terminal-layout';
 import { dataDirectory } from '../data-directory';
-import { DEBUG_FILE, forwardDebug, startDebug, withDebugFlag } from '../debug';
+import { forwardDebug, startDebug, withDebugFlag } from '../debug';
 
 let stderr = '';
 
@@ -48,12 +48,14 @@ describe('en el asistente', () => {
     debugLog('espera', { ms: 5 });
 
     expect(stderr).toBe('');
-    expect(readFileSync(join(dataDirectory(), DEBUG_FILE), 'utf8')).toMatch(/ inicio .*\n.* espera ms=5\n$/);
+    const file = `debug-${process.pid}.log`;
+
+    expect(readFileSync(join(dataDirectory(), file), 'utf8')).toMatch(/ inicio .*\n.* espera ms=5\n$/);
 
     const onExit = once.mock.calls.find(([event]) => event === 'exit')?.[1] as () => void;
 
     onExit();
-    expect(panelText(stderr)).toContain(DEBUG_FILE);
+    expect(panelText(stderr)).toContain(file);
   });
 });
 

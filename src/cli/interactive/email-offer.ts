@@ -4,7 +4,6 @@ import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { noticePanel, withIcon, writeTerminalOutput } from '../../ui';
 import { attachEmails, defaultPdfStepDependencies, openDraft } from '../commands/billing.command.pdf';
-import { formatCliError } from '../error-output';
 import type { DeliveryInterruption } from '../interruption';
 import { emailIsReady } from '../voucher-email';
 
@@ -12,6 +11,7 @@ import { actionChoice } from './action-choice';
 import { runEmailSetup } from './email.flow';
 import { chooseOne, isPromptCancellation } from './prompts';
 import { askRecipients, type EmailRecipientRef, savedConfig } from './send-email';
+import { showStepError } from './show-assistant-error';
 
 /*
  * Cómo sale por email un comprobante desde el asistente, al emitirlo o desde la lista: en un borrador o con la cuenta.
@@ -81,7 +81,7 @@ export async function deliverByEmail<R extends EmailableResult>(
   const deps = { ...defaultPdfStepDependencies, interruption };
 
   if (way === 'borrador') {
-    await openDraft(item, config, deps).catch((error: unknown) => writeTerminalOutput(formatCliError(error)));
+    await openDraft(item, config, deps).catch(showStepError);
 
     return;
   }
@@ -148,7 +148,7 @@ export async function offerEmittedEmail<R extends EmailableResult>(options: {
   } catch (error) {
     if (!isPromptCancellation(error)) {
       // Con el comprobante emitido, lo que falle al configurar o mandar se muestra y se sigue.
-      writeTerminalOutput(formatCliError(error));
+      showStepError(error);
     }
 
     notSent();

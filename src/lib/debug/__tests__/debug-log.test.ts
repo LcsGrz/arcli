@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../errors/app-error';
-import { debugError } from '../debug-error';
+import { debugError, errorFields, placeInProgram } from '../debug-error';
 import { debugLog, setDebugOutput } from '../debug-log';
 
 let lines: string[] = [];
@@ -86,12 +86,57 @@ describe('debugError', () => {
     ]);
   });
 
-  it('una causa que se apunta a sí misma no lo cuelga', () => {
+  it('un mismo error se anota una sola vez, también dentro del que dice que ya se mostró', () => {
+    const error = new Error('x');
+    const reported = Object.assign(new Error('ya se mostró', { cause: error }), { name: 'ReportedError' });
+
+    debugError(error);
+    debugError(error);
+    debugError(reported);
+
+    expect(lines.filter((line) => line.includes(' error '))).toHaveLength(1);
+  });
+
+  it('no lanza con un error que no se puede leer ni con una URL inválida en el stack', () => {
+    const unreadable = new Proxy(new Error('x'), {
+      get: () => {
+        throw new Error('no se lee');
+      },
+    });
+    const badUrl = new Error('x');
+
+    badUrl.stack = 'Error: x\n    at a (file:///%ZZ/a.js:1:2)\n    at b (node:fs:3:4)';
+
+    expect(() => debugError(unreadable)).not.toThrow();
+    expect(errorFields(unreadable)).toEqual({});
+    debugError(badUrl);
+    expect(shown().at(-1)).toBe('[debug] +0ms en funcion=b lugar=node:fs:3:4');
+  });
+
+  it('una causa que se apunta a sí misma no lo cuelga ni se repite', () => {
     const error = new Error('x');
 
     error.cause = error;
     debugError(error);
 
-    expect(lines.filter((line) => line.includes(' causa '))).toHaveLength(4);
+    expect(lines.filter((line) => line.includes(' causa '))).toHaveLength(0);
+  });
+});
+
+describe('placeInProgram', () => {
+  // En el programa armado con Bun la carpeta sale así: el código está en `/$bunfs/root/arcli` o en `B:/~BUN/root/`.
+  it.each(['/', 'B:/', undefined])('con la carpeta %s nunca da una ruta de afuera', (folder) => {
+    for (const path of ['/Users/juana/x.js', 'B:\\juana\\x.js', 'file:///Users/juana/x.js']) {
+      expect(placeInProgram(path, folder)).toBeUndefined();
+    }
+
+    expect(placeInProgram('/$bunfs/root/arcli', folder)).toBe('root/arcli');
+    expect(placeInProgram('B:\\~BUN\\root\\arcli.exe', folder)).toBe('root/arcli.exe');
+  });
+
+  it('con la carpeta de ARCLI, la ruta desde ahí', () => {
+    expect(placeInProgram('/opt/node_modules/arcli/dist/cli/index.js', '/opt/node_modules/arcli/dist/')).toBe(
+      'cli/index.js',
+    );
   });
 });

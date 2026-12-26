@@ -1,6 +1,6 @@
 import { asArray } from '../../lib/arrays/as-array';
-import { errorFields } from '../../lib/debug/debug-error';
-import { type DebugFields, debugLog, elapsedMs, isDebugging } from '../../lib/debug/debug-log';
+import type { DebugFields } from '../../lib/debug/debug-log';
+import { withDebugRequest } from '../../lib/debug/debug-request';
 import { fieldsOf } from '../../lib/objects/fields-of';
 
 /** Dónde vienen los errores y observaciones en cada servicio, y cómo se llama ahí el código. */
@@ -50,25 +50,9 @@ function readAnswer(answer: unknown): Pick<DebugFields, 'codigos' | 'respuesta'>
 /** `wsfe-production.wsdl` → `wsfe`. */
 const serviceOf = (wsdl: string): string => wsdl.replace(/(?:-production)?\.wsdl$/, '');
 
-/** Con `--debug`, anota un pedido a ARCA cuando termina: cuánto tardó y cómo salió, sin nada de lo que lleva ni trae. */
-export async function withDebugRequest<T>(wsdl: string, operacion: string, request: () => Promise<T>): Promise<T> {
-  if (!isDebugging()) {
-    return request();
-  }
-
-  const start = performance.now();
-  const done = (fields: DebugFields) =>
-    debugLog('pedido', { servicio: serviceOf(wsdl), operacion, ms: elapsedMs(start), ...fields });
-
-  try {
-    const answer = await request();
-
-    // node-soap da el resultado y, después, el XML crudo.
-    done({ resultado: 'ok', ...readAnswer(asArray(answer as unknown)[0]) });
-
-    return answer;
-  } catch (error) {
-    done({ resultado: 'error', ...errorFields(error) });
-    throw error;
-  }
-}
+/** Un pedido SOAP, anotado con `--debug`. */
+export const withDebugSoapRequest = <T>(wsdl: string, operacion: string, request: () => Promise<T>): Promise<T> =>
+  // node-soap da el resultado y, después, el XML crudo.
+  withDebugRequest({ operacion, servicio: serviceOf(wsdl) }, request, (answer) =>
+    readAnswer(asArray(answer as unknown)[0]),
+  );

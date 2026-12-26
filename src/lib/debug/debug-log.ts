@@ -37,7 +37,7 @@ const FIELDS = {
   entorno: oneOf(['produccion', 'testing']),
   /** Solo los nombres. */
   flags: listOf(FLAG),
-  servicio: matching(/^ws[a-z0-9_]+$/),
+  servicio: matching(/^(?:ws[a-z0-9_]+|monotributo)$/),
   operacion: matching(/^[A-Za-z]\w{2,60}$/),
   origen: oneOf(['guardado', 'nuevo']),
   base: matching(/^(?:clientes|comprobantes|pendientes|recibidos)$/),
@@ -105,17 +105,21 @@ function formatField(name: string, value: unknown): string | undefined {
   return text === '' ? undefined : `${name}=${text ?? '?'}`;
 }
 
-/** Anota un paso. Sin `--debug` no hace nada. */
-export function debugLog(step: DebugStep, fields: DebugFields): void {
+/** Anota un paso. Sin `--debug` no hace nada, y nunca lanza: una línea perdida no puede cortar una emisión. */
+export function debugLog(step: DebugStep, fields: DebugFields | (() => DebugFields)): void {
   if (!output) {
     return;
   }
 
-  const shown = Object.entries(fields)
-    .map(([name, value]) => formatField(name, value))
-    .filter((field) => field !== undefined);
+  try {
+    const shown = Object.entries(typeof fields === 'function' ? fields() : fields)
+      .map(([name, value]) => formatField(name, value))
+      .filter((field) => field !== undefined);
 
-  output([DEBUG_PREFIX, `+${Math.round(performance.now() - started)}ms`, step, ...shown].join(' '));
+    output([DEBUG_PREFIX, `+${Math.round(performance.now() - started)}ms`, step, ...shown].join(' '));
+  } catch {
+    // Se pierde la línea.
+  }
 }
 
 /** Cuánto pasó desde `start` (de `performance.now`), para `ms`. */

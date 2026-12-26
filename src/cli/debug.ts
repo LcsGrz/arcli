@@ -1,10 +1,9 @@
 import type { Command } from 'commander';
-import { join } from 'node:path';
 
 import { DEBUG_PREFIX, debugLog, isDebugging, setDebugOutput } from '../lib/debug/debug-log';
 import { isEnvVarOn } from '../lib/env-vars';
 import { tildePath } from '../lib/paths/mask-path';
-import { openCappedLog } from '../services/files/capped-log';
+import { openSessionLog } from '../services/files/capped-log';
 import type { ScriptResult } from '../services/process/run-node-script';
 import { noticePanel, writeTerminalError } from '../ui';
 
@@ -14,18 +13,16 @@ import type { GlobalCliOptions } from './types';
 import { CLI_VERSION } from './version';
 
 const DEBUG_FLAG = '--debug';
-/** @internal Exportado para los tests. */
-export const DEBUG_FILE = 'debug.log';
 const DEBUG_FILE_MAX_BYTES = 2 * 1024 * 1024;
 
 const writeToStderr = (line: string): void => void process.stderr.write(`${line}\n`);
 
 /** En el asistente va a un archivo, que no ensucia la pantalla, y al salir se dice dónde quedó. */
 function openAssistantLog(): ((line: string) => void) | undefined {
-  const path = join(dataDirectory(), DEBUG_FILE);
+  const folder = dataDirectory();
 
   try {
-    const write = openCappedLog(path, DEBUG_FILE_MAX_BYTES);
+    const { path, write } = openSessionLog(folder, DEBUG_FILE_MAX_BYTES);
 
     // Al salir del proceso: el asistente termina por muchos lados.
     process.once('exit', () =>
@@ -34,7 +31,9 @@ function openAssistantLog(): ((line: string) => void) | undefined {
 
     return write;
   } catch {
-    writeTerminalError(() => noticePanel(`No se pudo crear ${tildePath(path)}: se sigue sin \`--debug\`.`, 'warning'));
+    writeTerminalError(() =>
+      noticePanel(`No se pudo crear el registro en ${tildePath(folder)}: se sigue sin \`--debug\`.`, 'warning'),
+    );
 
     return undefined;
   }

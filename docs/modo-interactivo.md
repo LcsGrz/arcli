@@ -7,7 +7,10 @@
 ```bash
 arcli               # en una terminal interactiva abre el asistente
 arcli interactivo   # lo mismo, explícito
+arcli --debug       # lo mismo, y guarda qué hizo ARCLI para reportar un problema
 ```
+
+Con `--debug` la pantalla no cambia: lo que hizo ARCLI, sin datos privados, queda en un archivo y al salir te dice dónde. Ver [`--debug`](cli-reference.md#--debug).
 
 ## Cuándo se abre y cuándo no
 

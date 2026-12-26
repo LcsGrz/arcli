@@ -174,21 +174,21 @@ Con `--debug`, o con `ARCLI_DEBUG=1`, ARCLI escribe en stderr qué va haciendo, 
 
 Cada línea lleva el tiempo desde que empezó, el paso y sus datos:
 
-| Paso              | Qué cuenta                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------ |
-| `inicio`          | La versión de ARCLI y de Node, y el sistema                                                      |
-| `comando`         | El comando, los nombres de sus flags (sin lo que les pasaste) y el entorno                       |
-| `ticket`          | Si el permiso de acceso de ARCA estaba guardado o se pidió uno nuevo                             |
-| `pedido`          | Cada pedido a ARCA: servicio, operación, cuánto tardó, cómo salió y los códigos de error de ARCA |
-| `espera`          | Una espera antes de volver a consultar                                                           |
-| `datos`           | Las bases de esta computadora: si se abrieron, crearon, migraron o repusieron, y los reintentos  |
-| `email`           | Si el email salió y, si no, por qué                                                              |
-| `error` y `causa` | Qué clase de error fue y sus códigos, y el error que lo causó                                    |
-| `en`              | En qué parte de ARCLI, o de una librería, nació el error                                         |
+| Paso              | Qué cuenta                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inicio`          | La versión de ARCLI y de Node, y el sistema                                                                                                                     |
+| `comando`         | El comando, los nombres de sus flags (sin lo que les pasaste) y el entorno                                                                                      |
+| `ticket`          | Si el permiso de acceso de ARCA estaba guardado o se pidió uno nuevo                                                                                            |
+| `pedido`          | Cada pedido a ARCA: servicio, operación, cuánto tardó, cómo salió y los códigos de error de ARCA. También la lectura de la página de categorías del monotributo |
+| `espera`          | Una espera antes de volver a consultar                                                                                                                          |
+| `datos`           | Las bases de esta computadora: si se abrieron, crearon, migraron o repusieron, y los reintentos                                                                 |
+| `email`           | Si el email salió y, si no, por qué                                                                                                                             |
+| `error` y `causa` | Qué clase de error fue y sus códigos, y el error que lo causó                                                                                                   |
+| `en`              | En qué parte de ARCLI, o de una librería, nació el error                                                                                                        |
 
 Nunca muestra claves, certificados, tickets, contraseñas, CBU, CUIT, lo que se le manda a ARCA ni lo que contesta, ni datos de tus clientes. Tampoco los mensajes de error, que pueden traerlos: el mensaje está en el error de siempre, así que revisalo antes de compartirlo.
 
-En el [modo interactivo](modo-interactivo.md) (`arcli --debug`) no se escribe en la pantalla: va a `debug.log`, en la [carpeta de la config](configuration.md#ubicación-del-archivo), y al salir te dice dónde quedó. Se pisa en cada sesión, no pasa de 2 MB y solo lo puede leer tu usuario. Con `arcli mcp --debug` va por stderr, también lo de los comandos que corre tu programa de IA.
+En el [modo interactivo](modo-interactivo.md) (`arcli --debug`) no se escribe en la pantalla: va a un archivo `debug-<número>.log`, en la [carpeta de la config](configuration.md#ubicación-del-archivo), y al salir te dice dónde quedó. Hay uno por cada asistente abierto y, al abrir otro con `--debug`, se borran los de los que ya cerraste. Ninguno pasa de 2 MB y solo los puede leer tu usuario. Con `arcli mcp --debug` va por stderr, también lo de los comandos que corre tu programa de IA.
 
 ### Flags de entorno y salida
 
