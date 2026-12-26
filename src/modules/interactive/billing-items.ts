@@ -1,5 +1,5 @@
-import { InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { problemOf } from '../../lib/errors/problem-of';
 import { formatExchangeRate, parseArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { type BillingItem, billingItemsTotal, billingItemText, parseBillingItem } from '../billing/billing.items';
 import type { BillingCommandInput } from '../billing/billing.schemas';
@@ -20,24 +20,9 @@ import { validateItemNumber } from './validators';
  * llaman acá sobre un ítem de prueba: no se repiten.
  */
 
-/** El mensaje de la regla de `billing.items` que no pasa, o `true`. */
-function ruleOf(check: () => unknown): string | true {
-  try {
-    check();
-
-    return true;
-  } catch (error) {
-    if (error instanceof InputValidationError) {
-      return error.message;
-    }
-
-    throw error;
-  }
-}
-
 /** Lo que no se está preguntando va con un valor que cumple. */
 function billingItemProblem(item: Partial<VoucherItemInput>): string | true {
-  return ruleOf(() => parseBillingItem({ description: 'Ítem', quantity: 1, unitPrice: 1, ...item }));
+  return problemOf(() => parseBillingItem({ description: 'Ítem', quantity: 1, unitPrice: 1, ...item }));
 }
 
 export function billingItemDescriptionProblem(description: string): string | true {
@@ -91,7 +76,7 @@ export function billingItemPriceProblem(description: string): (value: string) =>
 
 /** Si la suma de los ítems sirve como total (mayor a 0); si no, el motivo. */
 export function billingItemsProblem(items: readonly BillingItem[]): string | true {
-  return ruleOf(() => billingItemsTotal(items));
+  return problemOf(() => billingItemsTotal(items));
 }
 
 /** Como se ve un ítem: la descripción, cantidad y precio, y su total. "2 x $ 150", "3 kg x 1,5 USD". */
