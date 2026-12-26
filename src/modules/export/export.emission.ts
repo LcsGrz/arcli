@@ -1,5 +1,4 @@
 import type { Clock } from '../../lib/time/clock';
-import { amountOfExport, type LimitWarning } from '../billed-summary/limit-warning';
 import type { ClientStore } from '../clients/client-store';
 import { rememberSavedClientCountry } from '../clients/saved-client-use';
 import { unsentEmail } from '../email/email-request';
@@ -19,6 +18,8 @@ import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
 import { createRepeatedSaleGuard } from '../pending/repeated-sale';
 import { matchVoucher } from '../pending/voucher-match';
+import type { SavedWarnings } from '../saved-warnings/saved-warnings';
+import { exportToIssue } from '../saved-warnings/voucher-to-issue';
 import { recordFromExportEmission } from '../vouchers/voucher-record.mapping';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
@@ -45,7 +46,7 @@ export interface PreviewExportOptions {
   readonly gateway: ExportPreviewGateway;
   readonly input: ExportVoucherInput;
   /** Como en `previewBilling`. */
-  readonly limitWarning?: LimitWarning;
+  readonly savedWarnings?: SavedWarnings;
   /** Ver `ExportServiceOptions.namesOptions`: el asistente pasa `false`. */
   readonly namesOptions?: boolean;
   /** Cada vez que lee de ARCA algo que hace falta para dejarlo pendiente si falla (`unsentAfterExportPreview`): todo lo leído. */
@@ -72,8 +73,8 @@ export async function previewExport(options: PreviewExportOptions): Promise<Expo
     records: options.records,
   });
   const resolved = await service.resolve(input, gateway, runtime, associated, options.onRead);
-  const limitWarning = await options.limitWarning?.([amountOfExport(resolved.payload)]);
-  const warnings = [...extraWarnings, ...(resolved.warnings ?? []), ...(limitWarning ? [limitWarning] : [])];
+  const [savedWarnings = []] = (await options.savedWarnings?.([exportToIssue(resolved.payload)])) ?? [];
+  const warnings = [...extraWarnings, ...(resolved.warnings ?? []), ...savedWarnings];
 
   const preview = service.preview(resolved, runtime, warnings);
 

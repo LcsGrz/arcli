@@ -30,7 +30,7 @@ import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
 import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import { batchIdFor, openLocalPendings, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
-import { limitWarningFor } from '../monotributo-report';
+import { savedWarningsFor } from '../saved-warnings';
 import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
@@ -202,7 +202,7 @@ export async function previewAndEmit(
               associated,
               clock: systemClock,
               gateways: assistantPreviewGateways(session),
-              limitWarning: limitWarningFor(runtime),
+              savedWarnings: savedWarningsFor(runtime),
               namesOptions: false,
               plan: { ...SINGLE, inputs: [entry] },
               runtime,

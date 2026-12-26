@@ -88,6 +88,9 @@
 ╏  comprobante (error 2053): se usa la del 17/11/2026 (1.174,60), la última que publicó    │
 ╏  hasta el 16/11/2026.                                                                    │
 ╏                                                                                          │
+╏  Ya le hiciste una factura de exportación E a ACME LLC por 1.500 USD el 10/11/2026       │
+╏  (00003-00000007). Si es otra venta, seguí.                                              │
+╏                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
       ╒══════════════════════════ FACTURA DE EXPORTACIÓN E ══════════════════════════╕

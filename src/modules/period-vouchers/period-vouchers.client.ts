@@ -99,7 +99,13 @@ function foreignRecordsOf(
   return new Set([...byTaxId, ...(isOneCompany ? byName : [])].map(({ record }) => record));
 }
 
-function foreignReceiverOf(record: StoredVoucherRecord): ForeignReceiver {
+/** El receptor de una E guardada, o que se va a emitir, para compararlo con `findSameForeignClient`. */
+export function foreignReceiverOf(
+  record: Pick<
+    StoredVoucherRecord,
+    'receptorCuitPais' | 'receptorDomicilio' | 'receptorIdImpositivo' | 'receptorNombre' | 'receptorPais'
+  >,
+): ForeignReceiver {
   return {
     cuitPais: record.receptorCuitPais,
     domicilio: record.receptorDomicilio,

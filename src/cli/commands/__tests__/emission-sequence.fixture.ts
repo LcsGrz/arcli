@@ -43,6 +43,8 @@ import { onBatchResult } from './batch-review.fake';
  */
 
 export const CLIENT_CUIT = 30709965812;
+/** El CUIT emisor por defecto. */
+export const ISSUER_CUIT = '20111111112';
 /** El miércoles 18/11/2026 al mediodía en Argentina. */
 const NOW = new Date('2026-11-18T15:00:00.000Z');
 
@@ -417,7 +419,7 @@ export function emissionRuntime(options: RunOptions): CliArcaRuntime {
     certificateNotices: (options.certificateNotices ?? []).map((message) => ({ message })),
     config: arcliConfigSchema.parse({
       consultarPadron: false,
-      cuit: '20111111112',
+      cuit: ISSUER_CUIT,
       emisor: { domicilio: 'Calle 123', inicioActividades: '20200301', razonSocial: 'Ana Gomez' },
       exportacion: { actividad: 620100 },
       pdf: 'nunca',

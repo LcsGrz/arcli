@@ -507,6 +507,9 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
   `--exportar-pdf`, `--email` ni `--guardar-cliente`.
 - `--cargar <archivo.json>`: uno (objeto) o varios (array). Los flags pisan lo del archivo.
 - `--bruto`: suma `respuesta`, la de ARCA sin procesar. Solo al facturar.
+- Si ya hay uno igual guardado (tipo, receptor, total, moneda y período) de hasta 7 días antes o después, o antes en el mismo
+  lote, `avisos` lo dice ("Ya le hiciste…"). No frena ni cambia el exit code: antes de emitir, preguntale a la persona si es
+  otra venta.
 
 ### PDF
 
@@ -663,7 +666,7 @@ Un objeto, o un array del mismo tipo (el del comando). `indice` empieza en 1.
   "observaciones": ["..."],
   "observacion": "string | null",
   "numero": "number (número emitido) | null (previsualización)",
-  "avisos": ["texto: padrón, régimen FCE, fecha futura, certificado por vencer, flags salteados…"],
+  "avisos": ["texto: padrón, régimen FCE, uno igual reciente, fecha futura, certificado por vencer, flags salteados…"],
   "solicitud": { "...": "payload enviado a ARCA; si se emitió, con CbteDesde/CbteHasta" },
   "previsualizacion": true,
   "sugerencias": ["texto en español sugiriendo cómo resolver errores comunes de ARCA"],

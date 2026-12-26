@@ -2,10 +2,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { forgetIssued } from '../../testing/local-data-seed';
 import { stripAnsi } from '../../ui';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
 
+import { PROFILE_CUIT } from './arca-profile.fixture';
 import { CLIENT_CUIT, CLOCK_CONFIG, sdk, setClock, useClockFixture } from './clock.fixture';
 
 /**
@@ -430,6 +432,7 @@ describe('--cuenta donde no va una cuenta: el mismo error que --cbu', () => {
     const warnings = async (flag: readonly string[]) => {
       const before = profile.stdout.length;
 
+      await forgetIssued(profile.configDirectory, PROFILE_CUIT);
       await emit([...withItem, ...flag]);
 
       return (JSON.parse(profile.stdout.slice(before)) as { avisos?: unknown }).avisos;
