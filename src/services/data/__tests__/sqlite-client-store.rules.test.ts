@@ -11,8 +11,9 @@ import {
   personClient,
 } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { ClientStore } from '../../../modules/clients/client-store';
+import type { ClientsDatabaseOptions } from '../clients-database-access';
 import type { SqliteMigration } from '../migrations';
-import { openSqliteClientStore, type SqliteClientStoreOptions } from '../sqlite-client-store';
+import { openSqliteClientStore } from '../sqlite-client-store';
 
 import { clientsFile, CUIT, inspect, movableClock, NOW, temporaryDataDirectory, VERSION } from './local-data.fixtures';
 
@@ -23,7 +24,7 @@ import { clientsFile, CUIT, inspect, movableClock, NOW, temporaryDataDirectory, 
 
 function openClients(
   dataDirectory: string,
-  options: Partial<Omit<SqliteClientStoreOptions, 'dataDirectory'>> = {},
+  options: Partial<Omit<ClientsDatabaseOptions, 'dataDirectory'>> = {},
 ): ClientStore {
   return openSqliteClientStore({ clock: movableClock(), cuit: CUIT, version: VERSION, ...options, dataDirectory });
 }
@@ -40,7 +41,7 @@ const LATER = '2026-11-26T16:00:00.000Z';
 /** Una menor 1002 de prueba: una columna nullable más en `clientes`. */
 const EXTRA_COLUMN: SqliteMigration = {
   up: (exec) => exec('ALTER TABLE clientes ADD COLUMN whatsapp TEXT'),
-  version: 1002,
+  version: 1003,
 };
 
 describe('SqliteClientStore: privacidad (CLIENTES-1, decidido el 1/12)', () => {
@@ -242,7 +243,7 @@ describe('SqliteClientStore: arreglos de la revisión (CLIENTES-1 PR 1)', () => 
     ).resolves.toMatchObject({ notas: 'Sigue' });
     await expect(store.create(personClient())).resolves.toMatchObject({ nombre: 'Juan Pérez' });
     expect(inspect(clientsFile(dataDirectory), (database) => database.prepare('PRAGMA user_version').get())).toEqual({
-      user_version: 1002,
+      user_version: 1003,
     });
   });
 

@@ -74,7 +74,7 @@ describe('el texto de arcli datos copias (DATOS-1)', () => {
       'Todavía no hay copias de comprobantes de testing: la primera se hace al emitir o consultar.',
     );
     expect(plain(formatLocalDataBackupsAsText({ base: 'clientes' }, [], true))).toContain(
-      'Todavía no hay copias de clientes: la primera se hace al guardar un cliente.',
+      'Todavía no hay copias de clientes e ítems: la primera se hace al guardar un cliente o un ítem.',
     );
     expect(plain(formatLocalDataBackupsAsText({ base: 'recibidos', environment: 'produccion' }, [], true))).toContain(
       'recibidos de producción: la primera se hace al importarlos.',
@@ -138,9 +138,11 @@ describe('la confirmación de arcli datos restaurar (DATOS-1)', () => {
       ),
     );
 
-    expect(shown).toContain('Clientes (ambos entornos)');
+    expect(shown).toContain('Clientes e ítems (ambos entornos)');
     expect(shown).toContain('clientes.reemplazada-');
-    expect(shown).toContain('1 cliente se creó, cambió o eliminó después de la copia: queda solo en la apartada.');
+    expect(shown).toContain(
+      '1 cliente o ítem se creó, cambió o eliminó después de la copia: queda solo en la apartada.',
+    );
     expect(shown).not.toContain('consultar');
   });
 
@@ -171,7 +173,7 @@ describe('la confirmación de arcli datos restaurar (DATOS-1)', () => {
         database: { base: 'clientes' as const },
         savedAfter: 2,
       },
-      '2 clientes se crearon, cambiaron o eliminaron después de la copia: quedan solo en la apartada.',
+      '2 clientes o ítems se crearon, cambiaron o eliminaron después de la copia: quedan solo en la apartada.',
     ],
   ])('singular y plural: %s', (overrides, expected) => {
     expect(plain(formatLocalRestorePlanAsText(plan(overrides)))).toContain(expected);
@@ -199,7 +201,7 @@ describe('el resultado de arcli datos restaurar (DATOS-1)', () => {
   // Solo la base y la copia, y al pie que nada se borró.
   it('sin base anterior: la base, la copia y Nada se borró, sin otra fila', () => {
     expect(plain(formatLocalRestoreAsText({ database: { base: 'clientes' }, restoredFrom: COPY_27.path }))).toMatch(
-      /^ ?COPIA RESTAURADA Base Clientes \(ambos entornos\) Restaurada desde comprobantes-2026-11-27-120000\.db [^\p{L}\d]* Nada se borró ?$/u,
+      /^ ?COPIA RESTAURADA Base Clientes e ítems \(ambos entornos\) Restaurada desde comprobantes-2026-11-27-120000\.db [^\p{L}\d]* Nada se borró ?$/u,
     );
   });
 });

@@ -61,6 +61,12 @@ export const OPERATIONS = [
   'clientes-editar',
   'clientes-eliminar',
   'clientes-desde-comprobantes',
+  'items-listar',
+  'items-ver',
+  'items-agregar',
+  'items-editar',
+  'items-eliminar',
+  'items-cambiar-precios',
 ] as const;
 
 /** @internal Lo lee el test de paridad. */

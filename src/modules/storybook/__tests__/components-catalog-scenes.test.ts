@@ -39,6 +39,7 @@ vi.mock('../../../ui/components/productionBanner', async (original) => used.wrap
 vi.mock('../../../ui/components/rolePanels', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/rowActionsList', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/salesPointRows', async (original) => used.wrap(await original()));
+vi.mock('../../../ui/components/savedRecordLines', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/scrollWindow', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/sectionHeading', async (original) => used.wrap(await original()));
 vi.mock('../../../ui/components/statusBar', async (original) => used.wrap(await original()));

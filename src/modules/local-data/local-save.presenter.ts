@@ -201,9 +201,10 @@ function listNames(names: readonly string[]): string {
  */
 export function restoredTablesText(tables: readonly string[], database: LocalDatabaseRef): string {
   const plural = tables.length > 1;
+  const base = database.base === 'clientes' ? 'clientes e ítems' : database.base;
   const what = plural
-    ? `Faltaban las tablas ${listNames(tables)} en la base de ${database.base} y se volvieron a crear vacías.`
-    : `Faltaba la tabla ${listNames(tables)} en la base de ${database.base} y se volvió a crear vacía.`;
+    ? `Faltaban las tablas ${listNames(tables)} en la base de ${base} y se volvieron a crear vacías.`
+    : `Faltaba la tabla ${listNames(tables)} en la base de ${base} y se volvió a crear vacía.`;
   const copies = `mirá cuáles hay con ${backupsCommandFor(database)} y volvé a una con ${restoreCommandFor(database, '<copia>')}`;
 
   return database.base !== 'comprobantes'

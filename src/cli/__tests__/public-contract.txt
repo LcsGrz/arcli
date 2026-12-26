@@ -97,6 +97,13 @@ comando arcli fceb
 comando arcli fcec
 comando arcli fe
 comando arcli interactivo
+comando arcli items
+comando arcli items agregar
+comando arcli items aumentar
+comando arcli items editar
+comando arcli items eliminar
+comando arcli items reducir
+comando arcli items ver
 comando arcli libro-iva
 comando arcli mcp
 comando arcli monotributo
@@ -1082,6 +1089,33 @@ flag arcli fe -f
 flag arcli fe -m
 flag arcli interactivo --produccion
 flag arcli interactivo --testing
+flag arcli items --json
+flag arcli items agregar --alias
+flag arcli items agregar --codigo
+flag arcli items agregar --json
+flag arcli items agregar --moneda
+flag arcli items agregar --precio
+flag arcli items agregar --unidad
+flag arcli items aumentar --confirmar
+flag arcli items aumentar --json
+flag arcli items aumentar --moneda
+flag arcli items aumentar --redondear
+flag arcli items editar --alias
+flag arcli items editar --codigo
+flag arcli items editar --descripcion
+flag arcli items editar --json
+flag arcli items editar --moneda
+flag arcli items editar --precio
+flag arcli items editar --sin-alias
+flag arcli items editar --sin-codigo
+flag arcli items editar --unidad
+flag arcli items eliminar --confirmar
+flag arcli items eliminar --json
+flag arcli items reducir --confirmar
+flag arcli items reducir --json
+flag arcli items reducir --moneda
+flag arcli items reducir --redondear
+flag arcli items ver --json
 flag arcli libro-iva --carpeta
 flag arcli libro-iva --json
 flag arcli libro-iva --periodo

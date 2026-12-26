@@ -11,7 +11,7 @@ import {
   personClient,
 } from '../../../modules/clients/__tests__/client-store.fixtures';
 import type { ClientData, ClientStore } from '../../../modules/clients/client-store';
-import { openSqliteClientStore, type SqliteClientStoreOptions } from '../index';
+import { type ClientsDatabaseOptions, openSqliteClientStore } from '../index';
 import { openSqliteConnection } from '../sqlite-driver';
 
 import {
@@ -38,7 +38,7 @@ const LATER = '2026-11-26T16:00:00.000Z';
 /** El store desde el index del paquete de datos, como lo va a usar el CLI. */
 function openClients(
   dataDirectory: string,
-  options: Partial<Omit<SqliteClientStoreOptions, 'dataDirectory'>> = {},
+  options: Partial<Omit<ClientsDatabaseOptions, 'dataDirectory'>> = {},
 ): ClientStore {
   return openSqliteClientStore({
     clock: movableClock(),
@@ -582,7 +582,7 @@ describe('clientes.db menor 1001 (CLIENTES-1)', () => {
     );
 
   // La primera migración real de clientes.db: columnas nullable para lo que se busca o se ordena, y lo de v1 intacto.
-  it('abre una v1, la lleva a 1001 con nombre_fantasia y ultimo_uso_el, y lee lo que había', async () => {
+  it('abre una v1, la lleva a la última menor con nombre_fantasia y ultimo_uso_el, y lee lo que había', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = v1Base(dataDirectory);
 
@@ -593,7 +593,7 @@ describe('clientes.db menor 1001 (CLIENTES-1)', () => {
     });
     await openClients(dataDirectory).touch(V1_ID);
 
-    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1001);
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1002);
     expect(inspect(file, (database) => scalar(database, 'PRAGMA application_id'))).toBe(APPLICATION_ID);
     expect(columns(file)).toEqual(
       expect.arrayContaining([

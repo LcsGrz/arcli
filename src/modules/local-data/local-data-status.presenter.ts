@@ -37,10 +37,10 @@ function serializeBackupKind(kind: LocalDataBackupView['kind']): 'antes-de-migra
   return kind === 'daily' ? 'diaria' : 'antes-de-migrar';
 }
 
-/** El título de una base: `Comprobantes · producción`, `Pendientes · testing` o `Clientes (ambos entornos)`. */
+/** El título de una base: `Comprobantes · producción`, `Pendientes · testing` o `Clientes e ítems (ambos entornos)`. */
 export function formatLocalDatabaseTitle(base: LocalDatabaseName, environment: ArcliEnvironment | null): string {
   return base === 'clientes' || environment === null
-    ? 'Clientes (ambos entornos)'
+    ? 'Clientes e ítems (ambos entornos)'
     : `${upperFirst(base)} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`;
 }
 
@@ -71,7 +71,7 @@ export function formatRecordCount(base: LocalDatabaseName, count: number): strin
 
 /** Cuándo aparece una base que todavía no está. */
 const NOT_CREATED: Readonly<Record<LocalDatabaseName, string>> = {
-  clientes: 'Todavía no hay: se crea al guardar un cliente',
+  clientes: 'Todavía no hay: se crea al guardar un cliente o un ítem',
   comprobantes: 'Todavía no hay: se crea al emitir o consultar',
   pendientes: 'Todavía no hay: se crea al emitir',
   recibidos: 'Todavía no hay: se crea al importarlos',
@@ -106,6 +106,11 @@ function problemText(database: LocalDatabaseStatus, problem: LocalDataErrorReaso
   return localDataProblemText(problem, refOf(database), database.lastBackup !== undefined);
 }
 
+/** ` y 5 ítems`: los ítems guardados, que están en la base de clientes. Las otras no tienen. */
+function itemsCount({ items }: LocalDatabaseStatus): string {
+  return items === undefined ? '' : ` y ${items} ${items === 1 ? 'ítem' : 'ítems'}`;
+}
+
 function baseRows(database: LocalDatabaseStatus): Array<readonly [string, string]> {
   if (database.problem !== undefined) {
     return [
@@ -120,7 +125,7 @@ function baseRows(database: LocalDatabaseStatus): Array<readonly [string, string
     [
       'Base',
       database.exists
-        ? `${formatBytes(database.sizeBytes ?? 0)}${separator}${formatRecordCount(database.base, database.records ?? 0)}`
+        ? `${formatBytes(database.sizeBytes ?? 0)}${separator}${formatRecordCount(database.base, database.records ?? 0)}${itemsCount(database)}`
         : colorize(NOT_CREATED[database.base], 'muted'),
     ],
   ];

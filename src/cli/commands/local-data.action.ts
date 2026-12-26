@@ -11,7 +11,7 @@ import {
   serializeLocalDataBackups,
   serializeLocalRestore,
 } from '../../modules/local-data/local-data-backups.presenter';
-import { type LocalRestorePlan, planLocalRestore, runLocalRestore } from '../../modules/local-data/local-data-restore';
+import { planLocalRestore, runLocalRestore } from '../../modules/local-data/local-data-restore';
 import type { LocalDatabaseRef } from '../../modules/local-data/local-data-status';
 import {
   formatLocalDataStatusAsText,
@@ -19,7 +19,7 @@ import {
 } from '../../modules/local-data/local-data-status.presenter';
 import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
-import { confirmOrThrow } from '../confirm-below';
+import { confirmUnless } from '../confirm-below';
 import { getGlobalOptions } from '../global-options';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { listLocalBackups, type LocalData, openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
@@ -93,28 +93,6 @@ export async function showBackups(command: Command, options: LocalDataCommandOpt
   });
 }
 
-/**
- * Antes de restaurar: con `--reemplazar`, nada. Sin terminal o con `--json`, `LOCAL_DATA_RESTORE_CONFIRMATION`. En una
- * terminal, muestra qué va a pasar y pregunta; "No" o Ctrl+C, el mismo error, sin tocar nada.
- */
-async function confirmRestore(plan: LocalRestorePlan, replace: boolean, interactive: boolean): Promise<void> {
-  if (replace) {
-    return;
-  }
-
-  if (!interactive) {
-    throw localDataRestoreConfirmationError();
-  }
-
-  await confirmOrThrow(
-    formatLocalRestorePlanAsText(plan),
-    '¿Restauramos?',
-    'Sí, restaurar',
-    'No, dejar la actual',
-    localDataRestoreConfirmationError,
-  );
-}
-
 export async function restore(backup: string, command: Command, options: LocalDataCommandOptions): Promise<void> {
   rejectTwoDatabases(options);
 
@@ -128,7 +106,14 @@ export async function restore(backup: string, command: Command, options: LocalDa
     }),
   );
 
-  await confirmRestore(plan, options.reemplazar === true, !json && isInteractiveTerminal());
+  await confirmUnless(
+    { canAsk: !json && isInteractiveTerminal(), confirmed: options.reemplazar === true },
+    formatLocalRestorePlanAsText(plan),
+    '¿Restauramos?',
+    'Sí, restaurar',
+    'No, dejar la actual',
+    localDataRestoreConfirmationError,
+  );
 
   const result = await runLocalRestore(localData.port, plan);
 

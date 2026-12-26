@@ -48,6 +48,8 @@ export interface LocalDatabaseDescription {
   readonly problem?: LocalDataErrorReason;
   /** Comprobantes vigentes, clientes sin eliminar, recibidos o pendientes sin resolver. */
   readonly records: number;
+  /** Solo en clientes: los ítems sin eliminar, que están en la misma base. */
+  readonly items?: number;
   /** Lo guardado o cambiado después de `since`; solo si se pidió. */
   readonly savedSince?: number;
   /** Las apartadas, con su ruta. */
@@ -86,6 +88,8 @@ export interface LocalDatabaseStatus {
   readonly sizeBytes?: number;
   /** Comprobantes vigentes, clientes sin eliminar o pendientes sin resolver; `null` si la base no se pudo leer (`problem`). */
   readonly records: number | null;
+  /** Solo en clientes, si se pudo leer: los ítems sin eliminar, que están en la misma base. */
+  readonly items?: number;
   /** Por qué no se pudo leer (dañada, de otra base, sin permiso, tomada): no corta `arcli datos` (decidido el 2/12). */
   readonly problem?: LocalDataErrorReason;
   readonly lastBackup?: LocalDataBackupView;
@@ -167,6 +171,7 @@ async function readStatus(port: LocalDataPort, request: LocalDataStatusRequest):
       records: description.problem === undefined ? description.records : null,
       setAside: description.setAside,
       ...(description.problem === undefined ? {} : { problem: description.problem }),
+      ...(description.items === undefined || description.problem !== undefined ? {} : { items: description.items }),
       ...(description.sizeBytes === undefined ? {} : { sizeBytes: description.sizeBytes }),
       ...(lastBackup === undefined ? {} : { lastBackup }),
     });

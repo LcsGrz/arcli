@@ -134,15 +134,15 @@ Hay varias combinaciones de flags que no podés usar juntas (entorno, modo de ej
 
 Usalos cuando necesitás controlar el entorno, la salida o el modo de inspección del resultado. Cada comando acepta solo los que usa:
 
-| Comando                                                                                                         | Flags globales que acepta                        |
-| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                                | `--testing`, `--produccion`, `--json`, `--bruto` |
-| `padron`, `fce-obligado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen` | `--testing`, `--produccion`, `--json`            |
-| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)                 | `--testing`, `--produccion`, `--json`            |
-| `pdf generar`, `email enviar`, `clientes ver`, `clientes agregar`, `clientes editar`                            | `--testing`, `--produccion`, `--json`            |
-| `certificado generar`, `certificado importar`                                                                   | `--testing`, `--produccion`, `--json`            |
-| `interactivo`                                                                                                   | `--testing`, `--produccion`                      |
-| `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `acceso-directo`            | `--json`                                         |
+| Comando                                                                                                                           | Flags globales que acepta                        |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                                                  | `--testing`, `--produccion`, `--json`, `--bruto` |
+| `padron`, `fce-obligado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen`                   | `--testing`, `--produccion`, `--json`            |
+| `comprobantes`, `comprobantes importar`, `libro-iva`, `datos`, `pendientes` (y sus subcomandos)                                   | `--testing`, `--produccion`, `--json`            |
+| `pdf generar`, `email enviar`, `clientes ver`, `clientes agregar`, `clientes editar`                                              | `--testing`, `--produccion`, `--json`            |
+| `certificado generar`, `certificado importar`                                                                                     | `--testing`, `--produccion`, `--json`            |
+| `interactivo`                                                                                                                     | `--testing`, `--produccion`                      |
+| `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `items` (y sus subcomandos), `acceso-directo` | `--json`                                         |
 
 ### Emisión en producción
 
@@ -1378,6 +1378,53 @@ arcli clientes eliminar acme --confirmar --json
 - Todos aceptan `--json`; `ver`, `agregar`, `editar` y `eliminar` traen siempre `avisos`. El formato está en [Entrada y salida](input-output.md#clientes-clientes).
 - Para facturarle a un cliente guardado: `--cliente <alias|documento>` en cualquier comprobante (ver [Cliente guardado](#cliente-guardado)). En el asistente es [Clientes](modo-interactivo.md#clientes).
 
+## Ítems
+
+Lo que se vende siempre, guardado en esta computadora con su precio, en la misma base que los clientes (`datos/<CUIT>/clientes.db`). No consulta ARCA. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`. Guía: [Ítems](items.md).
+
+| Comando                                                       | Descripción                                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `arcli items [texto]`                                         | La lista. El texto filtra por descripción, alias o código                            |
+| `arcli items ver <item>`                                      | La ficha                                                                             |
+| `arcli items agregar <descripcion> --precio <numero> [flags]` | Guarda un ítem y muestra la ficha                                                    |
+| `arcli items editar <item> [flags] [--sin-<dato>]`            | Cambia solo lo que se pasa                                                           |
+| `arcli items eliminar <item> [--confirmar]`                   | Pregunta y, si se confirma, vacía sus datos y deja de aparecer. Lo emitido no cambia |
+| `arcli items aumentar <porcentaje> [items...] [flags]`        | Muestra los precios de antes y los nuevos, pregunta y los guarda, todos o ninguno    |
+| `arcli items reducir <porcentaje> [items...] [flags]`         | Igual, para abajo                                                                    |
+
+`<item>` es su alias, su descripción entera o su id, sin importar tildes ni mayúsculas. Si no está, `ITEM_NOT_FOUND`, con hasta 3 parecidos en la sugerencia. Una descripción que tienen varios es `INPUT_VALIDATION_ERROR`, con cada uno en `detalles.items`.
+
+| Flag                          | En                                | Descripción                                                                                                                               |
+| ----------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `--precio <numero>`           | `agregar`, `editar`               | El precio final, con IVA incluido: `15000`, `"15.000"` o `"1.500,50"`. De 0 en adelante, con hasta 2 decimales. Al agregar es obligatorio |
+| `--descripcion <texto>`       | `editar`                          | Cómo sale en el comprobante (en `agregar` es el argumento)                                                                                |
+| `--alias <texto>`             | `agregar`, `editar`               | Un nombre corto, único. No puede ser solo números                                                                                         |
+| `--unidad <texto>`            | `agregar`, `editar`               | Por qué unidad es el precio (`kg`, `hora`); sin indicar, `unidad`                                                                         |
+| `--moneda <codigo>`           | `agregar`, `editar`               | La moneda del precio, código ISO o de ARCA; sin indicar, pesos. Cambiarla no convierte el precio                                          |
+| `--codigo <texto>`            | `agregar`, `editar`               | El código del producto                                                                                                                    |
+| `--sin-alias`, `--sin-codigo` | `editar`                          | Vacían ese dato                                                                                                                           |
+| `--moneda <codigo>`           | `aumentar`, `reducir`             | Sin nombrar ítems, los de esta moneda; sin indicar, pesos. Con ítems nombrados no va                                                      |
+| `--redondear <numero>`        | `aumentar`, `reducir`             | Al múltiplo más cercano de ese número; la mitad, para arriba. Sin indicar, al centavo                                                     |
+| `--confirmar`                 | `eliminar`, `aumentar`, `reducir` | Sin preguntar. Sin terminal o con `--json`, hace falta                                                                                    |
+
+```bash
+arcli items agregar "Remera lisa" --precio 15000 --alias remera
+arcli items agregar "Yerba suelta" --precio "4.500,50" --unidad kg --codigo YER-1
+arcli items agregar "Hora de consultoría" --precio 60 --moneda USD --unidad hora --alias consultoria
+arcli items ver remera --json
+arcli items editar remera --precio 16500 --sin-codigo
+arcli items aumentar "8,3" --redondear 100
+arcli items reducir 5 remera "Yerba suelta" --confirmar --json
+arcli items eliminar remera --confirmar
+```
+
+- **El porcentaje** es mayor a 0, con hasta 2 decimales; para reducir, menor a 100. Si un precio mayor a 0 quedaría en 0, o si no cambiaría ninguno, es `INPUT_VALIDATION_ERROR` y no se guarda nada.
+- **Sin nombrar ítems** cambian los de una moneda; cuántos quedan igual por ser de otra se dice debajo de la tabla (en `--json`, en `avisos`).
+- **Sin confirmar** (sin terminal, con `--json` o contestando que no), `aumentar` y `reducir` dan `ITEM_PRICES_CONFIRMATION` y `eliminar`, `ITEM_DELETE_CONFIRMATION`. No tocan nada.
+- **Si otro ARCLI** cambió o eliminó uno de los ítems después de mostrar la tabla, `ITEM_CHANGED` y no se guarda ninguno.
+- Un alias que ya tiene otro ítem es `ITEM_ALREADY_EXISTS`; una base dañada, tomada o de solo lectura, `LOCAL_DATA_ERROR`, como en [Clientes](#clientes).
+- Todos aceptan `--json`. El formato está en [Entrada y salida](input-output.md#ítems-items).
+
 ## Email
 
 Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido. Al emitir se mandan con [`--email`](#pdf). La guía, con los pasos de Gmail: [Email](email.md).
@@ -1419,9 +1466,9 @@ arcli datos restaurar ultima
 arcli datos restaurar comprobantes-2026-11-26-120000.db --testing --reemplazar
 ```
 
-- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`). `arcli datos` muestra las tres y, donde haya, la de comprobantes recibidos (`recibidos.db`) y la de [comprobantes pendientes](#comprobantes-pendientes) (`pendientes.db`), una por entorno. La de pendientes no tiene copias. `--testing` o `--produccion` deja solo las de ese entorno (clientes sale siempre). Mirar no crea nada.
+- **Las bases:** comprobantes, una por entorno (`datos/<CUIT>/<entorno>/comprobantes.db`), y clientes, una para los dos entornos (`datos/<CUIT>/clientes.db`), que tiene también los [ítems](#ítems). `arcli datos` muestra las tres y, donde haya, la de comprobantes recibidos (`recibidos.db`) y la de [comprobantes pendientes](#comprobantes-pendientes) (`pendientes.db`), una por entorno. La de pendientes no tiene copias. `--testing` o `--produccion` deja solo las de ese entorno (clientes sale siempre). Mirar no crea nada.
 - **Las copias:** una diaria (la primera vez que ARCLI guarda algo en el día) y otra antes de actualizar ARCLI; quedan las últimas 7 diarias y 2 de antes de actualizar. La diaria se apaga con `arcli config establecer copias no`.
-- `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes; con `--recibidos`, la de recibidos. Los dos juntos son `INPUT_VALIDATION_ERROR`. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y, debajo del panel, un aviso con cuál es y cómo volver a una copia.
+- `datos copias` y `datos restaurar` usan los comprobantes del entorno de `--testing`/`--produccion` o, sin flag, el de la config. Con `--clientes`, la base de clientes e ítems; con `--recibidos`, la de recibidos. Los dos juntos son `INPUT_VALIDATION_ERROR`. Una base que no se puede leer no corta `arcli datos`: sale con el motivo y, debajo del panel, un aviso con cuál es y cómo volver a una copia.
 - **Restaurar** es por el nombre de una copia de `datos copias` (no una ruta) o `ultima`, la más nueva. Sin flag, con un nombre `clientes-….db` o `recibidos-….db` la base sale del nombre; `ultima` es de comprobantes salvo con `--clientes` o `--recibidos`. Restaurar en testing no toca producción.
 - Antes de restaurar, en una terminal muestra la fecha de la copia, que la actual queda apartada, cuántos comprobantes se guardaron después de la copia (quedan solo en la apartada; se vuelven a traer con `arcli consultar`) y que hay que cerrar los otros ARCLI, y pregunta con "No" marcado: un Enter de más no restaura. Sin terminal o con `--json`, hace falta `--reemplazar`; si no, `LOCAL_DATA_RESTORE_CONFIRMATION` y no toca nada.
 - Una copia que no está da `LOCAL_DATA_ERROR` con `detalles.motivo: "no-existe"`; una dañada, de otra base o de un ARCLI más nuevo, `LOCAL_DATA_ERROR` con su motivo, sin tocar la base.

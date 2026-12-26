@@ -19,6 +19,7 @@ export {
 } from './backups';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { ClientBackupsOptions } from './backups';
+export type { ClientsDatabaseOptions } from './clients-database-access';
 export {
   describeClientDatabase,
   describePendingDatabase,
@@ -29,8 +30,7 @@ export {
 export type { DescribeVoucherDatabaseOptions } from './database-description';
 export { takeFileTurn } from './database-lock';
 export { openSqliteClientStore } from './sqlite-client-store';
-/** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-clients.ts. */
-export type { SqliteClientStoreOptions } from './sqlite-client-store';
+export { openSqliteItemStore } from './sqlite-item-store';
 export { openSqlitePendingStore } from './sqlite-pending-store';
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-records.ts. */
 export type { SqlitePendingStoreOptions } from './sqlite-pending-store';

@@ -405,7 +405,7 @@ export function createLocalDataHelp(): string {
     section(
       'Para qué sirve',
       compactList([
-        'Ver dónde guarda ARCLI tus comprobantes y clientes en esta computadora, cuánto ocupan y su última copia.',
+        'Ver dónde guarda ARCLI tus comprobantes, clientes e ítems en esta computadora, cuánto ocupan y su última copia.',
         'Volver a una copia si la base se dañó o se perdió algo: la actual queda apartada, no se borra.',
       ]),
     ),

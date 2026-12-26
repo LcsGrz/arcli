@@ -456,6 +456,18 @@ Los datos de `clientes agregar` y `editar` (`src/modules/clients/client-input.ts
 - **Cambiar y vaciar a la vez:** `--x` y `--sin-x` juntos en `editar` es error, para los datos y para los valores habituales (propia).
 - **Únicos:** otro cliente vigente con el mismo documento (solo el número: un CUIT y un CUIL iguales son la misma persona) o el mismo alias da `CLIENT_ALREADY_EXISTS`, antes de consultar el padrón. Uno del exterior que ya está (`findSameForeignClient`: el mismo país y el mismo ID impositivo o, si no lo tienen los dos, el mismo nombre, con el mismo CUIT del país y domicilio si los dos los tienen) también, con `detalles.campo` `documento`, después de resolver el país escrito por nombre (propia).
 
+### Ítems (`arcli items`)
+
+Los datos de `items agregar` y `editar` (`src/modules/items/item-rules.ts`) y los precios de `aumentar` y `reducir` (`item-prices.ts`). Son propias, salvo donde se aclara: un ítem guardado no va a ARCA. Cada error es `INPUT_VALIDATION_ERROR`.
+
+- **Descripción, precio, unidad y código:** las mismas reglas de un `--item` de A, B y C (`parseBillingItem`): nada con `|` y un precio de 0 en adelante, con hasta 2 decimales.
+- **Precio máximo:** 9.999.999.999.999,99, el importe más grande que recibe ARCA (WSFEv1, `ImpTotal`: 13 enteros y 2 decimales).
+- **Unidad:** cualquier texto, salvo seña, anticipo y bonificación (en ARCA, 97 y 99), que son de cada comprobante.
+- **Moneda:** un código de 3 caracteres, ISO o de ARCA; sin red no se cruza con la tabla de ARCA. Se guarda el de ARCA.
+- **Alias:** la regla del de un cliente (no puede ser solo números ni tener forma de id), y tampoco empezar con `@` ni llevar `|`. Uno que ya tiene otro ítem vigente es `ITEM_ALREADY_EXISTS`. La descripción se puede repetir.
+- **Porcentaje:** mayor a 0, con hasta 2 decimales; para reducir, menor a 100. `--redondear`, mayor a 0, con hasta 2 decimales.
+- **La cuenta** es decimal y da el múltiplo más cercano (la mitad, para arriba). Un precio mayor a 0 que quedaría en 0, o uno que pasa del máximo, corta sin cambiar ninguno.
+
 ### Constatación (`constatar`)
 
 `arcli constatar` pide antes de ir a ARCA todo lo que WSCDC exige y se puede saber sin consultarlo, también en los tipos que ARCLI no emite pero acepta por código (la T y los que nombra el manual). Las reglas salen del [manual de WSCDC v0.4](https://www.afip.gob.ar/ws/WSCDCV1/WSCDC-manual-desarrollador-v4.pdf) (del 1/12/2025): la tabla de `CmpReq` (§2.2.2) y las validaciones (§2.2.4). En el código llevan el comentario `WSCDC v0.4`. Con `--qr` valen las mismas: si al QR le falta algo que su tipo necesita, corta antes y sugiere constatar con los datos.

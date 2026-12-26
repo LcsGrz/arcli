@@ -30,14 +30,14 @@ interface FailureText {
   readonly suggestion?: string;
 }
 
-/** De qué base son, en minúscula: `comprobantes de testing`, `clientes`. */
+/** De qué base son, en minúscula: `comprobantes de testing`, `clientes e ítems` (clientes.db guarda los dos). */
 export function databaseNoun(database: AnyLocalDatabaseRef): string {
   return database.base === 'clientes'
-    ? 'clientes'
+    ? 'clientes e ítems'
     : `${database.base} de ${formatEnvironmentLabel(database.environment)}`;
 }
 
-/** La base que falló, con su nombre si se sabe cuál es: `la base de clientes`. */
+/** La base que falló, con su nombre si se sabe cuál es: `la base de clientes e ítems`. */
 function baseOf(database: AnyLocalDatabaseRef | undefined): string {
   return database === undefined ? 'la base' : `la base de ${databaseNoun(database)}`;
 }
@@ -45,7 +45,7 @@ function baseOf(database: AnyLocalDatabaseRef | undefined): string {
 /** De quién no es una base o una copia que no corresponde: clientes.db no tiene entorno. */
 function mismatchText(database: AnyLocalDatabaseRef | undefined): string {
   return database?.base === 'clientes'
-    ? 'es de otro CUIT o no es una base de clientes'
+    ? 'es de otro CUIT o no es una base de clientes e ítems'
     : `es de otro CUIT, de otro entorno o no es una base de ${database?.base ?? 'comprobantes'}`;
 }
 
