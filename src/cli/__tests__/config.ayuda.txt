@@ -6,6 +6,7 @@ emitir
 
 Opciones:
   --json                                         imprimir salida JSON
+  --emisor <alias|CUIT>                          con cuál de tus CUIT trabajar en esta ejecución; sin él, el que está en uso
   --ayuda                                        mostrar ayuda
 
 Comandos:

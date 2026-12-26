@@ -11,13 +11,15 @@
  */
 import { dataDirectory } from '../../src/cli/data-directory';
 import { parseCuit } from '../../src/lib/identity/cuit';
-import { openConfigFileStore } from '../../src/services/files/conf-config-store';
+import { IssuerConfigStore } from '../../src/modules/config/issuer-config-store';
+import { openConfigFiles } from '../../src/services/files/config-files';
 import { seedExampleData } from '../../src/testing/example-data';
 import { localDataPathsFor } from '../../src/testing/local-data-seed';
 
 const directory = dataDirectory();
-// Solo se lee el config.json: abrir la config con ConfigService completa los defaults y lo escribiría.
-const saved = openConfigFileStore(directory).read().cuit;
+// Con varios CUIT, el de ARCLI_EMISOR o el que está en uso. Solo se lee: abrir la config con ConfigService completa los defaults y lo escribiría.
+const requested = process.env.ARCLI_EMISOR?.trim() || undefined;
+const saved = new IssuerConfigStore(openConfigFiles(directory), { requested }).read().cuit;
 const cuit = typeof saved === 'string' ? parseCuit(saved) : undefined;
 
 if (!cuit?.ok) {

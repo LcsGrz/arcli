@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ZodError } from 'zod';
 
-import { ConfigurationError, InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
+import { InputIssuesError, InputValidationError } from '../../lib/errors/app-error';
 import { withFilePath } from '../../lib/files/file-error';
 import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
@@ -46,6 +46,7 @@ import {
 import { findDeprecatedConfigKey } from './config-keys';
 import {
   describePending,
+  invalidConfigFileError,
   invalidSavedCbuError,
   invalidSavedConfigError,
   isSameOrInside,
@@ -147,14 +148,6 @@ export function resolveConfigLocation({ cwd }: { readonly cwd: string }): {
   return { configPath, ticketPath: defaultTicketPathFor(configPath) };
 }
 
-function invalidConfigFileError(path: string): ConfigurationError {
-  return new ConfigurationError(
-    'El archivo de configuración tiene JSON inválido y no se puede leer.',
-    { path },
-    'Corregilo a mano, o renombralo (por ejemplo, a config.json.bak) y volvé a cargar los datos con `arcli config establecer` o desde "Configuración" en `arcli`. ARCLI no lo borra ni lo pisa.',
-  );
-}
-
 /** El cambio guardado: la config como quedó, sus avisos y las cuentas que sacó (`PlannedChangeNotes`). */
 export interface ConfigChange extends PlannedChangeNotes {
   /** Con `pending`, sin las claves rotas: las que tienen default lo traen y no es lo guardado. */
@@ -223,16 +216,17 @@ export class ConfigService {
         // Con otra clave rota, la sugerencia del CBU sola no alcanza.
         throw invalidSavedCbuError(
           cbuResult.reason,
-          error instanceof ZodError && error.issues.length > 1 ? suggestConfigFix(error, this.store.path) : undefined,
+          error instanceof ZodError && error.issues.length > 1 ? suggestConfigFix(error, this.getPath()) : undefined,
         );
       }
 
-      throw error instanceof ZodError ? invalidSavedConfigError(error, error, this.store.path) : error;
+      throw error instanceof ZodError ? invalidSavedConfigError(error, error, this.getPath()) : error;
     }
   }
 
+  /** El archivo de la config; con varios CUIT, el del elegido. */
   public getPath(): string {
-    return this.store.path;
+    return this.store.issuerPath ?? this.store.path;
   }
 
   public getDefaultTicketPath(): string {
@@ -258,9 +252,9 @@ export class ConfigService {
     return join(dirname(this.store.path), 'certificados');
   }
 
-  /** Donde `arcli email configurar` guarda la contraseña del email, junto a config.json. */
+  /** Donde `arcli email configurar` guarda la contraseña del email, junto a la config de ese CUIT. */
   public getEmailPasswordPath(): string {
-    return join(dirname(this.store.path), 'email.clave');
+    return join(dirname(this.getPath()), 'email.clave');
   }
 
   public resolvePaths(config: ArcliConfig): {
@@ -327,7 +321,7 @@ export class ConfigService {
     const nombre = options.nombre === undefined ? undefined : requireBankAccountName(options.nombre);
 
     return this.saveIfNotWorse(
-      planBankAccounts(this.store.path, (saved) =>
+      planBankAccounts(this.getPath(), (saved) =>
         addBankAccount(saved, { alias, cbu, nombre, predeterminada: options.predeterminada }),
       ),
     );
@@ -340,7 +334,7 @@ export class ConfigService {
         ? undefined
         : String(withConfigHelp(() => parseConfigValue('aliasCbu', rawAlias, this.files, 'cuenta')));
 
-    return this.saveIfNotWorse(planBankAccounts(this.store.path, (saved) => changeBankAccountAlias(saved, ref, alias)));
+    return this.saveIfNotWorse(planBankAccounts(this.getPath(), (saved) => changeBankAccountAlias(saved, ref, alias)));
   }
 
   private planSet(rawKey: string, rawValue: string, alias?: string): PlannedChange {
@@ -358,14 +352,14 @@ export class ConfigService {
     const parsedValue = withConfigHelp(() => parseConfigValue(canonicalKey, rawValue, this.files, key));
 
     if (key === 'cbu') {
-      return planBankAccounts(this.store.path, (saved) => saveDefaultCbu(saved, String(parsedValue)), [
+      return planBankAccounts(this.getPath(), (saved) => saveDefaultCbu(saved, String(parsedValue)), [
         'cbu',
         'cuentas',
       ]);
     }
 
     if (key === 'aliasCbu') {
-      return planDefaultCbuAlias(this.store.path, String(parsedValue));
+      return planDefaultCbuAlias(this.getPath(), String(parsedValue));
     }
 
     // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
@@ -395,12 +389,12 @@ export class ConfigService {
         throw aliasWithNameError(rawValue);
       }
 
-      return planBankAccounts(this.store.path, (saved) => chooseDefaultBankAccount(saved, rawValue));
+      return planBankAccounts(this.getPath(), (saved) => chooseDefaultBankAccount(saved, rawValue));
     }
 
     const { alias, cbu } = this.parseAccount(rawValue, rawAlias);
 
-    return planBankAccounts(this.store.path, (saved) => saveBankAccount(saved, cbu, alias));
+    return planBankAccounts(this.getPath(), (saved) => saveBankAccount(saved, cbu, alias));
   }
 
   /** El CBU y su alias, validados como los de `establecer cuenta`. */
@@ -424,15 +418,15 @@ export class ConfigService {
     }
 
     if (key === 'cuenta') {
-      return planBankAccounts(this.store.path, (saved) => removeBankAccount(saved, account));
+      return planBankAccounts(this.getPath(), (saved) => removeBankAccount(saved, account));
     }
 
     if (key === 'cbu') {
-      return planBankAccounts(this.store.path, removeDefaultBankAccount);
+      return planBankAccounts(this.getPath(), removeDefaultBankAccount);
     }
 
     if (key === 'aliasCbu') {
-      return planDefaultCbuAlias(this.store.path, undefined);
+      return planDefaultCbuAlias(this.getPath(), undefined);
     }
 
     const storedKey = storedKeyOf(key);
@@ -509,7 +503,7 @@ export class ConfigService {
 
       result = {
         config: parseZodInput(arcliConfigSchema, draft),
-        pending: describePending(error, this.store.path),
+        pending: describePending(error, this.getPath()),
         ...warnings,
       };
 
@@ -539,7 +533,7 @@ export class ConfigService {
         throw error;
       }
 
-      throw invalidSavedConfigError(error, parseConfigProblems(saved) ?? error, this.store.path);
+      throw invalidSavedConfigError(error, parseConfigProblems(saved) ?? error, this.getPath());
     }
   }
 

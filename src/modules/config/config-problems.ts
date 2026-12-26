@@ -1,6 +1,6 @@
 import { ZodError } from 'zod';
 
-import { InputIssuesError } from '../../lib/errors/app-error';
+import { ConfigurationError, InputIssuesError } from '../../lib/errors/app-error';
 import { parseZodInput } from '../../lib/json/zod-issues';
 import { upperFirst } from '../../lib/text/title-case';
 
@@ -19,6 +19,18 @@ export function invalidSavedCbuError(reason: string, suggestion?: string): Input
     [{ label: 'CBU', mensaje: `${upperFirst(reason)}.`, ruta: ['cbu'] }],
     suggestion ??
       'Cambialo por el correcto con `arcli config establecer cuenta <CBU> [ALIAS]` (sin el alias, se borra el guardado); copialo desde el home banking o la constancia del banco.',
+  );
+}
+
+/** Un config.json que no es JSON. `suggestion`: la de siempre no sirve con varios CUIT (`issuer-config-store.ts`). */
+export function invalidConfigFileError(
+  path: string,
+  suggestion = 'Corregilo a mano, o renombralo (por ejemplo, a config.json.bak) y volvé a cargar los datos con `arcli config establecer` o desde "Configuración" en `arcli`. ARCLI no lo borra ni lo pisa.',
+): ConfigurationError {
+  return new ConfigurationError(
+    'El archivo de configuración tiene JSON inválido y no se puede leer.',
+    { path },
+    suggestion,
   );
 }
 

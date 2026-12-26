@@ -1082,6 +1082,10 @@ arcli config eliminar cuenta [nombre|CBU]
 
 - `ARCLI_CONFIG_DIR=<carpeta>` usa otra carpeta de config, con sus certificados y lo guardado: sirve para otro CUIT o para
   probar.
+- Con varios CUIT en la misma instalación, `--emisor <alias|CUIT>` o `ARCLI_EMISOR` eligen con cuál trabajar en esa
+  ejecución; sin ninguno, el que está en uso. Uno que no está es `INPUT_VALIDATION_ERROR`. `--cuit` es siempre el del
+  receptor y, en `constatar`, `--emisor` es quien emitió el comprobante: ahí el propio va antes del comando
+  (`arcli --emisor estudio constatar …`). Todavía no hay un comando para sumar un CUIT.
 - A menos de 30 días de vencer un certificado, cada comando que va a ARCA avisa en stderr y la facturación lo suma a `avisos`.
 - Lo guardado está en `datos/<CUIT>/`, en la carpeta de la config.
 

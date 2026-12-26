@@ -3,6 +3,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { MCP_GUIDE_URL } from '../../lib/links';
 import { runNodeScript } from '../../services/process/run-node-script';
 import { noticePanel, writeTerminalError } from '../../ui';
+import { issuerEnvironment } from '../config-service';
 import { forwardDebug, withDebugFlag } from '../debug';
 import { createMcpServer } from '../mcp/mcp-server';
 
@@ -15,8 +16,13 @@ const CLOSING_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
  */
 export function serveMcp(): void {
   const script = process.argv[1] ?? '';
+
+  issuerEnvironment();
+
   const connection = serveStdio(() =>
-    createMcpServer(async (args, signal) => forwardDebug(await runNodeScript(script, withDebugFlag(args), signal))),
+    createMcpServer(async (args, signal) =>
+      forwardDebug(await runNodeScript(script, withDebugFlag(args), signal, issuerEnvironment())),
+    ),
   );
 
   // Cerrar corta los comandos en curso; el proceso termina solo cuando ya no queda ninguno.

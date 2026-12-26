@@ -3,6 +3,7 @@ import type { Command } from 'commander';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { resolveEnvironment } from '../../modules/config/arca-profile';
 import { type ArcliConfig, CONFIG_DEFAULTS } from '../../modules/config/config.schemas';
+import { UnknownIssuerError } from '../../modules/config/issuers';
 import { type MonotributoCategoryLetter, parseMonotributoLetter } from '../../modules/monotributo/monotributo';
 import {
   formatMonotributoCategoryAsText,
@@ -25,13 +26,18 @@ export interface MonotributoCommandOptions {
   readonly completa?: boolean;
 }
 
-/** La tabla no necesita config: si no se puede leer, se muestra igual, sin la categoria propia. */
+/**
+ * La tabla no necesita config: si no se puede leer, se muestra igual, sin la categoria propia. Un `--emisor` que no existe
+ * sí es un error.
+ */
 function readConfigIfAny(): ArcliConfig | undefined {
   try {
     return withConfigService((service) => {
       return service.getConfig();
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof UnknownIssuerError) throw error;
+
     return undefined;
   }
 }

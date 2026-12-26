@@ -63,6 +63,13 @@ export function readDevConfig(directory, read = readFileSync) {
   }
 }
 
+/** La config de cada CUIT, si la carpeta tiene varios: ahí van su entorno y sus credenciales, no en la raíz. */
+export function readDevIssuers(directory, config) {
+  return Array.isArray(config.emisores)
+    ? config.emisores.map(({ cuit }) => ({ config: readDevConfig(join(directory, 'datos', String(cuit))), cuit }))
+    : [];
+}
+
 function asksForProduction(args) {
   const [command, subcommand] = args;
   // `config eliminar cert.produccion` es justamente cómo se arregla la carpeta.
@@ -74,22 +81,32 @@ function asksForProduction(args) {
 /**
  * Por qué `bun run dev` no puede correr este comando, o `undefined` si puede. Frena si el comando pide producción
  * (`--produccion`, `config establecer entorno produccion`, `cert.produccion`) o si la carpeta tiene el entorno en
- * producción o un certificado de producción; `config` y `storybook` pasan igual, para poder revisarla y arreglarla.
+ * producción o un certificado de producción, para cualquiera de sus CUIT (`issuers`); `config` y `storybook` pasan
+ * igual, para poder revisarla y arreglarla.
  */
-export function productionBlock({ args, config }) {
+export function productionBlock({ args, config, issuers = [] }) {
   if (asksForProduction(args)) {
     return 'bun run dev es solo testing: este comando usa producción.';
   }
 
   if (SAFE_COMMANDS.has(args[0])) return undefined;
 
+  // Con varios CUIT, lo de la raíz no se usa: ver docs/configuration.md#varios-cuit.
+  const configs = issuers.length > 0 ? issuers : [{ config }];
+
+  return configs.map(productionInConfig).find(Boolean);
+}
+
+function productionInConfig({ config, cuit }) {
+  const flag = cuit ? ` --emisor ${cuit}` : '';
+
   if (config.entornoPorDefecto === 'produccion') {
-    return 'bun run dev es solo testing y la carpeta de desarrollo tiene `entorno produccion`. Volvé a testing con `bun run dev config establecer entorno testing`.';
+    return `bun run dev es solo testing y la carpeta de desarrollo tiene \`entorno produccion\`. Volvé a testing con \`bun run dev config establecer entorno testing${flag}\`.`;
   }
 
   const credential = PRODUCTION_CREDENTIALS.find((path) => valueAt(config, path));
   if (credential) {
-    return `bun run dev es solo testing y la carpeta de desarrollo tiene \`${credential.join('.')}\`. Sacalo con \`bun run dev config eliminar ${credential.join('.')}\`.`;
+    return `bun run dev es solo testing y la carpeta de desarrollo tiene \`${credential.join('.')}\`. Sacalo con \`bun run dev config eliminar ${credential.join('.')}${flag}\`.`;
   }
 
   return undefined;
@@ -128,7 +145,8 @@ async function main() {
   if (mode === 'prod') {
     writeNotice(NOTICES.prod);
   } else {
-    const reason = productionBlock({ args, config: readDevConfig(directory) });
+    const config = readDevConfig(directory);
+    const reason = productionBlock({ args, config, issuers: readDevIssuers(directory, config) });
     if (reason) {
       writeNotice(NOTICES.blocked(reason, directory));
       process.exit(1);

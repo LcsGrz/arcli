@@ -13,6 +13,7 @@ import { normalizeHelpArgv } from './help-argv';
 import { wasAssistantOpened } from './interactive/output-guard';
 import { isInteractiveTerminal } from './interactive-terminal';
 import { finishCut } from './interruption';
+import { takeLeadingIssuer } from './issuer-option';
 import { createProgram } from './program';
 import { ReportedError } from './reported-error';
 import { applyConfiguredTheme } from './theme';
@@ -42,7 +43,7 @@ applyConfiguredTheme();
 const program = createProgram();
 // El autocompletado corre en cada Tab: recibe las palabras tal cual y no busca actualizaciones.
 const isCompletion = process.argv[2] === COMPLETE_COMMAND;
-const argv = isCompletion ? process.argv : normalizeHelpArgv(process.argv, isInteractiveTerminal());
+const argv = isCompletion ? process.argv : normalizeHelpArgv(takeLeadingIssuer(process.argv), isInteractiveTerminal());
 const useJson = process.argv.includes('--json');
 const commandName = argv.slice(2).find((arg) => !arg.startsWith('-'));
 // El modo interactivo muestra la actualizacion como primera opcion del menu, no al cerrar.

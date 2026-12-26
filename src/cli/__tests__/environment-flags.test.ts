@@ -1,11 +1,11 @@
 import type { Command } from 'commander';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { resolveActiveEnvironment } from '../../modules/interactive/config-fields';
-import { at } from '../../testing/indices';
 import { reportCliError } from '../error-output';
 import { createProgram } from '../program';
+
+import { commandVariants } from './required-arguments.fixture';
 
 /** Corre el CLI con `--json` e imprime el error como `index.ts`; devuelve el JSON de error, con el código de salida. */
 async function runJsonError(argv: string[]): Promise<Record<string, unknown>> {
@@ -38,27 +38,6 @@ async function runJsonError(argv: string[]): Promise<Record<string, unknown>> {
   }
 }
 
-/** Lo obligatorio de cada comando, para que el único problema sean los dos flags. */
-const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
-  'certificado importar': [fileURLToPath(import.meta.url)],
-  'clientes editar': ['acme'],
-  'clientes ver': ['acme'],
-  'comprobantes importar': [fileURLToPath(import.meta.url)],
-  // Los argumentos son opcionales (va `--qr` o los datos), pero sin ellos corta antes la validación.
-  constatar: ['fb', '3-1', '--emisor', '30709965812', '-f', '1/11/2026', '-m', '1', '--cae', '76463926585341'],
-  consultar: ['fc', '1'],
-  'datos restaurar': ['ultima'],
-  'email enviar': ['fc', '1', '--email', 'ana@ficticia.test'],
-  'fce obligado': ['20123456786'],
-  'fce-obligado': ['20123456786'],
-  padron: ['20123456786'],
-  // Sin tabla, lista las que hay: no usa el entorno (ver abajo).
-  parametros: ['comprobantes'],
-  'pendientes descartar': ['1a2b3c4d', '--confirmar'],
-  'pdf generar': ['fc', '1'],
-  ultimos: ['fc'],
-};
-
 /** Los comandos que declaran los dos flags, el del asistente incluido: los dos flags fallan antes de pedir la terminal. */
 function commandsWithBothFlags(): Array<[string, string[]]> {
   const found: Array<[string, string[]]> = [];
@@ -69,20 +48,11 @@ function commandsWithBothFlags(): Array<[string, string[]]> {
       const flags = command.options.map(({ long }) => long);
 
       if (flags.includes('--testing') && flags.includes('--produccion')) {
-        const required = command.registeredArguments.filter((argument) => argument.required);
-        const letter = required.length === 1 && at(required, 0).name() === 'letra';
-        const letters = ['a', 'b', 'c', 'e'].filter(
-          (name) => name !== 'e' || /^(factura|nota-credito|nota-debito)$/.test(path),
-        );
-        const variants = letter ? letters.map((name) => [name]) : [REQUIRED_ARGUMENTS[path] ?? []];
+        const variants = commandVariants(command, path);
 
         for (const args of variants) {
-          if (args.length < required.length) {
-            throw new Error(`Faltan los argumentos de \`${path}\` en REQUIRED_ARGUMENTS.`);
-          }
-
           found.push([
-            letter ? `${path} ${args[0]}` : path,
+            variants.length > 1 ? `${path} ${args[0]}` : path,
             [...path.split(' '), ...args, '--testing', '--produccion'],
           ]);
         }

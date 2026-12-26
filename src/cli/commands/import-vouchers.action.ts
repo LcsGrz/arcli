@@ -22,6 +22,7 @@ import {
 import { OWNER_CHECK_TEXT, planImport, readImportFile } from '../import-vouchers-run';
 import { isPromptCancellation } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
+import { isIssuerOption } from '../issuer-option';
 import { writeLocalDataNoticesAfterJson } from '../local-records';
 import { queryWithSpinner } from '../spinner';
 import { waitingSpinner } from '../voucher-query';
@@ -55,6 +56,7 @@ function rejectListingFlags(command: Command): void {
   const ignored = parent?.options.find(
     (option) =>
       parent.getOptionValueSource(option.attributeName()) === 'cli' &&
+      !isIssuerOption(option) &&
       !command.options.some(({ long }) => long === option.long),
   );
 

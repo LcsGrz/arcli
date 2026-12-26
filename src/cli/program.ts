@@ -35,6 +35,7 @@ import { registerDebugOption } from './debug';
 import { registerGlobalOptions } from './global-options';
 import { configureSpanishHelp, createProgramHeader, createProgramHelp } from './help';
 import { warnAboutIgnoredGlobalOptions } from './ignored-global-options';
+import { registerIssuerOption, selectIssuerBeforeCommand } from './issuer-option';
 import { enableJsonHelp } from './json-help';
 import { rejectConflictingAliases } from './option-aliases';
 import { CLI_VERSION } from './version';
@@ -57,6 +58,7 @@ export function createProgram(): Command {
   matchVersionByLongFlagOnly(program);
   configureSpanishHelp(program);
   registerGlobalOptions(program);
+  selectIssuerBeforeCommand(program);
   registerDebugOption(program);
   warnAboutIgnoredGlobalOptions(program);
   rejectConflictingAliases(program);
@@ -88,6 +90,7 @@ export function createProgram(): Command {
   registerVoucherCheckCommand(program);
   registerStorybookCommand(program);
   registerThemesCommand(program);
+  registerIssuerOption(program);
   configureCommandExits(program);
   enableJsonHelp(program);
 

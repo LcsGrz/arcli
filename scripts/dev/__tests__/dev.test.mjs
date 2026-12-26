@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { writeNotice } from '../aviso.mjs';
-import { NOTICES, productionBlock, readDevConfig, resolveDevEnvironment } from '../dev.mjs';
+import { NOTICES, productionBlock, readDevConfig, readDevIssuers, resolveDevEnvironment } from '../dev.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../dev.mjs', import.meta.url));
 const devDirectory = () => '/sistema/arcli-dev';
@@ -98,6 +98,52 @@ describe('productionBlock', () => {
     expect(productionBlock({ args: ['config', 'revisar'], config })).toBeUndefined();
     expect(productionBlock({ args: ['config', 'establecer', 'entorno', 'testing'], config })).toBeUndefined();
     expect(productionBlock({ args: ['storybook'], config })).toBeUndefined();
+  });
+});
+
+describe('con varios CUIT', () => {
+  const ANA = '20111111112';
+  const ESTUDIO = '30709965812';
+  let directory = '';
+
+  afterEach(() => rmSync(directory, { force: true, recursive: true }));
+
+  /** Una carpeta ya separada: lo de cada CUIT no está en el config.json de la raíz. */
+  function separated(byIssuer) {
+    directory = mkdtempSync(join(tmpdir(), 'arcli-dev-emisores-'));
+    const emisores = Object.keys(byIssuer).map((cuit) => ({ cuit }));
+    writeFileSync(join(directory, 'config.json'), JSON.stringify({ emisorEnUso: ANA, emisores }));
+
+    for (const [cuit, config] of Object.entries(byIssuer)) {
+      mkdirSync(join(directory, 'datos', cuit), { recursive: true });
+      if (config) writeFileSync(join(directory, 'datos', cuit, 'config.json'), JSON.stringify(config));
+    }
+
+    const config = readDevConfig(directory);
+
+    return { config, issuers: readDevIssuers(directory, config) };
+  }
+
+  it('con todos en testing, corre', () => {
+    const folder = separated({ [ANA]: { cuit: ANA, entornoPorDefecto: 'testing' }, [ESTUDIO]: undefined });
+
+    expect(productionBlock({ args: ['fc', '1'], ...folder })).toBeUndefined();
+  });
+
+  it.each([ANA, ESTUDIO])('si %s tiene producción, frena y dice con qué CUIT arreglarlo', (cuit) => {
+    const testing = { [ANA]: {}, [ESTUDIO]: {} };
+    const inProduction = separated({ ...testing, [cuit]: { entornoPorDefecto: 'produccion' } });
+
+    expect(productionBlock({ args: ['fc', '1'], ...inProduction })).toContain(
+      `\`bun run dev config establecer entorno testing --emisor ${cuit}\``,
+    );
+    rmSync(directory, { force: true, recursive: true });
+
+    const withKey = separated({ ...testing, [cuit]: { key: { produccion: '/c.key' } } });
+
+    expect(productionBlock({ args: ['fc', '1'], ...withKey })).toContain(
+      `\`bun run dev config eliminar key.produccion --emisor ${cuit}\``,
+    );
   });
 });
 
@@ -194,6 +240,27 @@ describe('el script', () => {
     expect(run(['dev', '--produccion'], undefined, { FORCE_COLOR: '1' }).stderr).toContain(
       '\u001B[31m\u001B[1mSOLO TESTING',
     );
+  });
+
+  it('con un CUIT en producción que no es el que está en uso, también frena', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'arcli-dev-emisores-'));
+    const issuer = join(folder, 'datos', '30709965812');
+
+    try {
+      mkdirSync(issuer, { recursive: true });
+      writeFileSync(join(issuer, 'config.json'), JSON.stringify({ cert: { produccion: '/c.crt' } }));
+      writeFileSync(
+        join(folder, 'config.json'),
+        JSON.stringify({ emisorEnUso: '20111111112', emisores: [{ cuit: '20111111112' }, { cuit: '30709965812' }] }),
+      );
+
+      const result = run(['dev', 'fc', '-m', '1000'], undefined, { ARCLI_CONFIG_DIR: folder });
+
+      expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 1, stdout: '' });
+      expect(result.stderr).toContain('--emisor 30709965812');
+    } finally {
+      rmSync(folder, { force: true, recursive: true });
+    }
   });
 
   it('sin modo, el uso sale en la caja de error', () => {

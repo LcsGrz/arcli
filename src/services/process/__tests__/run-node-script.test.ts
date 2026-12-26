@@ -36,6 +36,16 @@ describe('runNodeScript', () => {
     });
   });
 
+  it('suma las variables que recibe a las de este proceso', async () => {
+    vi.stubEnv('ARCLI_PRUEBA', 'de antes');
+
+    const print = script('console.log(process.env.ARCLI_PRUEBA, process.env.ARCLI_EMISOR);');
+    const { stdout } = await runNodeScript(print, [], new AbortController().signal, { ARCLI_EMISOR: '20111111112' });
+
+    vi.unstubAllEnvs();
+    expect(stdout).toBe('de antes 20111111112\n');
+  });
+
   it('al cortarlo, termina recién cuando el proceso ya no está', async () => {
     const abort = new AbortController();
     const running = runNodeScript(script('setInterval(() => {}, 1000);'), [], abort.signal);

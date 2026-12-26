@@ -34,6 +34,31 @@ En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `t
 
 `arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
 
+## Varios CUIT
+
+ARCLI puede tener la config de más de un CUIT en la misma instalación. Con uno solo no hay nada distinto: todo está en el `config.json`. Por ahora no hay un comando para sumar otro; hasta que esté, para trabajar con dos CUIT usá una carpeta para cada uno con [`ARCLI_CONFIG_DIR`](#variables-de-entorno).
+
+Con varios, la config se reparte:
+
+| Dónde                      | Qué guarda                                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.json`              | Lo tuyo, igual con cualquier CUIT: `tema`, `filasPorLista`, `json`, `bruto`, `copias` y `asistente.*`. También la lista (`emisores`) y cuál está en uso (`emisorEnUso`) |
+| `datos/<CUIT>/config.json` | Todo lo demás: `entorno`, `puntoVenta`, certificados, cuentas, `emisor.*`, lo que se usa al facturar, `emitir`, `exportacion.*`, `monotributo.tope`, `pdf*` y `email.*` |
+
+`arcli config` las muestra juntas y `arcli config establecer` y `eliminar` guardan cada clave donde va. `arcli config ruta` da la del CUIT elegido. El `cuit` de cada una no se cambia ni se borra. La contraseña que guarda `arcli email configurar` también es de cada CUIT (`datos/<CUIT>/email.clave`).
+
+**Con cuál se trabaja**, en este orden:
+
+1. `--emisor <alias|CUIT>`, solo para esa ejecución
+2. la variable `ARCLI_EMISOR`
+3. el que está en uso
+
+Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen hasta el final con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso.
+
+**Al sumar el segundo**, ARCLI copia el `config.json` como estaba a `config.antes-de-varios-cuit.json`, al lado, y después lo separa. Es todo o nada: si se corta, queda el `config.json` de antes.
+
+**Si volvés a una versión anterior** con varios CUIT, esa versión no encuentra el CUIT ni los certificados: el `config.json` ya no los tiene. No se pierde nada de `datos/` ni de `certificados/`. Para seguir con el CUIT de antes, guardá aparte el `config.json` y poné en su lugar la copia `config.antes-de-varios-cuit.json`; para volver a la versión nueva, devolvé el que guardaste. Lo que la versión anterior guarde en el `config.json` no pasa a la config de ningún CUIT. Con una anterior a la 2.8.0, alcanza con abrirla para que se borre la lista de CUIT: guardá el `config.json` antes.
+
 ## Claves soportadas
 
 ### Cuenta
@@ -404,6 +429,7 @@ No son claves de config. Las de color, `FORCE_HYPERLINK` y `ARCLI_ASCII` cambian
 | `ARCLI_DEBUG=1`      | Lo mismo que `--debug` en cada comando: cuenta en stderr qué hace ARCLI, sin datos privados. Ver [`--debug`](cli-reference.md#--debug)                                                                                                                                |
 | `FORCE_HYPERLINK=0`  | Apaga los links clickeables en las rutas (con `1` los fuerza). Por defecto se usan en terminales que los soportan, como VS Code, iTerm2, Warp o Windows Terminal                                                                                                      |
 | `ARCLI_CONFIG_DIR`   | Usa otra carpeta de config, con su `config.json`, tickets, certificados y datos locales. Sirve para tener una config aparte (otro CUIT, pruebas) sin tocar la de siempre. `arcli config ruta` muestra la que se está usando                                           |
+| `ARCLI_EMISOR`       | Con cuál de tus CUIT trabajar (alias o CUIT), si tenés [varios](#varios-cuit). `--emisor` le gana. Vacía, es como si no estuviera                                                                                                                                     |
 | `NO_UPDATE_NOTIFIER` | Desactiva el aviso de nueva versión, también en el modo interactivo. Tampoco aparece con `CI`, con `--json` ni si stderr no es una terminal                                                                                                                           |
 
 ## Qué conviene guardar

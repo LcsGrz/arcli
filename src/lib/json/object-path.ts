@@ -16,14 +16,21 @@ export function setAtPath(target: Record<string, unknown>, path: string, value: 
   node[last] = value;
 }
 
+/** Lo que hay en una ruta con puntos, o `undefined`. */
+export function getAtPath(source: Record<string, unknown>, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>(
+      (node, key) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined),
+      source,
+    );
+}
+
 /** Borra lo que hay en una ruta con puntos; si no está, no hace nada. */
 export function deleteAtPath(target: Record<string, unknown>, path: string): void {
   const keys = path.split('.');
   const last = keys.pop() as string;
-  const parent = keys.reduce<unknown>(
-    (node, key) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined),
-    target,
-  );
+  const parent = keys.length === 0 ? target : getAtPath(target, keys.join('.'));
 
   if (parent && typeof parent === 'object') {
     delete (parent as Record<string, unknown>)[last];

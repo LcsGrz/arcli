@@ -1,11 +1,23 @@
 import type { Command } from 'commander';
 
 import type { ArcliConfig } from '../modules/config/config.schemas';
+import { configFilePath } from '../modules/config/config-store';
+import { UnknownIssuerError } from '../modules/config/issuers';
+import { readJsonFile } from '../services/files/read-json-file';
 
 import { withConfigService } from './config-service';
+import { dataDirectory } from './data-directory';
 import { getGlobalOptions } from './global-options';
 
 type OutputConfig = Pick<ArcliConfig, 'output'>;
+
+/** Con un `--emisor` que no existe, `json` se puede leer igual: no es de ningún CUIT. */
+function savedJsonDefault(): boolean {
+  return (
+    readJsonFile<{ output?: { jsonPorDefecto?: unknown } }>(configFilePath(dataDirectory())).output?.jsonPorDefecto ===
+    true
+  );
+}
 
 /** `json` de la config. Si la config no se puede leer, texto: el error de la config ya sale por su lado. */
 export function readJsonDefault(): boolean {
@@ -13,8 +25,8 @@ export function readJsonDefault(): boolean {
     return withConfigService((service) => {
       return service.getConfig().output.jsonPorDefecto;
     });
-  } catch {
-    return false;
+  } catch (error) {
+    return error instanceof UnknownIssuerError && savedJsonDefault();
   }
 }
 

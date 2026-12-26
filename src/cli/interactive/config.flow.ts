@@ -32,6 +32,7 @@ import { CONFIG_SECTIONS } from '../../modules/config/config.sections';
 import type { ConfigService } from '../../modules/config/config.service';
 import { buildConfigDoctorReport } from '../../modules/config/config-doctor';
 import type { ConfigPublicKey } from '../../modules/config/config-key-table';
+import { configFilePath } from '../../modules/config/config-store';
 import { formatDesktopShortcutAsText } from '../../modules/desktop-shortcut/desktop-shortcut.presenter';
 import { createDesktopShortcut, currentDesktopShortcutEnvironment } from '../../modules/desktop-shortcut/installer';
 import {
@@ -57,6 +58,7 @@ import {
 import { buildRuntimeChecks } from '../commands/config.action';
 import { oldPdfPluginPath, withConfigService } from '../config-service';
 import { confirmChange } from '../confirm-below';
+import { dataDirectory } from '../data-directory';
 import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
@@ -545,7 +547,7 @@ type ConfigOption =
 
 /** Un error aca (por ejemplo, si no hay escritorio) lo muestra el menu de Configuracion, que sigue. */
 function runDesktopShortcut(): void {
-  const environment = withInitializedConfig((service) => currentDesktopShortcutEnvironment(service.getPath()));
+  const environment = withInitializedConfig(() => currentDesktopShortcutEnvironment(configFilePath(dataDirectory())));
 
   writeTerminalOutput(formatDesktopShortcutAsText(createDesktopShortcut(undefined, environment)));
 }

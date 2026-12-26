@@ -17,6 +17,32 @@ afterEach(() => {
 });
 
 describe('FileMonotributoStore', () => {
+  it('guarda la categoría de cada CUIT, sin perder la que ya estaba; con uno solo, el archivo es el de siempre', () => {
+    const file = join(dir, 'monotributo.json');
+    const ana = { consultadaEl: '20261118', cuit: '20333333334', entorno: 'testing', letra: 'E' };
+
+    writeFileSync(file, JSON.stringify({ tuCategoria: ana }));
+
+    const store = new FileMonotributoStore(dir);
+    const save = (cuit: string, letter: 'A' | 'F') =>
+      store.saveOwnCategory({ consultedOn: '20261226', cuit, environment: 'testing', letter });
+
+    save('20333333334', 'F');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      tuCategoria: { ...ana, consultadaEl: '20261226', letra: 'F' },
+    });
+
+    save('30709965812', 'A');
+    expect(store.readOwnCategory('20333333334')?.letter).toBe('F');
+    expect(store.readOwnCategory('30709965812')?.letter).toBe('A');
+    expect(store.readOwnCategory('20111111112')).toBeUndefined();
+
+    save('20333333334', 'A');
+    expect(store.readOwnCategory()?.cuit).toBe('20333333334');
+    expect(store.readOwnCategory('30709965812')?.letter).toBe('A');
+    expect((JSON.parse(readFileSync(file, 'utf8')) as { otrasCategorias: unknown[] }).otrasCategorias).toHaveLength(1);
+  });
+
   it('guarda y lee la tabla, la categoría propia y el primer intento', () => {
     const store = new FileMonotributoStore(dir);
 

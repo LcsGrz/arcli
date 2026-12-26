@@ -7,7 +7,9 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import { clientCount, voucherCount } from '../../cli/__tests__/local-data-seed.fixture';
 import { clientCountryName } from '../../modules/clients/client-country';
+import { addIssuer } from '../../modules/config/add-issuer';
 import { openSqliteClientStore, openSqliteVoucherRecordStore } from '../../services/data';
+import { openConfigFiles } from '../../services/files/config-files';
 import { localDataPathsFor, movableClock, SEED_VERSION } from '../local-data-seed';
 
 /**
@@ -176,6 +178,17 @@ describe('bun run datos:ejemplo', () => {
       'comprobantes-2026-11-28-120000.db',
     ]);
     expect(existsSync(join(paths.cuitFolder, 'produccion'))).toBe(false);
+  }, 30_000);
+
+  it('con varios CUIT, siembra para el que está en uso', () => {
+    const folder = dataFolder({ cuit: CUIT });
+
+    addIssuer(openConfigFiles(folder), { cuit: '30709965812' });
+
+    const result = seed(folder);
+
+    expect({ code: result.code, stderr: result.stderr }).toEqual({ code: 0, stderr: '' });
+    expect(result.stdout).toContain(`Datos de ejemplo para el CUIT ${CUIT} `);
   }, 30_000);
 
   it('deja copias de comprobantes y de clientes que `arcli datos copias` lista, cada una con menos que la siguiente', () => {
