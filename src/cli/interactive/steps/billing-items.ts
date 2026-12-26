@@ -4,23 +4,50 @@ import { discriminatesIva } from '../../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../../modules/catalog/voucher-names';
 import { amountInputText, parseAmountInput, parseExchangeRateInput } from '../../../modules/interactive/amount-input';
 import {
+  BILLING_UNIT_CHOICES,
   billingItemDescriptionProblem,
+  billingItemPriceLabel,
   billingItemPriceProblem,
   billingItemQuantityProblem,
   billingItemsProblem,
+  billingItemUnitProblem,
   describeBillingItem,
 } from '../../../modules/interactive/billing-items';
 import { FIRST_EXPORT_ITEM_DEFAULTS } from '../../../modules/interactive/export-items';
 import { amountQuestion } from '../../../modules/interactive/steps/amount';
+import { BACK, type Back } from '../../../modules/interactive/wizard';
 import { sumItems } from '../../../modules/vouchers/voucher-item';
+import { chooseOrTypeStep } from '../prompts';
 
-import { askDescription, askTextPart, type ItemsKit } from './items-editor';
+import { askDescription, askTextPart, type ItemPartQuestion, type ItemsKit } from './items-editor';
 
 export const billingItemsSum = (items: readonly BillingItem[]): number => sumItems(items).toNumber();
 
+/** La unidad escrita o la del ítem que se modifica: en A, B y C es un texto. */
+const unitTyped = (unit: number | string | undefined): string | undefined =>
+  unit === undefined ? undefined : String(unit);
+
+/** Una de las comunes u otra escrita. Enter deja la que tenía el ítem o "unidad". */
+async function askUnit({ typed }: ItemPartQuestion): Promise<Back | true> {
+  const unit = await chooseOrTypeStep<string>('Unidad:', BILLING_UNIT_CHOICES, {
+    help: 'Elegí una o escribí otra, por ejemplo "sesión".',
+    parse: (text) => text,
+    previous: unitTyped(typed.unit),
+    validate: billingItemUnitProblem(typed.description ?? ''),
+  });
+
+  if (unit === BACK) {
+    return BACK;
+  }
+
+  typed.unit = unit;
+
+  return true;
+}
+
 /**
- * Los ítems de A, B, C, FCE y recibos: descripción, cantidad y precio. La unidad y el código no se preguntan; los de un
- * ítem copiado o de un archivo se conservan. En la A y la B el precio va con IVA, como el monto.
+ * Los ítems de A, B, C, FCE y recibos: descripción, cantidad, unidad y precio. El código no se pregunta; el de un ítem
+ * copiado o de un archivo se conserva. En la A y la B el precio va con IVA, como el monto.
  */
 export function billingItemsKit({
   currency,
@@ -40,7 +67,7 @@ export function billingItemsKit({
         code: start?.code,
         description: typed.description ?? '',
         quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 0,
-        unit: start?.unit,
+        unit: unitTyped(typed.unit),
         unitPrice: parseAmountInput(typed.unitPrice ?? '') ?? 0,
       }),
     currency,
@@ -58,9 +85,12 @@ export function billingItemsKit({
           defaultValue: mode === 'first' ? String(FIRST_EXPORT_ITEM_DEFAULTS.quantity) : undefined,
           validate: billingItemQuantityProblem(typed.description ?? ''),
         }),
+      askUnit,
       ({ typed }) => {
-        // Con cantidad 1 el precio es el importe del renglón, como en la E.
-        const label = parseExchangeRateInput(typed.quantity ?? '') === 1 ? 'Importe' : 'Precio unitario';
+        const label = billingItemPriceLabel({
+          quantity: parseExchangeRateInput(typed.quantity ?? ''),
+          unit: unitTyped(typed.unit),
+        });
 
         return askTextPart(amountQuestion(`${label}${withIva}`, currency), 'unitPrice', typed, {
           validate: billingItemPriceProblem(typed.description ?? ''),
@@ -76,6 +106,7 @@ export function billingItemsKit({
     typedOf: (item) => ({
       description: item?.description,
       quantity: item ? amountInputText(item.quantity) : undefined,
+      unit: item?.unit,
       unitPrice: item ? amountInputText(item.unitPrice) : undefined,
     }),
     voucher: formatVoucherWithArticle(voucherKind),

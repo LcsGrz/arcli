@@ -71,8 +71,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
-  · kilogramos (busca tambien: 1)
-  > unidades (busca tambien: 7)
+  > unidades (busca tambien: 7 unidad unidades u)
+  · kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = kilogramos
 
 ? [texto] Precio unitario en USD:
@@ -80,8 +80,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: kilogramos
-  > kilogramos (busca tambien: 1)
-  · unidades (busca tambien: 7)
+  · unidades (busca tambien: 7 unidad unidades u)
+  > kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = ← Volver
 
 ? [texto] Cantidad:
@@ -91,8 +91,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: kilogramos
-  > kilogramos (busca tambien: 1)
-  · unidades (busca tambien: 7)
+  · unidades (busca tambien: 7 unidad unidades u)
+  > kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = kilogramos
 
 ? [texto] Precio unitario en USD:
@@ -113,8 +113,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: kilogramos
-  > kilogramos (busca tambien: 1)
-  · unidades (busca tambien: 7)
+  · unidades (busca tambien: 7 unidad unidades u)
+  > kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = ← Volver
 
 ? [texto] Cantidad:

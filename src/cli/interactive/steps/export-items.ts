@@ -1,6 +1,7 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { exportTextFieldError } from '../../../modules/catalog/export-texts';
 import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../../../modules/catalog/export-values';
+import { COMMON_UNITS, commonUnitKeywords, EXPORT_COMMON_UNIT_CODES } from '../../../modules/catalog/units';
 import { exportItemsTotalProblem, sumExportItems } from '../../../modules/export/export.items';
 import type { ExportItemInput, ExportUnit } from '../../../modules/export/export.types';
 import {
@@ -58,19 +59,30 @@ function validateItemDescription(value: string): string | true {
   return exportTextFieldError('description', value) ?? true;
 }
 
+/** El código de ARCA y, si es de una común, sus formas: "kg" encuentra "kilogramos" y "hora", "otras unidades". */
+const unitKeywords = (id: number): string =>
+  [String(id), ...COMMON_UNITS.filter(({ arcaCode }) => arcaCode === id).map(commonUnitKeywords)].join(' ');
+
 /**
- * Sin la 0, que va sin cantidad ni precio (1775) y ARCLI no acepta (`unsupportedUnitProblem`). La 97 (sena o anticipo)
- * y la 99 (bonificacion) si: cantidad x precio es el importe. Se busca por nombre o por codigo.
+ * Las comunes primero, en su orden; las demás, como las da ARCA. Sin la 0, que va sin cantidad ni precio (1775) y ARCLI
+ * no acepta (`unsupportedUnitProblem`). La 97 (sena o anticipo) y la 99 (bonificacion) si: cantidad x precio es el
+ * importe. Se busca por nombre, por codigo o por las formas de una comun.
  */
 function unitRows(units: readonly ExportUnit[]) {
-  return units
-    .filter((entry) => entry.id !== EXPORT_UNSUPPORTED_UNIT_CODE)
-    .map((entry) => ({ keywords: String(entry.id), label: entry.name, value: entry.id }));
+  const listed = units.filter((entry) => entry.id !== EXPORT_UNSUPPORTED_UNIT_CODE);
+  const common = EXPORT_COMMON_UNIT_CODES.flatMap((code) => listed.filter(({ id }) => id === code));
+  const rest = listed.filter(({ id }) => !EXPORT_COMMON_UNIT_CODES.includes(id));
+
+  return [...common, ...rest].map(({ id, name }) => ({ keywords: unitKeywords(id), label: name, value: id }));
 }
+
+/** El código ya elegido: en la E la unidad no es un texto. */
+const exportUnitTyped = (unit: number | string | undefined): number | undefined =>
+  typeof unit === 'number' ? unit : undefined;
 
 /** La unidad: de la tabla de ARCA o, sin ella, el código escrito. */
 async function askUnit({ typed }: ItemPartQuestion, rows: ReturnType<typeof unitRows>): Promise<Back | true> {
-  const marked = typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit;
+  const marked = exportUnitTyped(typed.unit) ?? FIRST_EXPORT_ITEM_DEFAULTS.unit;
   // Sin la tabla de ARCA (la devolvio vacia, solo con unidades que no se aceptan, o fallo: `tolerantTableLoader`), el
   // codigo escrito, arrancando en la que tenia el item o la de por defecto: Enter la deja. Va sin validar contra la
   // tabla; la vista previa avisa y, si no vale, ARCA lo rechaza al emitir (1790).
@@ -108,7 +120,7 @@ function exportItemsKit(
       ...(start?.code ? { code: start.code } : {}),
       description: (typed.description ?? '').trim(),
       quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 0,
-      unit: typed.unit ?? start?.unit ?? DEFAULT_EXPORT_UNIT_CODE,
+      unit: exportUnitTyped(typed.unit) ?? start?.unit ?? DEFAULT_EXPORT_UNIT_CODE,
       unitPrice: parseExportItemPriceInput(typed.unitPrice ?? '') ?? 0,
     }),
     currency,
@@ -137,7 +149,7 @@ function exportItemsKit(
           validate: validateExportItemPrice({
             description: typed.description ?? '',
             quantity: parseExchangeRateInput(typed.quantity ?? '') ?? 1,
-            unit: typed.unit ?? FIRST_EXPORT_ITEM_DEFAULTS.unit,
+            unit: exportUnitTyped(typed.unit) ?? FIRST_EXPORT_ITEM_DEFAULTS.unit,
           }),
         });
       },
@@ -153,7 +165,7 @@ function exportItemsKit(
     typedOf: (start) => ({
       description: start?.description,
       quantity: start ? amountInputText(start.quantity) : undefined,
-      unit: typeof start?.unit === 'number' ? start.unit : undefined,
+      unit: exportUnitTyped(start?.unit),
       unitPrice: start ? amountInputText(start.unitPrice) : undefined,
     }),
     voucher,
