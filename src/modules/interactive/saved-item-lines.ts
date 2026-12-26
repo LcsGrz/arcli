@@ -1,8 +1,9 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
+import { sameSearch } from '../../lib/text/search';
 import { isSameCurrency } from '../catalog/currency-codes';
 import { formatCurrencyLabel } from '../catalog/labels';
 import type { ItemInput } from '../items/item-actions';
-import { findItem } from '../items/item-rules';
+import { findItem, normalizeItem } from '../items/item-rules';
 import type { StoredItem } from '../items/item-store';
 import { hasOtherCurrencyPrice, voucherItemsOf } from '../items/saved-items';
 import type { VoucherItemInput } from '../vouchers/voucher-item';
@@ -80,6 +81,33 @@ export function itemInputOf(
     precio: formatArgentineAmountInput(unitPrice),
     unidad: unit,
   };
+}
+
+/**
+ * El ya guardado con la misma descripción y moneda que un renglón escrito, para no crear otro (dos iguales dejan
+ * `--item "@…"` sin saber cuál es). `same` dice si además coinciden precio, unidad y código.
+ */
+export function savedTwin(
+  stored: readonly StoredItem[],
+  { code, description, unitPrice }: VoucherItemInput,
+  { currency, unit }: { readonly currency: string; readonly unit: string },
+): { readonly item: StoredItem; readonly same: boolean } | undefined {
+  const typed = normalizeItem({
+    codigo: code,
+    descripcion: description,
+    moneda: currency,
+    precio: unitPrice,
+    unidad: unit,
+  });
+  const named = stored.filter(
+    ({ descripcion, moneda }) => sameSearch(descripcion, typed.descripcion) && isSameCurrency(moneda, typed.moneda),
+  );
+  const equal = named.find(
+    ({ codigo, precio, unidad }) => precio === typed.precio && unidad === typed.unidad && codigo === typed.codigo,
+  );
+  const item = equal ?? named[0];
+
+  return item && { item, same: equal !== undefined };
 }
 
 /**

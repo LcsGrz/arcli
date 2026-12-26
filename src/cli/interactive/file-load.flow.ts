@@ -219,12 +219,16 @@ async function loadFile(
 }
 
 /**
- * El JSON no lleva de qué ítem guardado salió cada renglón editado: se vuelve a poner, para anotar su último uso.
+ * El JSON no lleva de qué ítem guardado salió cada renglón: se vuelve a poner, para anotar su último uso. `links` son
+ * los renglones editados o, sin tocar los ítems, los del comprobante de antes; con el monto escrito, ninguno.
  */
-function withSavedLinks(item: BillingPreviewItem, edited: NonNullable<BillingCommandInput['items']>) {
-  const items = item.input.items?.map((line, position) => ({ ...line, savedItem: edited[position]?.savedItem }));
+function withSavedLinks(item: BillingPreviewItem, links: BillingCommandInput['items']) {
+  const items = item.input.items?.map((line, position) => ({
+    ...line,
+    savedItem: links?.[position]?.savedItem ?? line.savedItem,
+  }));
 
-  return { ...item, input: { ...item.input, items } };
+  return items ? { ...item, input: { ...item.input, items } } : item;
 }
 
 /**
@@ -235,9 +239,10 @@ function withSavedLinks(item: BillingPreviewItem, edited: NonNullable<BillingCom
 async function revalidate(
   session: InteractiveSession,
   file: LoadedFile,
-  index: number,
+  previous: BillingPreviewItem,
   patch: Partial<BillingCommandInput>,
 ): Promise<BillingPreviewItem | undefined> {
+  const { index } = previous;
   const source = { ...file.sources.get(index), ...toJsonKeys(patch) };
 
   try {
@@ -262,7 +267,7 @@ async function revalidate(
 
     file.sources.set(index, source);
 
-    return patch.items ? withSavedLinks(item, patch.items) : item;
+    return withSavedLinks(item, 'items' in patch ? patch.items : previous.input.items);
   } catch (error) {
     await showFileError(error, EDIT_REJECTED_NOTICE);
 
@@ -292,7 +297,7 @@ async function editBatchItem(
     marked = ids;
 
     const patch = await askEdits(edits, item.input, ids);
-    const edited = patch === BACK ? undefined : await revalidate(session, file, item.index, patch);
+    const edited = patch === BACK ? undefined : await revalidate(session, file, item, patch);
 
     if (edited) {
       return edited;
@@ -543,7 +548,7 @@ async function emitSingle(
     }
 
     const patch = await askEdits(edits, shown.input, result.edit);
-    const replaced = patch === BACK ? undefined : await revalidate(session, file, shown.index, patch);
+    const replaced = patch === BACK ? undefined : await revalidate(session, file, shown, patch);
 
     if (replaced) {
       item = replaced;

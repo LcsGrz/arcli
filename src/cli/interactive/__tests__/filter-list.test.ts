@@ -100,6 +100,21 @@ describe('una fila fija (`pinned`)', () => {
   it('con algo que coincide queda marcada esa, no la fija', async () => {
     expect((await run(['r', 'e', 'm', ENTER], { rows })).answer).toBe('remera');
   });
+
+  it('no se cuenta: sin otra coincidencia lo dice, con la fila fija a la vista', async () => {
+    const { answer, screen } = await run(['z', 'z', ENTER], { rows });
+
+    expect(stripAnsi(screen)).toContain('Nada coincide con "zz".');
+    expect(stripAnsi(screen)).not.toContain('1 de 2');
+    expect(answer).toBe('otro');
+  });
+
+  it('la cuenta es de las que coinciden, sin la fija', async () => {
+    const two = [{ label: 'Gorra', value: 'gorra' }, ...rows];
+    const { screen } = await run(['r', 'e', 'm', ENTER], { rows: two });
+
+    expect(stripAnsi(screen)).toContain('1 de 2');
+  });
 });
 
 describe('filterList', () => {

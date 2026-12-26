@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { StoredItem } from '../../items/item-store';
 import { voucherItemsOf } from '../../items/saved-items';
 import { formatItemArgument, type VoucherItemInput } from '../../vouchers/voucher-item';
-import { lineFromSaved, linkedToSaved, relinkedLine, savedItemsFor } from '../saved-item-lines';
+import { lineFromSaved, linkedToSaved, relinkedLine, savedItemsFor, savedTwin } from '../saved-item-lines';
 
 const item = (values: Partial<StoredItem>): StoredItem => ({
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -79,5 +79,34 @@ describe('los ítems guardados al cargar un comprobante', () => {
     expect(link({ ...line, unit: 'kg' })?.commandRef).toBe('Yerba');
     expect(link(line)).not.toHaveProperty('commandRef');
     expect(link(line)?.id).toBe(saved.id);
+  });
+});
+
+describe('el ya guardado con la misma descripción y moneda', () => {
+  const line: VoucherItemInput = { description: 'remera  LISA', quantity: 1, unit: 'u', unitPrice: 15000 };
+  const twin = (values: Partial<VoucherItemInput>, currency = 'PES') =>
+    savedTwin([REMERA], { ...line, ...values }, { currency, unit: String(values.unit ?? 'unidad') });
+
+  it('lo encuentra sin mirar mayúsculas ni espacios, con la unidad escrita de cualquier forma', () => {
+    expect(twin({})).toEqual({ item: REMERA, same: true });
+    expect(twin({ unit: 'unidades' }, 'ARS')).toEqual({ item: REMERA, same: true });
+  });
+
+  it.each([{ unitPrice: 1 }, { unit: 'kg' }, { code: 'R-1' }])(
+    'con %o es el mismo nombre con otros datos',
+    (values) => {
+      expect(twin(values)).toEqual({ item: REMERA, same: false });
+    },
+  );
+
+  it('otra descripción o moneda no es el mismo', () => {
+    expect(twin({ description: 'Remera' })).toBeUndefined();
+    expect(twin({}, 'USD')).toBeUndefined();
+  });
+
+  it('entre dos del mismo nombre prefiere el que dice lo mismo', () => {
+    const other = item({ id: 'otro', precio: 1 });
+
+    expect(savedTwin([other, REMERA], line, { currency: 'PES', unit: 'unidad' })).toEqual({ item: REMERA, same: true });
   });
 });

@@ -6,6 +6,7 @@ import {
   lineFromSaved,
   linkedToSaved,
   savedItemsFor,
+  savedTwin,
 } from '../../../modules/interactive/saved-item-lines';
 import { BACK, type Back } from '../../../modules/interactive/wizard';
 import { type ItemInput, itemInputProblem } from '../../../modules/items/item-actions';
@@ -152,21 +153,29 @@ export function itemToSave<T extends VoucherItemInput>(
   return problem === true ? { input } : { problem };
 }
 
-/** Guarda los renglones marcados con G, sin preguntar nada, y los deja vinculados. Si no se puede, avisa y sigue. */
+/**
+ * Guarda los renglones marcados con G, sin preguntar nada, y los deja vinculados. Uno que ya está (misma descripción y
+ * moneda) no se crea de nuevo ni se cambia: se avisa, y queda vinculado solo si dice lo mismo. Si no se puede guardar,
+ * avisa y sigue.
+ */
 export async function saveMarked<T extends VoucherItemInput>(
   kit: ItemsKit<T>,
   items: readonly T[],
   positions: readonly number[],
 ): Promise<T[]> {
   const list = [...items];
-  const { saved } = kit;
+  const { currency, saved } = kit;
   const names: string[] = [];
+  // Dos renglones iguales marcados juntos: el segundo es el recién guardado, sin aviso.
+  const created = new Set<string>();
+  const kept = new Set<string>();
 
   for (const index of saved ? positions : []) {
     const item = list[index];
     const toSave = item && itemToSave(kit, item);
+    const unit = item && kit.unitToSave(item);
 
-    if (!saved || !item || !toSave) {
+    if (!saved || !item || !toSave || unit === undefined) {
       continue;
     }
 
@@ -174,14 +183,25 @@ export async function saveMarked<T extends VoucherItemInput>(
 
     if (toSave.input) {
       try {
-        const added = await saved.add(toSave.input);
+        const twin = savedTwin(await saved.list(), item, { currency, unit });
+        const entry = twin?.item ?? (await saved.add(toSave.input));
 
-        names.push(`"${added.descripcion}"`);
-        list[index] = linkedToSaved(item, added, {
-          fromSaved: kit.fromSaved,
-          stored: await saved.list(),
-          unitKey: kit.unitKey,
-        });
+        if (!twin) {
+          names.push(`"${entry.descripcion}"`);
+          created.add(entry.id);
+        } else if (!created.has(entry.id)) {
+          const differs = twin.same ? '' : ', con otros datos: no lo cambié';
+
+          kept.add(`Ya tenés "${entry.descripcion}" en tus ítems${differs}.`);
+        }
+
+        if (!twin || twin.same) {
+          list[index] = linkedToSaved(item, entry, {
+            fromSaved: kit.fromSaved,
+            stored: await saved.list(),
+            unitKey: kit.unitKey,
+          });
+        }
       } catch (error) {
         if (!(error instanceof AppError)) {
           throw error;
@@ -194,6 +214,10 @@ export async function saveMarked<T extends VoucherItemInput>(
     if (problem !== undefined) {
       writeTerminalOutput(noticePanel(`No se guardó "${item.description}": ${problem}`, 'warning'));
     }
+  }
+
+  for (const notice of kept) {
+    writeTerminalOutput(noticePanel(notice, 'warning'));
   }
 
   if (names.length > 0) {

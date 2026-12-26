@@ -137,6 +137,11 @@ function firstMatch<T>(visible: ReadonlyArray<FilterListRow<T>>, term: string): 
     : named;
 }
 
+/** Lo que de una fila se compara con lo escrito. */
+function searchedText<T>(row: FilterListRow<T>): string {
+  return `${row.label} ${row.keywords ?? ''} ${row.searchOnly ?? ''}`;
+}
+
 /**
  * Las filas que contienen lo escrito, en la fila o en sus palabras clave.
  *
@@ -144,8 +149,7 @@ function firstMatch<T>(visible: ReadonlyArray<FilterListRow<T>>, term: string): 
  */
 export function filterRows<T>(rows: ReadonlyArray<FilterListRow<T>>, term: string): Array<FilterListRow<T>> {
   const filtering = searchWords(term).length > 0;
-
-  const textOf = (row: FilterListRow<T>) => `${row.label} ${row.keywords ?? ''} ${row.searchOnly ?? ''}`;
+  const textOf = searchedText<T>;
 
   // Las que mejor coinciden primero (`rankBySearch`); la marcada es la primera de ese orden.
   const matches = rankBySearch(
@@ -296,13 +300,23 @@ export const filterList = createPrompt(<T>(config: FilterListConfig<T>, done: (v
     return [prefix, message].filter(Boolean).join(' ');
   }
 
-  const count = filterCountLine(term, visible.length, config.rows.filter((row) => !row.unfilteredOnly).length);
+  // Las fijas se ven aunque no coincidan: no se cuentan, y sin otra coincidencia igual se dice.
+  const found = visible.filter((row) => matchesSearch(searchedText(row), term));
+  const count = filterCountLine(
+    term,
+    found.filter((row) => !row.pinned).length,
+    config.rows.filter((row) => !row.unfilteredOnly && !row.pinned).length,
+  );
   const typedRow =
     config.typed && typedIndex !== undefined
       ? pointerRow(config.typed.label(term.trim()), active === typedIndex, theme.style.highlight)
       : '';
   // Sin filas que coincidan, la de lo escrito ocupa el lugar de "Nada coincide".
-  const body = visible.length > 0 ? [page, typedRow].filter(Boolean).join('\n') : typedRow || noMatchesLine(term);
+  const noMatches =
+    found.length === 0 && (visible.length === 0 || searchWords(term).length > 0) && !typedRow
+      ? noMatchesLine(term)
+      : '';
+  const body = [noMatches, page, typedRow].filter(Boolean).join('\n');
   const keys: HelpKey[] = [
     ['↑↓', 'navigate'],
     ...(config.mode === 'elegir' ? [['⏎', 'select'] as HelpKey] : []),

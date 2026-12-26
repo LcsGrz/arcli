@@ -8,9 +8,18 @@ import { runExportFlow } from '../export.flow';
 import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
 import { offerPdf } from '../pdf.flow';
+import { runRepeatFlow } from '../repeat.flow';
 import type { InteractiveSession } from '../session';
 
-import { approvingSession, EMIT, NO_EMIT, recordExportRequests, recordRequests } from './emission-edit.harness';
+import {
+  approvingSession,
+  EMIT,
+  historyOf,
+  NO_EMIT,
+  recordExportRequests,
+  recordRequests,
+} from './emission-edit.harness';
+import { issuedInvoice } from './local-first.fixture';
 import { damageClientsBase, emittedRecord, ISSUER_CUIT, removeLocalData } from './saved-clients.fixture';
 import { createScreens, withoutTerminal } from './screens';
 import { createExportGateway, NOW } from './screens.fixtures';
@@ -406,6 +415,109 @@ describe('guardar desde la fila', () => {
 
     expect(transcript()).toContain('No se guardó "Gorra"');
     expect(requests.at(-1)).toMatchObject({ ImpTotal: 1800 });
+  });
+});
+
+describe('guardar uno que ya está', () => {
+  /** La misma Remera escrita por "Otro ítem", en mayúsculas y sin el alias, marcada con G. */
+  const typed = (price: string, ...marked: string[]): Steps => [
+    ...START,
+    [PICK, 'Otro ítem'],
+    [/^Descripción del ítem 1:/, 'REMERA lisa'],
+    [/^Cantidad:/, '2'],
+    [/^Unidad:/, ''],
+    [/^Precio unitario/, price],
+    [PICK, 'Listo'],
+    [TOTAL, 'Modificar'],
+    [EDITOR, editing({ save: marked })],
+    [TOTAL, 'Confirmar'],
+    ...END,
+    EMIT,
+  ];
+
+  it('no crea otro: avisa, y con los mismos datos la fila queda vinculada', async () => {
+    await seed(REMERA);
+    await walk(typed('15.000', 'REMERA'));
+
+    expect(await saved()).toHaveLength(1);
+    expect(transcript()).toContain('Ya tenés "Remera lisa" en tus ítems.');
+    expect(transcript()).not.toContain('Guardaste');
+    expect((await saved())[0]?.lastUsedAt).toBeDefined();
+  });
+
+  it('con otro precio no cambia el guardado y sale el escrito', async () => {
+    await seed(REMERA);
+
+    const requests = await walk(typed('18.000', 'REMERA'));
+
+    expect(requests.at(-1)).toMatchObject({ ImpTotal: 36000 });
+    expect(await saved()).toEqual([expect.objectContaining({ precio: 15000 })]);
+    expect(transcript()).toContain('Ya tenés "Remera lisa" en tus ítems, con otros datos: no lo cambié.');
+    expect(equivalentCommand('fc')).toContain("--item 'REMERA lisa|2|18000'");
+  });
+
+  it('dos filas iguales marcadas juntas guardan uno solo, sin avisar que ya estaba', async () => {
+    const row: Steps = [
+      [/^Cantidad:/, '1'],
+      [/^Unidad:/, ''],
+      [/^Precio unitario|^Importe/, '900'],
+    ];
+
+    await walk([
+      ...START,
+      [/^Descripción del ítem 1:/, 'Gorra'],
+      ...row,
+      [/^Descripción del ítem 2/, 'Gorra'],
+      ...row,
+      [/^Descripción del ítem 3/, ''],
+      [TOTAL, 'Modificar'],
+      [EDITOR, editing({ save: ['Gorra', 'Gorra'] })],
+      [TOTAL, 'Confirmar'],
+      ...END,
+      NO_EMIT,
+    ]);
+
+    expect(await saved()).toHaveLength(1);
+    expect(transcript()).toContain('Guardaste "Gorra" en tus ítems.');
+    expect(transcript()).not.toContain('Ya tenés');
+  });
+
+  it('también en "Repetir", sobre los ítems del comprobante que se repite', async () => {
+    await walk([
+      ...START,
+      [/^Descripción del ítem 1:/, 'Remera lisa'],
+      [/^Cantidad:/, '2'],
+      [/^Unidad:/, ''],
+      [/^Precio unitario/, '15.000'],
+      [/^Descripción del ítem 2/, ''],
+      [TOTAL, 'Confirmar'],
+      ...END,
+      EMIT,
+    ]);
+
+    const number = (await emittedRecord(CAE))?.numero ?? 0;
+
+    await seed(REMERA);
+    screens = createScreens([
+      [/querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, `00003-${String(number).padStart(8, '0')}`],
+      [/Mismo monto/, 'No'],
+      [EDITOR, editing({ save: ['Remera lisa'] })],
+      [TOTAL, 'Confirmar'],
+      ...END,
+      NO_EMIT,
+    ]);
+
+    const session = approvingSession(
+      {},
+      historyOf(11, [issuedInvoice(number, { cae: CAE, concept: 1, netAmount: 30000, total: 30000 })]),
+    );
+
+    await recordRequests(screens, () => runRepeatFlow(session));
+
+    expect(screens.remaining(), 'quedaron respuestas del guion sin preguntar').toBe(0);
+    expect(await saved()).toHaveLength(1);
+    expect(transcript()).toContain('Ya tenés "Remera lisa" en tus ítems.');
   });
 });
 
