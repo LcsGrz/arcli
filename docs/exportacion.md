@@ -47,7 +47,7 @@ Hasta la 3.0, `--cliente` con un nombre que no es un cliente guardado y `--domic
 
 ### El detalle de la E: los ítems
 
-ARCA pide al menos un renglón (ítem). Cada `--item` es `"descripcion|cantidad|precio|unidad"` (la unidad es opcional) y el total es la suma de los renglones, cada uno redondeado a dos decimales.
+ARCA pide al menos un renglón (ítem). Cada `--item` es `"descripcion|cantidad|precio|unidad"` (la unidad es opcional) y el total es la suma de los renglones, cada uno redondeado a dos decimales. La unidad se puede escribir como la decís: `kg`, `litros`, `m2` o `hora` ([nombres comunes](validation-rules.md#unidades-comunes)). ARCA no tiene horas: van como "otras unidades" (98), con un aviso antes de emitir.
 
 Un solo renglón, para un servicio:
 

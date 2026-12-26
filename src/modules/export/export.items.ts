@@ -11,9 +11,11 @@ import {
   EXPORT_ADVANCE_UNIT_CODE,
   EXPORT_AMOUNT_ONLY_UNIT_CODES,
   EXPORT_DISCOUNT_UNIT_CODE,
+  EXPORT_OTHER_UNIT_CODE,
   EXPORT_UNSUPPORTED_UNIT_CODE,
 } from '../catalog/export-values';
 import { formatMoneyLabel } from '../catalog/labels';
+import { EXPORT_COMMON_UNIT_CODES, findCommonUnit } from '../catalog/units';
 import { assertItemValues, itemAmount, sumItems } from '../vouchers/voucher-item';
 
 import type { ExportRule } from './export.rule-types';
@@ -128,46 +130,36 @@ function findUnitByName(units: readonly ExportUnit[], normalized: string): Expor
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-/** Kilogramos, metros, metros cuadrados, metros cubicos, litros y unidades (`FEXGetPARAM_UMed`). */
-const COMMON_UNIT_CODES: readonly number[] = [1, 2, 3, 4, 5, DEFAULT_EXPORT_UNIT_CODE];
-
 /** Las mas comunes, con el nombre de la tabla: no hay un comando que la liste. */
 function commonUnitsHint(units: readonly ExportUnit[]): string | undefined {
-  const common = units.filter(({ id }) => COMMON_UNIT_CODES.includes(id));
+  const common = units.filter(({ id }) => EXPORT_COMMON_UNIT_CODES.includes(id));
 
   return common.length > 0
     ? `Las más comunes: ${common.map(({ id, name }) => `${id} (${name.trim()})`).join(', ')}.`
     : undefined;
 }
 
-/**
- * Codigo de ARCA de la unidad: si viene un nombre se busca en la tabla de WSFEX. Un nombre desconocido
- * es un error, no un default silencioso.
- *
- * @internal Exportado para los tests.
- */
-export function resolveUnitCode(unit: string | number | undefined, units: readonly ExportUnit[]): number {
-  if (typeof unit === 'number') {
-    const known = units.find((entry) => entry.id === unit);
+/** Con un nombre común, su código: no hace falta la tabla. */
+function commonUnitCode(unit: string | number | undefined): number | undefined {
+  return typeof unit === 'string' ? findCommonUnit(unit)?.arcaCode : unit;
+}
 
-    if (units.length > 0 && !known) {
-      throw new InputValidationError(
-        `La unidad ${unit} no existe en la tabla de ARCA.`,
-        undefined,
-        commonUnitsHint(units),
-      );
-    }
+/** El aviso de las horas, que ARCA no tiene en su lista: se ve antes de emitir. */
+export function exportUnitWarnings(inputs: readonly ExportItemInput[] | undefined): string[] {
+  const hours = inputs?.some(({ unit }) => typeof unit === 'string' && commonUnitCode(unit) === EXPORT_OTHER_UNIT_CODE);
 
-    return unit;
-  }
+  return hours
+    ? [
+        `ARCA no tiene horas en sus unidades de la factura E: los ítems en horas van como "otras unidades" (${EXPORT_OTHER_UNIT_CODE}).`,
+      ]
+    : [];
+}
 
-  if (typeof unit === 'string') {
-    const match = findUnitByName(units, unit.trim().toLowerCase());
+/** El nombre de una unidad que no es de las comunes, buscado en la tabla de WSFEX. */
+function tableUnitCode(unit: string, units: readonly ExportUnit[]): number {
+  const match = findUnitByName(units, unit.trim().toLowerCase());
 
-    if (match) {
-      return match.id;
-    }
-
+  if (!match) {
     throw new InputValidationError(
       `La unidad "${unit}" no existe en la tabla de ARCA. Usá el nombre tal como lo informa ARCA o el código numérico.`,
       undefined,
@@ -175,7 +167,31 @@ export function resolveUnitCode(unit: string | number | undefined, units: readon
     );
   }
 
-  return DEFAULT_EXPORT_UNIT_CODE;
+  return match.id;
+}
+
+/**
+ * Codigo de ARCA de la unidad: un nombre comun (`catalog/units`) ya lo tiene y los demas se buscan en la tabla de
+ * WSFEX. Un nombre desconocido es un error, no un default silencioso.
+ *
+ * @internal Exportado para los tests.
+ */
+export function resolveUnitCode(unit: string | number | undefined, units: readonly ExportUnit[]): number {
+  if (unit === undefined) {
+    return DEFAULT_EXPORT_UNIT_CODE;
+  }
+
+  const code = typeof unit === 'number' ? unit : (commonUnitCode(unit) ?? tableUnitCode(unit, units));
+
+  if (units.length > 0 && !units.some((entry) => entry.id === code)) {
+    throw new InputValidationError(
+      `La unidad ${code} no existe en la tabla de ARCA.`,
+      undefined,
+      commonUnitsHint(units),
+    );
+  }
+
+  return code;
 }
 
 /** Suma de los items como la valida el CLI: cada renglon redondeado a dos decimales. */
@@ -226,13 +242,9 @@ export function assertExportItemsTotal(
   assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, currencyCode, items: inputs }, {});
 }
 
-/** La unidad del item si ya es un codigo; un nombre (`"bonificacion"`) se resuelve con la tabla de WSFEX. */
+/** El codigo de la unidad si ya se sabe; un nombre de la tabla (`"bonificacion"`) se resuelve con ella. */
 function knownUnitCode(item: ExportItemInput): number | undefined {
-  if (item.unit === undefined) {
-    return DEFAULT_EXPORT_UNIT_CODE;
-  }
-
-  return typeof item.unit === 'number' ? item.unit : undefined;
+  return item.unit === undefined ? DEFAULT_EXPORT_UNIT_CODE : commonUnitCode(item.unit);
 }
 
 /**

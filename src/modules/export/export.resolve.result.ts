@@ -7,6 +7,7 @@ import { formatNextVouchers } from '../catalog/voucher-names';
 import { exportEmptyTableWarning } from './export.catalogs';
 import { exportTypeTakesPaymentDate } from './export.dates';
 import { lostLettersWarnings } from './export.free-texts';
+import { exportUnitWarnings } from './export.items';
 import { associatedTextsWarnings, exportAssociatedVoucherWarnings } from './export.notes';
 import type { checkExportPermits } from './export.permits';
 import { findCountryCuitName, findCurrencyName } from './export.printed-names';
@@ -88,6 +89,7 @@ export function buildExportWarnings(
     ...exportAssociatedVoucherWarnings(rawInput.associatedVoucher),
     ...(associated ? associatedTextsWarnings(associated.voucher, { input, namesOptions, rawInput }) : []),
     ...lostLettersWarnings(payload),
+    ...exportUnitWarnings(input.items),
     ...futureDateWarnings({
       code: 1535,
       next: formatNextVouchers(voucherKind),

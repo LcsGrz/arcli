@@ -18,6 +18,7 @@ import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
 import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import { formatSaleCondition } from '../catalog/sale-condition';
+import { unitForQuantity } from '../catalog/units';
 import { discriminatesIva, isReceipt } from '../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../export/export.types';
 import { itemAmount } from '../vouchers/voucher-item';
@@ -108,7 +109,7 @@ function buildWrittenItems(items: readonly BillingItem[], iva: VoucherRequestIva
       descripcion: billingItemText(item),
       precioUnitario: iva ? netUnitPrice(item.quantity, new Big(item.unitPrice).div(factor), subtotal) : item.unitPrice,
       subtotal: subtotal.toNumber(),
-      unidadMedida: item.unit ?? (item.quantity === 1 ? 'unidad' : 'unidades'),
+      unidadMedida: unitForQuantity(item.unit ?? 'unidad', item.quantity),
     };
   });
 }

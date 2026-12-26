@@ -74,6 +74,9 @@ export const MAX_EXPORT_POINT_OF_SALE = 99_998;
 /** Tope del ID de la solicitud: `Id` es `Long (N15)` en la tabla de campos de WSFEX v3.1.0. */
 export const MAX_EXPORT_REQUEST_ID = 999_999_999_999_999;
 
+/** Otras unidades (`FEXGetPARAM_UMed`): la de una que ARCA no tiene, como la hora. */
+export const EXPORT_OTHER_UNIT_CODE = 98;
+
 /** Sena o anticipo: el importe puede ser negativo (el anticipo que se descuenta), 0 o positivo (1810, WSFEX v3.1.0). */
 export const EXPORT_ADVANCE_UNIT_CODE = 97;
 

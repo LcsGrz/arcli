@@ -57,6 +57,7 @@ const ITEMS = [
 const ITEM_STEPS: Steps = [
   [/Descripción del ítem 1:/, 'Remera'],
   [/Cantidad/, '2'],
+  [/^Unidad:/, ''],
   [/Precio unitario/, '150'],
   [/Descripción del ítem 2/, ''],
 ];
@@ -129,6 +130,7 @@ describe('cargar ítems desde la pregunta del monto', () => {
         [/Monto total/, TAB],
         [/Descripción del ítem 1:/, 'Máquina'],
         [/Cantidad/, '2'],
+        [/^Unidad:/, ''],
         [/Precio unitario/, '5000000'],
         [/Descripción del ítem 2/, ''],
         CONFIRM,
@@ -191,6 +193,7 @@ describe('cargar ítems desde la pregunta del monto', () => {
       [/Monto total/, TAB],
       [/Descripción del ítem 1:/, { answer: 'Remera', rejected: [['a|b', /no puede llevar "\|"/]] }],
       [/Cantidad/, { answer: '2', rejected: [['0', /cantidad/i]] }],
+      [/^Unidad:/, ''],
       [/Precio unitario/, { answer: '150', rejected: [['-1', /no puede ser negativo/]] }],
       [/Descripción del ítem 2/, ''],
       CONFIRM,
@@ -210,6 +213,7 @@ describe('cargar ítems desde la pregunta del monto', () => {
       [/Monto total/, TAB],
       [/Descripción del ítem 1:/, 'Remera'],
       [/Cantidad/, '2'],
+      [/^Unidad:/, ''],
       [/Precio unitario con IVA/, '150'],
       [/Descripción del ítem 2/, ''],
       CONFIRM,
@@ -223,6 +227,67 @@ describe('cargar ítems desde la pregunta del monto', () => {
     expect(choices.map(({ name }) => name).join()).not.toContain('exento');
     expect(JSON.stringify(rates)).not.toContain('Varias alícuotas');
     expect(input).toMatchObject({ ivaRate: '10.5', totalAmount: 300 });
+  });
+});
+
+describe('la unidad de un ítem', () => {
+  /** Las preguntas de un ítem de 2 a $ 150, con lo que se responde en la unidad y el precio que se espera. */
+  const oneItem = (unit: string, price: RegExp): Steps => [
+    [/Monto total/, TAB],
+    [/Descripción del ítem 1:/, 'Remera'],
+    [/Cantidad/, '2'],
+    [/^Unidad:/, unit],
+    [price, '150'],
+    [/Descripción del ítem 2/, ''],
+  ];
+  const DONE: Steps = [CONFIRM, [/Agregamos/, []]];
+
+  it.each([
+    ['', /^Precio unitario:$/, undefined],
+    ['kg', /^Precio por kg:$/, 'kg'],
+    ['kilos', /^Precio por kg:$/, 'kg'],
+    ['horas', /^Precio por hora:$/, 'hora'],
+    ['sesión', /^Precio por sesión:$/, 'sesión'],
+  ])('con «%s» el precio se pide %s', async (typed, price, unit) => {
+    const { input } = await invoiceState([...START, ...oneItem(typed, price), ...DONE]);
+
+    expect(input?.items?.[0]?.unit).toBe(unit);
+    expect(input?.totalAmount).toBe(300);
+  });
+
+  it('Esc en la unidad vuelve a la cantidad y Esc en el precio, a la unidad con lo elegido', async () => {
+    const { input } = await invoiceState([
+      ...START,
+      [/Monto total/, TAB],
+      [/Descripción del ítem 1:/, 'Remera'],
+      [/Cantidad/, '2'],
+      [/^Unidad:/, BACK],
+      [/Cantidad/, '3'],
+      [/^Unidad:/, 'kg'],
+      [/^Precio por kg:$/, BACK],
+      [/^Unidad:/, ''],
+      [/^Precio por kg:$/, '150'],
+      [/Descripción del ítem 2/, ''],
+      ...DONE,
+    ]);
+
+    expect(input?.items).toMatchObject([{ quantity: 3, unit: 'kg' }]);
+  });
+
+  it('al modificar un ítem, Enter deja la unidad que tenía', async () => {
+    const { input } = await invoiceState([
+      ...START,
+      ...oneItem('litro', /^Precio por litro:$/),
+      [/Importe total de/, 'Modificar los ítems'],
+      [/Ítems de la factura C \(1\)/, editing({ edit: ['Remera'] })],
+      [/Descripción del ítem 1:/, 'Remera'],
+      [/Cantidad/, '1'],
+      [/^Unidad:/, ''],
+      [/^Precio por litro:$/, '150'],
+      ...DONE,
+    ]);
+
+    expect(input?.items).toMatchObject([{ quantity: 1, unit: 'litro' }]);
   });
 });
 
@@ -315,6 +380,7 @@ describe('nota sobre un comprobante con ítems guardados', () => {
         [/Ítems de la nota de crédito C \(1\)/, editing({ edit: ['Remera'] })],
         [/Descripción del ítem 1/, 'Remera'],
         [/Cantidad/, '1'],
+        [/^Unidad:/, ''],
         [/Importe/, '150'],
         CONFIRM,
         ...REST,
