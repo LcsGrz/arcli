@@ -51,6 +51,15 @@ arcli ncea -m 1500000 --cs --cuit 30546689979 --ir-ri \
 - el CUIT del asociado se toma del emisor configurado
 - con `--anulacion`, ARCLI consulta el asociado en el Registro de FCE (`wsfecred`) y, si el comprador no lo rechazó, la vista previa lo avisa en `avisos`
 
+### Saber si la aceptaron o la rechazaron
+
+```bash
+arcli fce-estado               # las que emitiste, con su estado y hasta cuándo pueden contestar
+arcli fce-estado --recibidas   # las que te hicieron, primero las que vencen antes
+```
+
+Se filtra por fecha de emisión, `--estado` y `--cuit` ([todos los flags](cli-reference.md#consultar-el-estado-de-las-fce)). Si el plazo vence sin respuesta, ARCA la da por aceptada. ARCLI solo consulta: para aceptar o rechazar una que te hicieron, entrá al servicio "Sistema de Cuentas Corrientes de Facturas de Crédito Electrónica MiPyMEs" de ARCA. En el asistente está en **Consultas**, **Estado de las FCE**.
+
 ### Anulación: el comprador tiene que rechazar antes
 
 Una nota con `--anulacion` solo vale si el comprador ya **rechazó** el comprobante asociado en el Registro de Facturas de Crédito Electrónica. Si lo recibió y no lo rechazó, o lo aceptó, ARCA rechaza la nota con el error `10154` ("Comprobante electronico autorizado, NO rechazado por el Comprador") y no se emite nada. Lo mismo vale para una nota sobre otra nota FCE, que siempre es de anulación: la nota asociada tiene que estar rechazada.

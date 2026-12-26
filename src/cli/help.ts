@@ -13,6 +13,7 @@ export {
   createEmailSendHelp,
   createExamplesHelp,
   createFceObligationHelp,
+  createFceStatusHelp,
   createImportVouchersHelp,
   createLocalDataHelp,
   createMcpHelp,

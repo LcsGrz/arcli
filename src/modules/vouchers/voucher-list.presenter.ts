@@ -35,6 +35,8 @@ export type VoucherListRow =
 
 /** Un comprobante de la tabla: número, fecha, qué es o a quién (`detail`) y total. */
 export interface VoucherTableRow {
+  /** Una línea más debajo de la fila, con sangría, como el estado de una FCE. */
+  readonly below?: string;
   readonly date: string;
   readonly detail: string;
   readonly number: string;
@@ -82,6 +84,10 @@ export function formatVoucherTableLines(
   const detailRoom = width - fixed;
   const minDetail = Math.max(visibleWidth(detailTitle), MIN_DETAIL_WIDTH);
   const separator = ` ${uiSymbol('separator')} `;
+  const belowLines = ({ below }: VoucherTableRow) =>
+    below === undefined
+      ? []
+      : wrapPlainText(below, width - STACKED_INDENT.length).map((line) => `${STACKED_INDENT}${line}`);
 
   if (detailRoom < minDetail) {
     return rows.flatMap((row, index) => [
@@ -91,6 +97,7 @@ export function formatVoucherTableLines(
         : [
             `${row.number}${separator}${row.date}`,
             `${STACKED_INDENT}${alignCells([[row.detail, row.total]], { gap: separator, shrink: 0, width: width - STACKED_INDENT.length })[0] ?? ''}`,
+            ...belowLines(row),
           ]),
     ]);
   }
@@ -115,7 +122,7 @@ export function formatVoucherTableLines(
 
   return [
     ...(readable.length > 0 ? [header] : []),
-    ...rows.flatMap((row) => (isNote(row) ? noteLines(row) : [lines[next++] ?? ''])),
+    ...rows.flatMap((row) => (isNote(row) ? noteLines(row) : [lines[next++] ?? '', ...belowLines(row)])),
   ];
 }
 

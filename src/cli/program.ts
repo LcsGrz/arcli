@@ -15,6 +15,7 @@ import { registerEmailCommand } from './commands/email.command';
 import { registerExamplesCommand } from './commands/examples.command';
 import { registerExportShortcutCommand } from './commands/export-shortcut.command';
 import { registerFceObligationCommand } from './commands/fce-obligation.command';
+import { registerFceStatusCommand } from './commands/fce-status.command';
 import { registerInteractiveCommand } from './commands/interactive.command';
 import { registerItemsCommand } from './commands/items.command';
 import { registerLocalDataCommand } from './commands/local-data.command';
@@ -72,6 +73,7 @@ export function createProgram(): Command {
   registerExamplesCommand(program);
   registerExportShortcutCommand(program);
   registerFceObligationCommand(program);
+  registerFceStatusCommand(program);
   registerInteractiveCommand(program);
   registerMcpCommand(program);
   registerMonotributoCommand(program);

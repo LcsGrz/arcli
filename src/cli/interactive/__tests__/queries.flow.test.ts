@@ -21,6 +21,7 @@ let script = createScript([]);
 
 const getTaxpayer = vi.fn<(cuit: number) => Promise<null | Taxpayer>>();
 const getObligation = vi.fn(async () => ({ minimumAmount: 3_958_316, obligated: true }));
+const listVouchers = vi.fn(async () => []);
 const listTable = vi.fn<(table: string) => Promise<ParameterEntry[]>>();
 const getQuotation = vi.fn(async (currency: string) => ({ currency, date: '20261116', rate: 1234.5 }));
 
@@ -32,6 +33,11 @@ vi.mock('../../../services/arca/arca-padron.gateway', () => ({
 vi.mock('../../../services/arca/arca-fce-obligation.gateway', () => ({
   ArcaFceObligationGateway: class {
     public getObligation = getObligation;
+  },
+}));
+vi.mock('../../../services/arca/arca-fce-status.gateway', () => ({
+  ArcaFceStatusGateway: class {
+    public listVouchers = listVouchers;
   },
 }));
 vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
@@ -296,6 +302,33 @@ describe('Consultas del modo interactivo', () => {
 
     expect(getObligation).toHaveBeenCalledWith(20201797064, expect.stringMatching(/^\d{8}$/));
     expect(stripAnsi(output)).toContain('RÉGIMEN FCE MIPYMES');
+  });
+
+  it('estado de las FCE: las que te hicieron, como `arcli fce-estado --recibidas`', async () => {
+    script = createScript([
+      [/consultar/, 'Estado de las FCE'],
+      [/Cuáles/, 'Las que te hicieron'],
+      RETURN_TO_QUERIES,
+      [/consultar/, BACK],
+    ]);
+
+    await runQueriesMenu(createSession());
+
+    expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ rol: 'receptor' }));
+    expect(stripAnsi(output)).toContain('No hay FCE recibidas');
+  });
+
+  it('estado de las FCE: volver desde la pregunta no consulta', async () => {
+    listVouchers.mockClear();
+    script = createScript([
+      [/consultar/, 'Estado de las FCE'],
+      [/Cuáles/, BACK],
+      [/consultar/, BACK],
+    ]);
+
+    await runQueriesMenu(createSession());
+
+    expect(listVouchers).not.toHaveBeenCalled();
   });
 
   it('monedas y cotizaciones: dólar primero y sin pesos; muestra la cotización y vuelve a la lista', async () => {

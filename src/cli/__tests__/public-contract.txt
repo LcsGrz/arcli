@@ -91,6 +91,7 @@ comando arcli factura
 comando arcli factura-credito-electronica
 comando arcli fb
 comando arcli fc
+comando arcli fce-estado
 comando arcli fce-obligado
 comando arcli fcea
 comando arcli fceb
@@ -787,6 +788,14 @@ flag arcli fc -c
 flag arcli fc -d
 flag arcli fc -f
 flag arcli fc -m
+flag arcli fce-estado --cuit
+flag arcli fce-estado --desde
+flag arcli fce-estado --estado
+flag arcli fce-estado --hasta
+flag arcli fce-estado --json
+flag arcli fce-estado --produccion
+flag arcli fce-estado --recibidas
+flag arcli fce-estado --testing
 flag arcli fce-obligado --fecha
 flag arcli fce-obligado --json
 flag arcli fce-obligado --produccion
