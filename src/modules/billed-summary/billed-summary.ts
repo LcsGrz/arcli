@@ -14,9 +14,11 @@ import { toCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
 import { consultCommand, IMPORT_COMMAND, type VoucherDateRange } from '../vouchers/voucher-series';
 
+import { type MeasuredVoucher, sumCents } from './billed-summary.amounts';
 import { buildSummaryCommand } from './billed-summary.command-line';
 import { type AskedNumbers, askLastNumbers, numberingGaps } from './billed-summary.numbering';
-import { isRecategorizationMonth, lastTwelveMonths, summaryPeriod } from './billed-summary.period';
+import { isRecategorizationMonth, lastTwelveMonths, monthOf, summaryPeriod } from './billed-summary.period';
+import { projectPeriod } from './billed-summary.projection';
 import type {
   BilledSummary,
   BilledSummaryInput,
@@ -94,6 +96,7 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
     sumCents(main.vouchers),
   );
   const recent = await measure(input, savedInWindow, window, asked);
+  const [firstDate] = [...main.vouchers, ...recent.vouchers].map(({ fecha }) => fecha).sort();
   const exclusion =
     recent.gaps.length > 0 ? undefined : exclusionRisk(recent.vouchers, window, limitCents(TOP_CATEGORY));
 
@@ -102,6 +105,7 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
     ...(startsWithin(status.desde, periodo) ? { categoriaDesde: status.desde } : {}),
     ...(exclusion ? { exclusion } : {}),
     limite,
+    ...(anterior ? {} : { proyeccion: projectPeriod({ firstDate, limite, periodo, table, vouchers: main.vouchers }) }),
     tableNotices: notices,
   };
 }
@@ -131,15 +135,6 @@ export function monotributoStatusOf(taxpayer: Taxpayer | null): MonotributoStatu
       }
     : { kind: 'desconocida' };
 }
-
-/** Un comprobante del período en pesos, con el signo con que suma. */
-interface MeasuredVoucher {
-  readonly cents: number;
-  readonly fecha: string;
-}
-
-export const sumCents = (vouchers: ReadonlyArray<Pick<MeasuredVoucher, 'cents'>>): number =>
-  vouchers.reduce((sum, { cents }) => sum + cents, 0);
 
 /** Los de un período en pesos y lo que les falta: números, cotizaciones o totales. */
 async function measure(
@@ -257,7 +252,5 @@ function startsWithin(
   month: string | undefined,
   { cierre, desde }: { readonly cierre: string; readonly desde: string },
 ) {
-  const monthOf = (iso: string) => iso.slice(0, 7).replace('-', '');
-
   return month !== undefined && month >= monthOf(desde) && month <= monthOf(cierre);
 }

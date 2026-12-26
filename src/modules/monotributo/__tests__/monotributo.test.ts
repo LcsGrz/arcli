@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  categoryForGrossIncome,
   lastMonotributoUpdateCutoff,
   nextMonotributoCategory,
   parseMonotributoLetter,
@@ -63,5 +64,17 @@ describe('nextMonotributoCategory', () => {
   it('la que sigue, y ninguna después de la K', () => {
     expect(nextMonotributoCategory(BUNDLED_MONOTRIBUTO_TABLE, 'E')?.letter).toBe('F');
     expect(nextMonotributoCategory(BUNDLED_MONOTRIBUTO_TABLE, 'K')).toBeUndefined();
+  });
+});
+
+describe('categoryForGrossIncome', () => {
+  it.each([
+    [-100, 'A'],
+    [12_009_410.45, 'A'],
+    [12_009_410.46, 'B'],
+    [126_610_838.75, 'K'],
+    [126_610_838.76, undefined],
+  ])('con %s, la %s: el tope entra', (grossIncome, letter) => {
+    expect(categoryForGrossIncome(BUNDLED_MONOTRIBUTO_TABLE, grossIncome)?.letter).toBe(letter);
   });
 });

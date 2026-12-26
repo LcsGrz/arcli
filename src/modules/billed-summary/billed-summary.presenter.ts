@@ -4,11 +4,13 @@ import { formatMoneyLabel } from '../catalog/labels';
 import { formatVoucherPlural } from '../catalog/voucher-names';
 import { namedVoucherKind, voucherRangeLabel } from '../catalog/voucher-types';
 import { orNull, type PeriodVouchersOwner } from '../period-vouchers/period-vouchers.export';
-import { fromCents } from '../vouchers/voucher-record.values';
+import { fromCents, optionalPesos } from '../vouchers/voucher-record.values';
 import { IMPORT_COMMAND, type VoucherDateRange } from '../vouchers/voucher-series';
 
+import { TOP_CATEGORY } from './billed-summary';
+import { MIN_AVERAGED_MONTHS } from './billed-summary.projection';
 import { OUTSIDE_SOURCES } from './billed-summary.sources';
-import type { BilledSummary, SummaryGap } from './billed-summary.types';
+import type { BilledSummary, SummaryGap, SummaryProjection } from './billed-summary.types';
 
 /*
  * El `--json` de `arcli resumen` y sus avisos, los mismos en el texto. Si no está completo no hay tope, porcentaje ni
@@ -48,9 +50,45 @@ function noLimitReason({
   return completo ? 'categoria-desconocida' : 'incompleto';
 }
 
+/** Si se pasaría el tope y en qué mes; nada si ya se pasó o no se estima. */
+export function projectionOutcome(projection: SummaryProjection): string | undefined {
+  if (projection.resultado === 'se-pasa') {
+    return `pasarías el tope en ${formatArcaPeriodAsArgentinePeriod(projection.mesDelTope)}`;
+  }
+
+  return projection.resultado === 'no-se-pasa' ? 'no pasarías el tope' : undefined;
+}
+
+/** La estimación en palabras, con los datos que usa, o por qué no hay. */
+function projectionNotice(projection: SummaryProjection, cierre: string): string {
+  if (projection.resultado === 'pocos-meses') {
+    return `No se estima cómo terminás el período: hacen falta al menos ${MIN_AVERAGED_MONTHS} meses completos desde tu primer comprobante y hay ${projection.meses}.`;
+  }
+
+  const { categoria, meses, promedioCentavos, totalCentavos } = projection;
+  const outcome = projectionOutcome(projection);
+
+  return `Es una estimación: al ritmo de los últimos ${meses} meses completos (${pesos(promedioCentavos)} por mes), cerrarías el ${formatArgentineDate(cierre)} con ${pesos(totalCentavos)}${outcome ? ` y ${outcome}` : ''}. ${
+    categoria
+      ? `Por lo facturado, te correspondería la categoría ${categoria}.`
+      : `Eso pasa el tope de la categoría ${TOP_CATEGORY}, la más alta: quedarías afuera del monotributo.`
+  }`;
+}
+
 /** Lo que hay que saber antes de usar el número, en el orden en que se lee: primero, que es experimental. */
 export function summaryNotices(summary: BilledSummary): string[] {
-  const { categoriaDesde, cerrado, completo, exclusion, limite, posteriores, status, tableNotices } = summary;
+  const {
+    categoriaDesde,
+    cerrado,
+    completo,
+    exclusion,
+    limite,
+    periodo,
+    posteriores,
+    proyeccion,
+    status,
+    tableNotices,
+  } = summary;
 
   return [
     EXPERIMENTAL_NOTICE,
@@ -90,6 +128,7 @@ export function summaryNotices(summary: BilledSummary): string[] {
         ]
       : []),
     ...(limite?.origen === 'config' ? ['El tope es el de `monotributo.tope`, no el de tu categoría.'] : []),
+    ...(proyeccion ? [projectionNotice(proyeccion, periodo.cierre)] : []),
     ...(limite ? [OTHER_LIMITS_NOTICE] : []),
     ...tableNotices,
   ];
@@ -140,6 +179,27 @@ export function describeSummaryGap({ comando, desde, detalle, hasta, motivo, pun
   return `${which}${problem[motivo]}: ${command}${detalle ? `. ${detalle}` : ''}`;
 }
 
+/** Sin tope, el campo no va. */
+function serializeProjection(projection: SummaryProjection | undefined) {
+  if (!projection) {
+    return {};
+  }
+
+  const estimate = projection.resultado === 'pocos-meses' ? undefined : projection;
+  const month = projection.resultado === 'se-pasa' ? projection.mesDelTope : undefined;
+
+  return {
+    proyeccion: {
+      categoria: orNull(estimate?.categoria),
+      mesDelTope: month === undefined ? null : `${month.slice(0, 4)}-${month.slice(4)}`,
+      mesesPromediados: projection.meses,
+      promedioMensual: orNull(optionalPesos(estimate?.promedioCentavos)),
+      resultado: projection.resultado,
+      total: orNull(optionalPesos(estimate?.totalCentavos)),
+    },
+  };
+}
+
 /** El `--json`. Los importes, en pesos. */
 export function serializeSummary(summary: BilledSummary, { cuit, environment }: PeriodVouchersOwner) {
   const { anterior, cantidad, completo, faltantes, limite, periodo, posteriores, totalCentavos } = summary;
@@ -164,6 +224,7 @@ export function serializeSummary(summary: BilledSummary, { cuit, environment }: 
     periodo: { cierre: periodo.cierre, desde: periodo.desde, hasta: periodo.hasta },
     porcentaje: orNull(limite?.porcentaje),
     posteriores: { cantidad: posteriores.cantidad, total: fromCents(posteriores.totalCentavos) },
+    ...serializeProjection(summary.proyeccion),
     resto: limite ? fromCents(limite.restoCentavos) : null,
     sinTope: orNull(noLimitReason(summary)),
     tope: limite ? fromCents(limite.topeCentavos) : null,

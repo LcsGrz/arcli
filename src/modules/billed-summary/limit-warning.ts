@@ -8,7 +8,8 @@ import type { MonotributoStore } from '../monotributo/monotributo.store';
 import { fromCents, toCents } from '../vouchers/voucher-record.values';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
-import { signedPesoCents, sumCents, TOP_CATEGORY, type VoucherAmount } from './billed-summary';
+import { signedPesoCents, TOP_CATEGORY, type VoucherAmount } from './billed-summary';
+import { sumCents } from './billed-summary.amounts';
 import { C_TYPES, E_TYPES } from './billed-summary.numbering';
 import { confirmationRange, lastTwelveMonths, summaryPeriod } from './billed-summary.period';
 
