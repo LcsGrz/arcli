@@ -64,6 +64,7 @@ import {
 import { type Choice, chooseStep } from './prompts';
 import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
+import { assistantItems } from './saved-items';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
@@ -145,6 +146,7 @@ export function invoiceSteps(
   const rules = (state: InvoiceState) => invoiceRuleScope(state, () => billingRuleEnv(session.runtime, new Date()));
   // Uno por flujo: la lista se lee una vez y el aviso de la base ilegible sale una sola vez (CLIENTES-1 PR 4).
   const clients = assistantClients(config);
+  const items = assistantItems(config);
   // El punto de venta elegido para la E: al volver a elegirla, su lista arranca en ese (TUI-38).
   const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
@@ -242,6 +244,7 @@ export function invoiceSteps(
         items: {
           list: fieldLens('items'),
           offered: (state, latest) => itemsFit(state.advanced) && (!latest || itemsFit(latest.advanced)),
+          saved: items,
           voucherKind: (state) => requireStepValue(state.voucherKind, 'voucherKind'),
         },
         label: 'Monto total',

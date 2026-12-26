@@ -10,6 +10,7 @@ import { itemsToJson } from '../../modules/vouchers/voucher-item.json-input';
 
 import { amountEdit, conceptEdit, ivaConditionEdit, type StepEdit } from './editable-data';
 import { chooseStep } from './prompts';
+import type { AssistantItems } from './saved-items';
 import { amountStep } from './steps/amount';
 
 /*
@@ -30,11 +31,11 @@ export interface FileEdit {
  * factura": la condición frente al IVA, el concepto y el monto. Cada respuesta se escribe en su clave del JSON y el
  * comprobante se vuelve a validar como `--cargar`; lo demás se cambia en el archivo.
  */
-export function fileEdits(kind: VoucherKindDefinition): readonly FileEdit[] {
+export function fileEdits(kind: VoucherKindDefinition, saved: AssistantItems | undefined): readonly FileEdit[] {
   const amount = amountStep<BillingCommandInput>({
     amount: fieldLens('totalAmount'),
     currency: (input) => input.currencyCode,
-    items: { list: fieldLens('items'), offered: itemsFit, voucherKind: () => kind },
+    items: { list: fieldLens('items'), offered: itemsFit, saved, voucherKind: () => kind },
     label: 'Monto total',
   });
   const memo = stepMemo(new Map(), amount.name);

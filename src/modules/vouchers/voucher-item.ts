@@ -18,6 +18,11 @@ import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
 /** De qué ítem guardado salió un renglón. */
 interface SavedItemLink {
   readonly id: string;
+  /**
+   * Cómo lo nombra el comando equivalente del asistente (`@remera`). Solo si la descripción, el código y la unidad son
+   * los guardados: con esto el comando repite el comprobante.
+   */
+  readonly commandRef?: string;
   /** Solo si va el precio guardado: su moneda, que tiene que ser la del comprobante, y cómo se nombró el ítem. */
   readonly storedPrice?: { readonly currency: string; readonly ref: string };
 }
@@ -68,9 +73,19 @@ export function assertItemValues(item: VoucherItemInput, priceDecimals: number):
 
 /**
  * Un `--item` en el formato del CLI: `codigo|descripcion|cantidad|precio|unidad`, sin las partes por defecto. Con una
- * descripción que empieza con `@` va el código, aunque esté vacío: si no, sería un ítem guardado.
+ * descripción que empieza con `@` va el código, aunque esté vacío: si no, sería un ítem guardado. Con `commandRef`, el
+ * ítem guardado: `@remera|2` o, con otro precio, `@remera|2|18000`.
  */
 export function formatItemArgument(item: VoucherItemInput): string {
+  const { commandRef, storedPrice } = item.savedItem ?? {};
+
+  if (commandRef !== undefined) {
+    // Con el precio guardado no se escribe; otro va como tercera parte.
+    const price = storedPrice ? [] : [formatArgentineAmountInput(item.unitPrice)];
+
+    return [`@${commandRef}`, formatArgentineAmountInput(item.quantity), ...price].join('|');
+  }
+
   const unit = item.unit ?? DEFAULT_EXPORT_UNIT_CODE;
   const code = item.code?.trim();
   const description = item.description.trim();

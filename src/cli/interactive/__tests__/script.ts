@@ -50,7 +50,13 @@ export const TAB = TAB_ANSWER;
  * nombre de cada fila: para modificar (espacio), para borrar (Backspace) y si se agrega una.
  */
 export interface RowEditsAnswer {
-  readonly rowEdits: { readonly add?: boolean; readonly edit?: readonly string[]; readonly remove?: readonly string[] };
+  readonly rowEdits: {
+    readonly add?: boolean;
+    readonly edit?: readonly string[];
+    readonly remove?: readonly string[];
+    /** Las que se marcan para guardar con G. */
+    readonly save?: readonly string[];
+  };
 }
 
 /** `editing({ edit: ['Consultoría'] })`: marca esa fila para modificarla y aprieta Enter. `editing({})`, Enter solo. */
@@ -435,7 +441,14 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
         throw new Error(`"${message}" no deja borrar tantas filas: ${options.minRowsNotice}`);
       }
 
-      return { add: answer.rowEdits.add ?? false, edit, remove };
+      const save = rowPositions(message, rows, answer.rowEdits.save ?? []).sort((a, b) => a - b);
+      const unsavable = save.find((index) => !(rows[index] as { readonly canSave?: boolean }).canSave);
+
+      if (unsavable !== undefined) {
+        throw new Error(`"${message}": "${rows[unsavable]?.title}" no se puede marcar para guardar`);
+      }
+
+      return { add: answer.rowEdits.add ?? false, edit, remove, ...(save.length > 0 ? { save } : {}) };
     },
   );
 

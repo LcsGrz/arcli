@@ -85,6 +85,23 @@ describe('filterRows', () => {
   });
 });
 
+describe('una fila fija (`pinned`)', () => {
+  const rows: ReadonlyArray<FilterListRow<string>> = [
+    { label: 'Remera lisa', value: 'remera' },
+    { label: 'Otro ítem', pinned: true, value: 'otro' },
+  ];
+
+  it('se ve aunque lo escrito no la encuentre, después de las que coinciden', () => {
+    expect(filterRows(rows, 'remera').map((row) => row.value)).toEqual(['remera', 'otro']);
+    expect(filterRows(rows, 'zzz').map((row) => row.value)).toEqual(['otro']);
+    expect(filterRows(rows, 'otro').map((row) => row.value)).toEqual(['otro']);
+  });
+
+  it('con algo que coincide queda marcada esa, no la fija', async () => {
+    expect((await run(['r', 'e', 'm', ENTER], { rows })).answer).toBe('remera');
+  });
+});
+
 describe('filterList', () => {
   it('muestra el encabezado, la ayuda y las filas', async () => {
     const { screen } = await run([ENTER]);

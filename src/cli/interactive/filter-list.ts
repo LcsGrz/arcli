@@ -31,6 +31,8 @@ export interface FilterListRow<T> {
   readonly alias?: string;
   /** Lo que queda en la linea "✔ pregunta respuesta" al elegirla; por defecto, la fila. */
   readonly short?: string;
+  /** Se ve siempre, después de las que coinciden, aunque lo escrito no la encuentre: "Otro ítem". */
+  readonly pinned?: boolean;
   /** Se ve solo con el filtro vacio y no se busca, como la fila de "sin valor" de `chooseOrTypeStep`. */
   readonly unfilteredOnly?: boolean;
   readonly value: T;
@@ -146,11 +148,13 @@ export function filterRows<T>(rows: ReadonlyArray<FilterListRow<T>>, term: strin
   const textOf = (row: FilterListRow<T>) => `${row.label} ${row.keywords ?? ''} ${row.searchOnly ?? ''}`;
 
   // Las que mejor coinciden primero (`rankBySearch`); la marcada es la primera de ese orden.
-  return rankBySearch(
+  const matches = rankBySearch(
     rows.filter((row) => !(filtering && row.unfilteredOnly) && matchesSearch(textOf(row), term)),
     textOf,
     term,
   );
+
+  return [...matches, ...rows.filter((row) => row.pinned && !matches.includes(row))];
 }
 
 /** La pista de que se puede escribir para filtrar, en la ayuda de teclas de las listas que filtran. */

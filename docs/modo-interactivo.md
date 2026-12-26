@@ -120,9 +120,22 @@ Después muestra la vista previa (la misma de `--previsualizar`), el comando equ
 
 Para que el PDF detalle lo que vendiste, en "Monto total:" apretá Tab, como dice la ayuda de la pregunta ("[tab] para cargar ítems (cantidad y precio)"). En lugar del monto se cargan los ítems, con el mismo editor que [los de la E](#ítems-de-la-e) y el total igual a su suma. Sirve en facturas, FCE, recibos, notas, "Repetir" y "Cargar un archivo"; si escribís el monto, los pasos son los de siempre.
 
-Cada ítem pide descripción, cantidad, unidad y precio (en A, B y sus notas, **con IVA incluido**). El primero arranca con "Según detalle" y 1. La unidad se elige entre las [comunes](validation-rules.md#unidades-comunes) o se escribe otra, y con Enter queda "unidad"; con otra, la pregunta del precio la nombra ("Precio por kg con IVA:"). Al total podés confirmarlo, **Modificar los ítems** o **Escribir el monto, sin ítems**, que descarta los cargados. Si llegaste con Tab, Esc en la primera pregunta también vuelve al monto. El código no se pregunta: se conserva el de un ítem copiado o leído de un archivo, igual que su unidad.
+Cada ítem pide descripción, cantidad, unidad y precio (en A, B y sus notas, **con IVA incluido**). El primero arranca con "Según detalle" y 1. La unidad se elige entre las [comunes](validation-rules.md#unidades-comunes) o se escribe otra, y con Enter queda "unidad"; con otra, la pregunta del precio la nombra ("Precio por kg con IVA:"). Con [ítems guardados](#ítems-guardados-al-facturar) los elegís de una lista. Al total podés confirmarlo, **Modificar los ítems** o **Escribir el monto, sin ítems**, que descarta los cargados. Si llegaste con Tab, Esc en la primera pregunta también vuelve al monto. El código no se pregunta: se conserva el de un ítem copiado o leído de un archivo, igual que su unidad.
 
 Los ítems van todos gravados con la misma alícuota y son solo del PDF, como `--item` ([Ítems en A, B y C](validation-rules.md#ítems-en-a-b-y-c)). Por eso, con ítems no se ofrecen "Varias alícuotas", el importe exento o no gravado ni la descripción del PDF; y si ya elegiste alguno de los dos primeros, "Monto total:" no ofrece Tab. "Repetir" y las notas copian los ítems del original cuando están guardados en esta computadora y suman su total.
+
+### Ítems guardados al facturar
+
+Si tenés [ítems guardados](items.md), no hace falta escribirlos de nuevo. Vale en todos los comprobantes con ítems: facturas, FCE, recibos, notas, "Repetir", "Cargar un archivo" y la `E`.
+
+- **Elegir.** Al cargar un ítem, la primera pantalla es la lista con búsqueda: tus guardados (los más usados arriba) y **Otro ítem**, que sigue con las preguntas de siempre. Elegido uno, pide solo la cantidad. Desde el segundo, la primera opción es **Listo, no agregar más**: Enter termina.
+- **La moneda.** Solo se muestran los que están en la moneda del comprobante; si hay otros, lo dice al pie. Sin ninguno en esa moneda, pregunta como siempre.
+- **Cambiarlo.** En el editor, otra cantidad u otro precio valen solo para este comprobante y el ítem sigue siendo ese. Con otra descripción u otra unidad es un ítem escrito. Lo guardado no cambia.
+- **Si cambiás la moneda** después de elegirlo, no se puede confirmar el total hasta que modifiques el ítem y escribas su precio: el guardado no se convierte.
+- **Guardar uno.** En el editor, **G** marca la fila de un ítem escrito (otra vez G la desmarca) y Enter lo guarda, sin preguntar nada: sin alias, en la moneda del comprobante. No se ofrece en uno ya guardado ni en una seña o una bonificación. Si no se puede guardar, avisa y la factura sigue.
+- **Comando equivalente.** Un ítem guardado va como `--item "@remera|2"`, o `"@remera|2|18000"` con otro precio ([en `--item`](items.md#facturar-con-ítems-guardados)).
+
+Al emitir se anota su último uso.
 
 ### Un cliente guardado
 

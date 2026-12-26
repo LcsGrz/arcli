@@ -79,7 +79,7 @@
 ? [lista] Importe total de la nota de crédito de exportación E: 500 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✓ Confirmar
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)
@@ -170,7 +170,7 @@ arcli nce --ar 7 --apv 3 --item 'Según detalle|1|500' --testing --emitir
 ? [lista] Importe total de la nota de crédito de exportación E: 300 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✓ Confirmar
 
 == pantalla ==

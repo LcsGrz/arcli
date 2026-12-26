@@ -1,4 +1,5 @@
 import { type BillingItem, parseBillingItem } from '../../../modules/billing/billing.items';
+import { DEFAULT_UNIT } from '../../../modules/catalog/units';
 import type { VoucherKindDefinition } from '../../../modules/catalog/voucher-kind.types';
 import { discriminatesIva } from '../../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../../modules/catalog/voucher-names';
@@ -18,8 +19,9 @@ import { amountQuestion } from '../../../modules/interactive/steps/amount';
 import { BACK, type Back } from '../../../modules/interactive/wizard';
 import { sumItems } from '../../../modules/vouchers/voucher-item';
 import { chooseOrTypeStep } from '../prompts';
+import type { AssistantItems } from '../saved-items';
 
-import { askDescription, askTextPart, type ItemPartQuestion, type ItemsKit } from './items-editor';
+import { askDescription, askTextPart, type ItemPartQuestion, type ItemsKit } from './items-kit';
 
 export const billingItemsSum = (items: readonly BillingItem[]): number => sumItems(items).toNumber();
 
@@ -59,10 +61,12 @@ async function askUnit({ typed }: ItemPartQuestion): Promise<Back | true> {
  */
 export function billingItemsKit({
   currency,
+  saved,
   validateTotal,
   voucherKind,
 }: {
   readonly currency: string;
+  readonly saved?: AssistantItems;
   readonly validateTotal: (total: number) => string | true;
   readonly voucherKind: VoucherKindDefinition;
 }): ItemsKit<BillingItem> {
@@ -79,6 +83,10 @@ export function billingItemsKit({
         unitPrice: parseAmountInput(typed.unitPrice ?? '') ?? 0,
       }),
     currency,
+    fromSaved: parseBillingItem,
+    saved,
+    unitKey: (item) => item.unit ?? DEFAULT_UNIT,
+    unitToSave: (item) => item.unit ?? DEFAULT_UNIT,
     minRowsNotice:
       'Queda al menos un ítem. Para cambiarlo, modificalo con espacio; para dejar solo el monto, seguí con Enter y elegí "Escribir el monto, sin ítems".',
     describe: (item) => describeBillingItem(item, currency),

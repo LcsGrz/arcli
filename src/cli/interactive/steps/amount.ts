@@ -9,6 +9,7 @@ import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens'
 import { validateAmount } from '../../../modules/interactive/validators';
 import { BACK, type WizardDependency, type WizardFinalize, type WizardStep } from '../../../modules/interactive/wizard';
 import { askTextStep } from '../prompts';
+import type { AssistantItems } from '../saved-items';
 import { TAB_ANSWER } from '../text-hints';
 
 import { billingItemsKit, billingItemsSum } from './billing-items';
@@ -81,6 +82,8 @@ export interface AmountStepDef<S> {
 interface AmountItemsDef<S> {
   readonly list: Lens<S, BillingItem[]>;
   readonly voucherKind: (state: S) => VoucherKindDefinition;
+  /** Los ítems guardados, para elegirlos y guardarlos. */
+  readonly saved: AssistantItems | undefined;
   /**
    * Si con lo ya elegido se pueden cargar ítems (`itemsFit`). `latest` es lo respondido la última vez que se llegó al
    * final: al editar el monto desde la vista previa, ahí está lo elegido en los opcionales.
@@ -138,6 +141,7 @@ export function amountStep<S>(def: AmountStepDef<S>): WizardStep<S> {
           const kit = billingItemsKit({
             currency: amountCurrencyCode(currency),
             validateTotal: (total) => (def.validate?.(state) ?? validateAmount)(amountInputText(total) ?? ''),
+            saved: def.items.saved,
             voucherKind: def.items.voucherKind(state),
           });
           const items = await editItems(kit, { memo, quietCurrency: error !== undefined, start });

@@ -128,7 +128,7 @@
 ? [lista] Importe total de la nota de crédito de exportación E: 1.600 USD (1 ítem)
   arranca en: ✎ Modificar los ítems
   · ✓ Confirmar (deshabilitada: No puede superar el total de la factura E 00003-00000007, de 1.500 USD.)
-  > ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  > ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✎ Modificar los ítems
 
 ? [editor] Ítems de la nota de crédito de exportación E (1): modificá o eliminá ítems, o presioná Enter para continuar
@@ -194,7 +194,7 @@
 ? [lista] Importe total de la nota de crédito de exportación E: 400 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✓ Confirmar
 
 ? [seleccion multiple] ¿Agregamos algún opcional? (espacio para marcar, Enter para seguir)

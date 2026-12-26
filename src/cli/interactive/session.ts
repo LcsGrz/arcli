@@ -10,11 +10,13 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
+import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { SavedClientChoice } from '../../modules/interactive/saved-client-choice';
 import { BACK, type Back, type WizardConfirmContext, type WizardConfirmResult } from '../../modules/interactive/wizard';
+import { assertSavedItemCurrencies } from '../../modules/items/saved-items';
 import { localSaveOfBilling } from '../../modules/local-data/local-save.presenter';
 import type { UnsentVoucher } from '../../modules/pending/unsent';
 import type { VoucherHistoryGateway } from '../../modules/vouchers/voucher-history';
@@ -27,7 +29,7 @@ import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { recordEmission } from '../emitted-vouchers';
 import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
-import { batchIdFor, openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { batchIdFor, openLocalPendings, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 import { limitWarningFor } from '../monotributo-report';
 import type { GlobalCliOptions } from '../types';
 
@@ -43,6 +45,7 @@ import {
 import { offerPdf } from './pdf.flow';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { writeSavedClientUseNotices } from './saved-clients';
+import { itemsUseStore } from './saved-items';
 
 export interface InteractiveSession {
   readonly arca: ArcaClient;
@@ -189,6 +192,9 @@ export async function previewAndEmit(
         }),
       pdf: entry.pdf,
       preview: async () => {
+        // La última defensa antes de emitir: un precio guardado en otra moneda no sale (`hasOtherCurrencyPrice`).
+        assertSavedItemCurrencies(entry.items, resolveBillingCurrencyCode(entry.currencyCode));
+
         const [item] = await waitForArca(
           'Consultando ARCA...',
           () =>
@@ -258,6 +264,8 @@ export function billingEmissionClosing(
   const { batch = false, savedClients } = options;
   // La base de clientes que abrió la emisión: sus avisos salen después del resultado (`notices`).
   let clients: ReturnType<typeof openLocalClients> | undefined;
+  // La de los ítems guardados, si `--cargar` no la abrió: para anotar su último uso.
+  let usedItems: ReturnType<typeof itemsUseStore>;
   const pendings = openLocalPendings(runtime);
 
   return {
@@ -270,6 +278,8 @@ export function billingEmissionClosing(
         // Lo abre, como `--guardar-cliente` antes de ARCA: así después del CAE está para guardar.
         await savedClients.list();
       }
+
+      usedItems = savedClients?.itemStore() ? undefined : itemsUseStore(runtime.config, item.input.items);
 
       const outcome = await emitBilling({
         ...interruption,
@@ -285,7 +295,7 @@ export function billingEmissionClosing(
         pending: pendings.store,
         records: openLocalVoucherRecords(runtime, { onWaiting }),
         runtime: { ...runtime, config },
-        savedItems: savedClients?.itemStore(),
+        savedItems: savedClients?.itemStore() ?? usedItems?.store,
         scope: batch ? BATCH_OF_ONE : SINGLE,
         seenSales,
       });
@@ -305,8 +315,9 @@ export function billingEmissionClosing(
       if (savedClients) {
         // Como el comando: el último uso que no se anotó, el cliente que no se guardó y las copias que faltaron.
         await writeSavedClientNotices(results, savedClients, false);
+        writeLocalDataNotices((usedItems?.takeBackupWarnings() ?? []).map((text) => ({ text })));
       } else {
-        writeSavedClientUseNotices(results, clients);
+        writeSavedClientUseNotices(results, clients, usedItems);
       }
     },
     leavePending: { pendings, unsentAfterPreview: options.unsentAfterPreview },

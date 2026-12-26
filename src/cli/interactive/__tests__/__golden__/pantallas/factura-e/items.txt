@@ -99,7 +99,7 @@
 ? [lista] Importe total de la factura de exportación E: 2.000 USD (2 ítems)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✎ Modificar los ítems
 
 ? [editor] Ítems de la factura de exportación E (2): modificá o eliminá ítems, o presioná Enter para continuar
@@ -147,7 +147,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.700 USD (2 ítems)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✓ Confirmar
 
 ? [lista] Incoterm:
