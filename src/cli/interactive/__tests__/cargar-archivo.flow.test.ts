@@ -871,6 +871,24 @@ describe('Cargar un archivo: un archivo que no sirve', () => {
     }
   });
 
+  it('una planilla CSV: con un error dice la fila y la columna, y corregida abre la vista del lote', async () => {
+    const wrong = writeJson('mal.csv', 'Cliente;Monto\nconsumidor final;1000\nconsumidor final;mil');
+    const right = writeJson(
+      'bien.csv',
+      'Cliente;Monto;Concepto;Notas\nconsumidor final;1000,50;servicios;a\nconsumidor final;2000;productos;b',
+    );
+
+    reviewBatch.mockResolvedValue([1, 2]);
+
+    const steps: Steps = [OPEN, ...FACTURA_C_STEPS, [FILE, wrong], [FILE, right], EMIT, EXIT];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(shown(run)).toContain(compact('Fila 3: columna "Monto": "mil" no es válido'));
+    expect(shown(run)).toContain(compact('La columna "Notas" no es de la planilla de ARCLI: no se usa.'));
+    expect(amounts(run)).toEqual([1000.5, 2000]);
+  });
+
   it('un lote con errores muestra los mismos errores que `--cargar`, no emite y deja elegir otro', async () => {
     const wrong = copyOf('lote-con-errores.json');
     // Lo que dice el comando con el mismo archivo: una línea por comprobante con errores (`#2: …`).

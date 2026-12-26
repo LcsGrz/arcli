@@ -238,6 +238,7 @@ export const APP_COMMANDS: Readonly<Record<string, string>> = {
   ejemplos: APP_MODULES,
   interactivo: 'docs/modo-interactivo.md: `arcli` sin argumentos abre un asistente',
   mcp: 'docs/architecture.md: `arcli mcp` no suma operaciones: corre los comandos que ya existen',
+  planilla: 'docs/lotes-y-json.md: la planilla se crea solo con el comando: es un archivo para completar',
   storybook: APP_MODULES,
   temas: APP_THEMES,
   'temas probar': APP_THEMES,

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
+import { isZip } from '../../lib/text/csv';
 import { isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 
 import { readReceivedVouchers, type ReceivedRows } from './received-import';
@@ -62,11 +63,9 @@ export type ImportedFile =
   | ({ readonly archivo: 'recibidos' } & ReceivedRows)
   | { readonly archivo: 'emitidos'; readonly rows: readonly ImportedRow[] };
 
-/** El contenido del archivo. Un ZIP y un Excel empiezan con los mismos bytes. */
+/** El contenido del archivo. */
 export function readVouchersFile(content: Uint8Array): ImportedFile {
-  const text = new TextDecoder().decode(content);
-
-  if (text.startsWith('PK\u0003\u0004')) {
+  if (isZip(content)) {
     throw new InputValidationError(
       'Es un ZIP o un Excel, y se importa el CSV.',
       undefined,
@@ -74,7 +73,7 @@ export function readVouchersFile(content: Uint8Array): ImportedFile {
     );
   }
 
-  const table = readTable(text);
+  const table = readTable(new TextDecoder().decode(content));
 
   return table.columns.includes('Denominación Emisor')
     ? { archivo: 'recibidos', ...readReceivedVouchers(table) }

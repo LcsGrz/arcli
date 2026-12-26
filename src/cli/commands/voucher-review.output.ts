@@ -36,7 +36,7 @@ function describeItem(item: ReviewedVoucher, labelWidth: number): string[] {
   if (item.state === 'con-errores') {
     return item.errors.flatMap((error) => [
       `${label}  ${batchOutcomeMark('problem')}  ${toneText(error.code, 'danger')}`,
-      indent(error.message),
+      indent(error.row === undefined ? error.message : `Fila ${error.row}: ${error.message}`),
       ...(error.suggestion ? [indent(`${toneText('Sugerencia:', 'warning')} ${error.suggestion}`)] : []),
     ]);
   }

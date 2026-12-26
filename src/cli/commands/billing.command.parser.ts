@@ -11,23 +11,39 @@ import type { StoredClient } from '../../modules/clients/client-store';
 import { isSaveClientRequested } from '../../modules/clients/client-to-save';
 import type { StoredItem } from '../../modules/items/item-store';
 import { lookupSavedItems } from '../../modules/items/saved-items';
-import { readJsonFile } from '../../services/files/read-json-file';
 import { systemClock } from '../../services/time/system-clock';
+import { attentionNoticesPanel, writeTerminalNotice } from '../../ui';
+import { type BillingFile, readBillingFile } from '../billing-file';
 
 import { readBillingFlags } from './billing.command.flags';
 
-/** Los flags y el JSON de `--cargar` sin validar (cada ítem lo valida `parseBillingJsonInput`, en un lote por separado). */
-function readBillingCommand(command: Command): { readonly flags: BillingFlags; readonly source: unknown } {
-  const { cargar } = command.optsWithGlobals<Record<string, unknown>>();
+/** Lo escrito sin validar: los flags y lo de `--cargar` (cada ítem lo valida `parseBillingJsonInput`, en un lote por separado). */
+interface BillingRead extends Partial<BillingFile> {
+  readonly flags: BillingFlags;
+  /** El "hoy" con el que se leyó la planilla: el resto del comando usa el mismo. */
+  readonly now?: Date;
+}
 
-  return {
-    flags: readBillingFlags(command),
-    source: typeof cargar === 'string' && cargar ? readJsonFile<unknown>(cargar) : undefined,
-  };
+function readBillingCommand(command: Command, shortcut: VoucherShortcut, clock: Clock): BillingRead {
+  const { cargar } = command.optsWithGlobals<Record<string, unknown>>();
+  const flags = readBillingFlags(command);
+
+  if (typeof cargar !== 'string' || !cargar) {
+    return { flags };
+  }
+
+  const now = clock.now();
+  const { notice, ...file } = readBillingFile(cargar, shortcut, now);
+
+  if (notice !== undefined) {
+    writeTerminalNotice(() => attentionNoticesPanel('Planilla', [{ text: notice }]));
+  }
+
+  return { flags, now, ...file };
 }
 
 function planOf(
-  read: { readonly flags: BillingFlags; readonly source: unknown },
+  read: BillingRead,
   shortcut: VoucherShortcut,
   defaults: BillingDefaults,
   clock: Clock,
@@ -41,7 +57,8 @@ function planOf(
     defaults,
     flags: read.flags,
     // Se lee una sola vez: "hoy" es el mismo día para todo el lote, aunque cruce la medianoche.
-    now: clock.now(),
+    now: read.now ?? clock.now(),
+    rows: read.rows,
     shortcut,
     source: read.source,
   });
@@ -59,7 +76,7 @@ export function parseBillingCommandPlan(
   defaults: BillingDefaults = {},
   clock: Clock = systemClock,
 ): BillingInputPlan {
-  return planOf(readBillingCommand(command), shortcut, defaults, clock);
+  return planOf(readBillingCommand(command, shortcut, clock), shortcut, defaults, clock);
 }
 
 /** Cómo buscar los clientes y los ítems guardados de un comando (`savedClientsAccess`) y si el padrón puede completarlos. */
@@ -89,7 +106,14 @@ export async function loadBillingCommandPlan(
   clock: Clock = systemClock,
   options: { readonly collectErrors?: boolean } = {},
 ): Promise<BillingInputPlan> {
-  return loadBillingSourcePlan(readBillingCommand(command), shortcut, defaults, lookup, clock, options);
+  return loadBillingSourcePlan(
+    readBillingCommand(command, shortcut, clock),
+    shortcut,
+    defaults,
+    lookup,
+    clock,
+    options,
+  );
 }
 
 /**
@@ -97,7 +121,7 @@ export async function loadBillingCommandPlan(
  * flags y con el JSON del archivo, o con un comprobante del lote ya editado. Valida exactamente lo mismo que `--cargar`.
  */
 export async function loadBillingSourcePlan(
-  read: { readonly flags: BillingFlags; readonly source: unknown },
+  read: BillingRead,
   shortcut: VoucherShortcut,
   defaults: BillingDefaults,
   lookup: BillingSavedClientsLookup,

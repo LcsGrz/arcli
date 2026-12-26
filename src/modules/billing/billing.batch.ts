@@ -16,6 +16,8 @@ export interface BatchItemError {
   /** Posicion en el lote, empezando en 1. */
   readonly index: number;
   readonly message: string;
+  /** La fila de la planilla de `--cargar`, como se ve al abrirla. Solo si vino de una. */
+  readonly row?: number;
   /** La `sugerencia` que daria ese comprobante solo. */
   readonly suggestion: string | null;
   /** Su error, solo si fallo porque ARCA no contesta: el comprobante puede estar bien. No sale en el JSON. */
@@ -47,6 +49,8 @@ type BatchValidationDetails = {
   readonly comprobantes: ReadonlyArray<{
     readonly codigo: ErrorCode;
     readonly error: string;
+    /** Solo si `--cargar` trajo una planilla. */
+    readonly fila?: number;
     readonly indice: number;
     readonly sugerencia: string | null;
     readonly codigoCausa?: ErrorCode;
@@ -61,7 +65,9 @@ export class BatchValidationError extends AppError {
     public readonly errors: readonly BatchItemError[],
     total: number,
   ) {
-    const lines = errors.map((item) => `#${item.index}: ${item.message}`);
+    const lines = errors.map(
+      (item) => `${item.row === undefined ? `#${item.index}` : `Fila ${item.row}`}: ${item.message}`,
+    );
 
     super(
       [
@@ -80,6 +86,7 @@ export class BatchValidationError extends AppError {
             indice: item.index,
             sugerencia: item.suggestion,
             ...(item.causeCode && { codigoCausa: item.causeCode }),
+            ...(item.row !== undefined && { fila: item.row }),
           })),
         } satisfies BatchValidationDetails,
       },

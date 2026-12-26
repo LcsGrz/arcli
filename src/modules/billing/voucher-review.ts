@@ -92,6 +92,8 @@ interface SerializedVoucherReview {
       readonly codigo: ErrorCode;
       readonly codigoCausa?: ErrorCode;
       readonly error: string;
+      /** Solo si `--cargar` trajo una planilla. */
+      readonly fila?: number;
       readonly sugerencia: string | null;
     }>;
     readonly estado: VoucherReviewState;
@@ -109,6 +111,7 @@ export function serializeVoucherReview(review: VoucherReview): SerializedVoucher
         error: error.message,
         sugerencia: error.suggestion,
         ...(error.causeCode && { codigoCausa: error.causeCode }),
+        ...(error.row !== undefined && { fila: error.row }),
       })),
       estado: item.state,
       indice: item.index,

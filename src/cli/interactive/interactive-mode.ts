@@ -174,7 +174,11 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
     },
     { description: 'Cargo adicional sobre una factura', name: 'Emitir nota de débito', value: 'nota-debito' },
     markIfNew(
-      { description: 'Un comprobante o un lote desde un archivo JSON', name: 'Cargar un archivo', value: 'cargar' },
+      {
+        description: 'Un comprobante o un lote desde un archivo JSON o una planilla CSV',
+        name: 'Cargar un archivo',
+        value: 'cargar',
+      },
       'cargar-archivo',
     ),
     markIfNew(

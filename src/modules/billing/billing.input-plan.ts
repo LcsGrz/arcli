@@ -1,3 +1,4 @@
+import { AppError } from '../../lib/errors/app-error';
 import type { EmitDecisionSource } from '../emission/emit-decision';
 
 import { type BatchItemError, toBatchItemError } from './billing.batch';
@@ -5,6 +6,7 @@ import { type BillingInputOptions, resolveBillingInput, type ResolvedBillingInpu
 import { parseBillingJsonInput, readBillingJsonItems } from './billing.json-input';
 import { batchSaveClientErrors } from './billing.save-client';
 import type { BillingCommandInput } from './billing.schemas';
+import { withSpreadsheetColumn } from './billing.spreadsheet';
 import { isEnvironmentError } from './voucher-review';
 
 export interface BillingInputPlan {
@@ -19,6 +21,8 @@ export interface BillingInputPlan {
    */
   readonly isBatch: boolean;
   readonly modeSource: EmitDecisionSource;
+  /** La fila de la planilla de cada item del lote, en orden, si `--cargar` trajo una. */
+  readonly rows?: readonly number[];
   /** Cantidad de items del lote (1 si no hay lote). */
   readonly total: number;
 }
@@ -31,7 +35,11 @@ interface BillingInputPlanOptions extends BillingInputContext {
    * como el de un item de un lote, en lugar de cortar.
    */
   readonly collectErrors?: boolean;
-  /** El JSON de `--cargar` sin validar; `undefined` es que no hay archivo. */
+  readonly rows?: BillingInputPlan['rows'];
+  /**
+   * El JSON de `--cargar` sin validar; `undefined` es que no hay archivo. Una fila de la planilla que no se pudo leer es
+   * su `AppError`, en su lugar.
+   */
   readonly source?: unknown;
 }
 
@@ -43,17 +51,27 @@ function strongestModeSource(resolved: readonly ResolvedBillingInput[]): EmitDec
 }
 
 /** Se leen todos y se juntan los errores, para informarlos de una vez en lugar de cortar en el primero. */
-function resolveBatch(items: readonly unknown[], context: BillingInputContext): BillingInputPlan {
+function resolveBatch(
+  items: readonly unknown[],
+  context: BillingInputContext,
+  rows: BillingInputPlan['rows'],
+): BillingInputPlan {
   const resolved: ResolvedBillingInput[] = [];
   const inputIndexes: number[] = [];
   const invalidItems: BatchItemError[] = [];
 
   items.forEach((item, position) => {
     try {
+      if (item instanceof AppError) {
+        throw item;
+      }
+
       resolved.push(resolveBillingInput({ ...context, batch: true, file: parseBillingJsonInput(item) }));
       inputIndexes.push(position + 1);
     } catch (error) {
-      invalidItems.push(toBatchItemError(position + 1, error));
+      const invalid = toBatchItemError(position + 1, error);
+
+      invalidItems.push(rows ? { ...invalid, message: withSpreadsheetColumn(error, invalid.message) } : invalid);
     }
   });
 
@@ -76,6 +94,7 @@ function resolveBatch(items: readonly unknown[], context: BillingInputContext): 
     invalidItems: [...invalidItems, ...aliasErrors],
     isBatch: true,
     modeSource: strongestModeSource(resolved),
+    ...(rows && { rows }),
     total: items.length,
   };
 }
@@ -83,13 +102,14 @@ function resolveBatch(items: readonly unknown[], context: BillingInputContext): 
 /** Los comprobantes de un comando: un lote, o uno solo (un objeto o los flags), que falla con su propio error. */
 export function resolveBillingInputPlan({
   collectErrors = false,
+  rows,
   source,
   ...context
 }: BillingInputPlanOptions): BillingInputPlan {
   const items = source === undefined ? [] : readBillingJsonItems(source);
 
   if (Array.isArray(source)) {
-    return resolveBatch(items, context);
+    return resolveBatch(items, context, rows);
   }
 
   try {

@@ -7,6 +7,8 @@ export interface BatchPlan extends BatchScope {
   /** La posicion en el lote, desde 1, de cada item que se pudo leer. */
   readonly inputIndexes: readonly number[];
   readonly invalidItems: readonly BatchItemError[];
+  /** La fila de la planilla de cada item del lote, en orden, si `--cargar` trajo una. */
+  readonly rows?: readonly number[];
 }
 
 /**
@@ -75,5 +77,14 @@ export async function settleBatch<T, R>(options: {
     }
   }
 
-  return { errors: [...errors].sort((left, right) => left.index - right.index), resolved };
+  return {
+    errors: errors
+      .map((error) => {
+        const row = plan.rows?.[error.index - 1];
+
+        return row === undefined ? error : { ...error, row };
+      })
+      .sort((left, right) => left.index - right.index),
+    resolved,
+  };
 }
