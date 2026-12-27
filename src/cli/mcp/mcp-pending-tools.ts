@@ -317,6 +317,7 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
       environment: entorno,
       shown: retried,
     },
+    seeAll: 'comando',
     summary: [
       joinParts([
         pending.motivo === 'rechazado' ? 'ARCA ya lo rechazó antes' : undefined,
@@ -359,6 +360,7 @@ function otherSaleReview(asked: Asked, pending: PendingJson): Review {
       environment: entorno,
       shown: retried,
     },
+    seeAll: 'comando',
     summary: [
       `ARCA tiene una que puede ser esta${number === null ? '' : `, N° ${formatVoucherNumber(pending.puntoVenta, number)}`}. Aceptá solo si es otra.`,
       joinParts([summaryReceiver(pending), `Fecha ${dateText(pending)}`, INVOICED_ELSEWHERE]),

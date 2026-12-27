@@ -68,6 +68,11 @@ export interface ReviewedChange {
   readonly question: string;
   readonly rows: readonly ChangeRow[];
   readonly save: ArcliCall;
+  /**
+   * Dónde se ve todo antes de confirmar, si no entra en la ventana: `chat`, en la vista previa; `comando`, al correr
+   * `command`, que lo muestra y pregunta. Sin esto, `command` lleva los datos escritos.
+   */
+  readonly seeAll?: 'chat' | 'comando';
   /** Hasta dos renglones, pegados a la pregunta: con ella tienen que alcanzar para decidir (mcp-summary.ts). */
   readonly summary: readonly string[];
   /** Cómo se dice que no se hizo, si no es `guardado: false`. */

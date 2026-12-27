@@ -17,9 +17,10 @@ import { createTaskQueue } from '../../lib/concurrency/task-queue';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { askInWindow, type WindowAnswer } from '../../services/process/ask-in-window';
+import { uiSymbol } from '../../ui/primitives';
 
 import { answer, type McpAnswer, personTerminal } from './mcp-answer';
-import type { Review, ReviewedChange } from './mcp-tool';
+import type { ChangeRow, Review, ReviewedChange } from './mcp-tool';
 
 /*
  * El sí de la persona antes de guardar o de emitir, en un cuadro del programa de IA (elicitation de MCP) o, si no muestra
@@ -99,23 +100,36 @@ function shortLine(text: string): string {
 }
 
 /** El texto del cuadro. La pregunta y el resumen, sin renglones vacíos: hay programas que muestran solo los tres primeros. */
-function changeMessage({ notes = [], question, rows, summary }: ReviewedChange): string {
+function changeMessage(
+  { notes = [], question, rows, summary }: ReviewedChange,
+  changedLines = ({ ahora, antes = '', dato }: ChangeRow) => [
+    plainLine(dato),
+    `  Antes: ${shortLine(antes)}`,
+    `  Ahora: ${plainLine(ahora)}`,
+  ],
+): string {
   return [
     shortLine(question),
     ...summary.map(shortLine),
     '',
-    ...rows.flatMap(({ ahora, antes, dato }) =>
-      antes === undefined
-        ? [`${plainLine(dato)}: ${plainLine(ahora)}`]
-        : [plainLine(dato), `  Antes: ${shortLine(antes)}`, `  Ahora: ${plainLine(ahora)}`],
+    ...rows.flatMap((row) =>
+      row.antes === undefined ? [`${plainLine(row.dato)}: ${plainLine(row.ahora)}`] : changedLines(row),
     ),
     ...(notes.length > 0 ? ['', ...notes.map((note) => `- ${shortLine(note)}`)] : []),
   ].join('\n');
 }
 
-/** El mismo texto, hasta donde entra: la pregunta y el resumen van primero, y siempre entran. */
+const SEE_ALL = {
+  chat: 'pedile la vista previa completa a tu programa de IA',
+  comando: 'corré en la terminal el comando que te pase tu programa de IA: los muestra y te pregunta antes de seguir',
+  escrito: 'miralos en el comando que te pase tu programa de IA, que los trae escritos',
+} as const;
+
+/** El mismo texto, con cada cambio en un renglón y hasta donde entra: la pregunta y el resumen van primero, y siempre entran. */
 function windowText(change: ReviewedChange): string {
-  const lines = changeMessage(change).split('\n');
+  const lines = changeMessage(change, ({ ahora, antes = '', dato }) => [
+    `${plainLine(dato)}: ${shortLine(antes)} ${uiSymbol('arrow')} ${plainLine(ahora)}`,
+  ]).split('\n');
   let used = 0;
   const end = lines.findIndex((line) => {
     used += Math.max(1, Math.ceil(line.length / WINDOW_LINE_LENGTH));
@@ -128,7 +142,7 @@ function windowText(change: ReviewedChange): string {
     : [
         ...lines.slice(0, end),
         '',
-        `Hay más datos que no entran acá (${lines.length - end}). Para verlos, elegí No y pedíselos a tu programa de IA.`,
+        `Hay más datos que no entran acá (${lines.length - end}). Para verlos, no confirmes y ${SEE_ALL[change.seeAll ?? 'escrito']}.`,
       ].join('\n');
 }
 

@@ -114,11 +114,11 @@ El cuadro es un resumen. Para ver todo, pedíselo antes de emitir ("mostrame el 
 
 ### Si tu programa de IA no muestra el cuadro
 
-Algunos programas no muestran cuadros de ARCLI, como el chat de Claude Desktop. Ahí **ARCLI abre su propia ventana**, con el mismo texto y dos botones: **No** y **Sí, emitir**. En Windows son los del sistema, **Sí** y **No**. La contestás vos: Claude no la ve ni puede apretarla.
+Algunos programas no muestran cuadros de ARCLI, como el chat de Claude Desktop. Ahí **ARCLI abre su propia ventana**, con el mismo texto y dos botones: **No** y **Sí, emitir**. En Windows los botones son **Cancelar** y **Aceptar**. La contestás vos: Claude no la ve ni puede apretarla.
 
-- **No** es la opción por defecto. Si la cerrás, no contestás en 10 minutos o cerrás el programa de IA, no se emite nada.
+- **No** (en Windows, **Cancelar**) es la opción por defecto. Si la cerrás, no contestás en 10 minutos o cerrás el programa de IA, no se emite nada.
 - Algunos programas de IA esperan menos: si cancelan el pedido, la ventana se cierra. Pedíselo de nuevo.
-- Con muchos ítems no entra todo: la ventana te dice cuántos datos faltan. Elegí **No** y pedile el detalle a Claude.
+- Si no entra todo, la ventana te dice cuántos datos faltan y dónde verlos. No confirmes: los de un comprobante están en la vista previa que te muestra Claude; los de un cambio de precios, en la terminal, con el comando que te pasa, que los muestra y te pregunta antes de guardar.
 - En Linux hace falta tener `zenity` y que el programa de IA le pase a ARCLI la variable `DISPLAY` o `WAYLAND_DISPLAY`.
 
 Vale también para lo que se guarda, como un cliente o un cambio en la configuración. Si la ventana no se puede abrir, por ejemplo porque entraste por SSH, no se hace nada y Claude te pasa el comando.

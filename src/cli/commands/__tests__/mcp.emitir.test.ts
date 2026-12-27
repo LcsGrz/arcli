@@ -932,6 +932,18 @@ describe('la vista previa trae los datos ya escritos', () => {
       { cliente: 'acme', concepto: 'productos', items: [{ cantidad: 2, descripcion: 'Remera', precioUnitario: 150 }] },
       'fc',
     ],
+    [
+      'una A con IVA',
+      {
+        concepto: 'productos',
+        ivaReceptor: 'responsable-inscripto',
+        montoTotal: 1210,
+        numeroDocumento: Number(CLIENT_CUIT),
+        receptorNombre: 'Acme SA',
+        tipoDocumento: 'cuit',
+      },
+      'fa',
+    ],
     ['una nota', { ...SALE, periodoAsociado: { desde: '01/11/2026', hasta: '15/11/2026' } }, 'ncc'],
   ])('%s: los mismos que el cuadro', async (_what, comprobante, tipo) => {
     await run(
@@ -960,6 +972,7 @@ describe('la vista previa trae los datos ya escritos', () => {
       detail!.split('\n').filter((line) => !line.startsWith('Aviso: ')),
     );
     expect(data).toMatchObject({ comando: expect.any(String), solicitud: { PtoVta: 3 } });
+    expect(datos.find(({ dato }) => dato === 'Importe IVA')?.valor).toBe(tipo === 'fa' ? '$ 210' : undefined);
   });
 
   it('dice si ya hay una igual ese día', async () => {

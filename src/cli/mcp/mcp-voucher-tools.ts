@@ -300,6 +300,7 @@ const emitVoucher = defineConfirmedTool({
         file: confirmedVoucher(voucher, solicitud, fromPadron),
         shown: issuedVoucher,
       },
+      seeAll: 'chat',
       summary: emissionSummary(solicitud, {
         avisos: avisos.length,
         issued,

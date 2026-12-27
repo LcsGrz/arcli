@@ -15,7 +15,7 @@ import { assertSystemAllowed } from './system-guard';
 export type WindowAnswer = 'no' | 'si' | 'sin-respuesta' | 'sin-ventana';
 
 export interface WindowQuestion {
-  /** El botón del sí. En Windows no se ve: los botones son los del sistema. */
+  /** El botón del sí. En Windows no se ve: los botones son Aceptar y Cancelar, los del sistema. */
   readonly accept: string;
   /** Cierra la ventana. */
   readonly signal: AbortSignal;
@@ -38,15 +38,16 @@ const MAC_SCRIPT = [
 
 /**
  * La dueña, invisible, es la que deja la pregunta adelante de todo. Se muestra antes: con `windowsHide`, la primera ventana
- * del proceso puede quedar oculta.
+ * del proceso puede quedar oculta. Aceptar y Cancelar, y no Sí y No: esos se contestan con una letra sola, y la ventana
+ * puede aparecer mientras la persona escribe.
  */
 const WINDOWS_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   'Add-Type -AssemblyName System.Windows.Forms',
   '$owner = New-Object System.Windows.Forms.Form -Property @{ Opacity = 0; ShowInTaskbar = $false; TopMost = $true }',
   '$owner.Show()',
-  "$reply = [System.Windows.Forms.MessageBox]::Show($owner, $env:ARCLI_VENTANA_TEXTO, 'ARCLI', 'YesNo', 'Question', 'Button2')",
-  "if ($reply -eq 'Yes') { 'si' } elseif ($reply -eq 'No') { 'no' }",
+  "$reply = [System.Windows.Forms.MessageBox]::Show($owner, $env:ARCLI_VENTANA_TEXTO, 'ARCLI', 'OKCancel', 'Question', 'Button2')",
+  "if ($reply -eq 'OK') { 'si' } elseif ($reply -eq 'Cancel') { 'no' }",
 ].join('\n');
 
 interface WindowCommand {

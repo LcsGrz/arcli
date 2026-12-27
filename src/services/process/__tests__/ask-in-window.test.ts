@@ -66,7 +66,7 @@ describe('los textos no se pegan en ningún script', () => {
     expect(args.slice(0, end).join('\n')).not.toContain('calc');
   });
 
-  it('Windows: una variable, y el "No" por defecto', async () => {
+  it('Windows: una variable, Cancelar por defecto y sin botones que se aprieten con una letra', async () => {
     await askOn('win32');
 
     const { args, command, options } = opened();
@@ -74,7 +74,8 @@ describe('los textos no se pegan en ningún script', () => {
 
     expect(command).toBe('D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
     expect(options.env).toEqual({ ...DESKTOPS.win32, ARCLI_VENTANA_TEXTO: TEXT });
-    expect(script).toContain("$env:ARCLI_VENTANA_TEXTO, 'ARCLI', 'YesNo', 'Question', 'Button2'");
+    expect(script).toContain("$env:ARCLI_VENTANA_TEXTO, 'ARCLI', 'OKCancel', 'Question', 'Button2'");
+    expect(script).toContain("if ($reply -eq 'OK') { 'si' } elseif ($reply -eq 'Cancel') { 'no' }");
     expect(script).not.toContain('calc');
   });
 

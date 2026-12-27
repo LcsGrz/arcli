@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { askInWindow, type WindowAnswer, type WindowQuestion } from '../../../services/process/ask-in-window';
+import { stripAnsi } from '../../../ui';
+import { confirm } from '../../interactive/prompts';
+import { isInteractiveTerminal } from '../../interactive-terminal';
 
 import { ask, connect, ERAS, ranCommands, shownForms, useMcpClient, YES } from './mcp.fixture';
 import { arca, run, writeConfig } from './pendientes.fixture';
@@ -11,6 +14,11 @@ import { caeOf, NEXT, useRepeatedSales } from './repeated-sale.fixture';
  * y el ARCA falso. La ventana es simulada: cómo se abre en cada sistema, en ask-in-window.test.ts. Datos ficticios.
  */
 vi.mock('../../../services/process/ask-in-window', () => ({ askInWindow: vi.fn() }));
+vi.mock('../../interactive/prompts', async (original) => ({
+  ...(await original<typeof import('../../interactive/prompts')>()),
+  confirm: vi.fn(),
+}));
+vi.mock('../../interactive-terminal', () => ({ isInteractiveTerminal: vi.fn(() => false) }));
 vi.mock('../../spinner', async (original) => ({
   ...(await original<typeof import('../../spinner')>()),
   startSpinner: () => null,
@@ -28,6 +36,7 @@ const answers = (reply: (question: WindowQuestion) => Promise<WindowAnswer> | Wi
   vi.mocked(askInWindow).mockImplementation(async (question) => reply(question));
 
 beforeEach(() => void vi.mocked(askInWindow).mockReset());
+afterEach(() => void vi.mocked(isInteractiveTerminal).mockReturnValue(false));
 
 describe.each(ERAS)('un programa que no muestra cuadros (%s)', (era) => {
   it('con el sí en la ventana emite uno, el que se vio', async () => {
@@ -215,7 +224,58 @@ it('con muchos ítems corta el detalle, dice cuánto falta y la pregunta queda e
   expect(lines.length).toBeLessThan(35);
   expect(lines[0]).toBe('¿Emitimos en testing la factura C por $ 6.000?');
   expect(lines[1]).toContain('60 ítems');
-  expect(lines.at(-1)).toMatch(/^Hay más datos que no entran acá \(\d+\)\. Para verlos, elegí No/);
+  expect(lines.at(-1)).toMatch(
+    /^Hay más datos que no entran acá \(\d+\)\. Para verlos, no confirmes y pedile la vista previa completa/,
+  );
+});
+
+describe('cambiar precios', () => {
+  const seed = async (count: number) => {
+    for (let index = 1; index <= count; index += 1) {
+      await run('items', 'agregar', `Remera ${index}`, '--precio', '100');
+    }
+  };
+  const change = () => ask('cambiar_precios', { porcentaje: 10, sentido: 'aumentar' });
+  const seen = () => windows()[0]?.text.split('\n') ?? [];
+
+  it('con 12 ítems se ve cada uno, en un renglón', async () => {
+    await seed(12);
+    answers(() => 'no');
+    await connect(undefined);
+    await change();
+
+    const [, detail] = windows()[0]!.text.split('\n\n');
+
+    // El mismo renglón está también arriba, en el resumen.
+    expect(detail!.split('\n').sort()).toEqual(
+      Array.from({ length: 12 }, (_, index) => `Remera ${index + 1}: $ 100 → $ 110`).sort(),
+    );
+    expect(windows()[0]?.text).not.toContain('no entran');
+  });
+
+  it('con 40 no entran, y manda al comando, que muestra todos y pregunta', async () => {
+    await seed(40);
+    answers(() => 'no');
+    await connect(undefined);
+
+    const { data } = await change();
+
+    expect(seen().at(-1)).toMatch(
+      /^Hay más datos que no entran acá \(\d+\)\. Para verlos, no confirmes y corré en la terminal el comando /,
+    );
+    expect(data).toMatchObject({ comando: 'arcli items aumentar 10', guardado: false });
+
+    vi.mocked(isInteractiveTerminal).mockReturnValue(true);
+    vi.mocked(confirm).mockResolvedValue(false);
+
+    const byHand = stripAnsi((await run('items', 'aumentar', '10')).stdout);
+
+    for (let index = 1; index <= 40; index += 1) {
+      expect(byHand).toMatch(new RegExp(`Remera ${index}\\b.*100.*110`));
+    }
+
+    expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toBe('¿Cambiamos los precios?');
+  });
 });
 
 it('la IA no puede contestarla ni elegirla: ninguna herramienta tiene un dato para eso', async () => {

@@ -155,6 +155,7 @@ const importVouchers = defineConfirmedTool({
       question: '¿Importamos estos comprobantes?',
       rows: importRows(basename(path), preview),
       save: { ...call, args: [...command, '--confirmar', '--produccion', '--json'], shown: importResult },
+      seeAll: 'comando',
       summary: importSummary(basename(path), preview),
     };
   },
