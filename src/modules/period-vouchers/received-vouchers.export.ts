@@ -1,14 +1,11 @@
-import { renderJson } from '../../ui/primitives';
+import { type CsvColumn, type ExportContent, toCsv } from '../export-file/export-file';
 
 import {
   type Counterpart,
-  type CsvColumn,
-  type ExportFormat,
   orNull,
   type PeriodVouchersOwner,
   serializeRecord,
   serializeTotals,
-  toCsv,
   voucherColumns,
 } from './period-vouchers.export';
 import type { ListedReceived, ReceivedVouchers } from './received-vouchers';
@@ -47,9 +44,7 @@ const CSV_COLUMNS: ReadonlyArray<CsvColumn<ListedReceived>> = [
 ];
 
 /** Lo que lleva el archivo de `--exportar`. */
-export const receivedVouchersFile = (
-  format: ExportFormat,
-  result: ReceivedVouchers,
-  owner: PeriodVouchersOwner,
-): string =>
-  format === 'csv' ? toCsv(CSV_COLUMNS, result.records) : `${renderJson(serializeReceivedVouchers(result, owner))}\n`;
+export const receivedVouchersFile = (result: ReceivedVouchers, owner: PeriodVouchersOwner): ExportContent => ({
+  csv: () => toCsv(CSV_COLUMNS, result.records),
+  json: () => serializeReceivedVouchers(result, owner),
+});

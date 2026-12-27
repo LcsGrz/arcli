@@ -25,6 +25,7 @@ export function createClientsHelp(): string {
         'arcli clientes ver acme',
         'arcli clientes editar acme --email compras@example.com',
         'arcli clientes eliminar acme',
+        'arcli clientes --exportar clientes.csv',
       ]),
     ),
     '',

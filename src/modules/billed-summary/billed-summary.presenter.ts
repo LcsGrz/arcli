@@ -33,6 +33,19 @@ const pesos = (cents: number): string => formatMoneyLabel(fromCents(cents));
 const days = ({ desde, hasta }: VoucherDateRange): string =>
   `del ${formatArgentineDate(desde)} al ${formatArgentineDate(hasta)}`;
 
+/** Si no está completo, se dice en el mismo renglón del número. */
+export const totalLabel = ({ completo }: Pick<BilledSummary, 'completo'>): string =>
+  completo ? 'Total' : 'Total parcial';
+
+/** Lo que queda del tope o por cuánto se pasó. */
+export function balanceLabel({ anterior }: Pick<BilledSummary, 'anterior'>, restoCentavos: number): string {
+  if (restoCentavos < 0) {
+    return 'Te pasaste por';
+  }
+
+  return anterior ? 'Te quedaron' : 'Te quedan';
+}
+
 /** Por qué no hay tope. Es parte del `--json`. */
 function noLimitReason({
   completo,

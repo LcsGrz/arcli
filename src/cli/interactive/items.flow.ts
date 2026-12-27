@@ -15,14 +15,17 @@ import {
 } from '../../modules/items/item-actions';
 import { parseItemCurrency } from '../../modules/items/item-rules';
 import type { ItemStore, StoredItem } from '../../modules/items/item-store';
+import { itemsFile } from '../../modules/items/items.export';
 import { formatItemAsText, formatItemRemovalNotice, formatItemRemovedText } from '../../modules/items/items.presenter';
 import { colorize, noticePanel, uiSymbol, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { confirmChange } from '../confirm-below';
+import { formatExportedList } from '../export-file';
 import { type LocalSaved, openLocalItems } from '../local-clients';
 import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
+import { exportFileFlow } from './export-file.flow';
 import {
   addItemFlow,
   aliasProblem,
@@ -37,12 +40,13 @@ import {
 } from './item-add.flow';
 import { changeItemPricesFlow } from './item-prices.flow';
 import { SAVED_ITEMS_HELP, savedItemRows } from './item-rows';
+import { markIfNew } from './new-mark';
 import { askTextStep, type Choice, chooseStep, fitPageSize } from './prompts';
 import { withReadableBase } from './saved-clients';
 import { browseSavedList, runOptionMenu } from './saved-list-menu';
 
 /*
- * El menú "Ítems" del asistente: buscar, ver, agregar, editar, eliminar y cambiar precios, con los mismos casos de uso
+ * El menú "Ítems" del asistente: buscar, ver, agregar, editar, eliminar, cambiar precios y exportar, con los mismos casos de uso
  * que `arcli items`. Cada dato que pregunta es un flag de `items agregar` o `items editar`. Sin ARCA.
  */
 
@@ -288,7 +292,26 @@ async function searchItemsFlow(context: ItemsContext): Promise<void> {
   });
 }
 
-type ItemsOption = 'agregar' | 'aumentar' | 'buscar' | 'reducir';
+/** "Exportar tus ítems", como `arcli items --exportar`. */
+async function exportItems(context: ItemsContext): Promise<void> {
+  const items = await context.items().store.list();
+
+  if (items.length === 0) {
+    writeTerminalOutput(noticePanel(firstItemOffer(context).emptyNotice, 'muted'));
+
+    return;
+  }
+
+  await exportFileFlow({
+    command: 'arcli items',
+    config: context.config,
+    content: itemsFile(items),
+    name: 'items',
+    text: (file) => formatExportedList(file, items.length, ['ítem', 'ítems']),
+  });
+}
+
+type ItemsOption = 'agregar' | 'aumentar' | 'buscar' | 'exportar' | 'reducir';
 
 function runItemsOption(context: ItemsContext, option: ItemsOption): Promise<void> {
   switch (option) {
@@ -299,6 +322,8 @@ function runItemsOption(context: ItemsContext, option: ItemsOption): Promise<voi
     case 'aumentar':
     case 'reducir':
       return changeItemPricesFlow(context, option);
+    case 'exportar':
+      return exportItems(context);
   }
 }
 
@@ -306,7 +331,7 @@ function runItemsOption(context: ItemsContext, option: ItemsOption): Promise<voi
 export async function runItemsMenu(options: GlobalCliOptions): Promise<void> {
   const { config } = loadLocalRuntime(options);
   let opened: LocalSaved<ItemStore> | undefined;
-  const context: ItemsContext = { items: () => (opened ??= openLocalItems(config)) };
+  const context: ItemsContext = { config, items: () => (opened ??= openLocalItems(config)) };
 
   await runOptionMenu<ItemsOption>(
     '¿Qué querés hacer con tus ítems?',
@@ -319,6 +344,10 @@ export async function runItemsMenu(options: GlobalCliOptions): Promise<void> {
       { description: 'Descripción, precio, unidad y moneda', name: 'Agregar un ítem', value: 'agregar' },
       { description: 'En un porcentaje, todos o algunos', name: 'Aumentar precios', value: 'aumentar' },
       { description: 'En un porcentaje, todos o algunos', name: 'Reducir precios', value: 'reducir' },
+      markIfNew(
+        { description: 'A un archivo para Excel o para otro programa', name: 'Exportar tus ítems', value: 'exportar' },
+        'exportar-listas',
+      ),
     ],
     (option) => withReadableBase(() => runItemsOption(context, option), UNREADABLE),
   );

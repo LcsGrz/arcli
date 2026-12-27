@@ -3,6 +3,7 @@
   · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
   · Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
   · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  · Exportar tus clientes (nuevo) — A un archivo para Excel o para otro programa
   = Agregar un cliente
 
 ? [lista] ¿Qué documento tiene?
@@ -66,4 +67,5 @@
   · Buscar un cliente — Por nombre, alias, documento o email; los más usados arriba
   > Agregar un cliente — Con su CUIT, DNI o CUIL, o uno del exterior
   · Agregar desde tus comprobantes (nuevo) — A quienes ya les emitiste y todavía no guardaste
+  · Exportar tus clientes (nuevo) — A un archivo para Excel o para otro programa
   = ← Volver

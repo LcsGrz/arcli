@@ -2,18 +2,28 @@ import { formatArgentineDate } from '../lib/dates/argentine-date-time';
 import { formatArgentinePercentage } from '../lib/numbers/argentine-amount';
 import { upperFirst } from '../lib/text/title-case';
 import {
+  balanceLabel,
   describeSummaryGap,
   PARTIAL_NOTICE,
   projectionOutcome,
   summaryNotices,
+  totalLabel,
 } from '../modules/billed-summary/billed-summary.presenter';
 import type { BilledSummary } from '../modules/billed-summary/billed-summary.types';
 import { formatMoneyLabel } from '../modules/catalog/labels';
 import { formatEnvironmentLabel } from '../modules/config/config.schemas';
 import { fromCents } from '../modules/vouchers/voucher-record.values';
-import { attentionNoticesPanel, type KeyValueRow, renderKeyValueRows, sheetPanel, uiSymbol, withLegend } from '../ui';
+import {
+  attentionNoticesPanel,
+  type KeyValueRow,
+  noticePanel,
+  renderKeyValueRows,
+  sheetPanel,
+  uiSymbol,
+  withLegend,
+} from '../ui';
 
-import { plural } from './output-texts';
+import { displayPath, plural } from './output-texts';
 import { formatRange } from './period-vouchers-output';
 
 /*
@@ -27,21 +37,22 @@ const MAX_LISTED_GAPS = 10;
 const pesos = (cents: number) => formatMoneyLabel(fromCents(cents));
 
 /** Lo que queda del tope o por cuánto se pasó; `until`, hasta cuándo vale lo que queda. */
-function balance({ anterior, periodo }: BilledSummary, restoCentavos: number) {
+function balance(summary: BilledSummary, restoCentavos: number) {
+  const { anterior, periodo } = summary;
+  const label = balanceLabel(summary, restoCentavos);
+
   if (restoCentavos < 0) {
-    return { amount: pesos(-restoCentavos), label: 'Te pasaste por', until: '' };
+    return { amount: pesos(-restoCentavos), label, until: '' };
   }
 
   const closing = formatArgentineDate(periodo.cierre);
 
   return {
     amount: pesos(restoCentavos),
-    label: anterior ? 'Te quedaron' : 'Te quedan',
+    label,
     until: anterior ? ` al ${closing}` : ` hasta el ${closing}`,
   };
 }
-
-const totalLabel = ({ completo }: BilledSummary) => (completo ? 'Total' : 'Total parcial');
 
 function limitRows(summary: BilledSummary): KeyValueRow[] {
   const { limite } = summary;
@@ -73,6 +84,9 @@ export function summaryHeadline(summary: BilledSummary): string {
 
   return `${label} ${amount}.`;
 }
+
+export const formatExportedSummary = (file: string): string =>
+  noticePanel(`Se exportó el resumen a ${displayPath(file)}.`, 'success');
 
 export function formatSummaryAsText(summary: BilledSummary): string {
   const { cantidad, environment, faltantes, limite, periodo, totalCentavos } = summary;

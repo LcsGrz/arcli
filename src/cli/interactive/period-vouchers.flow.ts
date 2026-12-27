@@ -1,36 +1,25 @@
-import { basename, join, resolve } from 'node:path';
-
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
-import { BACK, type Back } from '../../modules/interactive/wizard';
+import { BACK } from '../../modules/interactive/wizard';
 import type { PeriodVouchers } from '../../modules/period-vouchers/period-vouchers';
 import type { ClientFilter } from '../../modules/period-vouchers/period-vouchers.client';
-import {
-  buildPeriodVouchersCommand,
-  type PeriodVouchersCommand,
-} from '../../modules/period-vouchers/period-vouchers.command-line';
-import {
-  exportFileName,
-  type ExportFormat,
-  periodVouchersFile,
-  type PeriodVouchersOwner,
-} from '../../modules/period-vouchers/period-vouchers.export';
-import { attentionPanel, writeTerminalOutput } from '../../ui';
-import { confirmChange } from '../confirm-below';
+import { buildPeriodVouchersCommand } from '../../modules/period-vouchers/period-vouchers.command-line';
+import { periodVouchersFile, type PeriodVouchersOwner } from '../../modules/period-vouchers/period-vouchers.export';
+import { writeTerminalOutput } from '../../ui';
 import { savedClientsAccess } from '../local-clients';
 import { LOCAL_RECORDS_BUSY_TEXT, writeLocalDataNotices } from '../local-records';
 import { formatPeriodVouchersAsText } from '../period-vouchers-output';
-import { leftoverNotices, readPeriodVouchers, writePeriodVouchersExport } from '../period-vouchers-run';
+import { readPeriodVouchers } from '../period-vouchers-run';
 
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import { copyCommandKey } from './copy-command-key';
-import { askDestinationFolder } from './destination-folder';
 import { equivalentCommandPanel } from './equivalent-command-panel';
+import { exportFileFlow } from './export-file.flow';
 import { type AfterFetch, fetchMissing } from './period-vouchers-fetch.flow';
 import { askFilter } from './period-vouchers-filters.flow';
 import { askPeriod, type Period } from './period-vouchers-period.flow';
-import { BACK_CHOICE, type Choice, chooseOne, chooseStep, isPromptCancellation } from './prompts';
+import { BACK_CHOICE, type Choice, chooseOne, isPromptCancellation } from './prompts';
 import type { InteractiveSession } from './session';
 import { showAssistantError, showingErrors } from './show-assistant-error';
 
@@ -76,16 +65,10 @@ function contextOf(session: InteractiveSession) {
 export type PeriodContext = ReturnType<typeof contextOf>;
 
 /** El comando que repite lo que se ve. */
-function commandOf(
-  { owner, runtime }: PeriodContext,
-  period: Period,
-  { cliente, puntoVenta, tipo }: Filters,
-  extra: Pick<PeriodVouchersCommand, 'exportar' | 'reemplazar'> = {},
-): string {
+function commandOf({ owner, runtime }: PeriodContext, period: Period, { cliente, puntoVenta, tipo }: Filters): string {
   return buildPeriodVouchersCommand(
     {
       ...period.input,
-      ...extra,
       cliente: cliente && (cliente.alias ?? cliente.numeroDocumento ?? cliente.id),
       environment: owner.environment === runtime.config.entornoPorDefecto ? undefined : owner.environment,
       puntoVenta,
@@ -98,68 +81,6 @@ function commandOf(
 function writeCommand({ runtime }: PeriodContext, command: string): void {
   if (isEquivalentCommandShown(runtime.config)) {
     writeTerminalOutput(equivalentCommandPanel(command));
-  }
-}
-
-/** Formato y carpeta; si el archivo ya está, pregunta si reemplazarlo. Devuelve el comando de lo que escribió. */
-async function exportPeriod(
-  context: PeriodContext,
-  period: Period,
-  filters: Filters,
-  result: PeriodVouchers,
-): Promise<string | undefined> {
-  const { owner } = context;
-  let format: ExportFormat = 'csv';
-
-  for (;;) {
-    const chosen: Back | ExportFormat = await chooseStep<ExportFormat>(
-      '¿En qué formato?',
-      [
-        { description: 'Para Excel', name: 'CSV', value: 'csv' },
-        { description: 'Para usar en otro programa', name: 'JSON', value: 'json' },
-      ],
-      format,
-    );
-
-    if (chosen === BACK) {
-      return undefined;
-    }
-
-    format = chosen;
-
-    const folder = await askDestinationFolder();
-
-    if (folder === BACK) {
-      continue;
-    }
-
-    const file = join(resolve(folder), exportFileName(period.range, format));
-    const content = periodVouchersFile(format, result, owner);
-    let written = writePeriodVouchersExport(file, content, false);
-    const replace = written.kind === 'exists';
-
-    if (replace) {
-      const confirmed = await confirmChange(
-        attentionPanel('Reemplazar archivo', `Ya existe ${basename(written.path)} en esa carpeta.`),
-        '¿Lo reemplazamos?',
-        'Sí, reemplazar',
-        'No, dejar el que está',
-        'No se reemplazó nada: el archivo sigue como estaba.',
-      );
-
-      if (!confirmed) {
-        return undefined;
-      }
-
-      written = writePeriodVouchersExport(file, content, true);
-    }
-
-    writeTerminalOutput(
-      formatPeriodVouchersAsText(result, { assistant: true, environment: owner.environment, file: written.path }),
-    );
-    writeLocalDataNotices(leftoverNotices(written.leftovers));
-
-    return commandOf(context, period, filters, { exportar: written.path, reemplazar: replace });
   }
 }
 
@@ -280,12 +201,17 @@ async function browsePeriod(context: PeriodContext, initial: Period): Promise<vo
           stale = true;
         }
       } else if (action === 'exportar') {
-        const exported = await exportPeriod(context, period, filters, result);
+        const { environment } = context.owner;
+        const exported = await exportFileFlow({
+          command: commandOf(context, period, filters),
+          config: context.runtime.config,
+          content: periodVouchersFile(result, context.owner),
+          name: 'comprobantes',
+          range: period.range,
+          text: (file) => formatPeriodVouchersAsText(result, { assistant: true, environment, file }),
+        });
 
-        if (exported !== undefined) {
-          command = exported;
-          writeCommand(context, command);
-        }
+        command = exported ?? command;
       } else {
         afterResult = await fetchMissing(context, result);
         stale = afterResult !== undefined;

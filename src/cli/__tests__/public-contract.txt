@@ -188,7 +188,9 @@ flag arcli cierre --reemplazar
 flag arcli cierre --testing
 flag arcli cierre --todo-importado
 flag arcli clientes --emisor
+flag arcli clientes --exportar
 flag arcli clientes --json
+flag arcli clientes --reemplazar
 flag arcli clientes agregar --alias
 flag arcli clientes agregar --alicuota
 flag arcli clientes agregar --concepto
@@ -1180,7 +1182,9 @@ flag arcli interactivo --emisor
 flag arcli interactivo --produccion
 flag arcli interactivo --testing
 flag arcli items --emisor
+flag arcli items --exportar
 flag arcli items --json
+flag arcli items --reemplazar
 flag arcli items agregar --alias
 flag arcli items agregar --codigo
 flag arcli items agregar --json
@@ -2775,8 +2779,10 @@ flag arcli pdf generar --receptor-nombre
 flag arcli pdf generar --testing
 flag arcli pdf instalar --json
 flag arcli pendientes --emisor
+flag arcli pendientes --exportar
 flag arcli pendientes --json
 flag arcli pendientes --produccion
+flag arcli pendientes --reemplazar
 flag arcli pendientes --testing
 flag arcli pendientes descartar --confirmar
 flag arcli pendientes descartar --json
@@ -3153,8 +3159,10 @@ flag arcli recibo -f
 flag arcli recibo -m
 flag arcli resumen --anterior
 flag arcli resumen --emisor
+flag arcli resumen --exportar
 flag arcli resumen --json
 flag arcli resumen --produccion
+flag arcli resumen --reemplazar
 flag arcli resumen --testing
 flag arcli resumen --todo-importado
 flag arcli temas --json

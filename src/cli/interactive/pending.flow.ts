@@ -8,6 +8,7 @@ import { leftForReviewNotice } from '../../modules/pending/pending-retry.present
 import type { RetryResult } from '../../modules/pending/pending-retry.types';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import { isDoubtful } from '../../modules/pending/pending-transitions';
+import { pendingsFile } from '../../modules/pending/pendings.export';
 import { formatPendingsAsText, joinParts, shortLabel, totalLabel } from '../../modules/pending/pendings.presenter';
 import { createLocalRecorder } from '../../modules/vouchers/voucher-record-saving';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
@@ -18,6 +19,7 @@ import {
   createDiscardGateways,
   NOT_NEEDED,
   otherEnvironmentNotices,
+  PENDINGS_NOUN,
   QUERYING_NUMBER,
   readPendings,
   writeDiscardResult,
@@ -32,22 +34,26 @@ import {
   untilCancelled,
   writeRetryReport,
 } from '../commands/pending-retry.command.shared';
+import { formatExportedList } from '../export-file';
 import { LOCAL_RECORDS_WAITING_TEXT, openLocalVoucherRecords } from '../local-records';
 import { promptCancellation } from '../prompt-cancellation';
 import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
 import { emitWaitingForArca, waitForArca } from './arca-wait';
+import { exportFileFlow } from './export-file.flow';
 import { loadScopeRuntime, openPendingScope, type PendingScope } from './pending-scope';
 import type { PendingWatch } from './pending-watch';
 import { chooseStep, fitPageSize, isPromptCancellation } from './prompts';
+import { showingErrors } from './show-assistant-error';
 
 /*
- * Los comprobantes pendientes en el asistente: la lista, ver uno, emitirlos y descartarlos. Hace lo mismo que
+ * Los comprobantes pendientes en el asistente: la lista, ver uno, emitirlos, descartarlos y exportarlos. Hace lo mismo que
  * `arcli pendientes`, `reintentar` y `descartar`, con las mismas preguntas y los mismos textos.
  */
 
 const EMIT_ALL = 'emitir-todos';
+const EXPORT = 'exportar';
 
 interface Flow {
   readonly options: GlobalCliOptions;
@@ -263,6 +269,16 @@ async function showPending(flow: Flow, scope: PendingScope, chosen: StoredPendin
   return emitPendings(flow, scope, [pending], { otherSale: isDoubtful(pending) ? pending : undefined });
 }
 
+/** Los de la lista, como `arcli pendientes --exportar`. */
+const exportPendings = (scope: PendingScope, pendings: readonly StoredPending[], notices: readonly string[]) =>
+  exportFileFlow({
+    command: `arcli pendientes --${scope.environment}`,
+    config: scope.config,
+    content: pendingsFile(pendings, scope.environment, notices),
+    name: 'pendientes',
+    text: (file) => formatExportedList(file, pendings.length, PENDINGS_NOUN),
+  });
+
 /** La lista, hasta que no queda ninguno, se emite algo o se vuelve. */
 export async function runPendingsFlow(options: GlobalCliOptions, watch: PendingWatch): Promise<void> {
   const flow: Flow = { options, watch };
@@ -280,20 +296,29 @@ export async function runPendingsFlow(options: GlobalCliOptions, watch: PendingW
       return;
     }
 
-    writeTerminalOutput(listPanel(scope, found, await otherEnvironmentNotices(scope)));
+    const notices = await otherEnvironmentNotices(scope);
+
+    writeTerminalOutput(listPanel(scope, found, notices));
 
     // Los que hay que revisar se emiten de a uno.
     const sendable = found.filter(({ estado }) => estado !== 'a-revisar');
     const all = sendable.length > 0 ? [actionChoice('check', 'Emitir todos', EMIT_ALL), new Separator(' ')] : [];
+    const exportChoice = [new Separator(' '), actionChoice('check', 'Exportar', EXPORT)];
     const choice = await chooseStep<string>(
       '¿Qué hacemos con los pendientes?',
-      [...all, ...found.map((pending) => ({ name: optionName(pending), value: pending.id }))],
+      [...all, ...found.map((pending) => ({ name: optionName(pending), value: pending.id })), ...exportChoice],
       undefined,
-      fitPageSize(found.length + all.length),
+      fitPageSize(found.length + all.length + exportChoice.length),
     );
 
     if (choice === BACK) {
       return;
+    }
+
+    if (choice === EXPORT) {
+      await showingErrors(() => exportPendings(scope, found, notices));
+
+      continue;
     }
 
     if (choice !== EMIT_ALL) {

@@ -1,5 +1,6 @@
 import { ARCA_LOCAL_CURRENCY_CODE, isSameCurrency, toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { normalizeClientAlias } from '../../modules/clients/client-rules';
+import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { currencyChoices } from '../../modules/interactive/choices';
 import { amountQuestion } from '../../modules/interactive/steps/amount';
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
@@ -23,6 +24,7 @@ import { SKIP_HINT } from './text-hints';
 
 /** La base del CUIT de la config, abierta recién en la primera operación: sin CUIT, el error sale al usarla. */
 export interface ItemsContext {
+  readonly config: Pick<ArcliConfig, 'asistente'>;
   readonly items: () => LocalSaved<ItemStore>;
 }
 

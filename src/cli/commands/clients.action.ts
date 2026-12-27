@@ -24,6 +24,7 @@ import {
 } from '../../modules/clients/client-input';
 import type { ClientPadronOptions } from '../../modules/clients/client-padron';
 import type { StoredClient } from '../../modules/clients/client-store';
+import { clientsFile } from '../../modules/clients/clients.export';
 import {
   formatClientAsText,
   formatClientListAsText,
@@ -47,6 +48,8 @@ import { loadArcaRuntime } from '../arca-runtime';
 import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
 import { confirmUnless } from '../confirm-below';
+import { exportWriter, formatExportedList, leftoverNotices } from '../export-file';
+import type { ExportOptions } from '../export-options';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import { getGlobalOptions } from '../global-options';
 import { resolveExistingClient } from '../interactive/client-existing';
@@ -54,7 +57,7 @@ import { LOCAL_DATA_WARNINGS, writeClientResult, writeClientWarnings } from '../
 import { chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { type LocalClients, openLocalClients } from '../local-clients';
-import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords } from '../local-records';
+import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNoticesAfterJson } from '../local-records';
 import { resolveOutputJson } from '../output-json';
 import { queryWithSpinner, startSpinner } from '../spinner';
 
@@ -242,14 +245,20 @@ function writeResult(
   writeClientResult(context.clients, result, { bankAccounts: listBankAccounts(context.config).accounts, saved });
 }
 
-export async function listClients(text: string | undefined, command: Command): Promise<void> {
+export async function listClients(text: string | undefined, options: ExportOptions, command: Command): Promise<void> {
+  const exporting = exportWriter(options);
   const context = createContext(command);
   const clients = await context.clients.store.list(text);
+  const file = exporting(clientsFile(clients));
 
   writeCommandOutput(context.json, {
     json: () => serializeClientList(clients),
-    text: () => formatClientListAsText(clients, text),
+    text: () =>
+      file
+        ? formatExportedList(file.path, clients.length, ['cliente', 'clientes'])
+        : formatClientListAsText(clients, text),
   });
+  await writeLocalDataNoticesAfterJson(leftoverNotices(file?.leftovers));
 }
 
 export async function viewClient(ref: string, command: Command): Promise<void> {

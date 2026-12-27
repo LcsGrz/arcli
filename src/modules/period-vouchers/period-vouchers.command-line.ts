@@ -9,15 +9,13 @@ export interface PeriodVouchersCommand extends PeriodRangeInput {
   readonly cliente?: string;
   /** Solo si no es el de la config: así va a la misma base. */
   readonly environment?: ArcliEnvironment;
-  readonly exportar?: string;
   readonly puntoVenta?: number;
-  readonly reemplazar?: boolean;
   /** El código de ARCA. */
   readonly tipo?: number;
 }
 
 export function buildPeriodVouchersCommand(
-  { cliente, desde, environment, exportar, hasta, periodo, puntoVenta, reemplazar, tipo }: PeriodVouchersCommand,
+  { cliente, desde, environment, hasta, periodo, puntoVenta, tipo }: PeriodVouchersCommand,
   platform: NodeJS.Platform,
 ): string {
   const flag = (name: string, value: string | number | undefined) => (value === undefined ? [] : [name, String(value)]);
@@ -32,8 +30,6 @@ export function buildPeriodVouchersCommand(
       ...flag('--hasta', hasta),
       ...flag('--pv', puntoVenta),
       ...flag('--cliente', cliente),
-      ...flag('--exportar', exportar),
-      ...(reemplazar ? ['--reemplazar'] : []),
       ...(environment === undefined ? [] : [`--${environment}`]),
     ],
     platform,

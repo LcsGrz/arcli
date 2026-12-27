@@ -767,7 +767,7 @@ Los que se enviaron y no se sabe si se emitieron, y los que se dejaron sin manda
 
 `{entorno, pendientes: [{id, estado: "sin-confirmar"|"a-revisar"|"sin-enviar", motivo: "dudoso"|"rechazado"|null, tipoArca, puntoVenta, numero, idSolicitud, fecha, receptor, total, moneda, creadoEl, hallazgo: {numero, cae, fecha, receptor, total, moneda}|null, error: {codigo, texto}|null}], avisos}`
 
-Los del otro entorno, solo como aviso. Un `id` se puede acortar a su principio.
+`--exportar <archivo.csv|.json>` y `--reemplazar`, como en `comprobantes`. Los del otro entorno, solo como aviso. Un `id` se puede acortar a su principio.
 
 ### `arcli pendientes reintentar [id...] [--emitir] [--fecha <hoy|DD/MM/AAAA>] [--es-otra-venta]`
 
@@ -945,7 +945,7 @@ Colores de la salida para quien la mira; no cambia datos ni `--json`. `arcli tem
 autor, enUso}]}` (`fondo`: `claro`, `oscuro` o `según tu terminal`). `usar` guarda la clave `tema` y da `{tema, avisos?}`;
 un nombre desconocido, `INPUT_VALIDATION_ERROR`. `probar` es solo texto.
 
-### `arcli resumen [--anterior] [--todo-importado]`
+### `arcli resumen [--anterior] [--todo-importado] [--exportar <archivo.csv|.json>] [--reemplazar]`
 
 Experimental. Lo facturado en los 12 meses que ARCA mira en la recategorización y, solo si se comprobó que no falta ningún
 comprobante, el tope de la categoría y lo que queda. Lee la base local y consulta ARCA; no emite, y guarda la categoría
@@ -1008,6 +1008,7 @@ La agenda de esta computadora, una para los dos entornos. No va a ARCA, salvo do
 
 - `arcli clientes [texto]` (sin flag de entorno): `{clientes: [Cliente]}`. El texto busca por razón social, nombre de fantasía,
   alias, documento o email.
+- `arcli clientes [texto] --exportar <archivo.csv|.json> [--reemplazar]`: la lista en un archivo, como en `comprobantes`.
 - `arcli clientes ver <cliente>`: alias, documento o id. `Cliente` más `ultimosComprobantes` (los 5 más nuevos:
   `{cae, comprobante, fecha, numero, puntoVenta, tipoArca, total}`) y `avisos`.
 - `arcli clientes agregar`: hace falta `--nombre` o el documento. Con `--cuit`, en producción, completa con el padrón lo que
@@ -1034,6 +1035,7 @@ con lo vacío en `null`.
 Lo que se vende siempre, con su precio final (IVA incluido), guardado en esta computadora. No va a ARCA. Sin flags de entorno.
 
 - `arcli items [texto]`: `{items: [Item]}`. El texto busca por descripción, alias o código.
+- `arcli items [texto] --exportar <archivo.csv|.json> [--reemplazar]`: la lista en un archivo, como en `comprobantes`.
 - `arcli items ver <item>`: alias, descripción entera o id. `Item` más `avisos`.
 - `arcli items agregar <descripcion> --precio <numero>`, con `--alias`, `--unidad` (por defecto `unidad`; `kilos` se guarda `kg`), `--moneda` (por
   defecto pesos) y `--codigo`: `Item` más `avisos`. `arcli items editar <item>`: los mismos y `--descripcion`; para vaciar,

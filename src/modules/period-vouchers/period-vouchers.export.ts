@@ -1,13 +1,18 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
-import { InputValidationError } from '../../lib/errors/app-error';
-import { writeCsv } from '../../lib/text/csv';
-import { renderJson } from '../../ui/primitives';
 import { arcaVoucherName, isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import {
+  csvAmount,
+  type CsvColumn,
+  csvDocument,
+  csvText,
+  documentNumber,
+  type ExportContent,
+  toCsv,
+} from '../export-file/export-file';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
-import type { VoucherDateRange } from '../vouchers/voucher-series';
 
 import { type PeriodVouchers, signedCents } from './period-vouchers';
 
@@ -27,12 +32,14 @@ function letterOf(tipo: number): string | undefined {
  * El documento del receptor. La E no lleva uno de la tabla de ARCA: va el ID impositivo o, sin ese, la CUIT del país,
  * como texto porque puede tener letras. Un consumidor final sin identificar (documento 99, número 0) no tiene.
  */
-function documentOf(record: StoredVoucherRecord): number | string | undefined {
+export function documentOf(
+  record: Pick<StoredVoucherRecord, 'receptorCuitPais' | 'receptorIdImpositivo' | 'receptorNumeroDocumento' | 'tipo'>,
+): number | string | undefined {
   if (isExportVoucherType(record.tipo)) {
     return record.receptorIdImpositivo ?? record.receptorCuitPais;
   }
 
-  return Number(record.receptorNumeroDocumento ?? 0) || undefined;
+  return documentNumber(record.receptorNumeroDocumento);
 }
 
 // --- JSON -------------------------------------------------------------------------------------------------------------
@@ -149,25 +156,10 @@ export function serializePeriodVouchers(
 
 // --- CSV --------------------------------------------------------------------------------------------------------------
 
-/** Un importe como lo lee una planilla en español: `-1210,00`, sin separador de miles. */
-function csvAmount(cents: number | undefined): string {
-  return cents === undefined ? '' : fromCents(cents).toFixed(2).replace('.', ',');
-}
-
 /** `1450.500000` como `1450,5`. */
 function csvRate(rate: string | undefined): string {
   return rate === undefined ? '' : String(Number(rate)).replace('.', ',');
 }
-
-/**
- * Un texto de afuera (el nombre del receptor, su ID): si empieza como una fórmula, con un apóstrofo adelante, para que
- * la planilla no la ejecute. Las comillas del CSV no alcanzan: las saca antes de mirar el primer carácter.
- */
-function csvText(text: string): string {
-  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-}
-
-export type CsvColumn<R> = readonly [title: string, cell: (record: R) => string];
 
 export const voucherColumns = <R extends ExportedVoucher>(
   role: 'Emisor' | 'Receptor',
@@ -178,7 +170,7 @@ export const voucherColumns = <R extends ExportedVoucher>(
   ['Letra', ({ tipo }) => letterOf(tipo) ?? ''],
   ['Punto de venta', ({ puntoVenta }) => String(puntoVenta)],
   ['Número', ({ numero }) => String(numero)],
-  ['Documento', (record) => csvText(String(counterpartOf(record).documento ?? ''))],
+  ['Documento', (record) => csvDocument(counterpartOf(record).documento)],
   [role, (record) => csvText(counterpartOf(record).nombre ?? '')],
   ['Moneda', ({ moneda }) => moneda ?? ''],
   ['Cotización', ({ cotizacion }) => csvRate(cotizacion)],
@@ -191,37 +183,8 @@ export const voucherColumns = <R extends ExportedVoucher>(
   ['CAE', ({ cae }) => cae],
 ];
 
-/** Los comprobantes como planilla, con el título de cada columna arriba. */
-export function toCsv<R>(columns: ReadonlyArray<CsvColumn<R>>, records: readonly R[]): string {
-  return writeCsv([
-    columns.map(([title]) => title),
-    ...records.map((record) => columns.map(([, cell]) => cell(record))),
-  ]);
-}
-
-// --- El archivo -------------------------------------------------------------------------------------------------------
-
-export type ExportFormat = 'csv' | 'json';
-
-/** El formato, por la extensión del archivo. */
-export function exportFormatOf(path: string): ExportFormat {
-  const extension = /\.(csv|json)$/i.exec(path)?.[1]?.toLowerCase();
-
-  if (extension !== 'csv' && extension !== 'json') {
-    throw new InputValidationError(`\`--exportar\` "${path}" tiene que terminar en .csv o .json.`);
-  }
-
-  return extension;
-}
-
-/** El nombre que propone el asistente, con los días del período. */
-export function exportFileName({ desde, hasta }: VoucherDateRange, format: ExportFormat): string {
-  return `comprobantes-${desde}${desde === hasta ? '' : `-a-${hasta}`}.${format}`;
-}
-
 /** Lo que lleva el archivo. */
-export function periodVouchersFile(format: ExportFormat, result: PeriodVouchers, owner: PeriodVouchersOwner): string {
-  return format === 'csv'
-    ? toCsv(voucherColumns('Receptor', receiverOf), result.records)
-    : `${renderJson(serializePeriodVouchers(result, owner))}\n`;
-}
+export const periodVouchersFile = (result: PeriodVouchers, owner: PeriodVouchersOwner): ExportContent => ({
+  csv: () => toCsv(voucherColumns('Receptor', receiverOf), result.records),
+  json: () => serializePeriodVouchers(result, owner),
+});

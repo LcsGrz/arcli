@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import { OUTSIDE_SOURCES } from '../../modules/billed-summary/billed-summary.sources';
+import { registerExportOptions } from '../export-options';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createSummaryHelp } from '../help';
 
@@ -21,6 +22,7 @@ export function registerSummaryCommand(program: Command): void {
     )
     .addHelpText('after', createSummaryHelp());
 
+  registerExportOptions(command, 'escribirlo');
   registerQueryOptions(command);
   configureSpanishHelp(command);
 

@@ -1,7 +1,16 @@
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { StoredPending } from '../../../modules/pending/pending-store';
-import { arcaIsDown, queue, resend, savedVoucher, writeConfig } from '../../commands/__tests__/pendientes.fixture';
+import {
+  arcaIsDown,
+  location,
+  queue,
+  resend,
+  savedVoucher,
+  writeConfig,
+} from '../../commands/__tests__/pendientes.fixture';
 import {
   arcaLedger,
   arcaRejects,
@@ -94,6 +103,30 @@ async function outcome(): Promise<string> {
 
 /** La solicitud que se había mandado llega tarde: ARCA la autoriza ahora. */
 const lateArrival = () => arcaLedger().answer('FECAESolicitar', emissions().at(-1)!.body);
+
+describe('exportar', () => {
+  it('guarda los pendientes sin emitir nada, y vuelve a la lista', async () => {
+    await unconfirmed(FC);
+    await openList();
+    await choose(/Exportar$/);
+    await asked();
+    await choose(/^CSV/);
+    await until(() => expect(shownText()).toContain('¿En qué carpeta'));
+
+    const folder = join(location().dataDirectory, 'salida');
+
+    mkdirSync(folder);
+    await press(folder);
+    await press(ENTER);
+    await until(() => expect(readdirSync(folder)).toEqual(['pendientes-2026-11-18.csv']));
+    await asked();
+
+    expect(readFileSync(join(folder, 'pendientes-2026-11-18.csv'), 'utf8')).toContain('Sin confirmar;Factura C ');
+    expect(seenText()).toContain('arcli pendientes --testing --exportar');
+    expect(await offers(EMIT_ALL)).toBe(true);
+    expect(sentByAssistant()).toEqual([]);
+  });
+});
 
 describe('la lista', () => {
   it.each<[string, () => Promise<StoredPending>, readonly RegExp[]]>([
