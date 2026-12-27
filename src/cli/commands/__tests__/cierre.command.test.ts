@@ -625,6 +625,7 @@ it('con varios CUIT cierra el mes del elegido, sin mezclar lo del otro', async (
   expect(other).toMatchObject({
     carpeta: join(out, 'cierre-30709965812-202610'),
     cuit: 30_709_965_812,
+    emisor: { alias: 'estudio', cuit: '30709965812', razonSocial: ISSUER.razonSocial },
     pasos: { lista: { cantidad: 0 } },
   });
   // ARCA le informa tres C, y las de Ana no cuentan.
@@ -632,8 +633,20 @@ it('con varios CUIT cierra el mes del elegido, sin mezclar lo del otro', async (
     ['numeracion', expect.stringContaining('arcli ultimos --emisor 30709965812 fc --pv 3')],
   ]);
   expect(existsSync(folder())).toBe(false);
+  expect(seen(await cierre('--emisor', 'estudio'))).toContain('Emisor estudio (30-70996581-2)');
 
   const active = await closingJson();
 
   expect(active).toMatchObject({ completo: true, cuit: 20_111_111_112, pasos: { lista: { cantidad: 2 } } });
+});
+
+it('con un solo CUIT no cambia nada: el `CUIT` en pantalla y sin `emisor` en el `--json`', async () => {
+  await seedOctober();
+
+  expect(await closingJson()).not.toHaveProperty('emisor');
+
+  const text = seen(await cierre());
+
+  expect(text).toContain('CUIT 20-11111111-2');
+  expect(text).not.toContain('Emisor');
 });

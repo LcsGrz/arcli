@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
+import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { lowerFirst, upperFirst } from '../../lib/text/title-case';
@@ -10,6 +11,7 @@ import { commandTypeOf } from '../billing/billing.types.internal';
 import { formatArcaMessages, formatMoneyLabel } from '../catalog/labels';
 import { isCreditNoteType, voucherKindOfType } from '../catalog/voucher-types';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
+import { issuerBanner } from '../emission/emission-banner';
 import { serializeExportResult } from '../export/export.serialize';
 import {
   describeLocalSave,
@@ -373,13 +375,16 @@ export function formatRetryAsText(
     (text) => wrapPlainText(codeSpans(text), width),
   );
 
-  return sheetPanel(
-    `${title} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
-    [
-      summary.map((line) => bold(line)).join('\n'),
-      ...reports.map((report) => block(report, environment, surface)),
-    ].join('\n\n'),
-  );
+  return [
+    ...issuerBanner(),
+    sheetPanel(
+      `${title} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`,
+      [
+        summary.map((line) => bold(line)).join('\n'),
+        ...reports.map((report) => block(report, environment, surface)),
+      ].join('\n\n'),
+    ),
+  ].join('\n\n');
 }
 
 /** Sin ids quedan afuera los que tiene que mirar una persona. */
@@ -514,6 +519,7 @@ export function serializeRetry(
 ) {
   return {
     entorno: environment,
+    ...issuerJson(),
     emitidos: countOf(reports, 'emitido'),
     yaEmitidos: countOf(reports, 'ya-emitido'),
     sinEmitir: countOf(reports, 'sin-emitir'),

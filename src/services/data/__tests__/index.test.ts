@@ -20,8 +20,10 @@ describe('src/services/data/index (ARQ-33)', () => {
   // y lo que `arcli datos` muestra de ella. No tiene copias.
   // Los recibidos suman las suyas a propósito: el store de recibidos.db, su estado y sus copias.
   // config.json y monotributo.json suman takeFileTurn a propósito: el turno de las bases, para cambiarlos de a uno.
+  // `emisores agregar --copiar-de` suma copyClientsAndItems a propósito: es entre las bases de dos CUIT.
   it('expone solo abrir las bases, describirlas, las copias y el turno de un archivo, sin el driver ni lo de abrir, migrar o reponer', () => {
     expect(Object.keys(data).sort()).toEqual([
+      'copyClientsAndItems',
       'describeClientDatabase',
       'describePendingDatabase',
       'describeReceivedDatabase',

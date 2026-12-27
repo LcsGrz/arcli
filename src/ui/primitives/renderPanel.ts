@@ -97,7 +97,7 @@ function resolveContentLines(props: RenderPanelProps, borderType: UiBorderType):
   const lines = typeof props.content === 'string' ? props.content.split('\n') : [...props.content];
 
   if (PLAIN_BORDERS_WITH_COMMANDS.has(borderType)) {
-    return lines.map(withIssuerFlags);
+    return lines.map((line) => withIssuerFlags(line));
   }
 
   if (props.codeSpansApplied || PLAIN_CONTENT_BORDERS.has(borderType)) {

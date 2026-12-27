@@ -1,5 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatBytes } from '../../lib/numbers/format-bytes';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import { toSingleLine } from '../../lib/text/single-line';
@@ -296,6 +297,8 @@ export function serializeClosing(closing: MonthClosing, platform: NodeJS.Platfor
     carpeta,
     completo: faltantes.length === 0,
     cuit,
+    // Solo con más de un CUIT configurado.
+    ...issuerJson(),
     entorno,
     faltantes,
     pasos: {

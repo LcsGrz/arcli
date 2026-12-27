@@ -13,6 +13,7 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   'clientes ver': ['acme'],
   'comprobantes importar': [ANY_FILE],
   'emisores agregar': ['30709965812'],
+  'emisores alias': ['30709965812', '--sin-alias'],
   'emisores eliminar': ['30709965812', '--conservar-datos'],
   'emisores usar': ['30709965812'],
   'config agregar cuenta': ['0110599520000012345678'],

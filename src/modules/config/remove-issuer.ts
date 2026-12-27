@@ -2,13 +2,14 @@ import { z } from 'zod';
 
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { describeFileError } from '../../lib/files/file-error';
+import { issuerLabel } from '../../lib/identity/run-issuer';
 import { withIssuerFlag } from '../../lib/shell/issuer-flag';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
 
 import type { ArcliEnvironment } from './config.schemas';
 import type { StoredConfig } from './config-store';
 import { type ConfigFiles, IssuerConfigStore } from './issuer-config-store';
-import { configuredIssuers, type Issuer, issuerLabel, type SavedIssuers } from './issuers';
+import { configuredIssuers, type Issuer, type SavedIssuers } from './issuers';
 
 /** Algo de las carpetas de un CUIT que no se borra, y por qué. */
 export interface LeftFile {

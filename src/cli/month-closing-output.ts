@@ -1,4 +1,5 @@
 import { formatCuit } from '../lib/identity/format-cuit';
+import { issuerLabel, shownIssuer } from '../lib/identity/run-issuer';
 import { formatCurrencyLabel, formatMoneyLabel } from '../modules/catalog/labels';
 import { formatEnvironmentLabel } from '../modules/config/config.schemas';
 import { buildClosingCommand } from '../modules/month-closing/month-closing';
@@ -74,9 +75,10 @@ export function formatClosingAsText(closing: MonthClosing): string {
             `Cuando esté resuelto, repetí el cierre: \`${again}\``,
           ]),
         ];
+  const issuer = shownIssuer();
   const header: KeyValueRow[] = [
     ['Mes', `${month}${separator}${formatEnvironmentLabel(entorno)}`],
-    ['CUIT', formatCuit(cuit)],
+    issuer ? ['Emisor', issuerLabel(issuer)] : ['CUIT', formatCuit(cuit)],
     ['Carpeta', isEmpty ? undefined : displayPath(carpeta)],
   ];
   const contents: KeyValueRow[] = [
