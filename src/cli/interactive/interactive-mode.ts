@@ -1,13 +1,15 @@
 import { Separator } from '@inquirer/core';
 
+import { shownIssuer } from '../../lib/identity/run-issuer';
 import { DOCS_SITE_URL } from '../../lib/links';
 import { listMissingSetupKeys, resolveActiveEnvironment } from '../../modules/interactive/config-fields';
 import { CONFIG_MENU_NEW_OPTIONS } from '../../modules/interactive/new-options';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import type { UpdateCheckResult } from '../../modules/update-check/update-check.service';
 import { colorize, noticePanel, renderLogo, uiSymbol, writeTerminalOutput, writeTerminalRaw } from '../../ui';
-import { withConfigService } from '../config-service';
+import { switchIssuer, withConfigService } from '../config-service';
 import { CANCELLED, CANCELLED_NOTICE } from '../emission-texts';
+import { resetEmittedInThisRun } from '../emitted-vouchers';
 import { ResentSignalError } from '../interruption';
 import type { GlobalCliOptions } from '../types';
 import { checkCliUpdate } from '../update-check';
@@ -17,8 +19,11 @@ import { waitForArca } from './arca-wait';
 import { type BackgroundQuery, startBackgroundQuery } from './background-query';
 import { runClientsMenu } from './clients.flow';
 import { runConfigMenu, runGuidedSetup } from './config.flow';
+import { equivalentCommandPanel } from './equivalent-command-panel';
 import { runFileLoadFlow } from './file-load.flow';
 import { runInvoiceFlow } from './invoice.flow';
+import { resetUnsavedIssuer } from './issuer';
+import { chooseIssuerToUse, type IssuerChoice } from './issuers.flow';
 import { runItemsMenu } from './items.flow';
 import { topBlock } from './list-select';
 import { liveListFits } from './live-list';
@@ -33,7 +38,7 @@ import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
-import { openStatusHeader, type StatusHeader } from './status-header';
+import { formatShortIssuer, openStatusHeader, type StatusHeader } from './status-header';
 import { runUpdateFlow } from './update.flow';
 
 type MenuOption =
@@ -42,6 +47,7 @@ type MenuOption =
   | 'clientes'
   | 'config'
   | 'consultas'
+  | 'emisor'
   | 'factura'
   | 'items'
   | 'nota-credito'
@@ -76,6 +82,23 @@ function listMissingSetup(options: GlobalCliOptions): string[] {
   });
 }
 
+/**
+ * Si falta algo para emitir. Con varios CUIT, la config rota de uno se avisa y se sigue: desde el menú se vuelve a otro.
+ */
+async function needsSetup(options: GlobalCliOptions): Promise<boolean> {
+  try {
+    return listMissingSetup(options).length > 0;
+  } catch (error) {
+    if (!shownIssuer()) {
+      throw error;
+    }
+
+    await showAssistantError(error);
+
+    return false;
+  }
+}
+
 async function resolveSession(
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
@@ -92,7 +115,7 @@ async function resolveSession(
 
 /** Devuelve si la opcion corrio: sin una sesion, no. */
 async function runOption(
-  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'items' | 'pendientes' | 'salir'>,
+  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'emisor' | 'items' | 'pendientes' | 'salir'>,
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
   /** "Estado de ARCA" en Consultas ya mostro como esta ARCA. */
@@ -150,8 +173,32 @@ const UPDATE_ROWS = 2;
 
 const SETUP_QUESTION = 'Falta completar la configuración. ¿La hacemos ahora, paso a paso?';
 
+/** "Cambiar de CUIT", con el actual a la vista: solo con más de uno. */
+function issuerChoices(): Array<Choice<MenuOption>> {
+  const issuer = shownIssuer();
+
+  if (!issuer) {
+    return [];
+  }
+
+  const current = formatShortIssuer(issuer.alias ?? issuer.name, Number(issuer.cuit));
+
+  return [
+    markIfNew(
+      {
+        description: 'Seguir con otro de tus CUIT, sin salir',
+        name: `Cambiar de CUIT ${uiSymbol('separator')} ${current}`,
+        value: 'emisor',
+      },
+      'varios-cuit',
+    ),
+  ];
+}
+
 /** Las opciones del menu, sin la de actualizar. */
 function menuChoices(): Array<Choice<MenuOption> | Separator> {
+  const issuer = issuerChoices();
+
   return [
     {
       description: 'Factura A, B o C, de crédito (FCE) o de exportación (E)',
@@ -207,7 +254,8 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
       },
       CONFIG_MENU_NEW_OPTIONS,
     ),
-    new Separator(' '),
+    // Con varios CUIT va en el lugar del separador: el menú no crece y sigue entrando en 80x24.
+    ...(issuer.length > 0 ? issuer : [new Separator(' ')]),
     { name: 'Salir', value: 'salir' },
   ];
 }
@@ -251,6 +299,34 @@ async function prepareHeader(header: StatusHeader, choices: ReadonlyArray<Choice
   return false;
 }
 
+/** Pasa a otro CUIT, ya sin nada cargado del anterior, y lo dice. Si no se puede, sigue el de antes. */
+async function changeIssuer({ alias, cuit, label }: IssuerChoice, options: GlobalCliOptions): Promise<void> {
+  try {
+    const onlyThisRun = switchIssuer(cuit);
+
+    resetUnsavedIssuer();
+    resetEmittedInThisRun();
+    writeTerminalOutput(
+      noticePanel(
+        onlyThisRun
+          ? `Ahora facturás con ${label}, hasta que cierres ARCLI: como lo abriste eligiendo un CUIT (\`--emisor\` o \`ARCLI_EMISOR\`), el que está en uso no cambia.`
+          : `Ahora facturás con ${label}. Queda en uso también para la próxima vez.`,
+        'success',
+      ),
+    );
+    // Solo el que abre el asistente lleva el entorno con el que se abrió: `emisores usar` no tiene nada que hacer con él.
+    const environment = `${options.produccion ? ' --produccion' : ''}${options.testing ? ' --testing' : ''}`;
+
+    writeTerminalOutput(
+      equivalentCommandPanel(
+        onlyThisRun ? `arcli --emisor ${cuit}${environment}` : `arcli emisores usar ${alias ?? cuit}`,
+      ),
+    );
+  } catch (error) {
+    await showAssistantError(error);
+  }
+}
+
 /** Asistente paso a paso encima del CLI. Ctrl+C cancela el flujo actual; en el menu, sale. */
 export async function runInteractiveMode(options: GlobalCliOptions = {}): Promise<void> {
   // En el modo interactivo se consulta npm siempre (no una vez por dia).
@@ -259,7 +335,7 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
     null,
   );
   const headers: StatusHeader[] = [];
-  const watch = createPendingWatch(options);
+  let watch = createPendingWatch(options);
   const openHeader = (margin?: string): StatusHeader => {
     const header = openStatusHeader(options, margin);
 
@@ -269,7 +345,19 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
   };
 
   try {
-    await runAssistant(options, updateQuery, openHeader, watch);
+    // Dos lineas en blanco entre el logo y la barra. Debajo, una linea en blanco fija: al responder el menu, @inquirer
+    // saca las lineas de su prefijo y sin esta la respuesta quedaria pegada a la barra (ver `compactTop` en el menu).
+    writeTerminalRaw(`\n\n${renderLogo(CLI_VERSION)}\n\n\n`);
+
+    let next = await runAssistant(options, updateQuery, openHeader, watch);
+
+    // Con otro CUIT el asistente empieza de nuevo: barra, puntos de venta, pendientes y menú salen de su config.
+    while (next !== undefined) {
+      headers.forEach((header) => header.cancel());
+      await changeIssuer(next, options);
+      watch = createPendingWatch(options);
+      next = await runAssistant(options, updateQuery, openHeader, watch, '\n');
+    }
   } catch (error) {
     // Con la segunda señal no se escribe nada más. Con otro error, primero el error (lo escribe quien llama, apenas
     // esto rechaza) y después la espera de lo que sigue guardándose, que igual deja el proceso vivo hasta terminar.
@@ -289,17 +377,16 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
   }
 }
 
+/** El menú, hasta salir o hasta elegir otro CUIT, que se devuelve. */
 async function runAssistant(
   options: GlobalCliOptions,
   updateQuery: BackgroundQuery<null | UpdateCheckResult>,
   openHeader: (margin?: string) => StatusHeader,
   watch: PendingWatch,
-): Promise<void> {
-  // Dos lineas en blanco entre el logo y la barra. Debajo, una linea en blanco fija: al responder el menu, @inquirer
-  // saca las lineas de su prefijo y sin esta la respuesta quedaria pegada a la barra (ver `compactTop` en el menu).
-  writeTerminalRaw(`\n\n${renderLogo(CLI_VERSION)}\n\n\n`);
-
-  let header = openHeader();
+  /** Lo que va antes de la primera barra. */
+  margin?: string,
+): Promise<IssuerChoice | undefined> {
+  let header = openHeader(margin);
   // El menu va justo debajo de la barra solo la primera vez; despues, debajo de lo que mostro cada flujo.
   let menuUnderHeader = true;
   // Los puntos de venta de ARCA, una consulta por servicio hasta salir (TUI-38). Se arma de nuevo despues de
@@ -315,12 +402,15 @@ async function runAssistant(
 
   // Con lo que se haga ahi puede cambiar el entorno: la consulta de antes ya no vale y la barra se arma de nuevo, para
   // no seguir diciendo TESTING cuando la proxima factura ya sale en produccion. Tambien con Ctrl+C o un error adentro:
-  // lo guardado antes de cortar ya vale. Con la segunda señal no, porque el proceso esta por terminar.
-  const runAndReopenHeader = async (run: () => Promise<void>): Promise<void> => {
+  // lo guardado antes de cortar ya vale. Con la segunda señal no, porque el proceso esta por terminar. Con otro CUIT
+  // elegido tampoco: el asistente empieza de nuevo.
+  const runAndReopenHeader = async (run: () => Promise<IssuerChoice | void>): Promise<IssuerChoice | void> => {
     header.cancel();
 
+    let next: IssuerChoice | void;
+
     try {
-      await run();
+      next = await run();
     } catch (error) {
       if (error instanceof ResentSignalError) {
         throw error;
@@ -330,23 +420,26 @@ async function runAssistant(
       throw error;
     }
 
+    if (next) {
+      return next;
+    }
+
     reopen();
     await nextTurn();
   };
 
   await nextTurn();
 
-  const choices = menuChoices();
   // Cuenta los pendientes y empieza a verificar los que están sin confirmar, sin esperarlo.
   const menu = async () => {
     await watch.refresh();
 
-    return [...pendingChoices(watch), ...choices];
+    return [...pendingChoices(watch), ...menuChoices()];
   };
   const first = await menu();
   // La primera vez, si no entra lo que falta, se espera a npm como a ARCA: despues, recien en el proximo menu. Con el
   // botón de los pendientes no hace falta: el menú se dibuja de nuevo cuando contesta.
-  const waitsForUpdate = first.length === choices.length && !liveListFits(choices, header.possibleTexts());
+  const waitsForUpdate = first.length === menuChoices().length && !liveListFits(menuChoices(), header.possibleTexts());
   let headerIsLive = await prepareHeader(header, first);
 
   if (waitsForUpdate) {
@@ -354,7 +447,7 @@ async function runAssistant(
   }
 
   // Primera vez: sin CUIT, certificado o punto de venta no se puede hacer nada, asi que se ofrece la guia.
-  if (listMissingSetup(options).length > 0) {
+  if (await needsSetup(options)) {
     menuUnderHeader = false;
 
     try {
@@ -379,6 +472,8 @@ async function runAssistant(
 
   // La marcada del menú, si se está volviendo a dibujar.
   let marked: MenuOption | undefined;
+  /** El CUIT elegido: con él se sale del menú. */
+  let next: IssuerChoice | undefined;
 
   for (;;) {
     // Lo de "Cargar más" que terminó de guardarse con su lista ya cerrada, si algo pasó con la base.
@@ -396,6 +491,7 @@ async function runAssistant(
     // La que ya se sabe es una opcion mas; la que llega despues aparece con el menu abierto, si entra.
     const update = updateQuery.value() ?? undefined;
     const pending = pendingChoices(watch);
+    const choices = menuChoices();
     const updateMayArrive = updateQuery.value() === undefined;
     // Con el botón de los pendientes abajo, la versión nueva no entra como opción viva: el menú se dibuja de nuevo.
     const updateIsLive = updateMayArrive && pending.length === 0 && liveListFits(choices, header.possibleTexts());
@@ -471,8 +567,10 @@ async function runAssistant(
 
           return;
         }
+      } else if (option === 'emisor') {
+        next = await chooseIssuerToUse(options);
       } else if (option === 'config') {
-        await runAndReopenHeader(() => runConfigMenu(options));
+        next = (await runAndReopenHeader(() => runConfigMenu(options))) ?? undefined;
       } else if (option === 'pendientes') {
         await runPendingsFlow(options, watch);
       } else if (option === 'clientes') {
@@ -497,6 +595,10 @@ async function runAssistant(
       }
     }
 
+    if (next) {
+      break;
+    }
+
     headerIsLive = await prepareHeader(header, await menu());
   }
 
@@ -505,7 +607,12 @@ async function runAssistant(
   await watch.flush();
   // Lo de "Cargar más" que sigue guardándose: se espera y se avisa antes de la despedida.
   await finishPageSaves();
-  writeTerminalOutput(colorize(`¡Hasta la próxima! Guías y ayuda: ${DOCS_SITE_URL}`, 'muted'));
+
+  if (!next) {
+    writeTerminalOutput(colorize(`¡Hasta la próxima! Guías y ayuda: ${DOCS_SITE_URL}`, 'muted'));
+  }
+
+  return next;
 }
 
 /** El menu que se completa mientras espera: la barra (o el aviso) y la version nueva. */
