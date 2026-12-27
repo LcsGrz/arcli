@@ -35,7 +35,7 @@ interface CurrencyState {
 const repeats = (pending: StoredPending): boolean => pending.contexto?.programada?.serie !== undefined;
 
 /** Lo que hay programado: la moneda, cómo pagan y la cotización escrita. */
-export function currencyOf(pending: StoredPending): CurrencyState {
+function currencyOf(pending: StoredPending): CurrencyState {
   if (pending.servicio === 'wsfex') {
     const { cotizacionMoneda, mismaMoneda } = readExportJsonInput(pending.entrada);
 
