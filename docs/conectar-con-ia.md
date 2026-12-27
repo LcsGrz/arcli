@@ -71,7 +71,13 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Si facturás con más de un CUIT
 
-Claude usa el CUIT que estaba [en uso](configuration.md#varios-cuit) cuando se abrió. Si después lo cambiás con `arcli emisores usar`, sigue con el anterior: cerrá Claude del todo y volvé a abrirlo. Antes de emitir, el cuadro dice arriba con cuál: `Emisor: estudio (30-70996581-2)`. Un sí vale solo para ese CUIT.
+Decile con cuál, por su alias o su CUIT: "Haceme una Factura C de $ 15.000 con el estudio" o "¿Cuánto facturó el estudio en noviembre?". Vale para ese pedido y no cambia el que está en uso. También sirve para tus clientes, ítems, pendientes y configuración, que son de cada CUIT. Solo las filas por lista y las preguntas del asistente valen para todos. Si no sabés cuáles tenés, preguntale "¿Con qué CUIT puedo facturar?".
+
+Si no le decís ninguno, usa el que estaba [en uso](configuration.md#varios-cuit) cuando se abrió. Si después lo cambiás con `arcli emisores usar`, sigue con el anterior: cerrá Claude del todo y volvé a abrirlo. Hacé lo mismo después de sumar tu segundo CUIT, para poder elegir.
+
+Antes de emitir o de guardar algo de un CUIT, el cuadro dice arriba con cuál: `Emisor: estudio (30-70996581-2)`. **Revisalo:** un sí vale solo para ese CUIT, aunque le pidas varias cosas a la vez.
+
+Claude no puede cambiar cuál está en uso, ni agregar o eliminar uno: eso lo hacés vos con [`arcli emisores`](cli-reference.md#comando-arcli-emisores).
 
 ## Emitir un comprobante
 
@@ -145,6 +151,7 @@ De la configuración se pueden cambiar los datos comunes: punto de venta, concep
 Lo que ARCLI contesta queda en la conversación, así que **llega a la empresa del programa de IA que uses**, como cualquier cosa que le escribas.
 
 - **Nunca salen** tu certificado, tu clave, los tickets de ARCA, en qué carpetas están ni tus cuentas bancarias.
+- **Si facturás con más de un CUIT**, van el alias, el número y la razón social de cada uno.
 - **De tus ítems guardados** van la descripción, el precio, la unidad, el alias y el código.
 - **En las listas y los totales** van fechas, números e importes, sin decir de quién es cada comprobante. Si querés los nombres y documentos de tus clientes, pedíselos.
 - **Si preguntás por un comprobante o un CUIT puntual**, sí van el nombre, el documento y el domicilio que tenga.
@@ -162,6 +169,7 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 - **Claude Code en macOS:** lo probamos conversando en testing: cuánto se facturó, los datos de un CUIT, el resumen y una vista previa. Las demás consultas, con un programa de prueba y un ARCA simulado.
 - **Importar, clientes, ítems y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
 - **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Todavía no lo probamos conversando con Claude.
+- **Elegir el CUIT:** con un programa de prueba y un ARCA simulado, también con pedidos a la vez. Todavía no lo probamos conversando con Claude.
 - **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Sin probar.
