@@ -13,17 +13,24 @@ import { openMonotributoStore } from './monotributo-report';
 export function savedWarningsFor(
   runtime: Pick<CliArcaRuntime, 'config' | 'cuit' | 'environment'>,
   rows?: BatchRows,
+  /** El id del programado que se está editando: no se avisa de sí mismo. */
+  editing?: string,
 ): SavedWarnings {
-  return (vouchers) =>
-    findSavedWarnings({
+  return (vouchers) => {
+    const { store } = openLocalPendings(runtime, { singleAttempt: true });
+
+    return findSavedWarnings({
       config: runtime.config,
       cuit: runtime.cuit,
       environment: runtime.environment,
       now: systemClock.now(),
       openCategories: openMonotributoStore,
-      pendings: openLocalPendings(runtime, { singleAttempt: true }).store,
+      pendings: {
+        findAlike: async (keys) => (await store.findAlike(keys)).filter(({ id }) => id !== editing),
+      },
       records: openLocalVoucherRecords(runtime, { responsive: true, singleAttempt: true }),
       rows,
       vouchers,
     });
+  };
 }

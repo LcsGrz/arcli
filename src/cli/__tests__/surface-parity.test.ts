@@ -259,8 +259,12 @@ describe('comandos', () => {
 
   it('un flag de emisión no está en otros comandos', () => {
     for (const flag of ['--emitir', '--previsualizar', '--exportar-pdf', '--revisar', '--cargar']) {
-      // `pendientes reintentar` emite lo que ya se había cargado; el interno de `arcli mcp` toma los mismos flags y no emite.
-      const others = ['__mirar-programado', ...(flag === '--emitir' ? ['pendientes reintentar'] : [])];
+      // `pendientes reintentar` emite lo que ya se había cargado, y en `programadas editar` es la aprobación, como con
+      // `--programar`; el interno de `arcli mcp` toma los mismos flags y no emite.
+      const others = [
+        '__mirar-programado',
+        ...(flag === '--emitir' ? ['pendientes reintentar', 'programadas editar'] : []),
+      ];
 
       expect(commands.paths.filter((path) => commands.flags.get(path)?.includes(flag)).sort()).toEqual(
         [...all, ...others].sort(),

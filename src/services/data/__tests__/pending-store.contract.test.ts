@@ -8,7 +8,13 @@ import {
   exportRequest,
   queuedPending,
 } from '../../../modules/pending/__tests__/pending-store.fixtures';
-import type { NewPending, PendingEvent, PendingStore, StoredPending } from '../../../modules/pending/pending-store';
+import type {
+  NewPending,
+  PendingEvent,
+  PendingStore,
+  QueuedPending,
+  StoredPending,
+} from '../../../modules/pending/pending-store';
 import { memoryPendingStore } from '../../../testing/pending-stores';
 import { openSqlitePendingStore } from '../index';
 
@@ -45,6 +51,21 @@ const FINDING = { cae: '76999999999999', diferencias: ['total'], receptor: '2033
 
 const CAE = '76123456789012';
 
+const scheduledPending = (): NewPending => ({
+  ...queuedPending(),
+  contexto: { programada: { huella: 'h', para: '2026-11-28', venta: 'v' } },
+});
+
+/** Lo que se aprobó al editar uno programado: otro día, otro total y sin receptor ni error. */
+const editedPending = (): QueuedPending => ({
+  ...(queuedPending() as QueuedPending),
+  contexto: { descripcion: '', programada: { huella: 'h2', para: '2026-11-30', venta: 'v2' } },
+  error: undefined,
+  fecha: '2026-11-30',
+  receptor: undefined,
+  totalCentavos: 200_000,
+});
+
 /** Cada hecho; `emitido`, por la respuesta de ARCA y por haber consultado el número. */
 type EventName = PendingEvent['hecho'] | 'emitido (consulta)';
 const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
@@ -53,6 +74,7 @@ const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
   dudoso: { hallazgo: FINDING, hecho: 'dudoso' },
   emitido: { cae: CAE, fuente: 'respuesta', hecho: 'emitido', numero: 41 },
   'emitido (consulta)': { cae: CAE, fuente: 'consulta', hecho: 'emitido', numero: 41 },
+  editado: { hecho: 'editado', nuevo: editedPending() },
   'es-otra-venta': { hecho: 'es-otra-venta' },
   'no-salio': { error: ERROR, hecho: 'no-salio' },
   'numero-de-otro': { hallazgo: FINDING, hecho: 'numero-de-otro' },
@@ -62,11 +84,6 @@ const EVENTS: Readonly<Record<EventName, PendingEvent>> = {
   'sin-respuesta': { error: TIMEOUT, hecho: 'sin-respuesta' },
   toca: { fecha: '2026-11-26', hecho: 'toca' },
 };
-
-const scheduledPending = (): NewPending => ({
-  ...queuedPending(),
-  contexto: { programada: { huella: 'h', para: '2026-11-28', venta: 'v' } },
-});
 
 describe.each(STORES)('PendingStore en %s', (_name, open) => {
   function setup() {
@@ -225,6 +242,40 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       await apply(pending, EVENTS.toca);
       await expect(store.record(pending, EVENTS.toca)).resolves.toMatchObject({ kind: 'not-allowed' });
     });
+  });
+
+  describe('editar uno programado', () => {
+    it('lo reemplaza entero, con el mismo id: no queda nada del anterior', async () => {
+      const { advance, apply, store } = setup();
+      const first = await store.create({ ...scheduledPending(), receptor: '20333333334' });
+
+      advance(MINUTE);
+
+      const edited = await apply(first, EVENTS.editado);
+
+      expect(edited).toEqual({
+        ...editedPending(),
+        contexto: { programada: editedPending().contexto!.programada },
+        creadoEl: new Date(Date.parse(NOW) + MINUTE).toISOString(),
+        enviadoAntes: false,
+        estado: 'programado',
+        id: first.id,
+        intento: 1,
+      });
+      await expect(store.listScheduled()).resolves.toEqual([edited]);
+    });
+
+    it.each(['toca', 'no-salio', 'descartado', 'editado'] as const)(
+      'lo que se leyó antes de editarlo ya no vale: `%s`',
+      async (name) => {
+        const { apply, store } = setup();
+        const first = await store.create(scheduledPending());
+        const edited = await apply(first, EVENTS.editado);
+
+        await expect(store.record(first, EVENTS[name])).resolves.toEqual({ kind: 'taken-by-other', pending: edited });
+        await expect(store.listScheduled()).resolves.toEqual([edited]);
+      },
+    );
   });
 
   describe('uno que se repite', () => {
@@ -432,7 +483,7 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         rechazado: 'a-revisar',
         'sin-respuesta': 'sin-confirmar',
       },
-      programado: { descartado: 'descartado', 'no-salio': 'sin-enviar', toca: 'sin-enviar' },
+      programado: { descartado: 'descartado', editado: 'programado', 'no-salio': 'sin-enviar', toca: 'sin-enviar' },
       'programado al que le tocó': { descartado: 'descartado', 'no-salio': 'sin-enviar', repetida: 'a-revisar' },
       'sin-confirmar': {
         dudoso: 'a-revisar',
@@ -472,7 +523,10 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
         return;
       }
 
-      expect(outcome).toMatchObject({ kind: 'done', pending: { estado: expected, intento: before.intento } });
+      expect(outcome).toMatchObject({
+        kind: 'done',
+        pending: { estado: expected, intento: before.intento + (event === 'editado' ? 1 : 0) },
+      });
       await expect(context.store.find(before.id)).resolves.toEqual((outcome as { pending: StoredPending }).pending);
     });
   });

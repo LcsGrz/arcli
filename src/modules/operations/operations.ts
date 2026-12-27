@@ -69,6 +69,7 @@ export const OPERATIONS = [
   'programar-comprobante',
   'programadas-listar',
   'programadas-ver',
+  'programadas-editar',
   'programadas-cancelar',
   'programadas-correr',
   'programadas-activar',

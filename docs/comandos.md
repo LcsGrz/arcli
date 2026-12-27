@@ -49,6 +49,7 @@ No la cargues de nuevo sin mirar antes. [Qué hacer, paso a paso](consultas.md#s
 | `arcli pendientes descartar <id...>`  | Los saca de la lista, si no están emitidos. No emite                                                      |
 | `arcli programadas`                   | Los que programaste con `--programar`, de todos tus CUIT. No emite                                        |
 | `arcli programadas ver <id>`          | Uno entero, con lo que se va a emitir. No emite                                                           |
+| `arcli programadas editar <id>`       | Cambia un dato, como el importe o el día, después de preguntarte. No emite                                |
 | `arcli programadas cancelar <id>`     | Lo cancela, para que no salga. No emite                                                                   |
 | `arcli programadas correr`            | **Emite** los que tocan hoy, sin volver a preguntar                                                       |
 | `arcli programadas activar`           | Deja una tarea que los **emite** sola el día que toca, después de preguntarte                             |

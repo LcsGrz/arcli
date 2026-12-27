@@ -235,7 +235,7 @@ arcli programadas activar                                # que salgan solas ese 
 arcli programadas correr                                 # o ese día, a mano: emite las que tocan
 ```
 
-La primera vez, ARCLI pregunta si querés que salga sola. Con sí, una tarea de tu computadora la emite ese día, con la sesión abierta, y te avisa con una notificación. Con no, ese día hay que correr `arcli programadas correr`. Para sacar una factura programada, `arcli programadas cancelar <id>`; si se repite [todos los meses](cli-reference.md#todos-los-meses), no sale ninguna más. Todo lo que hace, en la [referencia](cli-reference.md#comprobantes-programados).
+La primera vez, ARCLI pregunta si querés que salga sola. Con sí, una tarea de tu computadora la emite ese día, con la sesión abierta, y te avisa con una notificación. Con no, ese día hay que correr `arcli programadas correr`. Para cambiarle algo, [`arcli programadas editar <id> --monto 18000`](cli-reference.md#cambiar-uno-programado). Para sacarla, `arcli programadas cancelar <id>`; si se repite [todos los meses](cli-reference.md#todos-los-meses), no sale ninguna más. Todo lo que hace, en la [referencia](cli-reference.md#comprobantes-programados).
 
 ## Estado de ARCA y tablas
 

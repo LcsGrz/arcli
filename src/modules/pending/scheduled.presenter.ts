@@ -27,6 +27,7 @@ import {
   ACTIVATE_COMMAND,
   cancelScheduledCommand,
   discardCommand,
+  editScheduledCommand,
   listCommand,
   retryCommand,
   RUN_SCHEDULED_COMMAND,
@@ -157,8 +158,14 @@ export const notAloneNotice = ({ pending }: ScheduledIn): string => aloneText(pe
 export const formatScheduleQuestionAsText = (
   pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
   runsAlone?: boolean,
-): string =>
-  attentionPanel('Programar', [
+): string => attentionPanel('Programar', approvalLines(pending, runsAlone));
+
+/** Lo que se aprueba con la vista previa. */
+function approvalLines(
+  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
+  runsAlone: boolean | undefined,
+): string[] {
+  return [
     `Sale con fecha ${formatArgentineDate(dayOf(pending))}, con los datos de arriba y sin volver a preguntarte.`,
     ...repetitionLines(pending),
     ...monthlyRateLines(pending),
@@ -166,7 +173,34 @@ export const formatScheduleQuestionAsText = (
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
     ...emailLines(pending),
     ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
+  ];
+}
+
+/** Lo que se muestra antes de cambiar uno: qué cambia y lo que se aprueba. `changes`: `scheduledChangeLines`. */
+export const formatEditQuestionAsText = (
+  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
+  changes: readonly string[],
+  runsAlone: boolean,
+): string =>
+  attentionPanel('Cambiar un comprobante programado', [
+    'Qué cambia:',
+    ...changes.map((line) => `${uiSymbol('bullet')} ${line}`),
+    '',
+    ...(serieOf(pending) ? ['El cambio vale para este y para los que siguen. Los que ya salieron no cambian.'] : []),
+    ...approvalLines(pending, runsAlone),
   ]);
+
+export const formatEditedAsText = ({ pending }: ScheduledIn): string =>
+  noticePanel(
+    `Se cambió (${shortId(pending)}): sale el ${formatArgentineDate(dayOf(pending))} con los datos de arriba${serieOf(pending) ? ', y los que siguen también' : ''}.`,
+    'success',
+  );
+
+export const formatNothingEditedAsText = ({ pending }: ScheduledIn): string =>
+  noticePanel(
+    `No cambia nada: ya estaba así. Sigue programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}).`,
+    'muted',
+  );
 
 export interface ScheduleQuestionJson {
   /** Si se repite en otra moneda, qué total se aprueba y con qué cotización va cada mes. */
@@ -259,7 +293,7 @@ export function formatScheduledAsText(
   /** El pie donde no son los comandos (el asistente): reemplaza a `alone` y a cómo verlos y sacarlos. */
   footer: readonly string[] = [
     alone,
-    `Para ver uno entero: \`arcli programadas ver <id>\`. Para sacarlo: ${cancelScheduledCommand()}.`,
+    `Para ver uno entero: \`arcli programadas ver <id>\`. Para cambiarlo: ${editScheduledCommand()}. Para sacarlo: ${cancelScheduledCommand()}.`,
   ],
 ): string {
   const indent = '  ';
@@ -552,12 +586,25 @@ export const unknownScheduledError = (
     [...notices, 'Mirá los que hay con `arcli programadas`.'].join(' '),
   );
 
-/** Cancelar uno que ya no espera su día. `following`: el que sigue programado, si se repite. */
-export function notCancellableError(
+/**
+ * Cancelar o cambiar uno que ya no espera su día, o que otro ARCLI cambió mientras se miraba. `following`: el que sigue
+ * programado, si se repite. `nothingDone`: qué no se hizo.
+ */
+export function notScheduledError(
   { environment, pending }: ScheduledIn,
   following: StoredPending | undefined,
+  nothingDone: string,
 ): InputValidationError {
   const { cae, estado } = pending;
+
+  if (estado === 'programado') {
+    return new InputValidationError(
+      `${voucherLabel(pending)}: cambió mientras lo mirabas. ${nothingDone}`,
+      undefined,
+      `Mirá cómo quedó con \`arcli programadas ver ${shortId(pending)}\`.`,
+    );
+  }
+
   const closed =
     estado === 'emitido'
       ? `ya está emitido${cae ? `, con CAE ${cae}` : ''}`
@@ -567,7 +614,7 @@ export function notCancellableError(
   const isSending = estado === 'enviando';
 
   return new InputValidationError(
-    `${voucherLabel(pending)}: ${closed ?? (isSending ? 'se está enviando a ARCA' : 'ya pasó su día y está en los pendientes')}. No se canceló nada.`,
+    `${voucherLabel(pending)}: ${closed ?? (isSending ? 'se está enviando a ARCA' : 'ya pasó su día y está en los pendientes')}. ${nothingDone}`,
     undefined,
     [
       closed

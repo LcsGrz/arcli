@@ -895,9 +895,9 @@ describe('dónde se documenta', () => {
     ]);
 
   it('lo tiene cada comando que emite', () => {
-    // `pendientes reintentar` no: lo que no sale sigue en la cola.
+    // `pendientes reintentar` no: lo que no sale sigue en la cola. `programadas editar` tampoco: no emite, aprueba.
     const emitting = flagsOf(createProgram()).filter(
-      ([name, flags]) => flags.includes('--emitir') && name !== 'reintentar',
+      ([name, flags]) => flags.includes('--emitir') && !['editar', 'reintentar'].includes(name),
     );
 
     expect(emitting.length).toBeGreaterThan(20);

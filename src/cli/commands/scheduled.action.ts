@@ -9,7 +9,7 @@ import {
   formatNothingScheduledAsText,
   formatScheduledAsText,
   formatScheduledDetailAsText,
-  notCancellableError,
+  notScheduledError,
   runFailureNotices,
   type ScheduledIn,
   serializeScheduled,
@@ -114,7 +114,7 @@ interface FoundScheduled {
 }
 
 /** El de ese id, en cualquiera de los CUIT y entornos. */
-async function findScheduled(command: Command, typed: string): Promise<FoundScheduled> {
+export async function findScheduled(command: Command, typed: string): Promise<FoundScheduled> {
   const { failed, read } = await readScopes(openScopes(getGlobalOptions(command)), async (store) => {
     const { requested } = await findRequestedPendings(
       {
@@ -168,7 +168,7 @@ export async function discardScheduled(
 ): Promise<ScheduledIn | undefined> {
   const { pending, pendings } = scheduled;
   const notCancellable = async (now: StoredPending) =>
-    notCancellableError({ ...scheduled, pending: now }, await followingOf(now, pendings.store));
+    notScheduledError({ ...scheduled, pending: now }, await followingOf(now, pendings.store), 'No se canceló nada.');
 
   if (pending.estado !== 'programado') {
     throw await notCancellable(pending);

@@ -30,11 +30,9 @@ export const datesOf = (request: SaleRequest): ScheduledDates =>
     : defined({ fecha: arcaDateToIsoDate(request.Fecha_cbte), vencimientoPago: isoDate(request.Fecha_pago) });
 
 /** Una serie nueva, desde lo que se mostró para el primer mes. */
-export const newSeries = (request: SaleRequest): ScheduledSeries => ({
-  id: randomUUID(),
-  mes: 0,
-  primero: datesOf(request),
-});
+export const newSeries = (request: SaleRequest): ScheduledSeries => startSeries(datesOf(request));
+
+const startSeries = (primero: ScheduledDates): ScheduledSeries => ({ id: randomUUID(), mes: 0, primero });
 
 /** Las fechas del mes `mes` de la serie, contadas desde el primero: 31/1, 28/2, 31/3. */
 export function datesInSeries({ primero }: ScheduledSeries, mes: number): ScheduledDates {
@@ -51,6 +49,28 @@ export function datesInSeries({ primero }: ScheduledSeries, mes: number): Schedu
     servicioHasta: isoDate(period?.to),
     vencimientoPago: vencimientoPago && shift(vencimientoPago),
   });
+}
+
+/** Las claves de `ScheduledDates`. */
+const DATE_KEYS = ['fecha', 'servicioDesde', 'servicioHasta', 'vencimientoPago'] as const;
+
+const isSameDates = (a: ScheduledDates, b: ScheduledDates) => DATE_KEYS.every((key) => a[key] === b[key]);
+
+/**
+ * La serie de uno que se editó y ahora lleva `dates`. Las fechas que no cambiaron se siguen contando desde las del primero
+ * (en febrero, una del 31 sigue siendo del 31), y las que cambiaron, desde la nueva. Si contadas así este mes no da
+ * justo `dates` (un 30/3 en una serie que empezó en febrero), empieza otra serie desde este mes.
+ */
+export function editedSeries(serie: ScheduledSeries, dates: ScheduledDates): ScheduledSeries {
+  const current = datesInSeries(serie, serie.mes);
+  const moved = datesInSeries({ ...serie, primero: dates }, -serie.mes);
+  const primero = DATE_KEYS.reduce<ScheduledDates>(
+    (result, key) => defined({ ...result, [key]: dates[key] === current[key] ? serie.primero[key] : moved[key] }),
+    serie.primero,
+  );
+  const edited = { ...serie, primero };
+
+  return isSameDates(datesInSeries(edited, serie.mes), dates) ? edited : startSeries(dates);
 }
 
 const DATES_SHOWN = 3;

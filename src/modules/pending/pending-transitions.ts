@@ -241,6 +241,10 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
       return state === 'programado' || (state === 'sin-enviar' && pending.contexto?.programada)
         ? change(pending, { error: event.error, estado: 'sin-enviar' })
         : undefined;
+    case 'editado':
+      return state === 'programado'
+        ? { ...newPending(event.nuevo, pending.id, now), intento: pending.intento + 1 }
+        : undefined;
     case 'es-otra-venta':
       return state === 'a-revisar' && pending.motivo === 'dudoso'
         ? change(pending, {

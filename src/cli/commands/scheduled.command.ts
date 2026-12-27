@@ -6,10 +6,13 @@ import {
   createActivateScheduledHelp,
   createCancelScheduledHelp,
   createDeactivateScheduledHelp,
+  createEditScheduledHelp,
   createRunScheduledHelp,
   createScheduledHelp,
   createViewScheduledHelp,
 } from '../scheduled-help';
+
+import { registerEditOptions } from './scheduled-edit.options';
 
 const ID_ARGUMENT = 'el id de `arcli programadas`, entero o su principio';
 
@@ -19,7 +22,7 @@ export function registerScheduledCommand(program: Command): void {
       program
         .command('programadas')
         .description(
-          'los comprobantes programados con --programar, de todos tus CUIT: verlos, cancelarlos o emitirlos',
+          'los comprobantes programados con --programar, de todos tus CUIT: verlos, cambiarlos, cancelarlos o emitirlos',
         ),
     ),
   )
@@ -42,6 +45,23 @@ export function registerScheduledCommand(program: Command): void {
     );
 
   configureSpanishHelp(viewCommand);
+
+  const editCommand = registerEditOptions(
+    registerJsonOption(
+      registerEnvironmentOptions(
+        scheduledCommand
+          .command('editar')
+          .argument('<id>', ID_ARGUMENT)
+          .description('cambiarle algo a un comprobante programado, sin cancelarlo'),
+      ),
+    ),
+  )
+    .addHelpText('after', createEditScheduledHelp())
+    .action(async (id: string, _options: unknown, command: Command) =>
+      (await import('./scheduled-edit.action')).editScheduledFromFlags(id, command),
+    );
+
+  configureSpanishHelp(editCommand);
 
   const cancelCommand = registerJsonOption(
     registerEnvironmentOptions(

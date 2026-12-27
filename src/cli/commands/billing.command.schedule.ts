@@ -4,7 +4,7 @@ import { scheduledFromBilling } from '../../modules/billing/billing.pending';
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import { serializeBillingOutput } from '../../modules/billing/billing.serialize';
 import { billingVoucherKind, withVoucherType } from '../../modules/billing/billing.voucher-kind';
-import type { NewPending } from '../../modules/pending/pending-store';
+import type { NewPending, QueuedPending } from '../../modules/pending/pending-store';
 import { serializeScheduleQuestion } from '../../modules/pending/scheduled.presenter';
 import { runsAlone } from '../../modules/scheduled-task/scheduled-task';
 import { writeTerminalJson } from '../../ui';
@@ -23,7 +23,7 @@ export function scheduledBillingPending(
     day,
     repeats,
   }: { readonly config: CliArcaRuntime['config']; readonly day: string; readonly repeats: boolean },
-): NewPending {
+): QueuedPending {
   return scheduledFromBilling({
     config,
     input,

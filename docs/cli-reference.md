@@ -1761,6 +1761,7 @@ arcli fc --monto 15000 --cs --cfinal --programar 26/12/2026 --emitir --json
 arcli fc --monto 15000 --cs --cfinal --programar 26/12 --repetir mensual
 arcli programadas
 arcli programadas ver 1a2b3c4d
+arcli programadas editar 1a2b3c4d --monto 18000
 arcli programadas cancelar 1a2b3c4d
 arcli programadas correr
 arcli programadas activar
@@ -1770,12 +1771,13 @@ arcli programadas activar
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `arcli programadas`                             | La lista, con el CUIT y el entorno de cada uno, y los que no salieron ese día                                                           |
 | `arcli programadas ver <id>`                    | Uno entero, con lo que se va a emitir                                                                                                   |
+| `arcli programadas editar <id> [opciones]`      | [Cambia un dato](#cambiar-uno-programado) sin cancelarlo. Pregunta antes; sin terminal o con `--json`, hace falta `--emitir`            |
 | `arcli programadas cancelar <id> [--confirmar]` | Lo cancela. Pregunta antes; sin terminal o con `--json`, hace falta `--confirmar`                                                       |
 | `arcli programadas correr`                      | Emite los que tocan hoy, sin preguntar                                                                                                  |
 | `arcli programadas activar [--confirmar]`       | Deja una tarea en esta computadora que los emite el día que toca. Pregunta antes; sin terminal o con `--json`, hace falta `--confirmar` |
 | `arcli programadas desactivar`                  | Saca esa tarea. Los programados siguen guardados                                                                                        |
 
-Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--emisor`, `--testing` o `--produccion`, solo esos. La tarea es una sola y vale para todos.
+Los cinco primeros miran todos tus CUIT, en testing y en producción. Con `--emisor`, `--testing` o `--produccion`, solo esos. La tarea es una sola y vale para todos.
 
 - **La fecha** es la del comprobante, y se escribe como las otras: `hoy`, `mañana`, `+5`, `26`, `26/12` o `26/12/2026`. Una que ya pasó se rechaza. Las demás fechas relativas, como `--vto +10`, se cuentan desde ese día.
 - **Sin terminal o con `--json`,** hace falta `--emitir` junto con `--programar`: es la aprobación, y no emite en el momento. El `emitir` de la config no alcanza.
@@ -1791,6 +1793,29 @@ Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--em
 - **Con `--email`,** ese día se manda con su PDF, una sola vez, a esas direcciones. Tiene que estar configurado al programarlo. Si falla, el comprobante queda emitido y dice cómo mandarlo. Ver [Email](email.md#uno-programado).
 - **No va con** `--fecha`, `--exportar-pdf` sin `--email`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste. Con [`--repetir`](#todos-los-meses) es al revés: va la de cada mes.
 - **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió, o si queda uno de otro día sin resolver: sin enviar, sin confirmar o para revisar. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
+
+### Cambiar uno programado
+
+`arcli programadas editar <id>` cambia lo que le pases y deja lo demás como estaba. Muestra la vista previa entera y, aparte, qué cambia; hasta que digas que sí, sigue programado el de antes.
+
+```bash
+arcli programadas editar 1a2b3c4d --monto 18000
+arcli programadas editar 1a2b3c4d --programar 28/12
+arcli programadas editar 1a2b3c4d --email otra@ejemplo.com
+arcli programadas editar 1a2b3c4d --sin-email
+```
+
+- **Van las mismas opciones que al emitirlo,** con los mismos nombres cortos: `--monto`, `--item`, `--cliente`, `--descripcion`, `--vto` y las demás de ese comprobante. Una que no va en ese comprobante es un error. Todas, en `arcli programadas editar --help`.
+- **No se cambian** el CUIT, el entorno ni el tipo de comprobante: para eso, cancelalo y programalo de nuevo.
+- **Para sacar algo,** `--sin-email` y `--sin-repetir`.
+- **Lo que depende de lo que cambiaste también cambia,** como si lo programaras de nuevo, y aparece en lo que cambia: `--monto` reemplaza los ítems (en exportación se cambian con `--item`), y `--cliente`, todos los datos del receptor.
+- **Si cambiás el día,** el período y el vencimiento que habías escrito quedan igual; los que salieron de la fecha se calculan de nuevo.
+- **Si se repite,** vale para el que sigue y los de después: los que ya salieron no cambian. Si no tocás las fechas, los próximos salen los mismos días. No se puede cambiar un solo mes.
+- **Los ítems guardados (`@`)** que no toques siguen con el precio del día en que sale.
+- **Si sale o lo cancelás en otra terminal mientras lo mirás,** no se cambia nada y lo dice.
+- **Solo uno que todavía espera su día.** Si ya salió, se canceló o quedó en los pendientes, el error dice cómo está. Si pasó su día y nadie lo corrió, hace falta también `--programar`.
+
+El `id` es el mismo. Con `--json`, qué cambió va en `cambios`: ver [Entrada y salida](input-output.md#comprobantes-programados-programadas).
 
 ### Todos los meses
 
@@ -1812,7 +1837,7 @@ arcli fc --monto 15000 --cs --dni 12345678 --ir-cf --programar 31/01/2027 --sd m
 - **Las fechas se cuentan desde el primero.** Si un mes no tiene ese día, va el último: el 31 pasa a 28 de febrero y vuelve a 31 en marzo. Un período de meses enteros sigue siendo de meses enteros.
 - **El último día del mes no tiene margen.** Los 3 días para emitir tarde no pasan de mes: si sale el 28, 29, 30 o 31 y la computadora está apagada ese día, puede no emitirse y quedar en los pendientes. Para tener margen, programalo hasta el 25.
 - **En moneda extranjera,** lo que aprobás es el total en esa moneda. Cada mes va la cotización oficial de ARCA de ese momento, así que el importe en pesos cambia; la de la vista previa es la de hoy, de referencia. Por eso no va con `--cotizacion-moneda`, y la de la config no se usa. Si ARCA no la informa ese día, el comprobante no sale con otra: queda en los pendientes. Si con la cotización de un mes una Factura B a consumidor final pasa el importe desde el que hay que identificarlo, ese mes tampoco sale.
-- **Lo demás no cambia:** receptor, importe, ítems, textos y las direcciones de `--email` quedan como los aprobaste. Si la descripción nombra el mes ("Abono enero"), va a decir enero siempre: ponela sin el mes. Para cambiar el importe, cancelalo y programalo de nuevo.
+- **Lo demás no cambia:** receptor, importe, ítems, textos y las direcciones de `--email` quedan como los aprobaste. Si la descripción nombra el mes ("Abono enero"), va a decir enero siempre: ponela sin el mes. Para cambiar el importe, [`arcli programadas editar`](#cambiar-uno-programado).
 - **Hay uno solo programado por vez:** cuando le toca a uno, queda programado el del mes que viene. En `arcli programadas` ves ese, y cuándo es el siguiente.
 - **Si uno no sale,** queda en los pendientes con el motivo, y el del mes que viene sale igual. Descartarlo no corta la serie: si lo cargás de nuevo con `--repetir`, cancelá antes la que sigue, o vas a tener dos.
 - **Si la computadora estuvo apagada varios meses,** los que se perdieron quedan en los pendientes, uno por mes, y no se emite ninguno atrasado sin preguntarte.

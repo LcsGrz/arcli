@@ -8,7 +8,7 @@ import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { discriminatesIva, getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import { type BillingIvaRate, DEFAULT_IVA_RATE } from '../catalog/voucher-values';
 import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
-import type { NewPending, SentPending } from '../pending/pending-store';
+import type { NewPending, QueuedPending, SentPending } from '../pending/pending-store';
 import { assertSchedulable, scheduledFrom } from '../pending/scheduled';
 import { pendingErrorOf } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
@@ -196,7 +196,7 @@ export function scheduledFromBilling(options: {
   readonly request: UnnumberedVoucherRequest;
   readonly today: string;
   readonly voucherKind: VoucherKindDefinition;
-}): NewPending {
+}): QueuedPending {
   const { config, repeats, request, today, voucherKind } = options;
   const input = withFixedDates(options.input, voucherKind, today);
   // El número se pide al emitir, y el programado no lo guarda.
