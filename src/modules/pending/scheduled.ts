@@ -130,7 +130,7 @@ interface Unschedulable {
   /** Todos los meses. */
   readonly repeats: boolean;
   readonly saveClient?: unknown;
-  /** Se escribió la cotización. */
+  /** Se escribió la cotización, en moneda extranjera. */
   readonly writtenRate: boolean;
 }
 

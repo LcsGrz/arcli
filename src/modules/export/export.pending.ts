@@ -171,7 +171,7 @@ export function assertSchedulableExport(input: ExportVoucherInput, repeats: bool
     pdf: input.pdf,
     repeats,
     saveClient: input.saveClient,
-    writtenRate: input.exchangeRate !== undefined,
+    writtenRate: input.exchangeRate !== undefined && isForeign,
   });
 }
 

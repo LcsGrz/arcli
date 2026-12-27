@@ -14,7 +14,7 @@ import { pendingErrorOf } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
-import { needsOfficialExchangeRate } from './billing.currency';
+import { isForeignCurrency, needsOfficialExchangeRate } from './billing.currency';
 import { resolveBillingDateRange } from './billing.date-range';
 import { parseBillingDateInput } from './billing.dates';
 import { usedDescription } from './billing.items';
@@ -183,7 +183,7 @@ export const assertSchedulableBilling = (input: BillingCommandInput, repeats: bo
     pdf: input.pdf,
     repeats,
     saveClient: input.saveClient,
-    writtenRate: input.exchangeRate !== undefined,
+    writtenRate: input.exchangeRate !== undefined && isForeignCurrency(input),
   });
 
 /** El programado, desde su vista previa del día en que sale (`today`, yyyymmdd). */

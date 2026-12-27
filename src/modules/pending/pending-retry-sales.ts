@@ -9,6 +9,7 @@ import {
 } from '../../lib/dates/arca-date';
 import { defined } from '../../lib/objects/defined';
 import { expected } from '../../lib/objects/expected';
+import { isForeignCurrency } from '../billing/billing.currency';
 import { resolveBillingDateRange } from '../billing/billing.date-range';
 import { minimumPaymentDueDate, parseBillingDateInput } from '../billing/billing.dates';
 import { billingDefaultsFromConfig } from '../billing/billing.defaults';
@@ -87,7 +88,7 @@ export interface RetriedSale {
     readonly voucher: ExportIssuedVoucher | IssuedVoucher;
   }) => Promise<RetriedVoucher>;
   /**
-   * Con su fecha, uno que tiene número va con la solicitud guardada tal cual. Con otra, o sin número, se rearma desde la
+   * Con su fecha, uno que tiene número va con la solicitud guardada tal cual (`needsNewRate` es la excepción). Con otra, o sin número, se rearma desde la
    * entrada y se valida como uno nuevo; el que tiene número lo conserva.
    */
   readonly prepare: (fecha: string) => Promise<PreparedSale>;
@@ -125,6 +126,16 @@ const loadedAtOf = ({ contexto, creadoEl }: StoredPending): Date =>
 const isRepeating = ({ contexto }: StoredPending) => contexto?.programada?.serie !== undefined;
 
 const foreignRate = (currency: string, rate: number) => (currency === 'PES' ? undefined : rate);
+
+/**
+ * ARCA lo rechazó y la cotización era la oficial: pudo ser por ella (2053 y 1604, WSFEX; 10038, WSFEv1), y la guardada se
+ * rechazaría en cada intento. Va la misma solicitud con la de ahora. Uno sin confirmar no: puede haber salido con la suya.
+ */
+const needsNewRate = ({ entrada, estado, moneda, motivo }: StoredPending): boolean =>
+  estado === 'a-revisar' &&
+  motivo === 'rechazado' &&
+  entrada?.cotizacionMoneda === undefined &&
+  isForeignCurrency({ currencyCode: moneda });
 
 /** Con la fecha en que se mandó. */
 const keepsDate = ({ fecha: stored }: StoredPending, fecha: string) => stored === arcaDateToIsoDate(fecha);
@@ -204,6 +215,18 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
     voucherType: pending.tipo,
   };
 
+  /** La oficial con que iría hoy esa solicitud. */
+  async function rateOfToday({ CanMisMonExt, MonCotiz, MonId }: VoucherRequest, fecha: string): Promise<number> {
+    const official: Pick<BillingCommandInput, 'billingDate' | 'currencyCode' | 'exchangeRate' | 'sameCurrency'> = {
+      billingDate: formatArcaDateAsArgentineDate(fecha),
+      currencyCode: MonId,
+      sameCurrency: CanMisMonExt === 'S',
+    };
+    const { exchangeRate } = await new BillingService({ clock }).resolveExchangeRate(official, gateways.billing);
+
+    return exchangeRate ?? MonCotiz;
+  }
+
   async function arm(fecha: string) {
     const today = formatDateAsArcaDate(clock.now());
 
@@ -212,7 +235,8 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
       // En la factura FCE no puede ser anterior a hoy (10164): sin correrlo, ARCA la rechazaría en cada intento.
       const vencimiento = dueDate && maxArcaDate(dueDate, minimumPaymentDueDate(fecha, today, kind));
       const isMoved = vencimiento !== dueDate;
-      const payload = { ...withoutNumber(request), ...(isMoved && { FchVtoPago: vencimiento }) };
+      const MonCotiz = needsNewRate(pending) ? await rateOfToday(request, fecha) : request.MonCotiz;
+      const payload = { ...withoutNumber(request), MonCotiz, ...(isMoved && { FchVtoPago: vencimiento }) };
 
       return {
         item: { input, preview: { payload }, warnings: [] },
@@ -353,19 +377,22 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   }
 
   async function arm(fecha: string) {
-    if (request && keepsDate(pending, fecha)) {
-      return { ready: await asSent(request) };
+    const sent = request && keepsDate(pending, fecha) ? request : undefined;
+
+    if (sent && !needsNewRate(pending)) {
+      return { ready: await asSent(sent) };
     }
 
     const { input: redated, vencimiento } = redateExport(input, loadedAt, fecha);
+    const preview = await previewExport({ clock, gateway, input: redated, monthlyRate, records, runtime });
 
-    return {
-      ready: {
-        input: redated,
-        ...(await previewExport({ clock, gateway, input: redated, monthlyRate, records, runtime })),
-      },
-      vencimiento,
-    };
+    if (sent) {
+      const payload = { ...sent, Moneda_ctz: preview.resolved.payload.Moneda_ctz };
+
+      return { ready: { input, ...preview, resolved: { ...preview.resolved, payload } } };
+    }
+
+    return { ready: { input: redated, ...preview }, vencimiento };
   }
 
   return {

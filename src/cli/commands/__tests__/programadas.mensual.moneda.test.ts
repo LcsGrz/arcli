@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
-import { readTag } from '../../../testing/arca-soap';
+import { soapAnswer } from '../../../testing/arca-server';
+import { FEX_OK, readTag } from '../../../testing/arca-soap';
 import { stripAnsi } from '../../../ui';
 import { argsForKind } from '../../__tests__/voucher-args.fixture';
 
-import { arca, arcaIsDown, queue, rows, run, seen, writeConfig } from './pendientes.fixture';
-import { arcaLedger, emissions, FC, FE, person, useRetryCommand } from './pendientes.reintentar.fixture';
+import { arca, arcaIsDown, EXPIRED, queue, rows, run, seen, writeConfig } from './pendientes.fixture';
+import { arcaLedger, emissions, FC, FE, person, unsent, useRetryCommand } from './pendientes.reintentar.fixture';
 import { correr, type Json, jsonOf, lista, outcomes, programar } from './programadas.fixture';
 
 /**
@@ -114,7 +115,7 @@ it('la cotización de la config no la fija, ni la de antes ni la que se pone des
 
   const saved = await mensual(B);
 
-  expect(JSON.stringify(saved)).not.toMatch(/999/);
+  expect(saved).toMatchObject({ vistaPrevia: { solicitud: { MonCotiz: 1450 } } });
 
   for (const [index, date] of MONTHS.entries()) {
     writeConfig({ cotizacionPorDefecto: 900 + index });
@@ -212,6 +213,107 @@ it.each([
   expect(emissions()).toEqual([]);
 });
 
+/** Las consultas de cotización contestan una vieja, para cualquier día: ARCA rechaza la emisión. */
+const quotesAreOld = () =>
+  arca().respond((operation) => {
+    if (operation === 'FEXGetPARAM_MON_CON_COTIZACION') {
+      const row =
+        '<ClsFEXResponse_Mon_CON_Cotizacion><Mon_Id>DOL</Mon_Id><Mon_ctz>1450</Mon_ctz><Fecha_ctz>17/11/2026</Fecha_ctz></ClsFEXResponse_Mon_CON_Cotizacion>';
+
+      return {
+        cuerpo: soapAnswer(
+          operation,
+          `<${operation}Result><FEXResultGet>${row}</FEXResultGet>${FEX_OK}</${operation}Result>`,
+        ),
+        estado: 200,
+      };
+    }
+
+    return operation === 'FEParamGetCotizacion'
+      ? {
+          cuerpo: soapAnswer(
+            operation,
+            `<${operation}Result><ResultGet><MonId>DOL</MonId><MonCotiz>1450</MonCotiz><FchCotiz>20261117</FchCotiz></ResultGet></${operation}Result>`,
+          ),
+          estado: 200,
+        }
+      : undefined;
+  });
+const reintentar = async (id: string) =>
+  jsonOf(await run('pendientes', 'reintentar', id, '--emitir', '--testing', '--json'));
+
+describe('ARCA la rechazó por la cotización', () => {
+  it.each([
+    ['E de servicios', FAMILIES[0].args, '2053'],
+    ['E de otros con --misma-moneda', FAMILIES[2].args, '1604'],
+    ['B con --misma-moneda', [...B, '--misma-moneda'], '10038'],
+  ])('%s: al reintentarla va la oficial, con su fecha y su número', async (_name, args, code) => {
+    const { id } = await mensual(args);
+
+    el(FIRST);
+    quotesAreOld();
+
+    const { json } = await correr();
+
+    expect(outcomes(json)).toEqual(['sin-emitir: rechazado']);
+    expect((json.resultados as readonly Json[])[0]!.mensaje).toContain(code);
+    arca().respond(() => undefined);
+
+    // Sin la cotización no sale con la vieja.
+    arcaIsDown(['FEXGetPARAM_MON_CON_COTIZACION', 'FEParamGetCotizacion']);
+    expect(outcomes(await reintentar(id as string))).toEqual(['sin-emitir: arca-no-contesta']);
+    arca().respond(() => undefined);
+
+    el('16/1/2027');
+    expect(await reintentar(id as string)).toMatchObject({ emitidos: 1 });
+
+    expect(arcaLedger().authorizations).toHaveLength(1);
+    expect(sentRates()).toEqual([1450, 1500]);
+
+    // Solo cambió la cotización.
+    const [rejected, issued] = emissions().map(({ body }) =>
+      body.replace(/<(\w+:)?(MonCotiz|Moneda_ctz)>[^<]*</, '').replace(/<(\w+:)?Auth>.*?<\/(\w+:)?Auth>/s, ''),
+    );
+
+    expect(issued).toBe(rejected);
+  });
+
+  it.each([
+    ['sin cotización escrita va la oficial', [], 1440],
+    ['con la cotización escrita sigue con esa', ['--cotizacion-moneda', '1450'], 1450],
+  ])('un pendiente común: %s', async (_name, more, rate) => {
+    // La del 17/11, que es cuando se cargó: una E de bienes lleva la de su día.
+    arcaLedger().quote({ 20261117: 1440 });
+
+    const { id } = await unsent([...FAMILIES[1].args, ...more]);
+
+    quotesAreOld();
+    expect(outcomes(await reintentar(id))).toEqual(['sin-emitir: rechazado']);
+    arca().respond(() => undefined);
+    await reintentar(id);
+
+    expect(sentRates().slice(-2)).toEqual([1450, rate]);
+  });
+
+  it('una sin confirmar se reenvía con la cotización con que se mandó', async () => {
+    const { id } = await mensual(FAMILIES[0].args);
+
+    el(FIRST);
+    arca().respond((operation) =>
+      operation === 'FEXAuthorize' || (operation === 'FEXGetCMP' && emissions().length > 0)
+        ? { corta: () => undefined }
+        : undefined,
+    );
+    expect(outcomes((await correr()).json)).toEqual(['sin-emitir: sin-confirmar']);
+    arca().respond(() => undefined);
+    arcaLedger().quote({ ...RATES, 20270114: 1555 });
+    vi.setSystemTime(Date.now() + EXPIRED);
+    await reintentar(id as string);
+
+    expect(sentRates()).toEqual([1500, 1500]);
+  });
+});
+
 describe('lo que se ve', () => {
   const EACH_MONTH = /El total es en dólares .*: cada mes va la cotización oficial de ARCA de ese momento/;
 
@@ -262,7 +364,7 @@ describe('lo que se ve', () => {
 describe('la cotización escrita', () => {
   const NOT_WRITTEN = /`--repetir` no va con `--cotizacion-moneda`.*cada mes va la oficial/;
 
-  afterEach(() => expect(rows()).toEqual([]));
+  afterEach(() => expect(rows().filter(({ estado }) => estado !== 'descartado')).toEqual([]));
 
   it.each([
     ['B', [...B, '--cotizacion-moneda', '1450']],
@@ -276,6 +378,17 @@ describe('la cotización escrita', () => {
 
     expect(result.code).toBe(1);
     expect(plain(seen(result))).toMatch(NOT_WRITTEN);
+  });
+
+  it('en pesos, con 1, no molesta', async () => {
+    for (const args of [
+      [...FC, '--moneda', 'PES'],
+      [...E, '--moneda', 'PES'],
+    ]) {
+      const { id } = await mensual([...args, '--cotizacion-moneda', '1']);
+
+      await run('programadas', 'cancelar', id as string, '--confirmar');
+    }
   });
 
   it('sin `--repetir` se sigue pidiendo', async () => {
