@@ -197,7 +197,7 @@ export async function editScheduledFromFlags(id: string, command: Command): Prom
 }
 
 /** Lo que ya salió, se canceló o cambió otro ARCLI no se puede cambiar: el error dice cómo está. */
-async function assertStillScheduled(scheduled: OpenScope & ScheduledIn, now: StoredPending): Promise<void> {
+export async function assertStillScheduled(scheduled: OpenScope & ScheduledIn, now: StoredPending): Promise<void> {
   if (now.estado !== 'programado') {
     throw await changedMeanwhile(scheduled, now);
   }

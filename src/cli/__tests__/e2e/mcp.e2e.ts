@@ -167,6 +167,7 @@ describe.each(['auto', 'legacy'] as const)('un cliente de MCP (%s)', (mode) => {
       'previsualizar_comprobante',
       'emitir_comprobante',
       'reintentar_pendiente',
+      'editar_programada',
       'cancelar_programada',
       'importar_comprobantes',
       'agregar_cliente',
@@ -312,7 +313,7 @@ describe('cada herramienta contesta lo mismo que su comando', () => {
 });
 
 // Los casos, con el programa en memoria, en commands/__tests__/mcp.programadas.test.ts.
-it('programa uno que se repite, lo muestra y lo cancela, sin mandar nada a ARCA', async () => {
+it('programa uno que se repite, lo muestra, lo cambia y lo cancela, sin mandar nada a ARCA', async () => {
   await connect('auto', true);
 
   const comprobante = { concepto: 'servicios', montoTotal: 1000, tipoDocumento: 'consumidor-final' };
@@ -321,6 +322,11 @@ it('programa uno que se repite, lo muestra y lo cancela, sin mandar nada a ARCA'
 
   expect(scheduled.data).toMatchObject({ emitido: 'no', programada: 'si', repetir: 'mensual', salenSolas: false });
   expect((await ask('programadas')).data).toMatchObject({ programadas: [{ estado: 'programado', id }] });
+  expect((await ask('editar_programada', { comprobante: { montoTotal: 2000 }, id })).data).toMatchObject({
+    cambiada: 'si',
+    emitido: 'no',
+    total: 2000,
+  });
   expect((await ask('cancelar_programada', { id })).data).toMatchObject({ cancelada: 'si', emitido: 'no', id });
   expect((await ask('programadas')).data).toMatchObject({ programadas: [] });
   expect(arca().count('FECAESolicitar')).toBe(0);

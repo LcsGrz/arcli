@@ -7,7 +7,7 @@ import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 
 import { ITEM_WRITE_TOOLS, listItems } from './mcp-item-tools';
 import { listPendings, retryPending } from './mcp-pending-tools';
-import { cancelScheduled, listScheduled } from './mcp-scheduled-tools';
+import { cancelScheduled, editScheduled, listScheduled } from './mcp-scheduled-tools';
 import { defineTool, type McpTool } from './mcp-tool';
 import { shortcutOf, VOUCHER_TOOLS } from './mcp-voucher-tools';
 import { WRITE_TOOLS } from './mcp-write-tools';
@@ -255,6 +255,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   listScheduled,
   ...VOUCHER_TOOLS,
   retryPending,
+  editScheduled,
   cancelScheduled,
   ...WRITE_TOOLS,
   ...ITEM_WRITE_TOOLS,

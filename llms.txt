@@ -1021,8 +1021,12 @@ con `reintentar_pendiente` y el id de `pendiente`.
 Con `programar` (el día) y, si se repite, `repetir: "mensual"`, `emitir_comprobante` no emite: lo deja programado, con el sí de la persona
 en ese cuadro o ventana. Contesta `emitido: "no"` y `programada`: `"si"` (con `id`, `programadaPara`, `proximas` y `salenSolas`), `"no"` o
 `"no-se-sabe"` (mirá `programadas`). **Con `"si"` está bien que no esté emitido: no lo emitas ni lo pidas de nuevo.** Si `salenSolas` es
-`false`, pasale `comando` a la persona: activarlo es de ella, y no hay herramienta. `cancelar_programada` (`entorno`, `id`) lo saca, con
-otro cuadro, y si se repite corta todos los que siguen. Contesta `cancelada`: `"si"` o `"no"`.
+`false`, pasale `comando` a la persona: activarlo es de ella, y no hay herramienta.
+
+`editar_programada` (`entorno`, `id` y solo lo que cambia: `comprobante`, `programar` o `repetir`, `"mensual"` o `"no"`) lo cambia sin
+cancelarlo, con el sí de la persona viendo qué cambia. Contesta `cambiada`: `"si"` o `"no"`. No emite. Las FCE, las E y el email al que
+se manda los cambia la persona. `cancelar_programada` (`entorno`, `id`) lo saca, con otro cuadro, y si se repite corta todos los que
+siguen. Contesta `cancelada`: `"si"` o `"no"`.
 
 `reintentar_pendiente` (`entorno`, `id`) consulta en ARCA y, si ya estaba emitido, da su `cae` sin mandar nada. Si no, la persona
 confirma en el cuadro, donde también contesta si va con fecha de hoy o si es otra venta: no se le pueden pasar. Contesta `emitido`,

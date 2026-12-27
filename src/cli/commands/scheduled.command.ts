@@ -16,6 +16,9 @@ import { registerEditOptions } from './scheduled-edit.options';
 
 const ID_ARGUMENT = 'el id de `arcli programadas`, entero o su principio';
 
+/** Lo que muestra `arcli mcp` antes de cambiar uno. Interno: no guarda. */
+export const SHOW_EDIT_COMMAND = '__mirar-edicion';
+
 export function registerScheduledCommand(program: Command): void {
   const scheduledCommand = registerJsonOption(
     registerEnvironmentOptions(
@@ -62,6 +65,21 @@ export function registerScheduledCommand(program: Command): void {
     );
 
   configureSpanishHelp(editCommand);
+
+  const showEditCommand = registerEditOptions(
+    registerJsonOption(
+      registerEnvironmentOptions(
+        scheduledCommand
+          .command(SHOW_EDIT_COMMAND, { hidden: true })
+          .argument('<id>', ID_ARGUMENT)
+          .description('interno: mostrar cómo quedaría un cambio, sin guardarlo'),
+      ),
+    ),
+  ).action(async (id: string, _options: unknown, command: Command) =>
+    (await import('./scheduled-edit-look.action')).showScheduledEdit(id, command),
+  );
+
+  configureSpanishHelp(showEditCommand);
 
   const cancelCommand = registerJsonOption(
     registerEnvironmentOptions(

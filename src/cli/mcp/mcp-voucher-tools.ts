@@ -78,7 +78,7 @@ export function shortcutOf(kinds: ReadonlyArray<{ readonly displayName: string; 
  * Las claves de `--cargar`, sin las que emiten, guardan, mandan un email o hacen un PDF, ni las de la FCE, que llevan la cuenta bancaria.
  * Los textos libres salen en el PDF: en un renglón y sin caracteres invisibles, como se ven en el cuadro.
  */
-const voucherInput = billingJsonInputSchema
+export const voucherInput = billingJsonInputSchema
   .omit({
     aliasCbu: true,
     anulacion: true,

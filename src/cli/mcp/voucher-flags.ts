@@ -41,7 +41,7 @@ function documentFlags({ numeroDocumento, tipoDocumento }: VoucherInput, request
  * Los flags que dan el mismo comprobante que esas claves de `--cargar`, para que la persona lo emita a mano: lo que no se
  * escribió sale igual de su configuración. Una clave nueva no compila hasta tener su flag.
  */
-function voucherFlags(input: VoucherInput, request: SentDocument): string[] {
+export function voucherFlags(input: VoucherInput, request: SentDocument): string[] {
   const { comprobanteAsociado: associated, periodoAsociado: period } = input;
   const amount = (value: number | undefined) => (value === undefined ? undefined : formatArgentineAmountInput(value));
   const flags = {

@@ -121,7 +121,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'programadas-cancelar': { en: ['programadas cancelar'] },
   'programadas-correr': { en: ['programadas correr'] },
   'programadas-desactivar': { en: ['programadas desactivar'] },
-  'programadas-editar': { en: ['programadas editar'] },
+  'programadas-editar': { en: ['programadas editar', 'programadas __mirar-edicion'] },
   'programadas-listar': { en: ['programadas'] },
   'programadas-ver': { en: ['programadas ver'] },
   'programar-comprobante': { en: [...withFlag([...WSFE, ...WSFEX], '--programar'), '__mirar-programado'] },

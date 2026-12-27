@@ -359,6 +359,18 @@ function factsOf(pending: Pick<StoredPending, 'moneda' | 'totalCentavos'> & Sche
   };
 }
 
+/** Todo lo que tiene uno programado, sin lo que no dice nada. */
+export function scheduledFacts(
+  pending: Parameters<typeof factsOf>[0],
+  facts: readonly ScheduledFact[],
+): readonly ScheduledChange[] {
+  const values = factsOf(pending);
+
+  return facts
+    .map((dato) => ({ ahora: values[dato] ?? null, antes: null, dato }))
+    .filter(({ ahora }) => ahora !== null && ahora !== false && ahora !== '');
+}
+
 /** Qué cambia entre lo que estaba programado y lo que se va a guardar, en el orden de `facts`. */
 export function scheduledChanges(
   before: StoredPending,

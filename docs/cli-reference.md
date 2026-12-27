@@ -1451,6 +1451,7 @@ Las que emiten le muestran antes a la persona el comprobante, en un cuadro del p
 | ---------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `emitir_comprobante`   | `arcli <tipo> --emitir`                     | `entorno`, `tipo` y `comprobante`, los de `previsualizar_comprobante`. De a uno: sin lotes. Con `programar` y `repetir`, lo deja [programado](#comprobantes-programados) y no emite |
 | `reintentar_pendiente` | `arcli pendientes reintentar <id> --emitir` | `entorno` e `id`, el de `pendientes` o sus 8 primeros caracteres. De a uno                                                                                                          |
+| `editar_programada`    | `arcli programadas editar <id> --emitir`    | `entorno`, `id` y solo lo que cambia. No emite: cambia uno [programado](#cambiar-uno-programado)                                                                                    |
 
 La respuesta dice `emitido`:
 
@@ -1478,6 +1479,8 @@ La respuesta nunca dice que se emitió: `emitido` es `"no"`, y `programada`:
 - **`si`:** quedó, con `id`, `programadaPara`, `repetir`, `proximas`, `total`, `preciosDelDia`, `avisos` y `salenSolas`. Si `salenSolas` es `false`, `comando` es `arcli programadas activar`, para que lo corra la persona. Los programados no son un error ni hay que emitirlos.
 - **`no`:** hubo un error o la persona no lo confirmó, con `motivo` y `comando`. Con una venta igual sin confirmar tampoco se programa: `emitido` es `"no-se-sabe"` por esa, y se sigue con `reintentar_pendiente`.
 - **`no-se-sabe`:** el comando se cortó antes de contestar. No se emitió; se mira en `programadas` antes de pedirlo de nuevo.
+
+`editar_programada` (`arcli programadas editar <id>`, como en [Cambiar uno programado](#cambiar-uno-programado)) recibe `entorno`, `id` y solo lo que cambia: `comprobante` (las claves de `emitir_comprobante`, sin `dia` ni `fechaComprobante`; `numeroDocumento` va con `tipoDocumento`), `programar` y `repetir` (`mensual`, o `no` para que salga una sola vez). No emite nada. Los tres primeros renglones del cuadro dicen qué cambia (antes y ahora), a quién, el total y el día en que sale; si se repite, que vale para los que siguen. La casilla dice **Sí, cambiarla** (o **cambiarlo**). Contesta `cambiada: "si"`, con `id`, `programadaPara`, `repetir`, `total`, `moneda` y `avisos`; sin el sí, `cambiada: "no"`, con `motivo` y, si no cambió nada más, `comando`. Si nada cambia, `guardado: false` sin preguntar. Si la modificaron mientras se mostraba, no se guarda (`motivo: "cambio"`). Las FCE y las E se cambian en la terminal: contesta el `comando`. No cambia el email al que se manda, ni en el cuadro aparecen las direcciones.
 
 `cancelar_programada` (`arcli programadas cancelar <id>`) recibe `entorno` e `id`, muestra cuál es y, con el sí, contesta `cancelada: "si"`. Si se repite, no sale ninguno más. Sin el sí es `cancelada: "no"`, con `motivo` y `comando`.
 

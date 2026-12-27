@@ -131,6 +131,18 @@ const CASES: readonly Case[] = [
     yes: '--confirmar',
   },
   {
+    effect: () => rows().map(({ contexto }) => contexto?.programada?.para),
+    expected: ['2026-11-25'],
+    input: async () => {
+      await programada(FC);
+
+      return { entorno: 'testing', id: rows()[0]!.id, programar: '25/11/2026' };
+    },
+    name: 'editar_programada',
+    what: 'editar una programada',
+    yes: '--emitir',
+  },
+  {
     effect: () => base()?.comprobantes?.length ?? 0,
     expected: 1,
     input: () => {
