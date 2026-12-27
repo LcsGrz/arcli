@@ -64,6 +64,8 @@ export interface ReviewedChange {
   readonly commandNote?: string;
   /** Cuándo pasarle `command` a la persona, si no es para hacer lo mismo que el cuadro. */
   readonly commandUse?: string;
+  /** Vale para todos los CUIT: el cuadro no dice uno. */
+  readonly everyIssuer?: boolean;
   readonly notes?: readonly string[];
   readonly question: string;
   readonly rows: readonly ChangeRow[];

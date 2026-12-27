@@ -16,7 +16,7 @@ import { CLI_VERSION } from '../version';
 
 import { commandAnswer, commandData, CommandFailure, errorAnswer, type McpAnswer } from './mcp-answer';
 import { type Confirm, createConfirmation } from './mcp-confirmation';
-import { inChosenIssuer, ISSUER_INSTRUCTIONS, listIssuers, withIssuerField } from './mcp-issuers';
+import { inChosenIssuer, ISSUER_INSTRUCTIONS, listIssuers, withConfirmedIssuer, withIssuerField } from './mcp-issuers';
 import type { ArcliCall, McpTool, McpToolLevel } from './mcp-tool';
 import { MCP_TOOLS } from './mcp-tools';
 
@@ -65,16 +65,12 @@ async function run(
 /**
  * De a un comando por vez: los programas de IA piden varias cosas juntas, y dos `arcli` que piden el ticket de ARCA a la
  * vez se pisan (`coe.alreadyAuthenticated`; adentro de un proceso lo evita `installSharedLogin`). El CUIT es el del pedido
- * que lo corre, y se toma antes de esperar el turno.
+ * que lo corre: la cola conserva su contexto.
  */
 function oneAtATime(runArcli: RunArcli): RunCommand {
   const queue = createTaskQueue(1);
 
-  return (args, signal) => {
-    const environment = issuerEnvironment();
-
-    return queue.add(() => runArcli(args, signal, environment));
-  };
+  return (args, signal) => queue.add(() => runArcli(args, signal, issuerEnvironment()));
 }
 
 function failureAnswer(error: unknown): McpAnswer {
@@ -108,7 +104,7 @@ async function call(
     return await confirm(context, {
       review: () => tool.review(input, async (command) => commandData(command, await run(command, runArcli, signal))),
       save: async ({ answerOf, save }) => {
-        const result = await run(save, runArcli, signal);
+        const result = await withConfirmedIssuer(() => run(save, runArcli, signal));
 
         return answerOf ? answerOf(result) : commandAnswer(save, result);
       },

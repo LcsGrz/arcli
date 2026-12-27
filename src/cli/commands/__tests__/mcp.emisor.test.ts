@@ -6,7 +6,18 @@ import { createCertificate } from '../../../testing/arca-server';
 import { nameTokensByCertificate, receivedVouchers } from '../../../testing/arca-tokens';
 import { withOwnIssuer } from '../../config-service';
 
-import { ask, connect, ERAS, ranCommands, rawCall, shownMessages, tools, useMcpClient, YES } from './mcp.fixture';
+import {
+  ask,
+  connect,
+  ERAS,
+  onRun,
+  ranCommands,
+  rawCall,
+  shownMessages,
+  tools,
+  useMcpClient,
+  YES,
+} from './mcp.fixture';
 import { arca, location, run } from './pendientes.fixture';
 import { errorOf } from './pending-unsent.fixture';
 import { cutSale, useRepeatedSales } from './repeated-sale.fixture';
@@ -181,20 +192,72 @@ describe('un sí vale para el CUIT del cuadro', () => {
   const input = (emisor?: string) => ({ comprobante: SALE, emisor, entorno: 'testing', tipo: 'fc' });
   const yes = { inputResponses: { confirmacion: { action: 'accept', content: { confirmar: true } } } };
 
-  it.each([
-    ['estudio', 'ana'],
-    ['estudio', undefined],
-    [undefined, 'estudio'],
-  ])('contestado para %s no emite con %s', async (shown, repeated) => {
+  const change = (emisor?: string) => ({ clave: 'puntoVenta', emisor, valor: '5' });
+
+  it.each(
+    [
+      { data: input, name: 'emitir_comprobante', undone: { emitido: 'no' } },
+      { data: change, name: 'cambiar_configuracion', undone: { guardado: false } },
+    ].flatMap((tool) => [
+      { ...tool, repeated: 'ana', shown: 'estudio' },
+      { ...tool, repeated: undefined, shown: 'estudio' },
+      { ...tool, repeated: 'estudio', shown: undefined },
+    ]),
+  )('$name: contestado para $shown no vale para $repeated', async ({ data, name, repeated, shown, undone }) => {
     await twoIssuers();
     // El mismo punto de venta: lo único distinto es el CUIT.
     await run('config', 'establecer', 'puntoVenta', '3', '--emisor', 'estudio');
     await connect(YES);
 
-    const { requestState } = await rawCall('emitir_comprobante', input(shown));
-    const { text } = await rawCall('emitir_comprobante', input(repeated), { ...yes, requestState });
+    const { requestState } = await rawCall(name, data(shown));
+    const { text } = await rawCall(name, data(repeated), { ...yes, requestState });
 
-    expect(JSON.parse(text)).toMatchObject({ emitido: 'no', motivo: 'cambio' });
+    expect(JSON.parse(text)).toMatchObject({ ...undone, motivo: 'cambio' });
+    expect(received()).toEqual([]);
+    expect(ranCommands().filter((args) => args[1] === 'establecer')).toEqual([]);
+  });
+
+  it('si dice que no en un pedido con otro, el comando es el del cuadro', async () => {
+    await twoIssuers();
+    await connect(YES);
+
+    const { requestState } = await rawCall('emitir_comprobante', input('estudio'));
+    const { text } = await rawCall('emitir_comprobante', input('ana'), {
+      inputResponses: { confirmacion: { action: 'decline' } },
+      requestState,
+    });
+
+    expect(JSON.parse(text)).toMatchObject({
+      comando: expect.stringMatching(new RegExp(`^arcli fc --emisor ${ESTUDIO} `)) as string,
+      motivo: 'rechazado',
+    });
+  });
+
+  it('con uno solo, si justo antes de emitir se agrega y se usa otro, sale con el confirmado', async () => {
+    await connect(YES);
+    onRun(async (args) => {
+      if (args.includes('--emitir')) {
+        await twoIssuers();
+        await run('emisores', 'usar', 'estudio');
+      }
+    });
+
+    expect((await emit(1000)).data).toMatchObject({ emitido: 'si' });
+    expect(received()).toMatchObject([{ cuit: ANA, pointOfSale: '3', total: '1000' }]);
+  });
+
+  it('con uno solo, si se cambia en la última consulta antes de emitir, no emite', async () => {
+    await connect(YES);
+    onRun(() => {
+      // La última consulta de la segunda mirada.
+      if (ranCommands().filter(([name]) => name === 'comprobantes').length === 2) {
+        const path = join(location().dataDirectory, 'config.json');
+
+        writeFileSync(path, JSON.stringify({ ...(JSON.parse(rootConfig()) as object), cuit: ESTUDIO }));
+      }
+    });
+
+    expect((await emit(1000)).data).toMatchObject({ emitido: 'no' });
     expect(received()).toEqual([]);
   });
 
@@ -273,6 +336,50 @@ describe('cada herramienta trabaja con el CUIT pedido', () => {
     expect((await emit(1000, 'estudio')).data.comando).toMatch(new RegExp(`^arcli fc --emisor ${ESTUDIO} `));
     expect((await emit(1000)).data.comando).toMatch(new RegExp(`^arcli fc --emisor ${ANA} `));
   });
+});
+
+it('si no se sabe si salió, dice con cuál seguirlo, y la lista de pendientes también', async () => {
+  await twoIssuers();
+  await connect(YES);
+
+  const cut = () =>
+    arca().respond((operation) =>
+      ['FECAESolicitar', 'FECompConsultar'].includes(operation) ? { corta: () => undefined } : undefined,
+    );
+
+  cut();
+
+  const { data } = await emit(1000, 'estudio');
+
+  expect(data).toMatchObject({
+    emisor: { alias: 'estudio', cuit: ESTUDIO },
+    emitido: 'no-se-sabe',
+    mensaje: expect.stringContaining(`En ese pedido, \`emisor\` es ${ESTUDIO}.`) as string,
+    pendiente: expect.any(String) as string,
+  });
+  expect((await ask('pendientes', { emisor: 'estudio', entorno: 'testing' })).data).toMatchObject({
+    emisor: { cuit: ESTUDIO },
+    pendientes: [{ id: data.pendiente }],
+  });
+  expect(
+    (await ask('reintentar_pendiente', { emisor: 'estudio', entorno: 'testing', id: data.pendiente })).data,
+  ).toMatchObject({
+    emisor: { cuit: ESTUDIO },
+    emitido: 'no-se-sabe',
+    mensaje: expect.stringContaining(`\`emisor\` es ${ESTUDIO}.`) as string,
+  });
+});
+
+it('lo que vale para todos los CUIT no nombra uno en el cuadro', async () => {
+  await twoIssuers();
+  await connect(YES);
+
+  const change = (clave: string, valor: string) => ask('cambiar_configuracion', { clave, emisor: 'estudio', valor });
+
+  expect((await change('filasPorLista', '20')).data).toMatchObject({ guardado: true });
+  expect((await change('asistente.comandoEquivalente', 'false')).data).toMatchObject({ guardado: true });
+  expect((await change('puntoVenta', '8')).data).toMatchObject({ guardado: true });
+  expect(shownMessages().map((message) => message.includes('Emisor:'))).toEqual([false, false, true]);
 });
 
 describe('la lista de CUIT', () => {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { runIssuer } from '../../lib/identity/run-issuer';
+import { runIssuer, shownIssuer } from '../../lib/identity/run-issuer';
 import { parseJsonInput } from '../../lib/json/json-input-issues';
 import { configuredCuit, issuerEnvironment, withOwnIssuer, withProcessIssuer } from '../config-service';
 
@@ -49,6 +49,28 @@ const choice = {
 /** Lo que ve el programa de IA de una herramienta, con `emisor`. */
 export const withIssuerField = (input: McpTool['input']): McpTool['input'] => input.extend(choice);
 
+/** Para lo que se sigue en otro pedido: con cuál hay que hacerlo, si hay más de uno. */
+export function sameIssuerNote(): string {
+  const issuer = shownIssuer();
+
+  return issuer ? ` En ese pedido, \`emisor\` es ${issuer.cuit}.` : '';
+}
+
+/** Atiende con ese CUIT hasta el final, aunque cambie la config: si ya no está, los comandos fallan. */
+const withFixedIssuer = <T>(cuit: string, attend: () => Promise<T>): Promise<T> =>
+  withOwnIssuer(cuit, async () => {
+    issuerEnvironment();
+
+    return attend();
+  });
+
+/** Guarda con el CUIT que se acaba de confirmar, también si había uno solo y justo se agrega o se cambia. */
+export function withConfirmedIssuer<T>(save: () => Promise<T>): Promise<T> {
+  const cuit = runIssuer()?.cuit;
+
+  return cuit === undefined ? save() : withFixedIssuer(cuit, save);
+}
+
 /** Lo demás lo valida la herramienta. */
 const chosen = z.object(choice).loose();
 
@@ -74,9 +96,7 @@ export async function inChosenIssuer<T>(
   }
 
   // Por su CUIT: el alias puede pasar a ser de otro mientras se atiende.
-  return withOwnIssuer(configuredCuit(emisor, 'Revisá `emisor`: es quien factura, no el cliente. '), async () => {
-    issuerEnvironment();
-
-    return attend(input);
-  });
+  return withFixedIssuer(configuredCuit(emisor, 'Revisá `emisor`: es quien factura, no el cliente. '), () =>
+    attend(input),
+  );
 }

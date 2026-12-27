@@ -25,7 +25,7 @@ import type { serializeClientList } from '../../modules/clients/clients.presente
 import { formatSerializedConfigValue, type PublicConfigSnapshot } from '../../modules/config/config.presenter';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { CONFIG_LABELS } from '../../modules/config/config.sections';
-import { type ConfigPublicKey, storedKeyOf } from '../../modules/config/config-key-table';
+import { type ConfigPublicKey, STORED_SCOPES, storedKeyOf } from '../../modules/config/config-key-table';
 import { parseConfigValue } from '../../modules/config/config-value-parser';
 import type { serializeImport } from '../../modules/vouchers/voucher-import.report';
 import { nodeLocalFiles } from '../../services/files/local-files';
@@ -357,6 +357,7 @@ const changeConfig = defineConfirmedTool({
 
     return {
       command,
+      everyIssuer: STORED_SCOPES.get(storedKeyOf(clave)) === 'user',
       question: '¿Cambiamos este dato de la configuración?',
       rows: [{ ahora, antes, dato: CONFIG_LABELS[clave] }],
       save: {

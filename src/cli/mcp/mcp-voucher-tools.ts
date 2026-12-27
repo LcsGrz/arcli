@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { arcaDateToIsoDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
+import { issuerJson } from '../../lib/identity/run-issuer';
 import { defined } from '../../lib/objects/defined';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
@@ -35,6 +36,7 @@ import type { ScriptResult } from '../../services/process/run-node-script';
 import { formatEmissionQuestion } from '../emission-texts';
 
 import { answer, CommandFailure, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
+import { sameIssuerNote } from './mcp-issuers';
 import {
   type ChangeRow,
   defineConfirmedTool,
@@ -182,13 +184,14 @@ const pendingCommand = (entorno: ArcliEnvironment, id?: string) =>
 /** Puede estar emitido: lo único que sigue es buscarlo en ARCA. */
 const unknownOutcome = (entorno: ArcliEnvironment, reason: string, pendingId?: string, detail: object = {}) => ({
   entorno,
+  ...issuerJson(),
   emitido: 'no-se-sabe',
   ...(pendingId === undefined ? {} : { pendiente: pendingId }),
   mensaje: `${reason} Puede estar emitido: no lo pidas de nuevo ni lo emitas de otra forma. ${
     pendingId === undefined
       ? 'En unos minutos, buscalo con `pendientes`; si no está ahí, entre los `comprobantes` de hoy.'
       : 'En unos minutos, seguilo con `reintentar_pendiente` y el id de `pendiente`, que primero lo busca en ARCA.'
-  } Si la persona prefiere hacerlo ella, \`comando\` es para ${personTerminal()}. No lo corras vos.`,
+  }${sameIssuerNote()} Si la persona prefiere hacerlo ella, \`comando\` es para ${personTerminal()}. No lo corras vos.`,
   comando: pendingCommand(entorno, pendingId),
   ...detail,
 });

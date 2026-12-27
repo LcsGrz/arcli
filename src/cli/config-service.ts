@@ -79,7 +79,7 @@ const openStore = (): IssuerConfigStore =>
 
 /**
  * Las variables para los comandos que corre `arcli mcp`: con varios CUIT, el de esta corrida. Se llama al empezar, que lo
- * deja elegido, y en cada comando.
+ * deja elegido, y en cada comando. Con uno solo no hace falta decirlo, salvo que se haya pedido (`requested`).
  */
 export function issuerEnvironment(): Readonly<Record<string, string>> {
   const store = openStore();

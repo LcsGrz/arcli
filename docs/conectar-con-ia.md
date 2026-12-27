@@ -71,11 +71,11 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Si facturás con más de un CUIT
 
-Decile con cuál, por su alias o su CUIT: "Haceme una Factura C de $ 15.000 con el estudio" o "¿Cuánto facturó el estudio en noviembre?". Vale para ese pedido y no cambia el que está en uso. También sirve para tus clientes, ítems, pendientes y configuración, que son de cada CUIT. Si no sabés cuáles tenés, preguntale "¿Con qué CUIT puedo facturar?".
+Decile con cuál, por su alias o su CUIT: "Haceme una Factura C de $ 15.000 con el estudio" o "¿Cuánto facturó el estudio en noviembre?". Vale para ese pedido y no cambia el que está en uso. También sirve para tus clientes, ítems, pendientes y configuración, que son de cada CUIT. Solo las filas por lista y las preguntas del asistente valen para todos. Si no sabés cuáles tenés, preguntale "¿Con qué CUIT puedo facturar?".
 
 Si no le decís ninguno, usa el que estaba [en uso](configuration.md#varios-cuit) cuando se abrió. Si después lo cambiás con `arcli emisores usar`, sigue con el anterior: cerrá Claude del todo y volvé a abrirlo. Hacé lo mismo después de sumar tu segundo CUIT, para poder elegir.
 
-Antes de emitir o de guardar, el cuadro dice arriba con cuál: `Emisor: estudio (30-70996581-2)`. **Revisalo:** un sí vale solo para ese CUIT, aunque le pidas varias cosas a la vez.
+Antes de emitir o de guardar algo de un CUIT, el cuadro dice arriba con cuál: `Emisor: estudio (30-70996581-2)`. **Revisalo:** un sí vale solo para ese CUIT, aunque le pidas varias cosas a la vez.
 
 Claude no puede cambiar cuál está en uso, ni agregar o eliminar uno: eso lo hacés vos con [`arcli emisores`](cli-reference.md#comando-arcli-emisores).
 

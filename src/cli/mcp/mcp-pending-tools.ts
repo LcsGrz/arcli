@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
+import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../../modules/catalog/currency-codes';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
@@ -19,6 +20,7 @@ import { systemClock } from '../../services/time/system-clock';
 import { formatEmissionQuestion } from '../emission-texts';
 
 import { answer, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
+import { sameIssuerNote } from './mcp-issuers';
 import {
   type ChangeRow,
   defineConfirmedTool,
@@ -51,16 +53,18 @@ import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields'
 function pendingList(withClients: boolean) {
   const sale = fields('cae', 'fecha', 'moneda', 'numero', 'total', ...(withClients ? (['receptor'] as const) : []));
 
-  return z.object({
-    avisos: texts,
-    pendientes: listOf(
-      sale.omit({ cae: true }).extend({
-        ...fields('creadoEl', 'estado', 'id', 'motivo', 'puntoVenta', 'tipoArca').shape,
-        error: fields('codigo').extend({ texto: text }).nullable().optional(),
-        hallazgo: sale.nullable().optional(),
-      }),
-    ),
-  });
+  return z
+    .object({
+      avisos: texts,
+      pendientes: listOf(
+        sale.omit({ cae: true }).extend({
+          ...fields('creadoEl', 'estado', 'id', 'motivo', 'puntoVenta', 'tipoArca').shape,
+          error: fields('codigo').extend({ texto: text }).nullable().optional(),
+          hallazgo: sale.nullable().optional(),
+        }),
+      ),
+    })
+    .transform((list) => ({ ...issuerJson(), ...list }));
 }
 
 const retried = z.object({
@@ -117,12 +121,12 @@ const SEE_LIST: readonly RetryReason[] = [
 ];
 
 const BY_HAND = () => `Pasale \`comando\` a la persona, para que lo corra en ${personTerminal()}. No lo corras vos.`;
-const LATER =
-  'Puede estar emitido, así que no lo emitas de otra forma: pedilo de nuevo con `reintentar_pendiente` en unos minutos.';
+const later = () =>
+  `Puede estar emitido, así que no lo emitas de otra forma: pedilo de nuevo con \`reintentar_pendiente\` en unos minutos.${sameIssuerNote()}`;
 
 function nextStep(reason: string | null): string {
   if (isOneOf(ASK_AGAIN, reason)) {
-    return LATER;
+    return later();
   }
 
   return isOneOf(['dudoso'], reason)
@@ -199,9 +203,10 @@ function retryAnswer(asked: Asked, { stderr, stdout }: ScriptResult, options: Ou
   const failure = readJson(stderr);
   const unknown = {
     entorno: asked.entorno,
+    ...issuerJson(),
     emitido: 'no-se-sabe',
     pendiente: asked.id,
-    mensaje: LATER,
+    mensaje: later(),
     comando: commandText(retryArgs(asked)),
   };
 
