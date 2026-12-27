@@ -300,7 +300,7 @@ Si dejás lo que arrancó escrito, va como el CLI sin `--cm`: el comando equival
 En "¿Emitimos…?", **No, programar para otro día** hace lo mismo que [`--programar`](cli-reference.md#comprobantes-programados), en facturas, recibos, notas, la `E` y "Repetir". No emite nada en ese momento.
 
 1. **¿Qué día sale?** Como las demás fechas: `hoy`, `mañana`, `+5`, `26/12`. Tiene que ser hoy o un día posterior.
-2. **¿Se repite?** "Solo una vez" o "Todos los meses" (`--repetir mensual`). En las notas no se pregunta. En moneda extranjera, repetir va con la cotización oficial de ARCA de cada mes (la de la vista previa es de referencia), así que no admite una escrita; una sola vez, en cambio, la necesita.
+2. **¿Se repite?** "Solo una vez" o "Todos los meses" (`--repetir mensual`). En las notas no se pregunta. En moneda extranjera, repetir va con la cotización oficial de ARCA de cada mes (la de la vista previa es de referencia), así que no admite una escrita; una sola vez, en cambio, la necesita, salvo en una E de servicios o si te pagan en esa moneda: ahí va la oficial de ese día.
 3. **¿Se lo mandamos por email cuando salga?**, con **No** marcado. Con **Sí** pide la dirección, como [después de emitir](#email): en producción arranca escrita la de la ficha del cliente y en testing, la tuya. Si el email no está configurado o faltan tus datos para el PDF, ofrece completarlos ahí; si no los completás, vuelve a la pregunta sin perder lo cargado. No ofrece un borrador, porque ese día no hay nadie para enviarlo.
 4. La vista previa de ese día, el comando equivalente con `--programar` (y `--email`, si va), el aviso con las próximas fechas si se repite, y **¿Lo programamos…?**, que arranca en "No". Con "No" se vuelve a "¿Emitimos…?".
 
@@ -321,7 +321,7 @@ Solo aparecen los que van en ese comprobante:
 
 **Cliente**, en la E, junta todo lo del receptor: elegís uno guardado, o escribís el nombre, el domicilio, el país, su CUIT (si ARCA no publica uno) y el ID impositivo, con lo actual ya escrito. Si cambia el país, el ID impositivo del anterior no queda, y lo mismo con `arcli programadas editar --pais-destino`.
 
-En moneda extranjera, lo que sale una sola vez lleva la cotización escrita, también si dejás la que se propone: se pregunta al cambiar **Moneda** o al pasar a **Solo una vez**. En una E de servicios ARCA solo acepta la suya. Lo que se repite usa la oficial de cada mes.
+En moneda extranjera, lo que sale una sola vez lleva la cotización escrita, también si dejás la que se propone: se pregunta al cambiar **Moneda** o al pasar a **Solo una vez**. En una E de servicios, o si te pagan en esa moneda, no se pregunta: ARCA solo acepta la suya y va la de ese día. Lo que se repite usa la oficial de cada mes.
 
 El comprobante asociado, el asunto del email y, en la E, qué exportás, el incoterm y su descripción y los permisos de embarque se cambian con `arcli programadas editar`, como la anulación de una nota FCE (`--anulacion`). Lo que no tiene opción para sacarlo (el exento, por ejemplo) se saca cancelando y programando de nuevo.
 

@@ -812,7 +812,7 @@ emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otr
 `--programar` (`hoy`, `+5`, `26`, `26/12`, `26/12/2026`) deja el comprobante aprobado para ese día y no emite. Con `--json` hace falta
 `--emitir`, con el sí de la persona sobre la vista previa. **Sin `programadas activar` no sale solo:** ese día, o
 hasta 3 días después en el mismo mes, hay que correr `arcli programadas correr`, y `avisos` lo dice. No va con `--fecha`, `--exportar-pdf` sin `--email`, `--guardar-cliente` ni un lote; en moneda
-extranjera, con `--cotizacion-moneda`, salvo con `--repetir`. Con `--email` (y `--asunto`), ese día se manda con su PDF, una sola vez: decile a
+extranjera, con `--cotizacion-moneda`, salvo con `--repetir`, con `--misma-moneda` o en una E de servicios: ahí no se escribe, se aprueba el `total` en `moneda` y ese día va la cotización oficial de ARCA (una nota E de servicios lleva la de su asociado). Con `--email` (y `--asunto`), ese día se manda con su PDF, una sola vez: decile a
 la persona a qué dirección antes de su sí. Sin el email configurado es `EMAIL_NOT_CONFIGURED`; sin los datos del emisor para el PDF,
 `PDF_ISSUER_INCOMPLETE`. No queda programado.
 

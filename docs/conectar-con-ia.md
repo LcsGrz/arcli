@@ -193,7 +193,7 @@ Revisalo bien: **ese día sale sin volver a preguntarte.** Para dejarlo, en Clau
 - **Todavía no está emitido:** no tiene CAE hasta que llega su día. Lo ves con "¿Qué facturas tengo programadas?".
 - **Para que no salga,** "Cancelá la factura programada de Acme". El cuadro te muestra cuál es. Si se repite, no sale ninguna más; las que ya salieron no cambian.
 - **Para cambiar algo,** "La programada de Acme que sea de 60.000" o "Pasala para el 10". Ves qué cambia, antes y ahora, y hasta que aceptes queda como estaba. Se cambian el importe, los ítems, el receptor, la descripción y los demás datos, el día y si se repite; si se repite, vale para las que siguen. Si el cambio la deja igual a otra, te pregunta si es otra venta. El email al que se manda, y a quién va cuando se manda por email, los cambiás vos, con [`arcli programadas editar`](cli-reference.md#cambiar-uno-programado).
-- **En moneda extranjera,** si se repite, lo que aprobás es el total en esa moneda y cada mes va la cotización oficial de ARCA. Una sola lleva la cotización que le digas.
+- **En moneda extranjera,** si se repite, lo que aprobás es el total en esa moneda y cada mes va la cotización oficial de ARCA. Una sola lleva la cotización que le digas o, si te pagan en esa moneda, la oficial de ese día.
 - **Con ítems guardados,** cada uno sale con el precio de ese día: el total puede cambiar, y el cuadro lo dice en el tercer renglón.
 - **No se repiten** las notas.
 

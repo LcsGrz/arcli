@@ -1806,7 +1806,8 @@ Los cinco primeros miran todos tus CUIT, en testing y en producción. Con `--emi
 - **Si el certificado está vencido** o falta algo de la config de un CUIT, los suyos siguen programados y los de los otros salen. Lo mismo si no se puede leer lo guardado de uno: se avisa y se sigue. Al programar y en la lista se avisa si el certificado vence antes.
 - **Una sola vez:** se puede correr varias veces, o en dos ventanas a la vez.
 - **Con `--email`,** ese día se manda con su PDF, una sola vez, a esas direcciones. Tiene que estar configurado al programarlo. Si falla, el comprobante queda emitido y dice cómo mandarlo. Ver [Email](email.md#uno-programado).
-- **No va con** `--fecha`, `--exportar-pdf` sin `--email`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste. Con [`--repetir`](#todos-los-meses) es al revés: va la de cada mes.
+- **No va con** `--fecha`, `--exportar-pdf` sin `--email`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote.
+- **En moneda extranjera** hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste. No se escribe donde ARCA solo acepta la suya, en una E de servicios o con `--misma-moneda`: aprobás el total en esa moneda y ese día va la cotización oficial (la de la vista previa es la de hoy, de referencia). Una nota E de servicios lleva la de su asociado. Con [`--repetir`](#todos-los-meses) va siempre la oficial de cada mes.
 - **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió, o si queda uno de otro día sin resolver: sin enviar, sin confirmar o para revisar. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
 
 ### Cambiar uno programado
@@ -1827,6 +1828,7 @@ arcli programadas editar 1a2b3c4d --sin-email
 - **Lo que depende de lo que cambiaste también cambia,** y se ve en lo que cambia:
   - `--monto`, o varias `--alicuota` con su monto, reemplaza los ítems, y `--item`, los importes escritos. En exportación los ítems se cambian con `--item`.
   - `--cliente` reemplaza los datos del receptor y, en una FCE, la cuenta donde te pagan: va la de ese cliente o la predeterminada. La descripción, el concepto, la moneda, la condición de venta y la alícuota quedan como estaban, aunque ese cliente tenga otras habituales.
+  - Pasar una E a servicios (`--tipo-expo 2`) saca la cotización escrita: ese día va la de ARCA. De servicios a otro tipo hace falta `--cotizacion-moneda`.
   - Con otro comprobante asociado, la actividad de una nota de exportación es la de ese, salvo que pases `--actividad`.
   - `--cp` saca el período y, salvo en una FCE, el vencimiento.
 - **Si cambiás el día,** el período y el vencimiento que habías escrito quedan igual; los que salieron de la fecha se calculan de nuevo.
