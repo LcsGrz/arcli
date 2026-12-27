@@ -215,15 +215,25 @@ describe('al programar', () => {
 
   it('la pregunta y `ver` dicen a quién; la lista no', async () => {
     answering(true);
-    await run(...FC, ...EMAIL, '--programar', '20/11/2026', '--testing');
+
+    const asked = seen(await run(...FC, ...EMAIL, '--programar', '20/11/2026', '--testing'));
 
     expect(plain(String(vi.mocked(confirm).mock.lastCall))).toContain('¿Lo programamos');
+    expect(asked).toContain(`Cuando salga se manda por email a ${TO}, ${OTHER}, con su PDF.`);
 
     const [{ id }] = (await lista()) as readonly [Json];
 
     expect(seen(await run('programadas', 'ver', id))).toMatch(new RegExp(`Email para ${TO}, ${OTHER}.*Va {numero}`));
     expect(seen(await run('programadas'))).not.toContain(TO);
     expect((await lista())[0]).toMatchObject({ email: { para: [TO, OTHER] } });
+  });
+
+  it('si se repite, la pregunta dice que se manda cada uno', async () => {
+    answering(true);
+
+    const asked = seen(await run(...FC, ...EMAIL, '--programar', '20/11/2026', '--repetir', 'mensual', '--testing'));
+
+    expect(asked).toContain(`Cada uno se manda por email a ${TO}, ${OTHER}, con su PDF.`);
   });
 });
 
@@ -422,13 +432,22 @@ describe('un corte', () => {
   it('entre el CAE y el email: al volver a correr no sale', async () => {
     await programada(FC, undefined, ...EMAIL);
     on(20);
-    // El proceso muere con el CAE guardado y el email sin mandar.
+
+    let atSend: object | undefined;
+
+    // Si el proceso muriera acá, esto es lo que queda. Se afirma afuera: el envío se traga cualquier error.
     send.mockImplementationOnce(() => {
-      expect(states()).toEqual(['emitido']);
+      atSend = { log: log(), notified: notified(), states: states() };
       throw new Error('corte');
     });
-    await correr();
-    await correr();
+    await laTarea();
+
+    expect(atSend).toEqual({ log: expect.stringContaining('Se emitió Factura C'), notified: '', states: ['emitido'] });
+    // El resultado del email se suma después, sin repetir lo que ya estaba.
+    expect(log().match(/Se emitió/g)).toHaveLength(1);
+    expect(log()).toMatch(/Se emitió[^\n]*\n[^\n]*Email no enviado/);
+
+    await laTarea();
     on(21);
     await correr();
 

@@ -349,8 +349,8 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
   };
 
   /** Al final: el que sigue pudo salir en esta misma vuelta, y ya es otro. */
-  const report = async (found: readonly ScheduledRun[]) => {
-    const runs = await Promise.all(
+  const followed = <T extends ScheduledRun>(found: readonly T[]): Promise<readonly T[]> =>
+    Promise.all(
       found.map(async (run) => {
         const scope = scopes.find(
           ({ environment, issuer }) => environment === run.environment && issuer.cuit === run.issuer.cuit,
@@ -359,7 +359,7 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
         return scope ? { ...run, reports: await withFollowing(run.reports, scope.pendings.store) } : run;
       }),
     );
-
+  const report = async (runs: readonly ScheduledRun[]) => {
     await task?.done(runs, withOwnIssuer);
     await deliver(runs, next, json);
   };
@@ -368,7 +368,7 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
   const notSent = [...earlier, ...late, ...withoutConnection(offline)];
 
   if (online.length === 0) {
-    await report(notSent);
+    await report(await followed(notSent));
 
     if (late.length > 0) {
       await finish(false);
@@ -410,7 +410,11 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
       progress.stop();
 
       try {
-        await report(await sendScheduledEmails(results, interruption));
+        const runs = await followed(results);
+
+        // Mandar puede tardar: si se corta ahí, lo emitido ya quedó en el registro.
+        task?.issued(runs, withOwnIssuer);
+        await report(await sendScheduledEmails(runs, interruption));
       } finally {
         await finish(results.some(({ reports }) => resultsOf(reports).some(({ kind }) => kind !== 'sin-emitir')));
       }

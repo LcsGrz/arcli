@@ -79,13 +79,19 @@ function named(texts: readonly string[]): string[] {
 /** El texto sin el receptor: los avisos de ARCA y del padrón pueden traer su documento o su nombre. */
 function withoutReceiver(text: string, { contexto, receptor, solicitud }: StoredPending): string {
   const { Cliente, DocNro } = fieldsOf(solicitud);
-  const emails = contexto?.programada?.email?.para ?? [];
-  const said = [...emails, contexto?.receptorNombre, receptor, receptor && documentText(receptor), Cliente, DocNro]
+  const said = [contexto?.receptorNombre, receptor, receptor && documentText(receptor), Cliente, DocNro]
     .map((value) => (typeof value === 'number' ? String(value) : value))
     // `DocNro` 0 es consumidor final.
     .filter((value): value is string => typeof value === 'string' && value.length > 1);
 
-  return said.reduce((shown, value) => shown.replaceAll(value, 'el receptor'), text);
+  // El servidor de email puede devolver la dirección con otras mayúsculas.
+  const withoutEmails = (contexto?.programada?.email?.para ?? []).reduce(
+    (shown, email) =>
+      shown.replaceAll(new RegExp(email.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'el receptor'),
+    text,
+  );
+
+  return said.reduce((shown, value) => shown.replaceAll(value, 'el receptor'), withoutEmails);
 }
 
 /** Para la notificación: corto, sin a quién ni el motivo, que están en el registro. */
