@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
-import { openCappedLog, openSessionLog } from '../capped-log';
+import { appendCappedLog, openCappedLog, openSessionLog } from '../capped-log';
 
 let folder = '';
 
@@ -72,4 +72,19 @@ it('dos abiertos a la vez no se pisan, y el próximo borra solo los de los que y
   expect(readdirSync(folder).sort()).toEqual(
     ['config.json', `debug-${process.pid}.log`, `debug-${process.ppid}.log`].sort(),
   );
+});
+
+it('el que sigue de una corrida a la otra suma, y al tope se queda con lo último en líneas enteras', () => {
+  const path = join(folder, 'registro.log');
+
+  for (let index = 0; index < 100; index += 1) {
+    appendCappedLog(path, [`año ${index}`, 'fin'], 200);
+    expect(statSync(path).size).toBeLessThanOrEqual(200);
+  }
+
+  expect(read(path)).toMatch(/^(?:(?:año \d+|fin)\n)+año 99\nfin\n$/);
+
+  if (process.platform !== 'win32') {
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  }
 });

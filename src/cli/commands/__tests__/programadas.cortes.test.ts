@@ -391,7 +391,7 @@ describe('otra venta igual', () => {
     const first = await programada(FC);
     const second = await programada(FC, '25/11/2026');
 
-    expect(first.avisos).toEqual([]);
+    expect(first.avisos.join(' ')).not.toMatch(NOTICE);
     expect(second.avisos.join(' ')).toMatch(NOTICE);
     expect(second.avisos.join(' ')).toContain(first.id.slice(0, 8));
     expect(seen(await programar(FC, '26/11/2026'))).toMatch(NOTICE);

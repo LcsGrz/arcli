@@ -10,6 +10,8 @@ afterEach(() => setRunIssuer(() => undefined));
 
 const SAME = [
   'arcli emisores usar estudio',
+  'arcli programadas activar',
+  'arcli programadas desactivar',
   'arcli temas usar dracula',
   'arcli completado instalar',
   'arcli fc --ayuda',

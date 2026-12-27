@@ -13,6 +13,13 @@ import {
   formatScheduledDetailAsText,
   formatScheduleQuestionAsText,
 } from '../pending/scheduled.presenter';
+import type { TaskStatus } from '../scheduled-task/scheduled-task';
+import {
+  aloneText,
+  formatActivatedAsText,
+  formatActivateQuestionAsText,
+  formatDeactivatedAsText,
+} from '../scheduled-task/scheduled-task.presenter';
 
 /* Los comprobantes pendientes y programados del storybook: la lista, y lo que se pregunta y lo que pasó al descartar y al reintentar. Datos ficticios. */
 
@@ -66,6 +73,11 @@ const REJECTED: StoredPending = {
   id: '9a0b1c2d-0000-4000-8000-000000000003',
   motivo: 'rechazado',
   numero: 42,
+};
+const TASK: TaskStatus = {
+  active: true,
+  allowed: true,
+  path: '/Users/ana/Library/LaunchAgents/com.github.lcsgrz.arcli.programadas.plist',
 };
 const SCHEDULED: StoredPending = {
   ...UNCERTAIN,
@@ -133,9 +145,12 @@ export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
     ),
     formatRetryAsText([{ item: { fecha: '2026-11-18', pending: UNCERTAIN }, kind: 'falta-emitir' }], environment),
     formatRetryAsText([], environment),
-    formatScheduleQuestionAsText(SCHEDULED),
-    formatScheduledAsSavedText({ ...scope, pending: SCHEDULED }),
-    formatScheduledAsText([SCHEDULED], scope),
+    formatScheduleQuestionAsText(SCHEDULED, true),
+    formatActivateQuestionAsText(TASK, 1),
+    formatScheduledAsSavedText({ ...scope, pending: SCHEDULED }, true),
+    formatScheduledAsText([SCHEDULED], scope, aloneText(TASK, '2026-11-27T15:10:00.000Z')),
+    formatActivatedAsText('activated', TASK, { due: 1, logPath: '/Users/ana/arcli/programadas/registro.log' }),
+    formatDeactivatedAsText(true),
     formatScheduledDetailAsText({ ...scope, pending: SCHEDULED }),
     formatCancelQuestionAsText({ ...scope, pending: SCHEDULED }),
   ];

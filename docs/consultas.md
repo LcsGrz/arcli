@@ -230,10 +230,11 @@ Los casos raros, en [troubleshooting](troubleshooting.md#no-se-pudo-confirmar-la
 ```bash
 arcli fc --monto 15000 --cs --cfinal --programar 26/12   # muestra la vista previa y pregunta
 arcli programadas                                        # las que faltan
-arcli programadas correr                                 # ese día: emite las que tocan
+arcli programadas activar                                # que salgan solas ese día
+arcli programadas correr                                 # o ese día, a mano: emite las que tocan
 ```
 
-No sale sola: ese día hay que correr `arcli programadas correr`. Para sacarla, `arcli programadas cancelar <id>`. Todo lo que hace, en la [referencia](cli-reference.md#comprobantes-programados).
+La primera vez, ARCLI pregunta si querés que salga sola. Con sí, una tarea de tu computadora la emite ese día, con la sesión abierta, y te avisa con una notificación. Con no, ese día hay que correr `arcli programadas correr`. Para sacar una factura programada, `arcli programadas cancelar <id>`. Todo lo que hace, en la [referencia](cli-reference.md#comprobantes-programados).
 
 ## Estado de ARCA y tablas
 

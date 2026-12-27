@@ -10,9 +10,9 @@ Limitaciones y decisiones de diseño que hoy forman parte del comportamiento rea
 
 Un lote se valida entero antes de emitir, pero si la emisión se corta a mitad (red, ARCA) los comprobantes ya emitidos quedan emitidos: no hay "deshacer". ARCLI los muestra antes del error para que no se carguen dos veces, y los que no se llegaron a mandar se pueden [dejar pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar). Ver [input-output.md](input-output.md#validación-y-errores-del-lote).
 
-### Los comprobantes programados no salen solos
+### Los comprobantes programados necesitan la computadora prendida
 
-`--programar` deja el comprobante aprobado, pero ese día hay que correr `arcli programadas correr`. Tampoco manda el email ni genera el PDF, y no se puede editar uno programado: se cancela y se programa de nuevo. Ver [Comprobantes programados](cli-reference.md#comprobantes-programados).
+Con `arcli programadas activar` salen solos, pero desde tu computadora: tiene que estar prendida y con tu sesión abierta ese día, o hasta 3 días después en el mismo mes. Sin activarlo, ese día hay que correr `arcli programadas correr`. En los dos casos, si ARCA no contesta, el comprobante queda en los pendientes y no se vuelve a mandar solo. **Si copiás la carpeta de datos a otra computadora,** cada una tiene su copia de los programados y las dos los emitirían: activalo en una sola y cancelalos en la otra. Lo mismo si pasás todo a otra (el Asistente de Migración de macOS, restaurar una copia completa): puede llevarse también la tarea activa, y con las dos en uso cada programado saldría dos veces. Corré `arcli programadas desactivar` en una. Programar no manda el email ni genera el PDF, y no se puede editar uno programado: se cancela y se programa de nuevo. Ver [Comprobantes programados](cli-reference.md#comprobantes-programados).
 
 ### Salida humana no estable
 

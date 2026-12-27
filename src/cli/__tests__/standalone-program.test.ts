@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { currentDesktopShortcutEnvironment } from '../../modules/desktop-shortcut/installer';
 import * as updates from '../../modules/update-check/update-check.service';
+import { installedArcli } from '../../services/process/installed-arcli';
 import { createProgramHelp } from '../help';
 import { checkCliUpdate } from '../update-check';
 
@@ -19,6 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('ARCLI como un solo programa', () => {
@@ -36,13 +37,14 @@ describe('ARCLI como un solo programa', () => {
     expect(createProgramHelp()).toContain('Actualizar:');
   });
 
-  it('el acceso directo abre el programa, sin Node', () => {
-    expect(currentDesktopShortcutEnvironment('/config/config.json')).toMatchObject({
+  it('el acceso directo y la tarea abren el programa, sin Node', () => {
+    expect(installedArcli()).toMatchObject({
       cliPath: expect.stringMatching(/\S/) as string,
       nodePath: undefined,
     });
 
     program.isStandalone = false;
-    expect(currentDesktopShortcutEnvironment('/config/config.json').nodePath).toBe(process.execPath);
+    vi.stubEnv('PATH', '');
+    expect(installedArcli().nodePath).toBe(process.execPath);
   });
 });

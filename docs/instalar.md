@@ -97,3 +97,14 @@ Con pnpm, `pnpm add -g arcli@latest`; con yarn, `yarn global add arcli@latest`. 
 
 > [!NOTE]
 > **Yarn 2 o superior** no instala paquetes globales: usá npm o pnpm.
+
+## Desinstalar
+
+Si activaste que [los programados salgan solos](cli-reference.md#que-salgan-solos), sacá primero la tarea:
+
+```bash
+arcli programadas desactivar
+npm uninstall -g arcli
+```
+
+Si ya lo desinstalaste, [sacala a mano](troubleshooting.md#sacar-la-tarea-a-mano). Tus comprobantes y tu configuración quedan en la [carpeta de datos](configuration.md#ubicación-del-archivo).

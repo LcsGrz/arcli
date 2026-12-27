@@ -1,7 +1,7 @@
+import { quotePowerShell } from './powershell';
+
 /** Sin comillas: lo que ninguna shell interpreta. `\w` es solo ASCII, así que `ñ` o `é` van entre comillas. */
 const SAFE_ARGUMENT = /^[\w./:,-]+$/;
-// PowerShell toma también las comillas tipográficas como simples: se duplican igual que `'`.
-const POWERSHELL_SINGLE_QUOTES = /['‘’‚‛]/g;
 /** Las comillas que cada shell escapa distinto (`portableShellArgument`). Sin `g`: `test` no guarda estado. */
 const ANY_SINGLE_QUOTE = /['‘’‚‛]/;
 
@@ -19,7 +19,7 @@ export function quoteShellArgument(value: string, platform: NodeJS.Platform): st
       return value.includes(',') ? `"${value}"` : value;
     }
 
-    return `'${value.replace(POWERSHELL_SINGLE_QUOTES, '$&$&')}'`;
+    return quotePowerShell(value);
   }
 
   return SAFE_ARGUMENT.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;

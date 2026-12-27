@@ -387,7 +387,7 @@ export const OPTIONS = {
       [
         '',
         '--programar <fecha>',
-        'Lo deja aprobado para que salga con esa fecha, al correr `arcli programadas correr` ese día; sin terminal, con `--emitir`',
+        'Lo deja aprobado para que salga con esa fecha: solo, con `arcli programadas activar`, o al correr `arcli programadas correr` ese día; sin terminal, con `--emitir`',
       ],
     ],
     text: 'Sin ninguno, muestra la vista previa y pregunta antes de emitir.',

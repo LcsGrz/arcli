@@ -279,7 +279,7 @@ function notEmittedText(
 const saleLines = (pending: StoredPending) => (pending.totalCentavos === undefined ? [] : [saleLine(pending)]);
 
 /** Qué pasó con uno, en una frase: el `mensaje` del `--json`, y en texto si no se emitió. */
-function retryMessage(report: RetryReport, environment: ArcliEnvironment, surface: Surface = 'comando'): string {
+export function retryMessage(report: RetryReport, environment: ArcliEnvironment, surface: Surface = 'comando'): string {
   switch (report.kind) {
     case 'falta-emitir': {
       const { item } = report;

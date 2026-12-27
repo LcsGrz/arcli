@@ -1,4 +1,15 @@
-import { closeSync, fchmodSync, ftruncateSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fchmodSync,
+  ftruncateSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { fieldsOf } from '../../lib/objects/fields-of';
@@ -49,6 +60,34 @@ export function openCappedLog(path: string, maxBytes: number): (line: string) =>
       // Disco lleno: el registro no puede cortar lo que se está haciendo.
     }
   };
+}
+
+/**
+ * Suma líneas a un registro que sigue de una corrida a la otra, solo para el dueño. Al pasar de `maxBytes` se queda con
+ * la última mitad.
+ */
+export function appendCappedLog(path: string, lines: readonly string[], maxBytes: number): void {
+  const added = `${lines.join('\n')}\n`;
+  // Abierto una sola vez, para leer y escribir el mismo archivo. Sin O_APPEND: en Windows no deja truncar.
+  const file = openSync(path, constants.O_RDWR | constants.O_CREAT, OWNER_ONLY);
+
+  try {
+    const saved = readFileSync(file);
+
+    if (saved.byteLength + Buffer.byteLength(added) <= maxBytes) {
+      writeSync(file, added, saved.byteLength);
+
+      return;
+    }
+
+    const last = saved.subarray(-Math.floor(maxBytes / 2)).toString('utf8');
+
+    ftruncateSync(file, 0);
+    // Desde la primera línea entera.
+    writeSync(file, `${last.slice(last.indexOf('\n') + 1)}${added}`, 0);
+  } finally {
+    closeSync(file);
+  }
 }
 
 const SESSION_LOG = /^debug-(\d+)\.log$/;

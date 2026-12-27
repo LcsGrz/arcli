@@ -8,6 +8,7 @@ import {
   certificateBeforeDayNotice,
   formatScheduledAsSavedText,
   formatScheduleQuestionAsText,
+  notAloneNotice,
   serializeScheduled,
 } from '../modules/pending/scheduled.presenter';
 import { attentionNoticesPanel, noticePanel, writeTerminalError, writeTerminalJson, writeTerminalOutput } from '../ui';
@@ -17,7 +18,9 @@ import { confirmBelow } from './confirm-below';
 import { EmissionCancelledError } from './emission-cancelled';
 import { formatScheduleQuestion } from './emission-texts';
 import { isPromptCancellation } from './interactive/prompts';
+import { isInteractiveTerminal } from './interactive-terminal';
 import { openLocalPendings } from './local-records';
+import { aloneState, currentScheduledTask, settleTaskAfterScheduling } from './scheduled-task';
 
 /** El aviso, si el certificado va a estar vencido el día de `pending`. Sin poder leerlo, nada: lo dice quien lo use. */
 export function certificateNotices(
@@ -67,7 +70,14 @@ export async function scheduleVoucher(options: {
     }
   }
 
-  if (asks && !(await askToSchedule(pending, environment))) {
+  // Con `--json` o sin terminal no se pregunta ni se crea: solo se dice si sale solo.
+  const canAsk = !outputJson && isInteractiveTerminal();
+  const task = currentScheduledTask();
+  const alone = aloneState(task, canAsk);
+  // Lo que se decide o se arregla después de guardarlo se dice ahí.
+  const runsAlone = alone === 'yes' ? true : alone === 'no' ? false : undefined;
+
+  if (asks && !(await askToSchedule(pending, environment, runsAlone))) {
     writeTerminalOutput(noticePanel('No se programó nada.', 'muted'));
 
     return;
@@ -88,19 +98,27 @@ export async function scheduleVoucher(options: {
     writeTerminalJson({
       ...serializeScheduled(scheduled),
       vistaPrevia: preview.json(),
-      avisos: [...notices, ...(preview.warnings ?? [])],
+      avisos: [...notices, ...(runsAlone ? [] : [notAloneNotice(scheduled)]), ...(preview.warnings ?? [])],
     });
   } else {
-    writeTerminalOutput(formatScheduledAsSavedText(scheduled));
+    writeTerminalOutput(formatScheduledAsSavedText(scheduled, runsAlone));
   }
 
   await pendings.writeNotices();
+
+  if (canAsk) {
+    await settleTaskAfterScheduling(task, alone);
+  }
 }
 
-async function askToSchedule(pending: NewPending, environment: ArcliEnvironment): Promise<boolean> {
+async function askToSchedule(
+  pending: NewPending,
+  environment: ArcliEnvironment,
+  runsAlone: boolean | undefined,
+): Promise<boolean> {
   try {
     return await confirmBelow(
-      formatScheduleQuestionAsText(pending),
+      formatScheduleQuestionAsText(pending, runsAlone),
       formatScheduleQuestion(environment),
       'Sí, programarlo',
       'No',

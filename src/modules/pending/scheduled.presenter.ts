@@ -4,6 +4,7 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { serializeError } from '../../lib/errors/serialize-error';
 import { issuerLabel, type NamedIssuer, serializeRunIssuer } from '../../lib/identity/run-issuer';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
+import { asSentence } from '../../lib/text/title-case';
 import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
   bold,
@@ -17,10 +18,12 @@ import {
 import { clientVoucherName } from '../clients/clients.presenter';
 import { type CertificateExpiryNotice, renewalGuideUrl } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
+import { TASK_FIRST_HOUR } from '../scheduled-task/task-hours';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
 import {
+  ACTIVATE_COMMAND,
   cancelScheduledCommand,
   discardCommand,
   listCommand,
@@ -54,27 +57,38 @@ const scopeText = ({ environment, issuer }: ScheduledScope) =>
 /** El título del resultado de `correr`: el entorno y, con varios, el CUIT los suma `formatRetryAsText`. */
 export const SCHEDULED_RUN_TITLE = 'Comprobantes programados';
 
-/** Mientras no haya una tarea del sistema: programar sin decirlo haría creer que sale solo. */
-function notAutomaticText(pending: Pick<StoredPending, 'contexto'>): string {
+/** Si sale solo, por la tarea del sistema, o no: programar sin decirlo haría creer que sale. */
+function aloneText(pending: Pick<StoredPending, 'contexto'>, runsAlone: boolean): string {
+  if (runsAlone) {
+    return `Sale solo ese día, desde las ${TASK_FIRST_HOUR}, con la computadora prendida y tu sesión abierta.`;
+  }
+
   const day = dayOf(pending);
   const last = lastDayToRun(day);
 
-  return `No sale solo: corré ${RUN_SCHEDULED_COMMAND} ese día${last === isoDateToArcaDate(day) ? '' : ` o, a más tardar, el ${formatArcaDateAsArgentineDate(last)}`}.`;
+  return `No sale solo: corré ${RUN_SCHEDULED_COMMAND} ese día${last === isoDateToArcaDate(day) ? '' : ` o, a más tardar, el ${formatArcaDateAsArgentineDate(last)}`}. Para que salga solo: ${ACTIVATE_COMMAND}.`;
 }
 
 const PRICES_OF_THE_DAY_TEXT = 'El precio de los ítems guardados es el de ese día: el total puede cambiar.';
 
-/** Lo que se muestra debajo de la vista previa, antes de preguntar. */
-export const formatScheduleQuestionAsText = (pending: Pick<StoredPending, 'contexto'>): string =>
+/** El aviso de `--programar --json`, que nunca crea la tarea. */
+export const notAloneNotice = ({ pending }: ScheduledIn): string => aloneText(pending, false);
+
+/** Lo que se muestra debajo de la vista previa, antes de preguntar. Sin `runsAlone`, se pregunta después. */
+export const formatScheduleQuestionAsText = (pending: Pick<StoredPending, 'contexto'>, runsAlone?: boolean): string =>
   attentionPanel('Programar', [
     `Sale con fecha ${formatArgentineDate(dayOf(pending))}, con los datos de arriba y sin volver a preguntarte.`,
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
-    notAutomaticText(pending),
+    ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
   ]);
 
-export const formatScheduledAsSavedText = ({ environment, issuer, pending }: ScheduledIn): string =>
+/** Sin `runsAlone`, si sale solo se pregunta después. */
+export const formatScheduledAsSavedText = (
+  { environment, issuer, pending }: ScheduledIn,
+  runsAlone?: boolean,
+): string =>
   noticePanel(
-    `Quedó programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}), con ${issuerLabel(issuer)} en ${formatEnvironmentLabel(environment)}. ${notAutomaticText(pending)} Para sacarlo: ${cancelScheduledCommand(shortId(pending))}.`,
+    `Quedó programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}), con ${issuerLabel(issuer)} en ${formatEnvironmentLabel(environment)}. ${runsAlone === undefined ? '' : `${aloneText(pending, runsAlone)} `}Para sacarlo: ${cancelScheduledCommand(shortId(pending))}.`,
     'success',
   );
 
@@ -102,8 +116,12 @@ function stateText(pending: StoredPending): string {
 
 const saleWithoutDate = (pending: StoredPending) => saleLine({ ...pending, fecha: undefined });
 
-/** Los de un CUIT y entorno. */
-export function formatScheduledAsText(pendings: readonly StoredPending[], scope: ScheduledScope): string {
+/** Los de un CUIT y entorno. `alone`: si salen solos. */
+export function formatScheduledAsText(
+  pendings: readonly StoredPending[],
+  scope: ScheduledScope,
+  alone: string,
+): string {
   const indent = '  ';
   const width = panelContentWidth('wide') - indent.length;
   const blocks = pendings.map((pending) => {
@@ -118,7 +136,7 @@ export function formatScheduledAsText(pendings: readonly StoredPending[], scope:
 
   return listingPanel(`Comprobantes programados ${uiSymbol('separator')} ${scopeText(scope)}`, blocks.join('\n\n'), {
     legend: [
-      `No salen solos: los que tocan hoy los emitís con ${RUN_SCHEDULED_COMMAND}.`,
+      alone,
       `Para ver uno entero: \`arcli programadas ver <id>\`. Para sacarlo: ${cancelScheduledCommand()}.`,
       ...(pendings.some(({ estado }) => estado !== 'programado')
         ? [`Los que no salieron se resuelven en ${listCommand(scope.environment)}.`]
@@ -127,7 +145,8 @@ export function formatScheduledAsText(pendings: readonly StoredPending[], scope:
   });
 }
 
-export const formatNothingScheduledAsText = (): string => noticePanel('No hay comprobantes programados.', 'muted');
+export const formatNothingScheduledAsText = (alone: string): string =>
+  noticePanel(`No hay comprobantes programados. ${alone}`, 'muted');
 
 /** Uno entero, con lo que se va a emitir. */
 export function formatScheduledDetailAsText({ pending, ...scope }: ScheduledIn): string {
@@ -209,6 +228,8 @@ export interface ScheduledRun extends ScheduledScope {
   readonly reports: readonly RetryReport[];
 }
 
+export const UNREAD_SCHEDULED = 'No se pudieron leer los comprobantes programados';
+
 /** Los que siguen programados porque ese CUIT no se pudo usar, con el motivo. */
 export function runFailureNotices({ failure, ...scope }: ScheduledRun): string[] {
   if (!failure) {
@@ -219,15 +240,15 @@ export function runFailureNotices({ failure, ...scope }: ScheduledRun): string[]
   const { error: message, sugerencia } = serializeError(error);
   const what =
     count === undefined
-      ? 'No se pudieron leer los comprobantes programados'
+      ? UNREAD_SCHEDULED
       : `No se pudo emitir ${count === 1 ? 'un comprobante programado' : `${count} comprobantes programados`}`;
   const left = count === undefined ? '' : count === 1 ? ' Sigue programado.' : ' Siguen programados.';
 
-  return [`${what} de ${scopeText(scope)}: ${message}${left}${sugerencia ? ` ${sugerencia}` : ''}`];
+  return [`${what} de ${scopeText(scope)}: ${asSentence(message)}${left}${sugerencia ? ` ${sugerencia}` : ''}`];
 }
 
 /** Qué se sabe de uno que pasó su día sin resolverse. */
-function unresolvedText(pending: StoredPending): string {
+export function unresolvedText(pending: StoredPending): string {
   if (isDoubtful(pending)) {
     return 'puede ser una venta que ya está emitida';
   }
@@ -243,7 +264,7 @@ export const leftBeforeNotices = ({ environment, left = [] }: ScheduledRun): str
   );
 
 /** El que está mandando otro ARCLI no quedó: lo termina él. */
-const isLeft = (result: RetryResult) =>
+export const isLeft = (result: RetryResult): boolean =>
   result.kind === 'sin-emitir' &&
   result.reason !== 'otro-arcli-lo-emite' &&
   result.pending.estado !== 'programado' &&
@@ -277,11 +298,11 @@ const serializeRun = ({ environment, failure, issuer, notices, reports }: Schedu
   };
 };
 
+/** Arma algo de una vuelta con los comandos de sus textos para su CUIT. */
+export type BindRun = <T extends object>(run: ScheduledRun, part: () => T) => T;
+
 /** El `--json` de todos juntos. `bind`: lo de cada uno, antes de juntarlos. */
-export function serializeScheduledRuns(
-  runs: readonly ScheduledRun[],
-  bind: <T extends object>(run: ScheduledRun, part: () => T) => T,
-): Record<string, unknown> {
+export function serializeScheduledRuns(runs: readonly ScheduledRun[], bind: BindRun): Record<string, unknown> {
   const parts = runs.map((run) => bind(run, () => serializeRun(run)));
   const sum = (key: 'emitidos' | 'sinEmitir' | 'yaEmitidos') => parts.reduce((total, part) => total + part[key], 0);
 

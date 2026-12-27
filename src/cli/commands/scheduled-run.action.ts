@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { AppError } from '../../lib/errors/app-error';
 import { issuerFlagReplacer } from '../../lib/shell/issuer-flag';
 import type { EmissionInterruption } from '../../modules/emission/emission-interruption';
 import type { EmissionOutcome } from '../../modules/emission/emission-outcome';
@@ -14,6 +15,7 @@ import type { RetryResult } from '../../modules/pending/pending-retry.types';
 import { notEmitted } from '../../modules/pending/pending-retry-results';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import {
+  aboutToRun,
   dueScheduled,
   hasPricesOfTheDay,
   leftBefore,
@@ -33,6 +35,8 @@ import {
   type ScheduledRun,
   serializeScheduledRuns,
 } from '../../modules/pending/scheduled.presenter';
+import { isTooEarlyForTask } from '../../modules/scheduled-task/task-hours';
+import { waitForConnection } from '../../services/arca/connection';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
@@ -42,6 +46,7 @@ import { openLocalItems } from '../local-clients';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNoticesAfterJson } from '../local-records';
 import { resolveOutputJson } from '../output-json';
 import { createProgress } from '../progress';
+import { openTaskRun, type TaskRun } from '../scheduled-task-run';
 
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
 import { writePendingNotices } from './pending.command.shared';
@@ -70,12 +75,16 @@ const reportsOf = (results: readonly RetryResult[]): RetryReport[] =>
 /** Los que tocan hoy, los de antes sin resolver y cuándo es el próximo. Los que no se pueden leer no frenan a los demás. */
 async function findDue(command: Command) {
   const groups: DueGroup[] = [];
+  const late: DueGroup[] = [];
   const next: string[] = [];
   const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
   const earlier: ScheduledRun[] = [...failed];
 
   for (const { found: scheduled, scope } of read) {
-    const due = dueScheduled(scheduled, systemClock.now());
+    const now = systemClock.now();
+    const due = dueScheduled(scheduled, now);
+    const onTime = aboutToRun(scheduled, now);
+    const tooLate = due.filter((pending) => !onTime.includes(pending));
     const left = leftBefore(scheduled);
 
     next.push(
@@ -85,16 +94,40 @@ async function findDue(command: Command) {
     );
     groups.push(
       ...(['wsfe', 'wsfex'] as const)
-        .map((service) => ({ due: due.filter(({ servicio }) => servicio === service), scope }))
+        .map((service) => ({ due: onTime.filter(({ servicio }) => servicio === service), scope }))
         .filter((group) => group.due.length > 0),
     );
+
+    if (tooLate.length > 0) {
+      late.push({ due: tooLate, scope });
+    }
 
     if (left.length > 0) {
       earlier.push({ ...scope, left, notices: [], reports: [] });
     }
   }
 
-  return { earlier, groups, next: next.sort()[0], scopes: read.map(({ scope }) => scope) };
+  return { earlier, groups, late, next: next.sort()[0], scopes: read.map(({ scope }) => scope) };
+}
+
+/**
+ * Los que pasaron su último día quedan en la cola, para que los decida la persona. Va aparte y primero: no se mandan, así
+ * que no hacen falta el certificado ni la conexión, y si faltan no pueden dejarlos esperando para siempre.
+ */
+async function leaveLate({ due, scope }: DueGroup): Promise<ScheduledRun> {
+  const results: RetryResult[] = [];
+
+  for (const pending of due) {
+    const prepared = await prepareScheduled(pending, {
+      items: [],
+      now: systemClock.now(),
+      store: scope.pendings.store,
+    });
+
+    results.push(...('result' in prepared ? [prepared.result] : []));
+  }
+
+  return { ...scope, notices: [], reports: reportsOf(results) };
 }
 
 /** Lo que hace falta para emitirlos. Si algo falta (el certificado vencido, los ítems), falla antes de sacar ninguno. */
@@ -237,8 +270,51 @@ async function deliver(runs: readonly ScheduledRun[], next: string | undefined, 
 }
 
 export async function runScheduled(command: Command): Promise<void> {
+  const task = openTaskRun();
+
+  // Ni lee lo guardado: la vuelta que sigue es en una hora. A mano, sale a cualquier hora.
+  if (task && isTooEarlyForTask(systemClock.now())) {
+    return;
+  }
+
+  try {
+    await runDue(command, task);
+  } catch (error) {
+    await task?.failed(error);
+    throw error;
+  }
+}
+
+/** Sin conexión no se toca ninguno: siguen programados, y la tarea vuelve a probar en una hora. */
+const withoutConnection = (groups: readonly DueGroup[]): ScheduledRun[] =>
+  groups.map(({ due, scope }) => ({
+    ...scope,
+    failure: {
+      count: due.length,
+      error: new AppError('No hay conexión con ARCA.', { code: 'ARCA_UNAVAILABLE' }),
+    },
+    notices: [],
+    reports: [],
+  }));
+
+/** Testing y producción son servidores distintos: el que no contesta no frena a los del otro. */
+async function splitByConnection(groups: readonly DueGroup[]) {
+  const environments = [...new Set(groups.map(({ scope }) => scope.environment))];
+  const reached = new Set(
+    (
+      await Promise.all(
+        environments.map(async (environment) => ((await waitForConnection(environment)) ? [environment] : [])),
+      )
+    ).flat(),
+  );
+  const isReached = ({ scope }: DueGroup) => reached.has(scope.environment);
+
+  return { offline: groups.filter((group) => !isReached(group)), online: groups.filter(isReached) };
+}
+
+async function runDue(command: Command, task: TaskRun | undefined): Promise<void> {
   const json = resolveOutputJson(command);
-  const { earlier, groups, next, scopes } = await findDue(command);
+  const { earlier, groups, late, next, scopes } = await findDue(command);
   const finish = async (hasSent: boolean) => {
     for (const { pendings } of scopes) {
       await pendings.writeNotices();
@@ -249,8 +325,22 @@ export async function runScheduled(command: Command): Promise<void> {
     }
   };
 
-  if (groups.length === 0) {
-    await deliver(earlier, next, json);
+  const left: ScheduledRun[] = [];
+
+  for (const group of late) {
+    left.push(await leaveLate(group));
+  }
+
+  const { offline, online } = task ? await splitByConnection(groups) : { offline: [], online: groups };
+  const notSent = [...earlier, ...left, ...withoutConnection(offline)];
+
+  if (online.length === 0) {
+    await task?.done(notSent, withOwnIssuer);
+    await deliver(notSent, next, json);
+
+    if (left.length > 0) {
+      await finish(false);
+    }
 
     return;
   }
@@ -258,10 +348,10 @@ export async function runScheduled(command: Command): Promise<void> {
   const progress = createProgress(json);
 
   async function emitAll(interruption: EmissionInterruption): Promise<EmissionOutcome<ScheduledRun>> {
-    const runs: ScheduledRun[] = [...earlier];
+    const runs: ScheduledRun[] = [...notSent];
     let cut: { readonly error: unknown } | undefined;
 
-    for (const group of groups) {
+    for (const group of online) {
       // Cortado: los que faltan siguen programados.
       if (cut || interruption.shouldStop?.()) {
         const reports = reportsOf(group.due.map((pending) => notEmitted('cancelado', pending)));
@@ -286,6 +376,7 @@ export async function runScheduled(command: Command): Promise<void> {
     progress.show('Emitiendo los comprobantes programados en ARCA...');
     await guardEmission<ScheduledRun>({ json, onCut: progress.stop }, emitAll, async ({ results }) => {
       progress.stop();
+      await task?.done(results, withOwnIssuer);
 
       try {
         await deliver(results, next, json);

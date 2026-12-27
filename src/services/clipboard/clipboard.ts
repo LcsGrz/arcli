@@ -1,23 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { win32 } from 'node:path';
+
+import { windowsProgram } from '../../lib/paths/windows-program';
 
 type ClipboardCommand = readonly [command: string, ...args: string[]];
 
 /** Lo que espera cada herramienta, como mucho: si se cuelga, cuenta como que no copio. */
 const CLIPBOARD_TIMEOUT_MS = 2000;
 
-/**
- * `clip.exe` por su ruta en la carpeta de Windows: por el nombre solo, Windows busca primero en la carpeta actual y
- * correria un `clip.exe` que este ahi.
- */
-function windowsClipPath(env: NodeJS.ProcessEnv): string {
-  return win32.join(env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'clip.exe');
-}
-
 /** Herramientas del sistema para copiar, en orden de preferencia. En Linux depende de lo que este instalado. */
 function clipboardCommands(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): readonly ClipboardCommand[] {
   if (platform === 'darwin') return [['pbcopy']];
-  if (platform === 'win32') return [[windowsClipPath(env)]];
+  if (platform === 'win32') return [[windowsProgram(env, 'System32', 'clip.exe')]];
 
   return [['wl-copy'], ['xclip', '-selection', 'clipboard'], ['xsel', '--clipboard', '--input']];
 }

@@ -15,6 +15,9 @@ import {
   serializeScheduled,
   unknownScheduledError,
 } from '../../modules/pending/scheduled.presenter';
+import { runsAlone } from '../../modules/scheduled-task/scheduled-task';
+import { aloneText, lastRunNotices, taskNotices } from '../../modules/scheduled-task/scheduled-task.presenter';
+import { readTaskMemory } from '../../services/files/task-run-files';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { writeCommandOutput } from '../command-output';
 import { continueWithIssuer } from '../config-service';
@@ -22,6 +25,7 @@ import { confirmUnless } from '../confirm-below';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { resolveOutputJson } from '../output-json';
 import { certificateNotices } from '../schedule';
+import { currentScheduledTask, taskFolder } from '../scheduled-task';
 
 import { writePendingNotices } from './pending.command.shared';
 import { type OpenScope, openScopes, readScope, readScopes } from './scheduled.command.shared';
@@ -32,7 +36,10 @@ export async function listScheduled(command: Command): Promise<void> {
   const json = resolveOutputJson(command);
   const all: ScheduledIn[] = [];
   const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
-  const notices = failed.flatMap(runFailureNotices);
+  const status = currentScheduledTask().status();
+  const memory = readTaskMemory(taskFolder());
+  const alone = aloneText(status, memory?.ultimaVez);
+  const notices = [...taskNotices(status), ...lastRunNotices(status, memory), ...failed.flatMap(runFailureNotices)];
 
   for (const { found, scope } of read) {
     if (found.length === 0) {
@@ -45,15 +52,15 @@ export async function listScheduled(command: Command): Promise<void> {
     notices.push(...firstCertificateNotices(found, scope));
 
     if (!json) {
-      writeTerminalOutput(formatScheduledAsText(found, scope));
+      writeTerminalOutput(formatScheduledAsText(found, scope, alone));
     }
   }
 
   if (json) {
-    writeTerminalJson({ programadas: all.map(serializeScheduled), avisos: notices });
+    writeTerminalJson({ programadas: all.map(serializeScheduled), salenSolas: runsAlone(status), avisos: notices });
   } else {
     if (all.length === 0) {
-      writeTerminalOutput(formatNothingScheduledAsText());
+      writeTerminalOutput(formatNothingScheduledAsText(alone));
     }
 
     writePendingNotices(notices);

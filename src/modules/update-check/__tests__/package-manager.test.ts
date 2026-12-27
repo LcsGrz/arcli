@@ -12,6 +12,7 @@ describe('detectPackageManager', () => {
       'C:\\Users\\ana\\AppData\\Local\\pnpm\\global\\5\\.pnpm\\arcli@2.3.0\\node_modules\\arcli\\dist\\cli\\index.js',
       'pnpm',
     ],
+    ['/Users/ana/Library/pnpm/store/v11/links/@/arcli/2.9.0/e630/node_modules/arcli/dist/cli/index.js', 'pnpm'],
     ['/Users/ana/.config/yarn/global/node_modules/arcli/dist/cli/index.js', 'yarn'],
     ['C:\\Users\\ana\\AppData\\Local\\Yarn\\Data\\global\\node_modules\\arcli\\dist\\cli\\index.js', 'yarn'],
     ['/Users/ana/.bun/install/global/node_modules/arcli/dist/cli/index.js', 'bun'],

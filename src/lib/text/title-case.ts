@@ -28,6 +28,9 @@ export function lowerFirst(text: string): string {
   return `${text.charAt(0).toLocaleLowerCase(LOCALE)}${text.slice(1)}`;
 }
 
+/** El texto con su punto final, para seguir con otra oración. */
+export const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 function titleCaseWord(part: string, index: number): string {
   if (ABBREVIATION.test(part)) {
     return part;
