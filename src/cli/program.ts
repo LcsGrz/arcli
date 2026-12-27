@@ -21,6 +21,7 @@ import { registerItemsCommand } from './commands/items.command';
 import { registerLocalDataCommand } from './commands/local-data.command';
 import { registerMcpCommand } from './commands/mcp.command';
 import { registerMonotributoCommand } from './commands/monotributo.command';
+import { registerMonthClosingCommand } from './commands/month-closing.command';
 import { registerPadronCommand } from './commands/padron.command';
 import { registerParametersCommands } from './commands/parameters.command';
 import { registerPdfCommand } from './commands/pdf.command';
@@ -91,6 +92,7 @@ export function createProgram(): Command {
   registerPeriodVouchersCommand(program);
   registerSummaryCommand(program);
   registerVatBookCommand(program);
+  registerMonthClosingCommand(program);
   registerVoucherCheckCommand(program);
   registerStorybookCommand(program);
   registerThemesCommand(program);
