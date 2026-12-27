@@ -1,4 +1,7 @@
+import { joinWithAnd } from '../../lib/text/join-with-and';
+import { resolveIvaRateLabel } from '../../modules/billing/billing.amounts';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
+import { formatAssociatedPeriod } from '../../modules/billing/billing.display';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import {
   formatConceptLabel,
@@ -6,6 +9,7 @@ import {
   formatDecimalLabel,
   formatMoneyLabel,
 } from '../../modules/catalog/labels';
+import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle, type NamedVoucher } from '../../modules/catalog/voucher-names';
 import { formatClientDocument } from '../../modules/clients/client-rules';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
@@ -92,6 +96,23 @@ export const amountText = ({ ImpTotal, MonCotiz, MonId }: UnnumberedVoucherReque
     isForeignCurrency({ currencyCode: MonId }) ? ` (cotización ${formatDecimalLabel(MonCotiz)})` : ''
   }`;
 
+/** Sobre qué va una nota: `Sobre Factura C 00003-00000041`, o `Sobre el período 01/11/2026 al 15/11/2026`. */
+function associatedText({ CbtesAsoc = [], PeriodoAsoc }: UnnumberedVoucherRequest): string | undefined {
+  const [first, ...others] = CbtesAsoc;
+
+  if (first) {
+    const name = getVoucherKindByArcaType(first.Tipo)?.displayName ?? `Comprobante ${first.Tipo}`;
+
+    return `Sobre ${name} ${formatVoucherNumber(first.PtoVta, first.Nro)}${others.length > 0 ? ` y ${others.length} más` : ''}`;
+  }
+
+  return PeriodoAsoc && `Sobre el período ${formatAssociatedPeriod(PeriodoAsoc)}`;
+}
+
+/** `IVA 21% y 10,5%`. La C no lo informa. */
+const ivaText = ({ Iva = [] }: UnnumberedVoucherRequest) =>
+  Iva.length === 0 ? undefined : `IVA ${joinWithAnd(Iva.map(({ Id }) => resolveIvaRateLabel(Id) ?? String(Id)))}`;
+
 /** Lo que hay que mirar antes de emitir, en dos renglones. Si ya hay una igual, la primera cosa es esa. */
 export function emissionSummary(
   solicitud: UnnumberedVoucherRequest,
@@ -107,11 +128,18 @@ export function emissionSummary(
     readonly name: string | undefined;
   },
 ): string[] {
-  const { CbteFch, Concepto, DocNro, DocTipo, FchServDesde, FchServHasta, FchVtoPago, PtoVta } = solicitud;
+  const { CbteFch, Concepto, DocNro, DocTipo, FchServDesde, FchServHasta, FchVtoPago, MonId, PtoVta } = solicitud;
+  const associated = associatedText(solicitud);
   const last = issued.at(-1);
   const document =
     DocNro === 0 ? undefined : formatClientDocument({ numeroDocumento: String(DocNro), tipoDocumento: DocTipo });
-  const receiver = [noticesText(avisos), `Para ${identityText(name, document ?? 'Consumidor final')}`];
+  const receiver = [noticesText(avisos), associated, `Para ${identityText(name, document ?? 'Consumidor final')}`];
+  const pointOfSale = `punto de venta ${PtoVta}`;
+  const iva = ivaText(solicitud);
+  const untaxed = [
+    solicitud.ImpOpEx ? `exento ${formatMoneyLabel(solicitud.ImpOpEx, MonId)}` : undefined,
+    solicitud.ImpTotConc ? `no gravado ${formatMoneyLabel(solicitud.ImpTotConc, MonId)}` : undefined,
+  ];
   const dates = [
     `Fecha ${formatDateLabel(CbteFch)}`,
     FchServDesde && `período ${formatDateLabel(FchServDesde)} al ${formatDateLabel(FchServHasta)}`,
@@ -121,15 +149,18 @@ export function emissionSummary(
   return last
     ? [
         `Ya emitiste ${issued.length === 1 ? 'una igual,' : `${issued.length} iguales, la última`} N° ${formatVoucherNumber(last.puntoVenta, last.numero)}. Aceptá solo si es otra venta.`,
-        joinParts([...receiver, ...dates]),
+        joinParts([...receiver, ...dates, iva, ...untaxed]),
       ]
     : [
         joinParts([
           ...receiver,
-          `punto de venta ${PtoVta}`,
+          iva,
+          // En una nota va al final: el del comprobante asociado, que suele ser el mismo, ya se ve.
+          associated ? undefined : pointOfSale,
+          ...untaxed,
           formatConceptLabel(Concepto),
           items === 0 ? undefined : itemCountText(items),
         ]),
-        joinParts(dates),
+        joinParts([...dates, associated && pointOfSale]),
       ];
 }

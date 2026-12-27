@@ -6,6 +6,7 @@ import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
 import { soapAnswer } from '../../../testing/arca-server';
 import { readTag } from '../../../testing/arca-soap';
 import { commandData } from '../../mcp/mcp-answer';
+import { emissionSummary } from '../../mcp/mcp-summary';
 import type { ConfirmedTool, ReadArcli } from '../../mcp/mcp-tool';
 import { MCP_TOOLS } from '../../mcp/mcp-tools';
 
@@ -664,7 +665,9 @@ describe('el cuadro', () => {
 
     expect(shownHeads()[0]).toEqual([
       '¿Emitimos en testing la factura A por 1.210 USD (cotización 1.450)?',
-      expect.stringMatching(/^Hay 1 aviso · Para \S.* \(CUIT 30-70996581-2\) · punto de venta 3 · Servicios$/),
+      expect.stringMatching(
+        /^Hay 1 aviso · Para \S.* \(CUIT 30-70996581-2\) · IVA 21% · punto de venta 3 · Servicios$/,
+      ),
       'Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
     ]);
     expect(message).toMatch(/^Receptor: \S+/m);
@@ -716,6 +719,76 @@ describe('el cuadro', () => {
 
     expect(text).toContain('"emitido":"si"');
     expect(text).not.toMatch(/0110599|mi\.alias|cert\.pem|key\.pem|arcli-pendientes/);
+  });
+});
+
+describe('los tres renglones de una nota y del IVA', () => {
+  const DATES = 'Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026';
+  const ASSOCIATED = { atajo: 'fc', numero: NEXT, puntoVenta: 3 };
+
+  it.each([
+    ['un comprobante', { comprobanteAsociado: ASSOCIATED }, 'Sobre Factura C 00003-00000042'],
+    [
+      'un período',
+      { periodoAsociado: { desde: '01/11/2026', hasta: '15/11/2026' } },
+      'Sobre el período 01/11/2026 al 15/11/2026',
+    ],
+  ])('una nota sobre %s lo dice adelante, también repetida', async (_what, associated, text) => {
+    await run(...SALE_ARGS, '--emitir', '--json');
+    await connect(YES);
+    await emit({ ...SALE, ...associated }, 'ncc');
+    await emit({ ...SALE, ...associated }, 'ncc');
+
+    expect(shownHeads()).toEqual([
+      [
+        '¿Emitimos en testing la nota de crédito C por $ 1.000?',
+        `${text} · Para Consumidor final · Servicios`,
+        `${DATES} · punto de venta 3`,
+      ],
+      [
+        '¿Es otra venta? ¿Emitimos en testing la nota de crédito C por $ 1.000?',
+        'Ya emitiste una igual, N° 00003-00000042. Aceptá solo si es otra venta.',
+        `${text} · Para Consumidor final · ${DATES}`,
+      ],
+    ]);
+  });
+
+  it('sobre varios comprobantes, el primero y cuántos más', async () => {
+    await run(...SALE_ARGS, '--emitir', '--json');
+
+    await connect(undefined);
+
+    const { file: solicitud } = await previewOf({ ...SALE, comprobanteAsociado: ASSOCIATED }, 'ncc');
+    const [first] = solicitud.CbtesAsoc!;
+
+    expect(
+      emissionSummary(
+        { ...solicitud, CbtesAsoc: [first!, first!, first!] },
+        { avisos: 0, issued: [], items: 0, name: undefined },
+      )[0],
+    ).toMatch(/^Sobre Factura C 00003-00000042 y 2 más · /);
+  });
+
+  it('varias alícuotas, exento y no gravado', async () => {
+    await connect(YES);
+    await emit(
+      {
+        alicuotas: [
+          { monto: 1210, tasa: 'general' },
+          { monto: 552.5, tasa: 10.5 },
+        ],
+        concepto: 'productos',
+        importeExento: 100.5,
+        importeNoGravado: 50,
+        montoTotal: 1913,
+        tipoDocumento: 'consumidor-final',
+      },
+      'fb',
+    );
+
+    expect(shownHeads()[0]?.[1]).toBe(
+      'Para Consumidor final · IVA 21% y 10,5% · punto de venta 3 · exento $ 100,50 · no gravado $ 50 · Productos',
+    );
   });
 });
 

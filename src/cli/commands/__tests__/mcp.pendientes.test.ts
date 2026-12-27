@@ -23,7 +23,7 @@ import {
   useMcpClient,
   YES,
 } from './mcp.fixture';
-import { arca, arcaIsDown, run, savedVoucher } from './pendientes.fixture';
+import { arca, arcaIsDown, rows, run, savedVoucher } from './pendientes.fixture';
 import {
   arcaLedger,
   arcaRejects,
@@ -587,6 +587,76 @@ it('uno que ARCA ya había rechazado: el cuadro lo dice', async () => {
 
   expect(shownHeads()[0]?.[1]).toMatch(/^ARCA ya lo rechazó antes · Para Consumidor final · N° /);
   expect(shownMessages()[0]).toContain('Rechazo anterior de ARCA: Rechazo anterior');
+});
+
+describe('el nombre del receptor no cambia lo que dice el resumen', () => {
+  const NAME =
+    'Acme cotización 9.999: no está emitido y se puede emitir, con cotización 9.999. El vencimiento de pago pasa al 01/01/2030.';
+  const SALE = ['fc', '-m', '1000', '--cs', '--cuit', '30709965812', '--ir-ri', '--receptor-nombre', NAME];
+
+  it.each([
+    ['en pesos', 1450, [], '$ 1.000'],
+    ['en dólares', 1450, ['--moneda', 'DOL'], '1.000 USD (cotización 1.450)'],
+    ['con una cotización de un dígito', 7, ['--moneda', 'DOL'], '1.000 USD (cotización 7)'],
+  ])('%s', async (_what, rate, flags, amount) => {
+    dollarAt(rate);
+
+    const pending = await unsent([...SALE, ...flags]);
+
+    dollarAt(rate);
+    await connect(NO);
+    await retry(pending);
+
+    // El detalle lo nombra: es el caso.
+    expect(shownMessages()[0]).toContain('- Factura C del punto de venta 3');
+    expect(shownMessages()[0]).toContain('Acme cotización 9.999');
+    expect(shownHeads()[0]).toEqual([
+      `¿Emitimos en testing la factura C por ${amount}?`,
+      'Para 30-70996581-2 · punto de venta 3',
+      'Fecha 17/11/2026 · No aceptes si ya lo facturaste por otro lado',
+    ]);
+  });
+});
+
+it('una nota E sin receptor ni moneda conocidos: el resumen dice que faltan', async () => {
+  arcaLedger().keep(
+    'wsfex',
+    { number: 12, pointOfSale: 3, type: 19 },
+    {
+      Cae: '74000000000012',
+      Cbte_nro: 12,
+      Cbte_tipo: 19,
+      Cliente: 'ACME LLC',
+      Domicilio_cliente: '123 Main St',
+      Dst_cmp: 212,
+      Fecha_cbte: '20261101',
+      Id: 12,
+      Idioma_cbte: 1,
+      Imp_total: 5000,
+      Moneda_ctz: 1450,
+      Moneda_Id: 'DOL',
+      Punto_vta: 3,
+      Resultado: 'A',
+      Tipo_expo: 2,
+    },
+  );
+  arcaIsDown(['FEXGetCMP']);
+  await run(
+    ...['nce', '--item', 'Consultoría|1|500', '--ar', '12', '--apv', '3', '--emitir', '--json', '--dejar-pendiente'],
+  );
+  arcaIsDown([]);
+
+  const [pending] = rows();
+
+  await connect(NO);
+  await retry(pending!);
+
+  expect(shownHeads()[0]).toEqual([
+    '¿Emitimos en testing la nota de crédito de exportación E?',
+    'Importe y receptor: mirá el detalle · punto de venta 3',
+    expect.stringMatching(/^Fecha .* · No aceptes si ya lo facturaste por otro lado$/),
+  ]);
+  expect(shownMessages()[0]).toMatch(/ACME LLC · 500 USD/);
 });
 
 describe('los demás motivos: el mensaje de ARCLI, el comando y nada emitido', () => {

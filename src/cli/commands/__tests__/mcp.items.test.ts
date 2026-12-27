@@ -152,7 +152,7 @@ describe.each(ERAS)('guardar (%s)', (era) => {
     expect(shownMessages()).toEqual([
       [
         '¿Guardamos este ítem a $ 4.500,50 por kg?',
-        'Yerba suelta',
+        'Descripción: Yerba suelta',
         'Alias: yerba · Código: YER-1',
         '',
         'Descripción: Yerba suelta',
@@ -229,7 +229,7 @@ describe.each(ERAS)('guardar (%s)', (era) => {
     ]);
     expect(shownMessages()).toEqual([
       [
-        '¿Aumentamos 8,3% el precio de 2 ítems?',
+        '¿Aumentamos 8,3% el precio de 2 ítems, redondeado a $ 100?',
         'Remera lisa (remera): $ 15.000 → $ 16.200',
         'No cambia 1 ítem de otra moneda (1 en USD).',
         '',
@@ -241,6 +241,7 @@ describe.each(ERAS)('guardar (%s)', (era) => {
         '  Ahora: $ 4.900 por kg',
         '',
         '- No cambia 1 ítem de otra moneda (1 en USD).',
+        '- Cada precio va al múltiplo de $ 100 más cercano.',
       ].join('\n'),
     ]);
     expect(await prices()).toEqual({ ...PRICES, 'Remera lisa': 16_200, 'Yerba suelta': 4900 });

@@ -87,7 +87,7 @@ function formatOptionalMoneyRow(label: string, value: number | undefined, curren
 }
 
 /** "01/10/2026 al 31/10/2026"; con una sola punta, "desde ..." o "hasta ..."; sin ninguna, la fila no va. */
-function formatAssociatedPeriod(period: {
+export function formatAssociatedPeriod(period: {
   readonly FchDesde?: string;
   readonly FchHasta?: string;
 }): string | undefined {

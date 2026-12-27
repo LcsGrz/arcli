@@ -77,7 +77,7 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Emitir un comprobante
 
-Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro muestra cada uno. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo, y el cuadro te lo muestra. Después, tu programa de IA te muestra un cuadro con el comprobante entero:
+Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro dice cuántos son. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo. Después, tu programa de IA te muestra un cuadro como este:
 
 ```text
 ¿Emitimos en PRODUCCIÓN la factura C por $ 15.000?
@@ -100,7 +100,7 @@ Vencimiento del pago: 18/11/2026
 
 Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de crédito. Para emitirlo, en Claude Code aceptá (**Accept**); en los demás programas, marcá **Sí, emitir** y aceptá. Si algo está mal, rechazá (**Decline**). En testing funciona igual, y el cuadro lo dice.
 
-Los tres primeros renglones tienen lo que hace falta para decidir. Claude Code muestra solo esos y corta los muy largos; el detalle de abajo lo ves en los programas que muestran el cuadro entero.
+Los tres primeros renglones tienen lo que hace falta para decidir. **En Claude Code ves solo esos**, y los muy largos se cortan. El detalle de abajo, con cada ítem, lo ves en los programas que muestran el cuadro entero.
 
 Antes del cuadro, le pedimos a tu programa de IA que te cuente en el chat qué se va a emitir y qué salió de tu configuración. Eso lo escribe la IA; el cuadro lo arma ARCLI con lo que se le manda a ARCA, y es el único sí que vale.
 
@@ -138,7 +138,7 @@ Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no
 | "Aumentá todos los precios un 8,3% y redondeá a 100"              | Cambia los que están en pesos, todos o ninguno                            |
 | "Usá el punto de venta 5"                                         | Cambia ese dato de tu configuración                                       |
 
-Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuáles quedan afuera; en un cliente, un ítem o la configuración, lo que decía y lo que va a decir; al cambiar precios, el de antes y el nuevo de cada ítem. Arriba va lo principal y, si son varios datos, cuáles. Para guardarlo, en Claude Code aceptá; en los demás, marcá **Sí, lo confirmo** y aceptá.
+Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuántos quedan afuera; en un cliente, un ítem o la configuración, el primer dato que cambia, con el de antes y el nuevo, y cuáles son los otros; al cambiar precios, cuántos ítems, el porcentaje, el redondeo y el primero. Debajo va cada cambio, que en Claude Code no se ve: ahí, pedile antes que te los muestre en el chat. Para guardarlo, en Claude Code aceptá; en los demás, marcá **Sí, lo confirmo** y aceptá.
 
 **Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro o si tu programa no sabe mostrarlo. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. Si el archivo, el cliente o un precio cambió mientras lo mirabas, tampoco se guarda y hay que pedirlo de nuevo. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
 

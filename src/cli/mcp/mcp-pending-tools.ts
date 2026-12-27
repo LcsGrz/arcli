@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { upperFirst } from '../../lib/text/title-case';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../../modules/catalog/currency-codes';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
 import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
@@ -210,11 +211,16 @@ const receiverText = ({ receptor, tipoArca }: PendingJson) =>
 /** Lo que ARCLI no puede saber (`invoicedElsewhereText`), para el resumen. */
 const INVOICED_ELSEWHERE = 'No aceptes si ya lo facturaste por otro lado';
 
-const summaryReceiver = (pending: PendingJson) => {
+/** A quién; y si no se sabe eso o el importe, que se mire en el detalle. */
+function summaryReceiver(pending: PendingJson): string {
   const receiver = receiverText(pending);
+  const unknown = [totalText(pending) ? [] : 'importe', receiver ? [] : 'receptor'].flat();
 
-  return receiver && `Para ${shortText(receiver)}`;
-};
+  return joinParts([
+    unknown.length > 0 ? `${upperFirst(unknown.join(' y '))}: mirá el detalle` : undefined,
+    receiver && `Para ${shortText(receiver)}`,
+  ]);
+}
 
 /** Los dos, dato por dato, para compararlos. */
 function comparedRows(pending: PendingJson): ChangeRow[] {
@@ -239,15 +245,26 @@ function comparedRows(pending: PendingJson): ChangeRow[] {
   ];
 }
 
+/**
+ * La cotización y el vencimiento que se corre: el `--json` los dice solo en el mensaje. Empieza con el nombre del receptor,
+ * que puede decir cualquier cosa: por eso se lee desde el final, que es siempre de ARCLI.
+ */
+function messageData(message: string) {
+  const [, rate, dueDate] =
+    /: no está emitido y se puede emitir(?:, con cotización ([\d.,]*\d))?\.(?: Va con fecha [\d/]+\.)?(?: El vencimiento de pago pasa al ([\d/]+)\.)? Falta `--emitir`\.$/.exec(
+      message,
+    ) ?? [];
+
+  return { dueDate, rate };
+}
+
 /** El cuadro de uno que se puede emitir, con la fecha nueva si la suya venció. */
 function emitReview(asked: Asked, pending: PendingJson, message: string, newDate: string | undefined): Review {
   const { entorno, id } = asked;
   const kind = namedVoucherKind(pending.tipoArca);
   const before = dateText(pending);
   const total = totalText(pending);
-  // El `--json` los dice solo en el mensaje.
-  const rate = /cotización \d[\d.,]*\d/.exec(message)?.[0];
-  const dueDate = /vencimiento de pago pasa al ([\d/]+)/.exec(message)?.[1];
+  const { dueDate, rate } = messageData(message);
 
   return {
     accept: EMIT_LABEL,
@@ -255,7 +272,7 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
     command: retryArgs(asked),
     notes: [message.replace(` ${MISSING_EMIT}`, ''), invoicedElsewhereText()],
     question: emissionQuestion(kind, entorno, {
-      amount: total && rate ? `${total} (${rate})` : total,
+      amount: total && rate && pending.moneda !== ARCA_LOCAL_CURRENCY_CODE ? `${total} (cotización ${rate})` : total,
       isRepeated: false,
     }),
     rows: [

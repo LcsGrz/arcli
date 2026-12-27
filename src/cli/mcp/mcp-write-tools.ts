@@ -276,7 +276,10 @@ const addClient = defineConfirmedTool({
       ...clientCall(['clientes', 'agregar', ...clientFlags(input), '--sin-padron'], entorno),
       question: '¿Agregamos este cliente?',
       rows,
-      summary: addedSummary(clientIdentity(data), rows),
+      summary: addedSummary(
+        `${(data.nombre ?? data.nombreFantasia) ? 'Nombre: ' : data.alias ? 'Alias: ' : ''}${clientIdentity(data)}`,
+        rows,
+      ),
     };
   },
   title: 'Agregar un cliente',

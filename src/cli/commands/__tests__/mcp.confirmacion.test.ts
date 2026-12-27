@@ -212,7 +212,7 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
     expect(shownMessages()).toEqual([
       [
         '¿Agregamos este cliente?',
-        'Acme SA (CUIT 30-70996581-2)',
+        'Nombre: Acme SA (CUIT 30-70996581-2)',
         '5 datos: Documento, Razón social, Alias, Condición de IVA, Teléfono',
         '',
         'Documento: CUIT 30-70996581-2',
