@@ -54,6 +54,8 @@ export async function scheduleVoucher<A = never>(options: {
   readonly asks: boolean;
   /** El comando equivalente del asistente, entre la vista previa y la pregunta. */
   readonly command?: string | undefined;
+  /** Apenas quedó guardado: lo que falle después ya no lo deshace. */
+  readonly onSaved?: () => void;
   readonly pending: NewPending;
   /** La vista previa: en texto se escribe, y en el `--json` va en `vistaPrevia`. */
   readonly preview: {
@@ -106,6 +108,9 @@ export async function scheduleVoucher<A = never>(options: {
   const stored = await pendings.store.create(pending).catch((error: unknown) => {
     throw toLocalDataAppError(error, 'read', { base: 'pendientes', environment });
   });
+
+  options.onSaved?.();
+
   const issuer = {
     alias: runIssuer()?.alias,
     cuit: String(runtime.cuit),

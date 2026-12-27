@@ -1,11 +1,13 @@
-import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
+import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { RELATIVE_DAY_WORDS_TEXT } from '../../lib/dates/date-input-text';
+import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { errorText } from '../../lib/files/file-error';
 import { isNote } from '../../modules/catalog/voucher-kind-map';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import type { NewPending } from '../../modules/pending/pending-store';
 import { systemClock } from '../../services/time/system-clock';
-import { writeTerminalRaw } from '../../ui';
+import { noticePanel, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { readScheduleDay } from '../commands/schedule-flag';
 import { REPEAT_FLAG, SCHEDULE_FLAG } from '../commands/schedule-flag.texts';
@@ -25,8 +27,8 @@ import { dateStep } from './steps/date';
 
 /** Lo que cada familia sabe de programar su comprobante. `P` es su vista previa. */
 export interface ClosingSchedule<P> {
-  /** Tira lo que `--programar` rechaza, con el texto del comando; con `repeats`, también lo de `--repetir`. */
-  readonly assert: (previewed: P, repeats: boolean) => void;
+  /** Tira lo que `--programar` rechaza, sin nombrar flags; con `repeats`, también lo de `--repetir`. */
+  readonly assert: (repeats: boolean) => Promise<void> | void;
   /** El comprobante como sale ese día (`yyyymmdd`): lo que se muestra y lo que se guarda. */
   readonly prepare: (day: string, repeats: boolean) => Promise<{ readonly pending: NewPending; readonly previewed: P }>;
   readonly runtime: CliArcaRuntime;
@@ -36,8 +38,6 @@ interface ScheduleOptions<P> {
   /** El de la emisión, sin `--programar`. Sin él (un archivo editado), no se muestra. */
   readonly equivalentCommand: (() => string) | undefined;
   readonly format: (previewed: P) => string;
-  /** El comprobante de `previewed`, para saber si es una nota: no se repite. */
-  readonly previewed: P;
   readonly schedule: ClosingSchedule<P>;
   readonly voucherKind: Parameters<typeof isNote>[0];
 }
@@ -48,33 +48,41 @@ interface ScheduleState {
   readonly repeats?: boolean;
 }
 
-function admits(run: () => void): boolean {
+/** Lo que rechaza `assert`, o nada. */
+async function rejectionOf(assert: () => Promise<void> | void): Promise<unknown> {
   try {
-    run();
+    await assert();
 
-    return true;
-  } catch {
-    return false;
+    return undefined;
+  } catch (error) {
+    return error;
   }
 }
 
-const dayOf = (value: string): string => readScheduleDay(value, systemClock.now());
+/** Lo que se puede escribir para el día en que sale: ninguno pasado. */
+const DAY_WORDS_TEXT = 'hoy, mañana o +N';
 
-function scheduleSteps(canRepeat: boolean): Array<WizardStep<ScheduleState>> {
+function validateDay(value: string): string | true {
+  const now = systemClock.now();
+
+  try {
+    return (
+      parseDateInputAsArcaDate(value, 'day', now) >= formatDateAsArcaDate(now) ||
+      'Tiene que ser hoy o un día posterior.'
+    );
+  } catch (error) {
+    return errorText(error).replaceAll(RELATIVE_DAY_WORDS_TEXT, DAY_WORDS_TEXT);
+  }
+}
+
+function scheduleSteps(repeatable: boolean): Array<WizardStep<ScheduleState>> {
   return [
     dateStep<ScheduleState>({
       date: fieldLens('day'),
+      inputHelp: DAY_WORDS_TEXT,
       message: `¿Qué día sale?`,
       name: 'dia',
-      validate: () => (value) => {
-        try {
-          dayOf(value);
-
-          return true;
-        } catch (error) {
-          return errorText(error);
-        }
-      },
+      validate: () => validateDay,
     }),
     {
       name: 'repite',
@@ -90,20 +98,25 @@ function scheduleSteps(canRepeat: boolean): Array<WizardStep<ScheduleState>> {
 
         return repeats === BACK ? BACK : { repeats };
       },
-      skip: () => !canRepeat,
+      skip: () => !repeatable,
     },
   ];
 }
 
+/** "No" en "¿Lo programamos?": se vuelve a "¿Emitimos?". */
+const DECLINED = 'no';
+
+type Answer = Back | typeof DECLINED;
+
 /** "Sí, programarlo" o "No", con el cursor en "No". Esc vuelve a la pregunta anterior. */
 function askToSchedule(command: (() => string) | undefined) {
-  return (panel: string, question: string): Promise<Back | boolean> => {
+  return (panel: string, question: string): Promise<Answer | true> => {
     writeTerminalRaw(`\n${panel}\n`);
 
-    return chooseOne<Back | boolean>(
+    return chooseOne<Answer | true>(
       question,
-      [actionChoice('check', SCHEDULE_YES_LABEL, true), actionChoice('cross', 'No', false)],
-      false,
+      [actionChoice('check', SCHEDULE_YES_LABEL, true), actionChoice('cross', 'No', DECLINED)],
+      DECLINED,
       {
         compactTop: true,
         escapeLabel: 'volver',
@@ -116,35 +129,44 @@ function askToSchedule(command: (() => string) | undefined) {
 }
 
 /**
- * Qué día, si se repite, la vista previa de ese día y la confirmación. BACK (Esc en la primera pregunta, o algo que
- * `--programar` no admite) vuelve a "¿Emitimos?" sin tocar la factura. Si no, quedó programado o se dijo que no.
+ * Qué día, si se repite, la vista previa de ese día y la confirmación. BACK (Esc en la primera pregunta, "No", o algo que
+ * `--programar` no admite) vuelve a "¿Emitimos?" sin tocar la factura. Si no, quedó programado.
  */
 export async function scheduleFromAssistant<P>(options: ScheduleOptions<P>): Promise<Back | undefined> {
-  const { equivalentCommand, format, previewed, schedule, voucherKind } = options;
+  const { equivalentCommand, format, schedule, voucherKind } = options;
 
-  try {
-    schedule.assert(previewed, false);
-  } catch (error) {
-    await showAssistantError(error);
+  // En moneda extranjera sin cotización escrita no va una sola vez, pero sí todos los meses.
+  const rejected = await rejectionOf(() => schedule.assert(false));
+  const repeatable = !isNote(voucherKind);
+
+  if (rejected && (!repeatable || (await rejectionOf(() => schedule.assert(true))))) {
+    await showAssistantError(rejected);
 
     return BACK;
   }
 
-  const canRepeat = !isNote(voucherKind) && admits(() => schedule.assert(previewed, true));
-  const state = await runWizard<ScheduleState>(scheduleSteps(canRepeat), {}, undefined, {
+  let isSaved = false;
+  let isDeclined = false;
+  const state = await runWizard<ScheduleState>(scheduleSteps(repeatable), {}, undefined, {
     confirm: async ({ day, repeats = false }) => {
-      const date = dayOf(requireStepValue(day, 'day'));
+      const date = readScheduleDay(requireStepValue(day, 'day'), systemClock.now());
       const command =
         equivalentCommand &&
         (() =>
           `${equivalentCommand()} ${SCHEDULE_FLAG} ${formatArcaDateAsArgentineDate(date)}${repeats ? ` ${REPEAT_FLAG} mensual` : ''}`);
 
       try {
+        // Lo que no va con lo elegido en "¿Se repite?" se dice acá y se vuelve a preguntar.
+        await schedule.assert(repeats);
+
         const prepared = await schedule.prepare(date, repeats);
-        const answer = await scheduleVoucher<Back>({
+        const answer = await scheduleVoucher<Answer>({
           ask: askToSchedule(command),
           asks: true,
           command: command?.(),
+          onSaved: () => {
+            isSaved = true;
+          },
           pending: prepared.pending,
           preview: {
             json: () => ({}),
@@ -155,8 +177,18 @@ export async function scheduleFromAssistant<P>(options: ScheduleOptions<P>): Pro
           runtime: { ...schedule.runtime, outputJson: false },
         });
 
-        return answer;
+        isDeclined = answer === DECLINED;
+
+        return answer === BACK ? BACK : undefined;
       } catch (error) {
+        // Ya guardado, volver a preguntar lo programaría dos veces.
+        if (isSaved) {
+          await showAssistantError(error);
+          writeTerminalOutput(noticePanel('Quedó programado igual: está en "Programados".', 'warning'));
+
+          return undefined;
+        }
+
         if (isPromptCancellation(error)) {
           throw error;
         }
@@ -169,5 +201,5 @@ export async function scheduleFromAssistant<P>(options: ScheduleOptions<P>): Pro
     },
   });
 
-  return state ? undefined : BACK;
+  return state && !isDeclined ? undefined : BACK;
 }

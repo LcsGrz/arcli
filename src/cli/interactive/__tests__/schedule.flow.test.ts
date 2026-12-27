@@ -296,12 +296,122 @@ describe('programar desde el asistente guarda lo mismo que su comando equivalent
   });
 });
 
+/** Factura C en dólares, cobrada en pesos a `rate`, o en dólares (sin cotización escrita). */
+const usdSteps = (rate: string | undefined): Steps => [
+  ...FC_STEPS.slice(0, -1),
+  [/Agregamos/, ['Moneda extranjera']],
+  [/Moneda del comprobante/, '(USD)'],
+  ...(rate === undefined
+    ? [[/Cómo te pagan/, 'En dólares'] as const]
+    : [[/Cómo te pagan/, 'En pesos'] as const, [/Cotización de USD/, rate] as const]),
+  [/Monto total en USD/, '10'],
+];
+
+const shownOn = (spy: { readonly mock: { readonly calls: ReadonlyArray<readonly unknown[]> } }): string =>
+  stripVTControlCharacters(spy.mock.calls.map(([chunk]) => String(chunk)).join('')).replaceAll(/[\s│╏┃]+/g, ' ');
+
+/** "¿Se repite?" con la respuesta que no va: se dice por qué, vuelve a preguntar y de ahí, con Esc, a "¿Emitimos?". */
+const refusedRepetition = (answer: string): Steps => [
+  [/Emitimos/, SCHEDULE_LABEL],
+  [/Qué día sale/, '+5'],
+  [/Se repite/, answer],
+  [/Se repite/, BACK],
+  [/Qué día sale/, BACK],
+  DO_NOT_EMIT,
+];
+
+describe('en moneda extranjera', () => {
+  it('sin la cotización escrita, una sola vez no va: se dice sin flags y no guarda', async () => {
+    const steps: Steps = [...usdSteps(undefined), ...refusedRepetition('Solo una vez')];
+    const errors = vi.spyOn(process.stderr, 'write');
+    const assistant = await runAssistant(invoiceFlow, { steps });
+
+    expect(assistant.error).toBeUndefined();
+    expect(assistant.asked).toHaveLength(steps.length);
+    expect(shownOn(errors)).toContain('hay que escribir la cotización');
+    expect(shownOn(errors)).not.toContain('--cotizacion-moneda');
+    expect(rows()).toEqual([]);
+  });
+
+  it('sin la cotización escrita se repite con la oficial de cada mes, igual que el comando', async () => {
+    const assistant = await runAssistant(invoiceFlow, { steps: [...usdSteps(undefined), ...schedule('+5', true)] });
+    const shown = stripVTControlCharacters(allOutput(assistant).join('')).replaceAll(/[\s│╏┃]+/g, ' ');
+
+    expect(assistant.error).toBeUndefined();
+    expect(shown).toContain('de referencia');
+    expect(shown).toContain('cada mes va la cotización oficial de ARCA');
+
+    const stored = takeRows();
+
+    expect(stored[0]).toMatchObject({ estado: 'programado', moneda: 'DOL' });
+    expect(JSON.stringify(stored)).not.toContain('cotizacionMoneda');
+
+    await runCommand(shownCommand(allOutput(assistant), 'fc'), { steps: [] });
+    expect(comparable(takeRows(), false)).toEqual(comparable(stored, false));
+  });
+
+  it('con la cotización escrita no se puede repetir: se dice sin flags y no guarda', async () => {
+    const steps: Steps = [...usdSteps('1420'), ...refusedRepetition('Todos los meses')];
+    const errors = vi.spyOn(process.stderr, 'write');
+    const assistant = await runAssistant(invoiceFlow, { steps });
+
+    expect(assistant.error).toBeUndefined();
+    expect(assistant.asked).toHaveLength(steps.length);
+    expect(shownOn(errors)).toContain('Con una cotización escrita no se puede repetir');
+    expect(shownOn(errors)).not.toContain('--repetir');
+    expect(rows()).toEqual([]);
+  });
+
+  it('con la cotización escrita guarda lo mismo que el comando', async () => {
+    const assistant = await runAssistant(invoiceFlow, { steps: [...usdSteps('1420'), ...schedule('+5', false)] });
+
+    expect(assistant.error).toBeUndefined();
+
+    const stored = takeRows();
+
+    expect(stored[0]).toMatchObject({ estado: 'programado', moneda: 'DOL' });
+    await runCommand(shownCommand(allOutput(assistant), 'fc'), { steps: [] });
+    expect(takeRows()).toEqual(stored);
+  });
+
+  it.each([
+    ['sin la cotización no guarda', {}, 0],
+    ['con la cotización guarda', { cotizacionMoneda: 1420 }, 1],
+  ])('desde "Cargar un archivo", %s', async (_name, rate, saved) => {
+    const path = join(profile.temporaryDirectory('arcli-archivo-'), 'dolares.json');
+
+    writeFileSync(
+      path,
+      JSON.stringify({
+        concepto: 'servicios',
+        ivaReceptor: 'consumidor-final',
+        codigoMoneda: 'USD',
+        montoTotal: 10,
+        ...rate,
+      }),
+    );
+
+    const steps: Steps = [
+      [/Qué comprobante querés emitir/, 'Facturas'],
+      [/Qué factura/, 'Factura C'],
+      [/archivo/i, path],
+      ...(saved ? schedule('+5', false) : refusedRepetition('Solo una vez')),
+    ];
+    const assistant = await runAssistant(() => runFileLoadFlow(createInteractiveSession({})), { steps });
+    expect(assistant.error).toBeUndefined();
+    expect(rows()).toHaveLength(saved);
+  });
+});
+
 describe('volver y lo que no se puede', () => {
   it('con Esc desde cada paso se llega a "¿Emitimos?" con la factura como estaba', async () => {
     const steps: Steps = [
       ...FC_STEPS,
       [/Emitimos/, SCHEDULE_LABEL],
-      [/Qué día sale/, rejecting('+5', ['09/11/2026', /ya pasó/])],
+      [
+        /Qué día sale/,
+        rejecting('+5', ['09/11/2026', /Tiene que ser hoy o un día posterior/], ['ayer', /hoy o un día posterior/]),
+      ],
       [/Se repite/, 'Solo una vez'],
       [/Lo programamos/, BACK],
       [/Se repite/, BACK],
@@ -316,12 +426,13 @@ describe('volver y lo que no se puede', () => {
     expect(rows()).toEqual([]);
   });
 
-  it('con "No" no se programa ni se emite', async () => {
-    const steps: Steps = [...FC_STEPS, ...schedule('+5', false).slice(0, 3), [/Lo programamos/, 'No']];
+  it('con "No" vuelve a "¿Emitimos?" con la factura como estaba', async () => {
+    const steps: Steps = [...FC_STEPS, ...schedule('+5', false).slice(0, 3), [/Lo programamos/, 'No'], DO_NOT_EMIT];
     const assistant = await runAssistant(invoiceFlow, { steps });
 
     expect(assistant.error).toBeUndefined();
-    expect(stripVTControlCharacters(allOutput(assistant).join(''))).toContain('No se programó nada.');
+    expect(assistant.asked).toHaveLength(steps.length);
+    expect(assistant.requests).toEqual([]);
     expect(rows()).toEqual([]);
   });
 

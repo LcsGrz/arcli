@@ -54,7 +54,7 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { attachExportPdf, exportEmailable } from '../commands/export.command.pdf';
-import { clockOfDay } from '../commands/schedule-flag';
+import { clockOfDay, monthlyRateFor } from '../commands/schedule-flag';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
@@ -666,7 +666,7 @@ export async function emitExportVoucher(
       // Lo que hace `--programar` en `fe`, `nce` y `nde`, con el reloj de ese día.
       schedule: {
         runtime,
-        assert: (_previewed, repeats) => assertSchedulableExport(input, repeats),
+        assert: (repeats) => assertSchedulableExport(input, repeats, false),
         prepare: async (day, repeats) => {
           const clock = clockOfDay(day);
           const previewed = await waitForArca('Consultando WSFEX...', () =>
@@ -676,6 +676,7 @@ export async function emitExportVoucher(
               countsTableDeadlines: false,
               gateway,
               input,
+              monthlyRate: monthlyRateFor(repeats, systemClock.now()),
               savedWarnings: savedWarningsFor(runtime),
               namesOptions: false,
               runtime,

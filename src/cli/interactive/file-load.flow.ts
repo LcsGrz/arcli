@@ -420,7 +420,7 @@ async function reviewAndEmitBatch(
 
     // Un lote no se programa: se dice por qué, con el texto del comando, y se sigue en la vista.
     if (choice === SCHEDULE) {
-      await showAssistantError(batchScheduleError());
+      await showAssistantError(batchScheduleError(false));
       continue;
     }
 

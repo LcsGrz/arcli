@@ -91,8 +91,12 @@ export const monthlyRateFor = (repeats: boolean, now: Date): MonthlyRate | undef
 export const clockOfDay = (day: string): Clock => ({ now: () => arcaDateToInstant(day) });
 
 /** `--programar` con un array, aunque tenga un solo comprobante. */
-export const batchScheduleError = (): InputValidationError =>
-  new InputValidationError(`\`${SCHEDULE_FLAG}\` va con un solo comprobante: con un lote, programalos de a uno.`);
+export const batchScheduleError = (namesOptions = true): InputValidationError =>
+  new InputValidationError(
+    namesOptions
+      ? `\`${SCHEDULE_FLAG}\` va con un solo comprobante: con un lote, programalos de a uno.`
+      : 'Se programa de a un comprobante: cargá un archivo con uno solo, sin lista.',
+  );
 
 /**
  * Si hay que preguntar. `--emitir` (o `"emitir": true` del archivo) es el permiso; el `emitir` de la config no alcanza: es

@@ -40,7 +40,7 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 
 Con más de un CUIT, antes de **Salir** está **Cambiar de CUIT** (ver [Varios CUIT](#varios-cuit)).
 
-Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)). Si quedaron comprobantes sin emitir o sin confirmar, suma **N comprobantes pendientes** (ver [Comprobantes pendientes](#comprobantes-pendientes)). Si hay comprobantes programados, o la tarea que los emite está activa, suma **Programados** (ver [Programar para otro día](#programar-para-otro-día)).
+Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)). Si quedaron comprobantes sin emitir o sin confirmar, suma **N comprobantes pendientes** (ver [Comprobantes pendientes](#comprobantes-pendientes)). Si hay comprobantes programados, o la tarea que los emite está activa, después de las opciones de emitir aparece **Programados** (ver [Programar para otro día](#programar-para-otro-día)).
 
 **Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color, también en las listas de adentro. Configuración lo lleva mientras tenga alguna opción nueva. La marca se va sola dos versiones menores después.
 
@@ -299,15 +299,15 @@ Si dejás lo que arrancó escrito, va como el CLI sin `--cm`: el comando equival
 
 En "¿Emitimos…?", **No, programar para otro día** hace lo mismo que [`--programar`](cli-reference.md#comprobantes-programados), en facturas, recibos, notas, la `E` y "Repetir". No emite nada en ese momento.
 
-1. **¿Qué día sale?** Como las demás fechas: `hoy`, `mañana`, `+5`, `26/12`. No puede ser una que ya pasó.
-2. **¿Se repite?** "Solo una vez" o "Todos los meses" (`--repetir mensual`). En las notas y en moneda extranjera no se pregunta.
-3. La vista previa de ese día, el comando equivalente con `--programar`, el aviso con las próximas fechas si se repite, y **¿Lo programamos…?**, que arranca en "No".
+1. **¿Qué día sale?** Como las demás fechas: `hoy`, `mañana`, `+5`, `26/12`. Tiene que ser hoy o un día posterior.
+2. **¿Se repite?** "Solo una vez" o "Todos los meses" (`--repetir mensual`). En las notas no se pregunta. En moneda extranjera, repetir va con la cotización oficial de ARCA de cada mes (la de la vista previa es de referencia), así que no admite una escrita; una sola vez, en cambio, la necesita.
+3. La vista previa de ese día, el comando equivalente con `--programar`, el aviso con las próximas fechas si se repite, y **¿Lo programamos…?**, que arranca en "No". Con "No" se vuelve a "¿Emitimos…?".
 
 `Esc` vuelve un paso, y desde la fecha, a "¿Emitimos…?" con la factura como estaba. La primera vez, después de guardarlo pregunta si querés que salga solo, como el comando.
 
-Lo que `--programar` no admite (el PDF o el email ya pedidos, la cotización de ARCA, un lote) se dice con el mismo texto del comando y vuelve a "¿Emitimos…?".
+Lo que no se puede programar (una fecha ya elegida, el PDF o el email, la cotización sin escribir, un archivo con varios comprobantes) se dice ahí, con qué cambiar, y vuelve a "¿Emitimos…?".
 
-**Programados**, en el menú principal, tiene los de todos tus CUIT y entornos. Elegís uno para verlo entero y **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`.
+**Programados**, en el menú principal, tiene los de todos tus CUIT y entornos, también después de **Cambiar de CUIT** (si abriste ARCLI con `--emisor`, los del que esté en uso). Elegís uno para verlo entero y **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`.
 
 ## Emitir recibo
 

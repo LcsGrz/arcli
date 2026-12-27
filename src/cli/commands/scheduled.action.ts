@@ -191,6 +191,14 @@ export async function discardScheduled(
   return { ...scheduled, pending: outcome.pending };
 }
 
+/** Lo que se pregunta antes de cancelarlo (también en el asistente). */
+export const cancelQuestion = (scheduled: ScheduledIn): [panel: string, message: string, yes: string, no: string] => [
+  formatCancelQuestionAsText(scheduled),
+  '¿Lo cancelamos?',
+  'Sí, cancelarlo',
+  'No, dejarlo programado',
+];
+
 export async function cancelScheduled(id: string, confirmed: boolean, command: Command): Promise<void> {
   const json = resolveOutputJson(command);
   const { notices, scheduled } = await findScheduled(command, id);
@@ -199,10 +207,7 @@ export async function cancelScheduled(id: string, confirmed: boolean, command: C
     async () => {
       await confirmUnless(
         { canAsk: !json && isInteractiveTerminal(), confirmed },
-        formatCancelQuestionAsText(scheduled),
-        '¿Lo cancelamos?',
-        'Sí, cancelarlo',
-        'No, dejarlo programado',
+        ...cancelQuestion(scheduled),
         cancelConfirmationError,
       );
 

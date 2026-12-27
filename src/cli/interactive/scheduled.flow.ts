@@ -3,7 +3,6 @@ import { Separator } from '@inquirer/core';
 import { BACK } from '../../modules/interactive/wizard';
 import {
   formatCancelledAsText,
-  formatCancelQuestionAsText,
   formatNothingScheduledAsText,
   formatScheduledAsText,
   formatScheduledDetailAsText,
@@ -11,15 +10,15 @@ import {
   scheduledOptionName,
 } from '../../modules/pending/scheduled.presenter';
 import { runsAlone } from '../../modules/scheduled-task/scheduled-task';
-import { aloneText, formatActivateQuestionAsText } from '../../modules/scheduled-task/scheduled-task.presenter';
+import { aloneText } from '../../modules/scheduled-task/scheduled-task.presenter';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { writePendingNotices } from '../commands/pending.command.shared';
-import { discardScheduled, readScheduled } from '../commands/scheduled.action';
+import { cancelQuestion, discardScheduled, readScheduled } from '../commands/scheduled.action';
 import { type OpenScope, openScopes, readScopes } from '../commands/scheduled.command.shared';
-import { activateScheduledTask, deactivateScheduledTask } from '../commands/scheduled-task.action';
+import { activateScheduledTask, activationQuestion, deactivateScheduledTask } from '../commands/scheduled-task.action';
 import { continueWithIssuer, withOwnIssuer } from '../config-service';
 import { confirmBelow } from '../confirm-below';
-import { countAboutToRun, currentScheduledTask } from '../scheduled-task';
+import { currentScheduledTask } from '../scheduled-task';
 import type { GlobalCliOptions } from '../types';
 
 import { actionChoice } from './action-choice';
@@ -81,12 +80,7 @@ async function showScheduled(scheduled: OpenScope & ScheduledIn): Promise<void> 
   }
 
   const cancelled = await discardScheduled(scheduled, () =>
-    confirmBelow(
-      inIssuer(cuit, () => formatCancelQuestionAsText(scheduled)),
-      '¿Lo cancelamos?',
-      'Sí, cancelarlo',
-      'No, dejarlo programado',
-    ),
+    confirmBelow(...inIssuer(cuit, () => cancelQuestion(scheduled))),
   );
 
   if (cancelled) {
@@ -96,20 +90,11 @@ async function showScheduled(scheduled: OpenScope & ScheduledIn): Promise<void> 
   await scheduled.pendings.writeNotices();
 }
 
-/** La misma pregunta que `arcli programadas activar`. */
+/** La misma pregunta que `arcli programadas activar`; con "No" no es un error. */
 async function activate(): Promise<void> {
-  const task = currentScheduledTask();
-  const needsPermission = !task.status().active && task.canActivate();
+  const question = await activationQuestion();
 
-  if (
-    needsPermission &&
-    !(await confirmBelow(
-      formatActivateQuestionAsText(task.status(), await countAboutToRun()),
-      '¿Activamos que salgan solos?',
-      'Sí, que salgan solos',
-      'No',
-    ))
-  ) {
+  if (question && !(await confirmBelow(...question))) {
     return;
   }
 

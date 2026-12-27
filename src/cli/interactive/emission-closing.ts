@@ -520,7 +520,6 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       const answer = await scheduleFromAssistant<P>({
         equivalentCommand: isEquivalentCommandShown(runtime.config) ? closing.equivalentCommand : undefined,
         format: (other) => closing.format(other.preview, { previewShown: false }),
-        previewed,
         schedule: {
           ...scheduling,
           prepare: (day, repeats) => {

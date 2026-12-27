@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openTaskSystem } from '../../../services/process/task-system';
 import { createFakeTaskSystem, type FakeTaskSystem } from '../../../testing/fake-task-system';
+import { stripAnsi, visibleWidth } from '../../../ui';
 import { rows } from '../../commands/__tests__/pendientes.fixture';
 import { FC } from '../../commands/__tests__/pendientes.reintentar.fixture';
 import { addOtherIssuer, OTHER_CUIT, programada } from '../../commands/__tests__/programadas.fixture';
+import { selectIssuer } from '../../config-service';
 
 import { ENTER, ESCAPE, lines, press } from './assistant-screen';
 import {
@@ -45,9 +47,14 @@ const ARCLI = { cliPath: '/opt/arcli/dist/cli/index.js', nodePath: '/opt/node' }
 
 usePendingAssistant();
 
+// eslint-disable-next-line no-control-regex -- las secuencias con las que la terminal mueve el cursor
+const CURSOR_MOVE = /\u001B\[(?:\?25[hl]|\d*[ABGK])/;
+
 let system: FakeTaskSystem;
 
 beforeEach(() => {
+  // Lo que una corrida anterior eligió con "Cambiar de CUIT" no pasa a la que sigue.
+  selectIssuer(undefined);
   system = createFakeTaskSystem();
   Object.values(ARCLI).forEach((path) => system.programs.add(path));
   vi.mocked(openTaskSystem).mockReturnValue(system);
@@ -66,11 +73,42 @@ async function schedule(): Promise<void> {
   await programada(FC, '25/11/2026', '--emisor', OTHER_CUIT, '--repetir', 'mensual');
 }
 
+/** La factura como se ve en "¿Emitimos?": desde su último recuadro hasta las opciones. */
+const invoiceShown = () => seenText().slice(seenText().lastIndexOf('FACTURA C')).replaceAll(/\s+/g, ' ');
+
 describe('"Programados"', () => {
+  it('va después de lo de emitir, marcado como nuevo, y el menú arranca en emitir', async () => {
+    await schedule();
+    await openAssistant({ rows: 60 });
+    await inMenu();
+
+    const shown = lines();
+    const at = (option: RegExp) => shown.findIndex((line) => option.test(line));
+
+    expect(shown[at(/Emitir factura/)]).toMatch(/^❯/);
+    expect(at(/Programados \(nuevo\)/)).toBeGreaterThan(at(/Cargar un archivo/));
+    expect(aboveMenu()).toEqual([]);
+    await leave();
+  });
+
+  it('después de "Cambiar de CUIT" sigue listando los de todos, y el comando para emitirlos no lleva CUIT', async () => {
+    await schedule();
+    await openAssistant({ columns: 80, rows: 60 });
+    await choose(/^Cambiar de CUIT/, /estudio/);
+    await inMenu();
+    await choose(/^Programados/);
+    await asked();
+
+    expect(await offers(/20\/11\/2026/)).toBe(true);
+    expect(await offers(/25\/11\/2026/)).toBe(true);
+    expect(seenText().replaceAll(/\s+/g, ' ')).toContain('arcli programadas correr');
+    await leave();
+  });
+
   it('sin ninguno y sin la tarea, el menú no tiene el botón', async () => {
     await openAssistant();
 
-    expect(aboveMenu()).not.toContain('Programados');
+    expect(await offers(/^Programados/)).toBe(false);
     await leave();
   });
 
@@ -78,7 +116,7 @@ describe('"Programados"', () => {
     await schedule();
     await openAssistant({ columns, rows: 60 });
     capture(`menu-${columns}`);
-    await choose(/^Programados$/);
+    await choose(/^Programados/);
     await asked();
     capture(`lista-${columns}`);
 
@@ -105,7 +143,7 @@ describe('"Programados"', () => {
   it('con "No" y con Esc no cancela', async () => {
     await schedule();
     await openAssistant();
-    await choose(/^Programados$/, /20\/11\/2026/, /Cancelarlo/);
+    await choose(/^Programados/, /20\/11\/2026/, /Cancelarlo/);
     await asked();
     await press(ENTER);
     await asked();
@@ -122,7 +160,7 @@ describe('"Programados"', () => {
   it('activa y desactiva que salgan solos, y con la tarea activa el botón sigue sin ninguno', async () => {
     await schedule();
     await openAssistant({ columns: 80 });
-    await choose(/^Programados$/, /^.*Que salgan solos/);
+    await choose(/^Programados/, /^.*Que salgan solos/);
     await asked();
     capture('activar-80');
     await choose(/Sí, que salgan solos/);
@@ -143,7 +181,7 @@ describe('"Programados"', () => {
 
     await activateScheduledTask(true, true);
     await openAssistant({ columns: 80 });
-    await choose(/^Programados$/);
+    await choose(/^Programados/);
     await asked();
     capture('vacia-80');
 
@@ -164,6 +202,9 @@ describe('programar al final de una factura', () => {
     await press(ENTER);
     await asked();
     capture(`emitimos-${columns}`);
+
+    const before = invoiceShown();
+
     await choose(/programar para otro día/);
     await asked();
     capture(`dia-${columns}`);
@@ -178,6 +219,8 @@ describe('programar al final de una factura', () => {
     await press(ESCAPE, ESCAPE, ESCAPE);
     await asked();
     expect(shownText().replaceAll(/\s+/g, ' ')).toContain('¿Emitimos');
+    // La del día programado se mostró en el medio: la de hoy vuelve igual que estaba.
+    expect(invoiceShown()).toBe(before);
     expect(rows()).toEqual([]);
 
     await choose(/programar para otro día/);
@@ -194,8 +237,41 @@ describe('programar al final de una factura', () => {
     await inMenu();
 
     expect(rows().map(({ estado }) => estado)).toEqual(['programado']);
-    expect(aboveMenu()).toContain('Programados');
+    expect(await offers(/^Programados/)).toBe(true);
     expect(sentByAssistant()).toEqual([]);
+    // Lo que se escribe entero (paneles y avisos), sin los redibujos de las preguntas. El comando para copiar va en una
+    // sola línea a propósito, y las respuestas contestadas las escribe la librería de preguntas: las parte la terminal.
+    const tooWide = vi
+      .mocked(process.stdout.write)
+      .mock.calls.map(([chunk]) => String(chunk))
+      .filter((chunk) => !CURSOR_MOVE.test(chunk))
+      .flatMap((chunk) => stripAnsi(chunk).split('\n'))
+      .filter((line) => visibleWidth(line.trimEnd()) > columns && !line.includes('arcli ') && !line.startsWith('✔ '));
+
+    expect(tooWide).toEqual([]);
+    await leave();
+  });
+
+  it('si falla algo después de guardarlo, dice que quedó programado y no vuelve a preguntar', async () => {
+    await openAssistant({ columns: 80, rows: 60 });
+    await choose(/^Emitir factura$/, /^Factura C$/, /^Consumidor final$/, /^Servicios$/);
+    await asked();
+    await press(...'1000', ENTER);
+    await asked();
+    await press(ENTER);
+    await choose(/programar para otro día/);
+    await asked();
+    await press(...'+5', ENTER);
+    await choose(/^Solo una vez$/, /Sí, programarlo/);
+    await asked();
+    vi.spyOn(system, 'write').mockImplementation(() => {
+      throw new Error('disco lleno');
+    });
+    await choose(/No, lo corro yo/);
+    await inMenu();
+
+    expect(seenText().replaceAll(/\s+/g, ' ')).toContain('Quedó programado igual');
+    expect(rows()).toHaveLength(1);
     await leave();
   });
 });

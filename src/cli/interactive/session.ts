@@ -3,7 +3,7 @@ import { type BatchRows, rowOf } from '../../lib/text/batch-place';
 import type { Clock } from '../../lib/time/clock';
 import type { ReadAssociated } from '../../modules/billing/billing.associated-lookup';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
-import { assertSchedulableBilling, scheduledFromBilling } from '../../modules/billing/billing.pending';
+import { assertSchedulableBilling } from '../../modules/billing/billing.pending';
 import {
   type BillingPreviewItem,
   previewBilling,
@@ -14,8 +14,7 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
-import { billingVoucherKind, withVoucherType } from '../../modules/billing/billing.voucher-kind';
-import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
@@ -32,7 +31,8 @@ import { systemClock } from '../../services/time/system-clock';
 import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
-import { batchScheduleError, clockOfDay } from '../commands/schedule-flag';
+import { scheduledBillingPending } from '../commands/billing.command.schedule';
+import { batchScheduleError, clockOfDay, monthlyRateFor } from '../commands/schedule-flag';
 import { recordEmission } from '../emitted-vouchers';
 import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import { batchIdFor, openLocalPendings, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
@@ -198,12 +198,7 @@ export async function previewAndEmit(
           savedClient,
         }),
       pdf: entry.pdf,
-      // Con el código de ARCA, como lo deja el comando (`ARS` es `PES`): se guarda igual que con el equivalente.
-      planAt: () =>
-        Promise.resolve({
-          ...SINGLE,
-          inputs: [{ ...entry, currencyCode: entry.currencyCode && resolveBillingCurrencyCode(entry.currencyCode) }],
-        }),
+      planAt: () => Promise.resolve({ ...SINGLE, inputs: [asCommandStores(entry)] }),
       preview: async () => {
         // La última defensa antes de emitir: un precio guardado en otra moneda no sale (`hasOtherCurrencyPrice`).
         assertSavedItemCurrencies(entry.items, resolveBillingCurrencyCode(entry.currencyCode));
@@ -223,12 +218,22 @@ export async function previewAndEmit(
   );
 }
 
+/** En pesos, como los deja el comando (`ARS` es `PES`): se guarda igual que con el equivalente. */
+function asCommandStores(entry: BillingCommandInput): BillingCommandInput {
+  const isLocal =
+    entry.currencyCode !== undefined && resolveBillingCurrencyCode(entry.currencyCode) === ARCA_LOCAL_CURRENCY_CODE;
+
+  return isLocal ? { ...entry, currencyCode: ARCA_LOCAL_CURRENCY_CODE } : entry;
+}
+
 /** La vista previa de un solo comprobante del asistente, con el reloj del día en que sale. */
 async function previewSingle(
   session: InteractiveSession,
   plan: PreviewBillingOptions['plan'],
   clock: Clock,
   associated?: ReadAssociated,
+  /** Al programar uno que se repite (`monthlyRateFor`). */
+  monthlyRate?: PreviewBillingOptions['monthlyRate'],
 ): Promise<BillingPreviewItem> {
   const [item] = await waitForArca(
     'Consultando ARCA...',
@@ -237,6 +242,7 @@ async function previewSingle(
         associated,
         clock,
         gateways: assistantPreviewGateways(session),
+        monthlyRate,
         savedWarnings: savedWarningsFor(session.runtime, plan.rows),
         namesOptions: false,
         plan,
@@ -267,29 +273,22 @@ function billingSchedule(
 
   return {
     runtime: session.runtime,
-    assert: ({ input }, repeats) => {
+    // Como el comando: sobre lo escrito, sin lo que la vista previa completa (la cotización de ARCA).
+    assert: async (repeats) => {
       if (isBatch) {
-        throw batchScheduleError();
+        throw batchScheduleError(false);
       }
 
-      assertSchedulableBilling(input, repeats);
+      const { inputs } = await planAt(systemClock);
+
+      assertSchedulableBilling(expected(inputs[0], 'la entrada a programar'), repeats, false);
     },
     prepare: async (day, repeats) => {
       const clock = clockOfDay(day);
-      const previewed = await previewSingle(session, await planAt(clock), clock);
-      const { input, preview } = previewed;
+      const monthlyRate = monthlyRateFor(repeats, systemClock.now());
+      const previewed = await previewSingle(session, await planAt(clock), clock, undefined, monthlyRate);
 
-      return {
-        pending: scheduledFromBilling({
-          config,
-          input,
-          repeats,
-          request: preview.payload,
-          today: day,
-          voucherKind: expected(billingVoucherKind(withVoucherType(input, config)), 'el tipo del comprobante'),
-        }),
-        previewed,
-      };
+      return { pending: scheduledBillingPending(previewed, { config, day, repeats }), previewed };
     },
   };
 }
