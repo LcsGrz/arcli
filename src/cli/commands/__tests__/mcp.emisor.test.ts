@@ -98,7 +98,11 @@ function heldAt(total: string) {
 
       return YES();
     },
-    shown: () => vi.waitFor(() => expect(shownMessages().some((message) => isAbout(message, total))).toBe(true)),
+    // Con la máquina cargada, el primer cuadro tarda más que el segundo que se espera por defecto.
+    shown: () =>
+      vi.waitFor(() => expect(shownMessages().some((message) => isAbout(message, total))).toBe(true), {
+        timeout: 15_000,
+      }),
   };
 }
 

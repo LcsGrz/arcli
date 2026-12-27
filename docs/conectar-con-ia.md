@@ -118,6 +118,10 @@ También puede quedar para otro día, o repetirse todos los meses: "Facturale $ 
 ```text
 ¿Programamos la factura C para todos los meses, desde el 05/01/2027, en PRODUCCIÓN?
 
+Importe total: $ 50.000
+Receptor: Acme SA
+Número de documento: 30-70996581-2
+Sale solo: no, hasta que lo actives
 Ahora: no se emite nada
 Sale el: 05/01/2027
 Se repite: todos los meses, igual salvo las fechas, hasta que lo canceles

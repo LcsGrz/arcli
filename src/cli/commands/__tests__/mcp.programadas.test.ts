@@ -103,6 +103,9 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
         message: [
           '¿Programamos la factura C para el 20/11/2026 en testing?',
           '',
+          'Importe total: $ 1.000',
+          'Receptor: Consumidor final',
+          'Sale solo: no, hasta que lo actives',
           'Ahora: no se emite nada',
           'Sale el: 20/11/2026',
           'Entorno: testing. Es de prueba, sin validez fiscal',
@@ -110,10 +113,8 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
           'Concepto: Servicios',
           'Punto de venta: 3',
           'Fecha del comprobante: 20/11/2026',
-          'Receptor: Consumidor final',
           'Moneda: Pesos argentinos (ARS)',
           'Importe neto: $ 1.000',
-          'Importe total: $ 1.000',
           'Servicio desde: 20/11/2026',
           'Servicio hasta: 20/11/2026',
           'Vencimiento del pago: 20/11/2026',
@@ -139,6 +140,24 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
     await expectSameAsCommand(SALE, '20/11/2026');
   });
 
+  it.each([
+    [
+      'con nombre',
+      { ivaReceptor: 'responsable-inscripto', numeroDocumento: Number(OTHER_CUIT), tipoDocumento: 'cuit' },
+      'Receptor: PRUEBA SA\nNúmero de documento: 30-70996581-2',
+    ],
+    [
+      'sin nombre',
+      { ivaReceptor: 'consumidor-final', numeroDocumento: 12_345_678, tipoDocumento: 'dni' },
+      'Número de documento: 12.345.678',
+    ],
+  ])('lo más importante va arriba, con un receptor %s', async (_name, receiver, shown) => {
+    await connect(YES);
+    await schedule({}, { concepto: 'servicios', montoTotal: 1000, ...receiver });
+
+    expect(shownMessages()[0]).toContain(`\n\nImporte total: $ 1.000\n${shown}\nSale solo: no, hasta que lo actives\n`);
+  });
+
   it('todos los meses: las fechas, el período y el vencimiento de las que siguen', async () => {
     await connect(YES, era);
 
@@ -149,6 +168,7 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
     expect(message).toMatch(/^¿Programamos la factura C para todos los meses, desde el 31\/01\/2027, en testing\?\n/);
     expect(message).toContain(
       [
+        'Sale solo: no, hasta que lo actives',
         'Ahora: no se emite nada',
         'Sale el: 31/01/2027',
         'Se repite: todos los meses, igual salvo las fechas, hasta que lo canceles',
@@ -413,6 +433,7 @@ describe('que salgan solas lo decide la persona', () => {
 
     const { data } = await schedule();
 
+    expect(shownMessages()[0]).toContain('\nSale solo: sí, con la computadora prendida\n');
     expect(shownMessages()[0]).toContain('- Sale solo ese día, desde las 8');
     expect(data).toMatchObject({ programada: 'si', salenSolas: true });
     expect(data).not.toHaveProperty('comando');
@@ -569,12 +590,12 @@ describe.each(ERAS)('cancelar (%s)', (era) => {
         message: [
           '¿Cancelamos la factura C que sale el 31/01/2027 en testing?',
           '',
+          'Importe total: $ 1.000',
+          'Receptor: Acme SA (30-70996581-2)',
           'Entorno: testing. Es de prueba, sin validez fiscal',
           'Comprobante: Factura C',
           'Sale el: 31/01/2027',
           'Punto de venta: 3',
-          'Receptor: Acme SA (30-70996581-2)',
-          'Importe total: $ 1.000',
           '',
           '- Se repite todos los meses: si lo cancelás, no sale ninguno más. Los que ya salieron no cambian.',
           '- No se va a emitir. Si después lo querés, hay que volver a cargarlo.',

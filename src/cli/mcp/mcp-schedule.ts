@@ -75,8 +75,13 @@ export const lookAtSchedule = (asked: Asked, voucher: VoucherInput, read: ReadAr
 export const scheduleText = ({ repetir }: ScheduleInput, { dia }: ScheduleLook): string =>
   repetir === undefined ? `para el ${dia}` : `para todos los meses, desde el ${dia},`;
 
-/** Van antes que los datos del comprobante: que ahora no se emite, y cuándo sale. */
-export const scheduleRows = ({ dia, siguen }: ScheduleLook): ChangeRow[] => [
+/** Lo del comprobante que va arriba de todo: hay programas de IA que muestran solo los primeros renglones. */
+const FIRST_ROWS: readonly string[] = ['Importe total', 'Receptor', 'Número de documento'];
+
+/** Primero cuánto, a quién y si sale solo; después, que ahora no se emite y cuándo sale; al final, el resto. */
+export const scheduleRows = ({ dia, salenSolas, siguen }: ScheduleLook, voucher: readonly ChangeRow[]): ChangeRow[] => [
+  ...FIRST_ROWS.flatMap((first) => voucher.filter(({ dato }) => dato === first)),
+  ...row('Sale solo', salenSolas ? 'sí, con la computadora prendida' : 'no, hasta que lo actives'),
   ...row('Ahora', 'no se emite nada'),
   ...row('Sale el', dia),
   ...(siguen.length === 0
@@ -85,6 +90,7 @@ export const scheduleRows = ({ dia, siguen }: ScheduleLook): ChangeRow[] => [
         ...row('Se repite', 'todos los meses, igual salvo las fechas, hasta que lo canceles'),
         ...siguen.flatMap((dates) => row('Después', dates)),
       ]),
+  ...voucher.filter(({ dato }) => !FIRST_ROWS.includes(dato)),
 ];
 
 export const scheduleNotes = ({ notas, siguen }: ScheduleLook): readonly string[] => [

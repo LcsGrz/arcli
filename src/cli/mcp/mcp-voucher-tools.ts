@@ -505,7 +505,7 @@ const emitVoucher = defineConfirmedTool({
         question: withIssued(
           formatScheduleQuestion(entorno, `${formatVoucherWithArticle(kind)} ${scheduleText(asked, look)}`),
         ),
-        rows: [...scheduleRows(look), ...rows],
+        rows: scheduleRows(look, rows),
         save: {
           args: scheduleArgs(asked, look),
           environment: entorno,

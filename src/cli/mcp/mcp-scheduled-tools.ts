@@ -107,12 +107,12 @@ export const cancelScheduled = defineConfirmedTool({
       notes: cancelNotes(repetir !== null),
       question: formatCancelScheduledQuestion(`${formatVoucherWithArticle(kind)} que sale el ${day}`, entorno),
       rows: [
+        ...row('Importe total', total === null || moneda === null ? undefined : formatMoneyLabel(total, moneda)),
+        ...row('Receptor', receiverText(scheduled)),
         ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
         ...row('Comprobante', kind.displayName),
         ...row('Sale el', day),
         ...row('Punto de venta', String(puntoVenta)),
-        ...row('Receptor', receiverText(scheduled)),
-        ...row('Importe total', total === null || moneda === null ? undefined : formatMoneyLabel(total, moneda)),
       ],
       save: {
         args: ['programadas', 'cancelar', id, '--confirmar', ...on],
