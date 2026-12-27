@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { InputValidationError } from '../../lib/errors/app-error';
 import { expected } from '../../lib/objects/expected';
 import { type BatchRows, rowOf } from '../../lib/text/batch-place';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
@@ -56,10 +57,11 @@ import {
   interruptiblePdfSteps,
   withoutGeneratingPdfs,
 } from './billing.command.pdf';
-import { scheduleBilling } from './billing.command.schedule';
+import { scheduleBilling, showScheduledBilling } from './billing.command.schedule';
 import { assertLeavePendingApplies, readLeavePendingFlag, willAskToEmit } from './leave-pending-flag';
 import { readReviewFlag } from './review-flag';
 import { asksToSchedule, readScheduleFlag } from './schedule-flag';
+import { SCHEDULE_FLAG } from './schedule-flag.texts';
 import { writeVoucherReview } from './voucher-review.output';
 
 /** Exit code cuando ARCA rechaza algun comprobante: la operacion corrio bien, pero no hay CAE. */
@@ -293,6 +295,8 @@ function withMissingIssuerWarning(item: BillingPreviewItem, config: ArcliConfig)
 export interface BillingCommandOptions {
   /** Avisos que arma quien llama, como los flags de la E salteados en `arcli factura a`. */
   readonly extraWarnings?: readonly string[];
+  /** Solo mostrar lo que se programaría (`__mirar-programado`): nunca guarda ni emite, y sin `--programar` es un error. */
+  readonly onlyShowsScheduled?: boolean;
 }
 
 /** @internal Exportado para los tests. */
@@ -325,6 +329,12 @@ export async function executeBillingCommand(
     const reviewing = readReviewFlag(command);
     const leavesPending = readLeavePendingFlag(command);
     const schedule = readScheduleFlag(command, voucherKind !== undefined && isNote(voucherKind));
+    const onlyShows = options.onlyShowsScheduled === true;
+
+    if (onlyShows && !schedule) {
+      throw new InputValidationError(`Falta \`${SCHEDULE_FLAG}\`.`);
+    }
+
     const clock = schedule?.clock ?? systemClock;
     const runtime = dependencies.resolveRuntime(globalOptions);
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o
@@ -344,7 +354,9 @@ export async function executeBillingCommand(
       { collectErrors: reviewing },
     );
     const schedulesAsking =
-      schedule && asksToSchedule({ ...plan, emit: plan.inputs.every(({ emit }) => emit) }, runtime.outputJson);
+      schedule &&
+      !onlyShows &&
+      asksToSchedule({ ...plan, emit: plan.inputs.every(({ emit }) => emit) }, runtime.outputJson);
 
     if (schedule) {
       plan.inputs.forEach((input) => assertSchedulableBilling(input, schedule.repeats));
@@ -414,7 +426,15 @@ export async function executeBillingCommand(
         previewBilling(previewOptions),
       );
 
-      await scheduleBilling(expected(item, 'el comprobante que se programa'), {
+      const scheduled = expected(item, 'el comprobante que se programa');
+
+      if (onlyShows) {
+        showScheduledBilling(scheduled, { runtime, schedule });
+
+        return;
+      }
+
+      await scheduleBilling(scheduled, {
         asks: schedulesAsking,
         raw: useRaw,
         runtime,

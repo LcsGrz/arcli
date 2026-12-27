@@ -21,6 +21,7 @@ import { formatEmissionQuestion } from '../emission-texts';
 
 import { answer, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
 import { sameIssuerNote } from './mcp-issuers';
+import { listScheduledCommand } from './mcp-schedule';
 import {
   type ChangeRow,
   defineConfirmedTool,
@@ -34,12 +35,20 @@ import {
   EMIT_LABEL,
   ENVIRONMENT_TEXT,
   issuedVoucher,
-  issuerFields,
   type PendingJson,
   readPendingList,
   sentRequest,
 } from './mcp-voucher-tools';
-import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields';
+import {
+  clientsChoice,
+  fields,
+  issuerFields,
+  listOf,
+  pendingId,
+  text,
+  texts,
+  withoutPrivateData,
+} from './shown-fields';
 
 /*
  * Los comprobantes pendientes: la lista, y seguir uno. Todo sale de `arcli pendientes` y `arcli pendientes reintentar` con
@@ -95,8 +104,8 @@ type Retried = z.infer<typeof retried>;
 const isOneOf = (reasons: readonly RetryReason[], reason: string | null) =>
   (reasons as ReadonlyArray<string | null>).includes(reason);
 
-/** ARCA lo rechazó o su número es de otro: este no salió. */
-const NOT_ISSUED: readonly RetryReason[] = ['numero-tomado', 'rechazado'];
+/** ARCA lo rechazó, su número es de otro o espera su día: este no salió. */
+const NOT_ISSUED: readonly RetryReason[] = ['numero-tomado', 'programado', 'rechazado'];
 
 /** Esta vez no se mandó. Si nunca se había mandado, no está emitido. */
 const NOT_SENT: readonly RetryReason[] = [
@@ -106,7 +115,6 @@ const NOT_SENT: readonly RetryReason[] = [
   'falta-emitir',
   'fecha',
   'item-guardado',
-  'programado',
 ];
 
 /**
@@ -135,6 +143,10 @@ const later = () =>
 function nextStep(reason: string | null): string {
   if (isOneOf(ASK_AGAIN, reason)) {
     return later();
+  }
+
+  if (isOneOf(['programado'], reason)) {
+    return 'Está bien así: no lo emitas. Se ve en `programadas` y, si la persona no lo quiere, se saca con `cancelar_programada`.';
   }
 
   return isOneOf(['dudoso'], reason)
@@ -196,7 +208,9 @@ function outcome(
     pendiente: id,
     motivo,
     mensaje: `${mensaje} ${next}`,
-    comando: commandText(isOneOf(SEE_LIST, motivo) ? ['pendientes', `--${entorno}`] : command),
+    comando: isOneOf(['programado'], motivo)
+      ? listScheduledCommand(entorno)
+      : commandText(isOneOf(SEE_LIST, motivo) ? ['pendientes', `--${entorno}`] : command),
   };
 }
 
@@ -226,11 +240,11 @@ function retryAnswer(asked: Asked, { stderr, stdout }: ScriptResult, options: Ou
 type Sale = Pick<PendingJson, 'fecha' | 'moneda' | 'receptor' | 'total'>;
 
 const dateText = ({ fecha }: Sale) => fecha && formatArgentineDate(fecha);
-const totalText = ({ moneda, total }: Sale) =>
+export const totalText = ({ moneda, total }: Pick<Sale, 'moneda' | 'total'>): string | undefined =>
   total === null || moneda === null ? undefined : formatMoneyLabel(total, moneda);
 
 /** Una nota E sin enviar toma el receptor de su asociado, y lo dice el mensaje de ARCLI. */
-const receiverText = ({ receptor, tipoArca }: PendingJson) =>
+export const receiverText = ({ receptor, tipoArca }: Pick<PendingJson, 'receptor' | 'tipoArca'>): string | undefined =>
   receptor === null ? (isExportVoucherType(tipoArca) ? undefined : 'Consumidor final') : documentText(receptor);
 
 /** Los dos, dato por dato, para compararlos. */
@@ -329,12 +343,7 @@ export const listPendings = defineTool({
   command: ({ conDatosDeClientes }) => ({ args: ['pendientes'], shown: pendingList(conDatosDeClientes === true) }),
   description:
     'Los comprobantes que no se llegaron a mandar a ARCA (`sin-enviar`), los que se mandaron y no se sabe si salieron (`sin-confirmar`) y los que tiene que mirar la persona (`a-revisar`). Uno se sigue con `reintentar_pendiente` y su `id`. No trae de quién es cada uno, salvo con `conDatosDeClientes`.',
-  input: {
-    conDatosDeClientes: z
-      .boolean()
-      .optional()
-      .describe('true: suma el nombre o el documento de cada cliente. Solo si la persona los pidió.'),
-  },
+  input: clientsChoice,
   name: 'pendientes',
   title: 'Comprobantes pendientes',
 });
@@ -353,14 +362,9 @@ export const retryPending = defineConfirmedTool({
     'Sigue un comprobante pendiente. Primero lo busca en ARCA: si ya estaba emitido, da su CAE y no manda nada. Si no, la persona ve el comprobante en un cuadro y se emite solo si lo confirma. También contesta ahí si va con otra fecha, o si es otra venta: no lo decidas vos. De a uno. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`.',
   input: {
     entorno: environment,
-    id: z
-      .string()
-      .regex(/^[0-9a-f]{8}[0-9a-f-]{0,28}$/i, {
-        error: 'tiene que ser el id de un pendiente, o sus 8 primeros caracteres',
-      })
-      .describe(
-        'El `id` que da `pendientes`, o el `pendiente` que dio `emitir_comprobante`. Alcanza con el principio.',
-      ),
+    id: pendingId.describe(
+      'El `id` que da `pendientes`, o el `pendiente` que dio `emitir_comprobante`. Alcanza con el principio.',
+    ),
   },
   level: 'emite',
   name: 'reintentar_pendiente',

@@ -15,6 +15,9 @@ import type { PendingStore, ScheduledData, ScheduledDates, ScheduledSeries, Stor
  * vez por fila. Así un corte no puede dejar dos, ni ninguna.
  */
 
+/** Cada cuánto se repite, como se escribe: por ahora, lo único que hay. */
+export const MONTHLY = 'mensual';
+
 /** Las fechas con que va esa solicitud. */
 export const datesOf = (request: SaleRequest): ScheduledDates =>
   'CbteTipo' in request

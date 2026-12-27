@@ -1,10 +1,14 @@
-import type { Command } from 'commander';
+import { Argument, type Command } from 'commander';
 
+import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
 import { VOUCHER_KIND_MAP, VOUCHER_SHORTCUTS } from '../../modules/catalog/voucher-kind-map';
 import { configureSpanishHelp, createShortcutHelp } from '../help';
 import { shortcutScope } from '../voucher-scope';
 
 import { hideInapplicableBillingOptions, registerBillingCommandOptions } from './billing.command.options';
+
+/** Lo que muestra `arcli mcp` en el cuadro antes de programar. Interno: no guarda ni emite. */
+export const SHOW_SCHEDULED_COMMAND = '__mirar-programado';
 
 export function registerBillingShortcutCommands(program: Command): void {
   for (const shortcut of VOUCHER_SHORTCUTS) {
@@ -23,4 +27,16 @@ export function registerBillingShortcutCommands(program: Command): void {
 
     command.addHelpText('after', createShortcutHelp(shortcut));
   }
+
+  const showCommand = program
+    .command(SHOW_SCHEDULED_COMMAND, { hidden: true })
+    .addArgument(new Argument('<atajo>').choices(VOUCHER_SHORTCUTS))
+    .description('interno: mostrar lo que quedaría con --programar, sin guardarlo');
+
+  registerBillingCommandOptions(showCommand);
+  showCommand.action(async (shortcut: VoucherShortcut) =>
+    (await import('./billing.command.shared')).executeBillingCommand(showCommand, shortcut, {
+      onlyShowsScheduled: true,
+    }),
+  );
 }

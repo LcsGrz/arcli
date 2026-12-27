@@ -1,6 +1,6 @@
 ---
 name: arcli
-description: Facturar en ARCA (ex AFIP, Argentina) y responder sobre lo facturado con ARCLI. Usala cuando la persona quiera hacer una factura, un recibo o una nota de crédito o débito, ver un comprobante o un CAE, saber cuánto facturó o cuánto le queda del tope del monotributo, bajar e importar sus comprobantes de Mis Comprobantes, o sacar el certificado de ARCA, aunque no nombre ARCLI.
+description: Facturar en ARCA (ex AFIP, Argentina) y responder sobre lo facturado con ARCLI. Usala cuando la persona quiera hacer una factura, un recibo o una nota de crédito o débito, programarla o que se repita todos los meses, ver un comprobante o un CAE, saber cuánto facturó o cuánto le queda del tope del monotributo, bajar e importar sus comprobantes de Mis Comprobantes, o sacar el certificado de ARCA, aunque no nombre ARCLI.
 ---
 
 # ARCLI
@@ -18,6 +18,7 @@ ARCLI factura en ARCA desde la computadora de la persona. Ella pide en sus palab
 - **Nunca emitas sin que la persona haya visto la vista previa de ese comprobante y lo haya confirmado.** Un sí vale para un comprobante. Si cambia cualquier dato, mostrá la vista previa de nuevo.
 - **Decí siempre si es producción o testing.** Lo que factura de verdad es `--produccion`; `--testing` son pruebas sin validez fiscal. En producción, una factura emitida no se borra: se compensa con una nota de crédito.
 - **Una emisión en duda no se repite** (`EMISSION_UNCERTAIN`, o `emitido` con `no-se-sabe`): puede estar emitida. Seguila con `reintentar_pendiente` o, en la terminal, con la receta "La emisión quedó en duda" de llms.txt. Con qué fecha va y si es otra venta lo decide la persona.
+- **Uno programado no está emitido, y está bien** (`programada: "si"`, o `estado: "programado"`): sale el día que toca. No lo emitas ni lo programes de nuevo. Que salgan solos (`arcli programadas activar`) lo decide ella: decile que hace falta, y no lo corras sin que te lo pida.
 - **Nunca pidas la clave fiscal ni la escribas por la persona,** y no automatices la web de ARCA: la guiás y ella hace los clics. Tampoco le pidas contraseñas por el chat, ni abras o muestres archivos `.key`.
 - Si falta un dato de un comprobante, preguntalo: no lo inventes.
 - Si ARCLI o el cuadro de confirmación no lo hizo, no se hizo: no lo consigas por otro camino.
@@ -37,6 +38,9 @@ Para lo facturado y los comprobantes reales, producción: sumá `--produccion --
 | "¿Qué categorías hay?"              | `arcli monotributo`                                         | `categorias_monotributo` |
 | "¿Anda ARCA?"                       | `arcli estado`                                              | `estado_arca`            |
 | "¿Quedó algo pendiente?"            | `arcli pendientes`                                          | `pendientes`             |
+| "Facturale todos los meses, el 5"   | `arcli fc … --programar <fecha> --repetir mensual --emitir` | `emitir_comprobante`     |
+| "¿Qué tengo programado?"            | `arcli programadas`                                         | `programadas`            |
+| "Cancelá la que tenía programada"   | `arcli programadas cancelar <id>`, con `--confirmar`        | `cancelar_programada`    |
 | "¿A cuánto tengo la remera?"        | `arcli items remera`                                        | `items`                  |
 | "Aumentá los precios un 10%"        | `arcli items aumentar 10`, con `--confirmar` si dijo que sí | `cambiar_precios`        |
 

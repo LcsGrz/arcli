@@ -27,4 +27,20 @@ export function fields<const Name extends string>(...names: readonly Name[]) {
   return z.object(Object.fromEntries(names.map((name) => [name, value])) as Record<Name, typeof value>);
 }
 
+/** Con cuál se factura; solo está con más de un CUIT. */
+export const issuerFields = fields('alias', 'cuit', 'razonSocial').optional();
+
 export const listOf = <Item extends z.ZodType>(item: Item) => z.array(item).optional();
+
+/** Lo que recibe una lista que no dice de quién es cada uno. */
+export const clientsChoice = {
+  conDatosDeClientes: z
+    .boolean()
+    .optional()
+    .describe('true: suma el nombre o el documento de cada cliente. Solo si la persona los pidió.'),
+};
+
+/** El id de uno de la cola, o su principio. */
+export const pendingId = z.string().regex(/^[0-9a-f]{8}[0-9a-f-]{0,28}$/i, {
+  error: 'tiene que ser el id que da la lista, o sus 8 primeros caracteres',
+});

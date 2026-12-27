@@ -1428,14 +1428,15 @@ Las que consultan contestan directo:
 | `estado_arca`               | `arcli estado`                 | ninguno                                                                                                                                                                                                           |
 | `items`                     | `arcli items`                  | `texto`, opcional: busca en la descripción, el alias y el código                                                                                                                                                  |
 | `pendientes`                | `arcli pendientes`             | `conDatosDeClientes`                                                                                                                                                                                              |
+| `programadas`               | `arcli programadas`            | `conDatosDeClientes`. Las del CUIT y el entorno del pedido                                                                                                                                                        |
 | `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C, `items` incluida, con ítems escritos o [guardados](items.md#facturar-con-ítems-guardados) |
 
 Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo confirma, en testing y en producción:
 
-| Herramienta            | Comando                                     | Datos                                                                                      |
-| ---------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `emitir_comprobante`   | `arcli <tipo> --emitir`                     | `entorno`, `tipo` y `comprobante`, los de `previsualizar_comprobante`. De a uno: sin lotes |
-| `reintentar_pendiente` | `arcli pendientes reintentar <id> --emitir` | `entorno` e `id`, el de `pendientes` o sus 8 primeros caracteres. De a uno                 |
+| Herramienta            | Comando                                     | Datos                                                                                                                                                                               |
+| ---------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `emitir_comprobante`   | `arcli <tipo> --emitir`                     | `entorno`, `tipo` y `comprobante`, los de `previsualizar_comprobante`. De a uno: sin lotes. Con `programar` y `repetir`, lo deja [programado](#comprobantes-programados) y no emite |
+| `reintentar_pendiente` | `arcli pendientes reintentar <id> --emitir` | `entorno` e `id`, el de `pendientes` o sus 8 primeros caracteres. De a uno                                                                                                          |
 
 La respuesta dice `emitido`:
 
@@ -1455,6 +1456,18 @@ La respuesta dice `emitido`:
 | Los demás                            | El `mensaje` de ARCLI y el `comando`. No pregunta                                                                                                                                      |
 
 Un dudoso con la fecha vencida se termina en la terminal, con el `comando`. No recibe `--fecha` ni `--es-otra-venta`: los contesta la persona en el cuadro. Las respuestas llevan `pendiente` (el id), `mensaje` y, si no se emitió, `motivo` y `comando`. `emitido` es `no` solo si nunca se mandó, si ARCA lo rechazó o si su número lo ocupó otro: uno que se mandó hace poco todavía puede llegar, y es `no-se-sabe`.
+
+**Programar.** `emitir_comprobante` con `programar` (el día, como en [`--programar`](#comprobantes-programados)) corre `arcli <tipo> --programar <fecha> --emitir`: no emite nada. Con `repetir: "mensual"`, además, se repite [todos los meses](#todos-los-meses). El cuadro dice arriba que ahora no se emite, qué día sale y, si se repite, las fechas, el período y el vencimiento de los tres que siguen; y al pie, si sale solo. La casilla es **Sí, programarla** o **Sí, programarla todos los meses**.
+
+La respuesta nunca dice que se emitió: `emitido` es `"no"`, y `programada`:
+
+- **`si`:** quedó, con `id`, `programadaPara`, `repetir`, `proximas`, `total`, `preciosDelDia`, `avisos` y `salenSolas`. Si `salenSolas` es `false`, `comando` es `arcli programadas activar`, para que lo corra la persona. Los programados no son un error ni hay que emitirlos.
+- **`no`:** hubo un error o la persona no lo confirmó, con `motivo` y `comando`. Con una venta igual sin confirmar tampoco se programa: `emitido` es `"no-se-sabe"` por esa, y se sigue con `reintentar_pendiente`.
+- **`no-se-sabe`:** el comando se cortó antes de contestar. No se emitió; se mira en `programadas` antes de pedirlo de nuevo.
+
+`cancelar_programada` (`arcli programadas cancelar <id>`) recibe `entorno` e `id`, muestra cuál es y, con el sí, contesta `cancelada: "si"`. Si se repite, no sale ninguno más. Sin el sí es `cancelada: "no"`, con `motivo` y `comando`.
+
+Ninguna herramienta corre `arcli programadas correr`, `activar` ni `desactivar`.
 
 Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo confirma:
 
@@ -1477,8 +1490,8 @@ Las que guardan le muestran antes a la persona, en un cuadro del programa de IA,
 En todas:
 
 - **`entorno` es obligatorio** (`testing` o `produccion`) y vuelve en cada respuesta, salvo en `importar_comprobantes`, que es siempre producción, y en `cambiar_configuracion`, que vale para los dos.
-- **`emisor`**, opcional y solo si tenés más de un CUIT al abrirse: el alias o el CUIT propio con el que trabaja ese pedido, como [`--emisor`](configuration.md#varios-cuit). No es el del cliente ni cambia cuál está en uso. Sin él va el que estaba en uso al abrirse. Uno que no está configurado es `INPUT_VALIDATION_ERROR`, con los que hay. La herramienta `emisores` (`arcli emisores`) los lista: `alias`, `cuit`, `razonSocial` y `enUso`, el que va sin `emisor`. Con un solo CUIT no están ni el campo ni la herramienta. Usar otro por defecto, agregarlo o eliminarlo se hace en la terminal. Al emitir, y en `pendientes` y `reintentar_pendiente`, la respuesta dice con cuál en `emisor`: un pendiente se sigue con el mismo.
-- **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes` y `pendientes` no dicen de quién es cada uno, salvo con `conDatosDeClientes: true`.
+- **`emisor`**, opcional y solo si tenés más de un CUIT al abrirse: el alias o el CUIT propio con el que trabaja ese pedido, como [`--emisor`](configuration.md#varios-cuit). No es el del cliente ni cambia cuál está en uso. Sin él va el que estaba en uso al abrirse. Uno que no está configurado es `INPUT_VALIDATION_ERROR`, con los que hay. La herramienta `emisores` (`arcli emisores`) los lista: `alias`, `cuit`, `razonSocial` y `enUso`, el que va sin `emisor`. Con un solo CUIT no están ni el campo ni la herramienta. Usar otro por defecto, agregarlo o eliminarlo se hace en la terminal. Al emitir o programar, y en `pendientes`, `programadas` y `reintentar_pendiente`, la respuesta dice con cuál en `emisor`: un pendiente se sigue con el mismo.
+- **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes`, `pendientes` y `programadas` no dicen de quién es cada uno, salvo con `conDatosDeClientes: true`.
 - **Un error** trae `codigo`, `error` y `sugerencia`, como en [`--json`](input-output.md#formato-de-errores), sin rutas de archivos ni números de cuenta.
 - **`comprobante` no acepta** `emitir`, `pdf`, `guardarCliente`, `anulacion` ni los datos de la cuenta bancaria. Por eso no están la FCE ni sus notas; la Factura E tampoco.
 - **`resumen` no acepta `--todo-importado`:** eso lo afirma la persona, en su terminal.

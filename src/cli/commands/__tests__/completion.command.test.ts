@@ -47,6 +47,17 @@ describe('arcli __completar', () => {
     expect(commands).not.toContain('__completar');
   });
 
+  it('never offers the internal commands, at any level', async () => {
+    const groups = createProgram().commands.filter(({ commands }) => commands.length > 0);
+    const offered = await Promise.all(
+      [[], ...groups.map((group) => [group.name()])].map((path) => complete(...path, '')),
+    );
+
+    expect(groups.length).toBeGreaterThan(5);
+    expect(offered.flat().filter((name) => name.startsWith('__'))).toEqual([]);
+    expect(await complete('__')).toEqual([]);
+  });
+
   it('completes the flags and values of a voucher', async () => {
     expect(await complete('fc', '--ir-r')).toEqual(['--ir-ri', '--ir-rm']);
     expect(await complete('fc', '--iva-receptor', 'responsable-m')).toEqual(['responsable-monotributo']);

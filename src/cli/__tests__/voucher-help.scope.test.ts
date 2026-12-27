@@ -2,6 +2,7 @@ import type { Command, Option } from 'commander';
 import { expect, it } from 'vitest';
 
 import { VOUCHER_FAMILIES } from '../../modules/catalog/voucher-kind-map';
+import { SHOW_SCHEDULED_COMMAND } from '../commands/billing-shortcuts.command';
 import { createProgram } from '../program';
 import { familyScope } from '../voucher-scope';
 
@@ -11,9 +12,12 @@ import { familyScope } from '../voucher-scope';
  * `bun run test src/cli/__tests__/voucher-help.scope.test.ts -u`, y revisar el diff.
  */
 
-/** Los comandos que emiten, tal como están registrados: uno de más o de menos cambia el archivo. */
+/** Los comandos que emiten, tal como están registrados: uno de más o de menos cambia el archivo. El interno no emite. */
 function voucherCommands(): Command[] {
-  return createProgram().commands.filter((command) => command.options.some((option) => option.long === '--emitir'));
+  return createProgram().commands.filter(
+    (command) =>
+      command.name() !== SHOW_SCHEDULED_COMMAND && command.options.some((option) => option.long === '--emitir'),
+  );
 }
 
 /** Las líneas de "Reglas" de la ayuda, como salen por stdout; la E no tiene. */

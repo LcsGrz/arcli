@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { arcaDateToIsoDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
-import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { defined } from '../../lib/objects/defined';
@@ -18,7 +17,7 @@ import {
   ivaRateFromId,
 } from '../../modules/catalog/arca-codes';
 import { getVoucherKindByArcaType, isWithheld, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
-import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import { formatVoucherWithArticle, voucherPronoun } from '../../modules/catalog/voucher-names';
 import {
   billingConceptValueSchema,
   billingDocumentTypeSchema,
@@ -30,13 +29,26 @@ import { assertSavedItemCurrencies } from '../../modules/items/saved-items';
 import { shortId } from '../../modules/pending/pending-commands';
 import type { serializePendings } from '../../modules/pending/pendings.presenter';
 import { repeatedSalesQuestion } from '../../modules/pending/repeated-sale.presenter';
+import { scheduledAlikeIn } from '../../modules/pending/scheduled.presenter';
 import type { serializePeriodVouchers } from '../../modules/period-vouchers/period-vouchers.export';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import type { ScriptResult } from '../../services/process/run-node-script';
-import { formatEmissionQuestion } from '../emission-texts';
+import { formatEmissionQuestion, formatScheduleQuestion } from '../emission-texts';
 
-import { answer, CommandFailure, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
+import { answer, CommandFailure, errorAnswer, maybeSent, type McpAnswer, personTerminal, readJson } from './mcp-answer';
 import { sameIssuerNote } from './mcp-issuers';
+import {
+  isSchedule,
+  lookAtSchedule,
+  NOT_SCHEDULED,
+  scheduleAnswer,
+  scheduleArgs,
+  scheduleCommand,
+  scheduleInput,
+  scheduleNotes,
+  scheduleRows,
+  scheduleText,
+} from './mcp-schedule';
 import {
   type ChangeRow,
   defineConfirmedTool,
@@ -48,7 +60,7 @@ import {
   type ReadArcli,
   row,
 } from './mcp-tool';
-import { fields, listOf, text, texts } from './shown-fields';
+import { fields, issuerFields, listOf, text, texts } from './shown-fields';
 import { voucherFlags, type VoucherInput } from './voucher-flags';
 import { itemRows, voucherItem, withShownItems } from './voucher-items';
 
@@ -124,9 +136,6 @@ export const sentRequest = fields(
   PeriodoAsoc: fields('FchDesde', 'FchHasta').optional(),
 });
 
-/** Con cuál se factura; solo está con más de un CUIT. */
-export const issuerFields = fields('alias', 'cuit', 'razonSocial').optional();
-
 const preview = fields('atajo', 'comprobante', 'estado', 'previsualizacion', 'puntoVenta', 'tipoArca').extend({
   avisos: texts,
   emisor: issuerFields,
@@ -158,14 +167,6 @@ export const issuedVoucher = fields(
 });
 
 // --- Lo que pasó ------------------------------------------------------------------------------------------------------
-
-/**
- * Un error que pudo ser después de mandarlo. Los demás son de antes, y el de la llamada que emite sale siempre como
- * `EMISSION_UNCERTAIN`: por eso, si se cortó la conexión con otro código, tampoco se mandó.
- */
-const maybeSent = ({ codigo, error }: { readonly codigo: string; readonly error?: string | null }) =>
-  (['OUTPUT_WRITE_ERROR', 'UNEXPECTED_ERROR'] satisfies ErrorCode[] as string[]).includes(codigo) &&
-  !isUnreachableError(new Error(error ?? ''));
 
 const emissionError = z.object({
   codigo: z.string(),
@@ -402,8 +403,24 @@ function confirmedVoucher(
   });
 }
 
+/**
+ * Lo mismo, para programarlo. Las fechas van como se escribieron: se cuentan desde el día en que sale, que ya está fijo, y
+ * así queda guardado igual que con el comando.
+ */
+const scheduledVoucher = (...[comprobante, solicitud, fromPadron]: Parameters<typeof confirmedVoucher>): VoucherInput =>
+  defined<VoucherInput>({
+    ...confirmedVoucher(comprobante, solicitud, fromPadron),
+    dia: comprobante.dia,
+    fechaComprobante: undefined,
+    servicioDesde: comprobante.servicioDesde,
+    servicioHasta: comprobante.servicioHasta,
+    vencimientoPago: comprobante.vencimientoPago,
+  });
+
 /** Lo que dice la casilla del sí. */
 export const EMIT_LABEL = 'Sí, emitir';
+/** La misma, si ya hay una igual que sale otro día, o si es para programar. */
+const OTHER_SALE_LABEL = 'Sí, es otra venta';
 
 export const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
   produccion: 'PRODUCCIÓN. Es un comprobante de verdad',
@@ -423,18 +440,24 @@ function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
 
 const emitVoucher = defineConfirmedTool({
   description:
-    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo). Antes, la persona ve la vista previa y la confirma en un cuadro. Usalo solo si pidió emitir; si falta un dato, preguntáselo. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
-  input: { entorno: environment, ...input },
+    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo) o, con `programar`, lo deja para que salga otro día. Antes, la persona ve la vista previa y la confirma en un cuadro. Usalo solo si pidió emitir o programar; si falta un dato, preguntáselo. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. Con `programar` no se emite ahora: `emitido` es `no` y `programada: "si"` dice que quedó; está bien así, no lo emitas ni lo pidas de nuevo. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
+  input: { entorno: environment, ...input, ...scheduleInput },
   level: 'emite',
   name: 'emitir_comprobante',
-  review: async ({ comprobante, entorno, tipo }, read) => {
-    const { items, voucher } = await withShownItems(comprobante, read);
-    const { avisos, solicitud } = await read({
-      args: [tipo, '--previsualizar', `--${entorno}`, '--json'],
-      environment: entorno,
-      file: voucher,
-      shown: ownJson<{ readonly avisos: readonly string[]; readonly solicitud: UnnumberedVoucherRequest }>(),
-    });
+  review: async ({ comprobante, ...asked }, read) => {
+    const { entorno, tipo } = asked;
+    const schedules = isSchedule(asked);
+    // Uno programado toma el precio de ese día.
+    const { items, voucher } = await withShownItems(comprobante, read, { fixesPrices: !schedules });
+    const look = schedules ? await lookAtSchedule(asked, voucher, read) : undefined;
+    const { avisos, solicitud } = look
+      ? { avisos: look.avisos, solicitud: look.vistaPrevia.solicitud }
+      : await read({
+          args: [tipo, '--previsualizar', `--${entorno}`, '--json'],
+          environment: entorno,
+          file: voucher,
+          shown: ownJson<{ readonly avisos: readonly string[]; readonly solicitud: UnnumberedVoucherRequest }>(),
+        });
 
     // Con el precio ya escrito, la vista previa no compara la moneda del guardado. `solicitud.MonId` es la que se emite.
     assertSavedItemCurrencies(items, solicitud.MonId);
@@ -448,40 +471,76 @@ const emitVoucher = defineConfirmedTool({
       return {
         nothing: unknownOutcome(
           entorno,
-          'Este no se mandó: hay una venta igual que quedó sin confirmar.',
+          `${look ? 'No se programó' : 'Este no se mandó'}: hay una venta igual que quedó sin confirmar.`,
           unconfirmed.id,
+          look && { programada: 'no' },
         ),
       };
     }
 
     const issued = await findIssued(tipo, solicitud, entorno, read);
     const { fromPadron, receiver } = await findReceiver(comprobante, solicitud, entorno, read);
-    const question = formatEmissionQuestion(formatVoucherWithArticle(kind), entorno);
     const another = repeatedSalesQuestion(1);
+    const scheduledAlike = avisos.map(scheduledAlikeIn).filter((alike) => alike !== undefined);
+    // En la pregunta, y no solo en las filas: programadas las dos, el día que salen nada frena la segunda.
+    const same = [...new Set([...(issued.length > 0 ? ['una venta igual emitida'] : []), ...scheduledAlike])];
+    const withSame = (question: string) =>
+      same.length > 0 ? `Ya hay ${same.join(' y ')}. ${another.message} ${question}` : question;
+    const rows = [
+      ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
+      ...issuedRow(issued),
+      ...row('Comprobante', kind.displayName),
+      ...billingPayloadRows({
+        payload: solicitud,
+        receiver: { ivaConditionFromPadron: false, name: receiver.receptorNombre },
+      }).flatMap(([dato, ahora]) => row(dato, ahora)),
+      ...row('Domicilio', receiver.receptorDomicilio),
+      ...itemRows(items, solicitud.MonId),
+      // Con ítems la descripción no se usa: va el aviso de la vista previa.
+      ...row('Descripción', look?.descripcion ?? (comprobante.items?.length ? undefined : comprobante.descripcion)),
+      ...row(
+        'Condición de venta',
+        comprobante.condicionVenta === null ? 'ninguna' : (look?.condicionVenta ?? comprobante.condicionVenta),
+      ),
+      ...avisos.flatMap((aviso) => row('Aviso', aviso)),
+    ];
+
+    if (look) {
+      return {
+        accept:
+          same.length > 0
+            ? OTHER_SALE_LABEL
+            : `Sí, programar${voucherPronoun(kind)}${asked.repetir === undefined ? '' : ' todos los meses'}`,
+        answerOf: (result) => scheduleAnswer(entorno, look, result),
+        command: [tipo, ...voucherFlags(comprobante, solicitud), ...scheduleCommand(asked, look), `--${entorno}`],
+        notes: scheduleNotes(look),
+        question: withSame(
+          formatScheduleQuestion(entorno, `${formatVoucherWithArticle(kind)} ${scheduleText(asked, look)}`),
+        ),
+        rows: scheduleRows(look, rows),
+        save: {
+          args: scheduleArgs(asked, look),
+          environment: entorno,
+          file: {
+            ...scheduledVoucher(voucher, solicitud, fromPadron),
+            // La de la vista previa es de referencia: cada mes va la oficial, y con una escrita no se puede repetir.
+            ...(asked.repetir === undefined ? {} : { cotizacionMoneda: undefined }),
+          },
+          shown: ownJson<object>(),
+        },
+        undone: { entorno, ...NOT_SCHEDULED },
+      };
+    }
 
     return {
-      accept: issued.length > 0 ? another.yes : EMIT_LABEL,
+      accept: scheduledAlike.length > 0 ? OTHER_SALE_LABEL : issued.length > 0 ? another.yes : EMIT_LABEL,
       answerOf: (result) => emissionAnswer(entorno, result),
       // Sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo con `emitir true` en la config.
       command: [tipo, ...voucherFlags(comprobante, solicitud), `--${entorno}`],
       commandNote:
         'Avisale que muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.',
-      question: issued.length > 0 ? `Ya hay una venta igual emitida. ${another.message} ${question}` : question,
-      rows: [
-        ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
-        ...issuedRow(issued),
-        ...row('Comprobante', kind.displayName),
-        ...billingPayloadRows({
-          payload: solicitud,
-          receiver: { ivaConditionFromPadron: false, name: receiver.receptorNombre },
-        }).flatMap(([dato, ahora]) => row(dato, ahora)),
-        ...row('Domicilio', receiver.receptorDomicilio),
-        ...itemRows(items, solicitud.MonId),
-        // Con ítems la descripción no se usa: va el aviso de la vista previa.
-        ...row('Descripción', comprobante.items?.length ? undefined : comprobante.descripcion),
-        ...row('Condición de venta', comprobante.condicionVenta === null ? 'ninguna' : comprobante.condicionVenta),
-        ...avisos.flatMap((aviso) => row('Aviso', aviso)),
-      ],
+      question: withSame(formatEmissionQuestion(formatVoucherWithArticle(kind), entorno)),
+      rows,
       save: {
         args: [tipo, '--emitir', `--${entorno}`, '--json'],
         environment: entorno,

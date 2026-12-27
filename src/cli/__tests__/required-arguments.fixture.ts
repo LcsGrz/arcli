@@ -7,6 +7,7 @@ const ANY_FILE = fileURLToPath(import.meta.url);
 
 /** Lo obligatorio de cada comando, para que el único problema sea el que mira el test. */
 const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
+  '__mirar-programado': ['fc', '--programar', '1/12/2099'],
   'certificado importar': [ANY_FILE],
   'clientes editar': ['acme'],
   'clientes eliminar': ['acme', '--confirmar'],

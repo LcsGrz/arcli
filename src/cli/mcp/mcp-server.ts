@@ -33,9 +33,10 @@ type RunCommand = (args: readonly string[], signal: AbortSignal) => Promise<Scri
 /** Lo que lee el programa de IA al conectarse. */
 const INSTRUCTIONS = [
   'ARCLI consulta y arma comprobantes de ARCA (ex AFIP) de la persona que usa esta computadora.',
-  'Desde acá se consulta, se arman vistas previas, se emiten comprobantes, se importan los de ARCA y se cambian los clientes, los ítems guardados y la configuración.',
+  'Desde acá se consulta, se arman vistas previas, se emiten o se programan comprobantes, se importan los de ARCA y se cambian los clientes, los ítems guardados y la configuración.',
   'Lo que emite o guarda algo lo confirma la persona en un cuadro de este programa. Si no lo confirma, no se hizo: decilo, y no lo hagas de otra forma.',
   'Un comprobante se emitió solo si `emitido` es `si`. Con `no-se-sabe` puede estar emitido: no lo pidas de nuevo, en unos minutos seguilo con `reintentar_pendiente`, que primero lo busca en ARCA. Los que quedaron sin resolver están en `pendientes`.',
+  'Con `programar`, un comprobante queda para otro día: contesta `emitido: "no"` y `programada: "si"`. No es un error: sale ese día, así que no lo emitas ni lo pidas de nuevo. Decile a la persona que todavía no está emitido y, si `salenSolas` es false, que tiene que activarlo ella. Se ven en `programadas` y se sacan con `cancelar_programada`.',
   'Si falta un dato para un comprobante, preguntalo: no lo inventes.',
   'Lo que la persona vende siempre, con su precio, está en `items`: para facturarlo, nombralo con `item` y su precio sale solo. Si no está, preguntá el precio.',
   'Para lo que factura de verdad, usá el entorno `produccion`; `testing` es para pruebas. Decí siempre de qué entorno es lo que contás.',

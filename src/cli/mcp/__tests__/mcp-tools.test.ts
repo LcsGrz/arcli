@@ -4,9 +4,34 @@ import { describe, expect, it } from 'vitest';
 
 import { storedItem } from '../../../modules/items/__tests__/items.fixtures';
 import { serializeItemList } from '../../../modules/items/items.presenter';
+import type { StoredPending } from '../../../modules/pending/pending-store';
+import { serializeScheduled } from '../../../modules/pending/scheduled.presenter';
 import { commandAnswer } from '../mcp-answer';
 import type { ArcliCall } from '../mcp-tool';
 import { MCP_TOOLS } from '../mcp-tools';
+
+const SCHEDULED = {
+  contexto: {
+    programada: {
+      huella: 'x',
+      para: '2027-01-31',
+      serie: { id: 'serie', mes: 0, primero: { fecha: '2027-01-31' } },
+      venta: 'x',
+    },
+  },
+  creadoEl: '2026-11-18T15:00:00.000Z',
+  enviadoAntes: false,
+  estado: 'programado',
+  id: '1a2b3c4d-0000-4000-8000-000000000001',
+  intento: 0,
+  moneda: 'PES',
+  origen: 'cola',
+  puntoVenta: 3,
+  receptor: '30709965812',
+  servicio: 'wsfe',
+  tipo: 11,
+  totalCentavos: 100_000,
+} as const satisfies StoredPending;
 
 const PREVIEW = { concepto: 'servicios', montoTotal: 1000, tipoDocumento: 'consumidor-final' };
 
@@ -56,6 +81,18 @@ const TOOLS: ReadonlyArray<{
   },
   { args: ['pendientes'], golden: 'pendientes', input: { conDatosDeClientes: true }, name: 'pendientes' },
   {
+    args: ['programadas'],
+    golden: {
+      avisos: [],
+      programadas: [
+        serializeScheduled({ environment: 'testing', issuer: { cuit: '20111111112' }, pending: SCHEDULED }),
+      ],
+      salenSolas: false,
+    },
+    input: { conDatosDeClientes: true },
+    name: 'programadas',
+  },
+  {
     args: ['fc', '--previsualizar'],
     file: PREVIEW,
     golden: 'ncc-previsualizar',
@@ -93,6 +130,7 @@ describe('la lista', () => {
       { level: 'emite', name: 'emitir_comprobante' },
       { level: 'emite', name: 'reintentar_pendiente' },
       ...[
+        'cancelar_programada',
         'importar_comprobantes',
         'agregar_cliente',
         'editar_cliente',

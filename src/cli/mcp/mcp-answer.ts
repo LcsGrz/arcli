@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { issuerFlagReplacer } from '../../lib/shell/issuer-flag';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
@@ -84,6 +85,14 @@ export function errorAnswer(error: unknown, entorno?: ArcliEnvironment, extra: o
     true,
   );
 }
+
+/**
+ * Un error que pudo ser después de mandarlo, o de guardarlo. Los demás son de antes, y el de la llamada que emite sale siempre
+ * como `EMISSION_UNCERTAIN`: por eso, si se cortó la conexión con otro código, tampoco se mandó.
+ */
+export const maybeSent = ({ codigo, error }: { readonly codigo: string; readonly error?: string | null }): boolean =>
+  (['OUTPUT_WRITE_ERROR', 'UNEXPECTED_ERROR'] satisfies ErrorCode[] as string[]).includes(codigo) &&
+  !isUnreachableError(new Error(error ?? ''));
 
 /** El JSON de una salida, o `undefined`. En stderr puede venir un aviso en texto antes del error. */
 export function readJson(output: string): unknown {

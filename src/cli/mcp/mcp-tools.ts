@@ -7,6 +7,7 @@ import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 
 import { ITEM_WRITE_TOOLS, listItems } from './mcp-item-tools';
 import { listPendings, retryPending } from './mcp-pending-tools';
+import { cancelScheduled, listScheduled } from './mcp-scheduled-tools';
 import { defineTool, type McpTool } from './mcp-tool';
 import { shortcutOf, VOUCHER_TOOLS } from './mcp-voucher-tools';
 import { WRITE_TOOLS } from './mcp-write-tools';
@@ -15,7 +16,7 @@ import { fields, listOf, text, texts } from './shown-fields';
 /*
  * Lo que `arcli mcp` le ofrece a un programa de IA: la única lista. Cada herramienta corre un comando que ya existe, con
  * `--json`; sumar una es sumar un elemento. La vista previa y la emisión están en mcp-voucher-tools.ts, los pendientes en
- * mcp-pending-tools.ts, los ítems guardados en mcp-item-tools.ts, y las demás que guardan algo, en mcp-write-tools.ts. Emitir y guardar llevan otro nivel, con la confirmación de la persona (docs/architecture.md,
+ * mcp-pending-tools.ts, los programados en mcp-schedule.ts y mcp-scheduled-tools.ts, los ítems guardados en mcp-item-tools.ts, y las demás que guardan algo, en mcp-write-tools.ts. Emitir y guardar llevan otro nivel, con la confirmación de la persona (docs/architecture.md,
  * "Conexión con IA").
  */
 
@@ -251,8 +252,10 @@ export const MCP_TOOLS: readonly McpTool[] = [
   }),
   listItems,
   listPendings,
+  listScheduled,
   ...VOUCHER_TOOLS,
   retryPending,
+  cancelScheduled,
   ...WRITE_TOOLS,
   ...ITEM_WRITE_TOOLS,
 ];
