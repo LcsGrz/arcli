@@ -377,6 +377,24 @@ describe('tarde', () => {
     expect(emissions()).toEqual([]);
     expect(seen(await run('pendientes', '--testing'))).toMatch(says);
   });
+
+  it('la que no salió se exporta con su estado y su motivo', async () => {
+    await programada(FC);
+    vi.setSystemTime(new Date(Date.UTC(2026, 10, 24, 15)));
+    await correr();
+
+    const file = join(location().dataDirectory, 'pendientes.csv');
+
+    expect((await run('pendientes', '--testing', '--exportar', file)).code).toBe(0);
+
+    const [, row = ''] = readFileSync(file, 'utf8').split('\r\n');
+    const cells = row.split(';');
+
+    expect(cells[0]).toBe('Sin enviar');
+    expect(cells.at(-1)).toMatch(
+      /^Estaba programado para el 20\/11\/2026 y no salió, porque .*más de 3 días.*\. No está emitido\.$/,
+    );
+  });
 });
 
 describe('si ese día no se puede', () => {

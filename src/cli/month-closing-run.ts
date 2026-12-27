@@ -11,6 +11,7 @@ import type { ImportConfirmation } from '../modules/billed-summary/billed-summar
 import { isExportVoucherType, voucherKindOfType } from '../modules/catalog/voucher-types';
 import { resolveCuit } from '../modules/config/arca-profile';
 import { openEmailDraft } from '../modules/email/email-draft';
+import { exportFileName } from '../modules/export-file/export-file';
 import {
   buildClosingCommand,
   closingAttachments,
@@ -37,7 +38,7 @@ import { toPdfFailure } from '../modules/pdf/pdf-failure';
 import { buildPdfFileName } from '../modules/pdf/pdf-file-name';
 import { issuerSetupCommands } from '../modules/pdf/pdf-issuer';
 import type { PeriodVouchers } from '../modules/period-vouchers/period-vouchers';
-import { exportFileName, periodVouchersFile } from '../modules/period-vouchers/period-vouchers.export';
+import { periodVouchersFile, type PeriodVouchersOwner } from '../modules/period-vouchers/period-vouchers.export';
 import { cutsService } from '../modules/period-vouchers/period-vouchers.fetch';
 import type { VatBookPeriod } from '../modules/vat-book/vat-book.period';
 import { VAT_BOOK_FILE_NAMES } from '../modules/vat-book/vat-book.presenter';
@@ -240,21 +241,16 @@ function writeClosingFiles(
   }
 }
 
-function writeList(
-  folder: string,
-  month: PeriodVouchers,
-  owner: Parameters<typeof periodVouchersFile>[2],
-  replace: boolean,
-) {
+function writeList(folder: string, month: PeriodVouchers, owner: PeriodVouchersOwner, replace: boolean) {
   const { records, totales } = month;
-  const name = exportFileName(month.periodo, 'csv');
+  const name = exportFileName('comprobantes', month.periodo, 'csv');
   const list = { archivo: join(folder, name), cantidad: records.length, totales };
 
   return records.length === 0
     ? { ...list, estado: 'sin-comprobantes' as const, restos: [] }
     : {
         ...list,
-        ...writeClosingFiles(folder, [{ data: Buffer.from(periodVouchersFile('csv', month, owner)), name }], replace),
+        ...writeClosingFiles(folder, [{ data: Buffer.from(periodVouchersFile(month, owner).csv()), name }], replace),
       };
 }
 

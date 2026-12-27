@@ -8,6 +8,7 @@ import {
   needsArca,
   type RequestedPending,
 } from '../../modules/pending/pending-discard';
+import { pendingsFile } from '../../modules/pending/pendings.export';
 import {
   discardConfirmationError,
   discardNotices,
@@ -23,8 +24,10 @@ import { withCancellableQueries } from '../../services/arca/query-cancellation';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalJson } from '../../ui';
 import { writeCommandOutput } from '../command-output';
+import { exportWriter, formatExportedList, leftoverNotices } from '../export-file';
+import type { ExportOptions } from '../export-options';
 import { isInteractiveTerminal } from '../interactive-terminal';
-import { openLocalVoucherRecords } from '../local-records';
+import { openLocalVoucherRecords, writeLocalDataNoticesAfterJson } from '../local-records';
 import { queryWithSpinner } from '../spinner';
 
 import {
@@ -33,6 +36,7 @@ import {
   createPendingsContext,
   NOT_NEEDED,
   otherEnvironmentNotices,
+  PENDINGS_NOUN,
   QUERYING_NUMBER,
   readPendings,
   resolvePendingsRuntime,
@@ -46,21 +50,25 @@ import {
  * pending-retry.action.ts.
  */
 
-export async function listPendings(command: Command): Promise<void> {
+export async function listPendings(options: ExportOptions, command: Command): Promise<void> {
+  const exporting = exportWriter(options);
   const context = createPendingsContext(command);
   const { environment, json, pendings } = context;
   const found = await readPendings(context, (store) => store.list());
   const notices = await otherEnvironmentNotices(context);
+  const file = exporting(pendingsFile(found, environment, notices));
 
   writeCommandOutput(json, {
     json: () => serializePendings(found, environment, notices),
-    text: () => formatPendingsAsText(found, environment),
+    text: () =>
+      file ? formatExportedList(file.path, found.length, PENDINGS_NOUN) : formatPendingsAsText(found, environment),
   });
 
   if (!json) {
     writePendingNotices(notices);
   }
 
+  await writeLocalDataNoticesAfterJson(leftoverNotices(file?.leftovers));
   await pendings.writeNotices();
 }
 

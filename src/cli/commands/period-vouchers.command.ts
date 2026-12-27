@@ -1,8 +1,9 @@
 import type { Command } from 'commander';
 
+import { registerExportOptions } from '../export-options';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createPeriodVouchersHelp } from '../help';
-import { integerOption, pathOption } from '../option-parsers';
+import { integerOption } from '../option-parsers';
 
 import { registerImportVouchersCommand } from './import-vouchers.command';
 import type { PeriodVouchersOptions } from './period-vouchers.action';
@@ -27,10 +28,9 @@ export function registerPeriodVouchersCommand(program: Command): void {
     .option('--punto-venta <numero>', allPointsOfSale, integerOption('--punto-venta'))
     .option('--cliente <cliente>', 'solo los de un cliente guardado (alias o documento) o de un CUIT, CUIL o DNI')
     .option('--recibidos', 'los que te hicieron otros, importados de ARCA, en lugar de los emitidos')
-    .option('--exportar <archivo>', 'escribirlos en un archivo .csv (para Excel) o .json', pathOption)
-    .option('--reemplazar', 'pisar el archivo de --exportar si ya existe')
     .addHelpText('after', createPeriodVouchersHelp());
 
+  registerExportOptions(command);
   registerQueryOptions(command);
   configureSpanishHelp(command);
   registerImportVouchersCommand(command);

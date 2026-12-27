@@ -133,35 +133,58 @@ export function repetitionText(pending: StoredPending): string | undefined {
 export const rejectionText = ({ error }: Pick<StoredPending, 'error'>) =>
   error ? ` (${error.texto.replace(/\.$/, '')})` : '';
 
-/** Qué pasó con uno de la lista y qué quiere decir. */
-export function statusText(pending: StoredPending): string {
+const NOT_SENT = 'Sin enviar';
+const TO_REVIEW = 'Para revisar';
+
+/** Qué pasó con uno de la lista (`Sin enviar`) y por qué, que sigue la frase: empieza en minúscula. */
+export function statusOf(pending: StoredPending): { readonly estado: string; readonly motivo: string } {
   const { contexto, enviadoEl, error, estado, hallazgo, motivo } = pending;
   const repetition = repetitionText(pending);
 
   if (repetition) {
-    return `Para revisar: ${lowerFirst(repetition)}. No lo repitas sin compararlo.`;
+    return { estado: TO_REVIEW, motivo: `${lowerFirst(repetition)}. No lo repitas sin compararlo.` };
   }
 
   // Sin error ni número perdido, se cortó entre que le tocó y el envío.
   if (estado === 'sin-enviar' && contexto?.programada && (error || !hallazgo)) {
-    return `Sin enviar: estaba programado para el ${formatArgentineDate(contexto.programada.para)} y no salió, porque ${lowerFirst((error?.texto ?? CUT_BEFORE_SENDING).replace(/\.$/, ''))}. No está emitido.`;
+    return {
+      estado: NOT_SENT,
+      motivo: `estaba programado para el ${formatArgentineDate(contexto.programada.para)} y no salió, porque ${lowerFirst((error?.texto ?? CUT_BEFORE_SENDING).replace(/\.$/, ''))}. No está emitido.`,
+    };
   }
 
   if (estado === 'sin-enviar') {
-    return enviadoEl === undefined
-      ? 'Sin enviar: ARCA no contestó y no se llegó a mandar, así que no está emitido.'
-      : 'Sin enviar: su número lo ocupó otro comprobante en ARCA, así que este no está emitido.';
+    return {
+      estado: NOT_SENT,
+      motivo:
+        enviadoEl === undefined
+          ? 'ARCA no contestó y no se llegó a mandar, así que no está emitido.'
+          : 'su número lo ocupó otro comprobante en ARCA, así que este no está emitido.',
+    };
   }
 
   if (estado === 'a-revisar' && motivo === 'dudoso') {
-    return `Para revisar: ${MAY_BE_THIS}${hallazgo ? ` (${findingText(hallazgo)})` : ''}. No lo repitas sin compararlo.`;
+    return {
+      estado: TO_REVIEW,
+      motivo: `${MAY_BE_THIS}${hallazgo ? ` (${findingText(hallazgo)})` : ''}. No lo repitas sin compararlo.`,
+    };
   }
 
   if (estado === 'a-revisar') {
-    return `Para revisar: al volver a enviarlo, ARCA lo rechazó${rejectionText({ error })}.`;
+    return { estado: TO_REVIEW, motivo: `al volver a enviarlo, ARCA lo rechazó${rejectionText({ error })}.` };
   }
 
-  return 'Sin confirmar: se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.';
+  return {
+    estado: 'Sin confirmar',
+    motivo: 'se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.',
+  };
+}
+
+/** Lo mismo, en una frase. */
+export function statusText(pending: StoredPending): string {
+  const { estado, motivo } = statusOf(pending);
+
+  return `${estado}: ${motivo}`;
 }
 
 /** Quién muestra el texto: adentro del asistente se dice qué opción elegir, y no un comando. */

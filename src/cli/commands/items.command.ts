@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import type { PriceDirection } from '../../modules/items/item-prices';
+import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-options';
 import { registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { createItemPricesHelp, createItemsAddHelp, createItemsEditHelp, createItemsHelp } from '../items-help';
@@ -29,17 +30,22 @@ const registerItemOptions = (command: Command): Command =>
 
 export function registerItemsCommand(program: Command): void {
   const itemsCommand = registerJsonOption(
-    program
-      .command('items')
-      .argument('[texto]', 'buscar por descripción, alias o código')
-      .description('lo que vendés siempre, con su precio: listar, ver, agregar, editar, eliminar y cambiar precios'),
+    registerExportOptions(
+      program
+        .command('items')
+        .argument('[texto]', 'buscar por descripción, alias o código')
+        .description(
+          'lo que vendés siempre, con su precio: listar, ver, agregar, editar, eliminar, exportar y cambiar precios',
+        ),
+    ),
   )
     .addHelpText('after', createItemsHelp())
-    .action(async (text: string | undefined, _options: unknown, command: Command) =>
-      (await import('./items.action')).listItems(text, command),
+    .action(async (text: string | undefined, options: ExportOptions, command: Command) =>
+      (await import('./items.action')).listItems(text, options, command),
     );
 
   configureSpanishHelp(itemsCommand);
+  rejectExportInSubcommands(itemsCommand);
 
   const viewCommand = registerJsonOption(
     itemsCommand.command('ver').argument('<item>', ITEM_ARGUMENT).description('la ficha de un ítem'),
