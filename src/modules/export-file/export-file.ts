@@ -47,6 +47,12 @@ export function csvText(text = ''): string {
   return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 }
 
+/** El número de un documento; sin identificar (0) no tiene. */
+export const documentNumber = (text: string | undefined): number | undefined => Number(text ?? 0) || undefined;
+
+/** Un documento, igual en todos los CSV: sin guiones ni puntos. Un ID impositivo del exterior va como está. */
+export const csvDocument = (document: number | string | undefined): string => csvText(String(document ?? ''));
+
 export type CsvColumn<R> = readonly [title: string, cell: (record: R) => string];
 
 /** Una fila por registro, con el título de cada columna arriba. */

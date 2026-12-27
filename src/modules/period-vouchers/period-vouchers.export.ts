@@ -1,7 +1,15 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { arcaVoucherName, isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { csvAmount, type CsvColumn, csvText, type ExportContent, toCsv } from '../export-file/export-file';
+import {
+  csvAmount,
+  type CsvColumn,
+  csvDocument,
+  csvText,
+  documentNumber,
+  type ExportContent,
+  toCsv,
+} from '../export-file/export-file';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
@@ -24,12 +32,14 @@ function letterOf(tipo: number): string | undefined {
  * El documento del receptor. La E no lleva uno de la tabla de ARCA: va el ID impositivo o, sin ese, la CUIT del país,
  * como texto porque puede tener letras. Un consumidor final sin identificar (documento 99, número 0) no tiene.
  */
-function documentOf(record: StoredVoucherRecord): number | string | undefined {
+export function documentOf(
+  record: Pick<StoredVoucherRecord, 'receptorCuitPais' | 'receptorIdImpositivo' | 'receptorNumeroDocumento' | 'tipo'>,
+): number | string | undefined {
   if (isExportVoucherType(record.tipo)) {
     return record.receptorIdImpositivo ?? record.receptorCuitPais;
   }
 
-  return Number(record.receptorNumeroDocumento ?? 0) || undefined;
+  return documentNumber(record.receptorNumeroDocumento);
 }
 
 // --- JSON -------------------------------------------------------------------------------------------------------------
@@ -160,7 +170,7 @@ export const voucherColumns = <R extends ExportedVoucher>(
   ['Letra', ({ tipo }) => letterOf(tipo) ?? ''],
   ['Punto de venta', ({ puntoVenta }) => String(puntoVenta)],
   ['Número', ({ numero }) => String(numero)],
-  ['Documento', (record) => csvText(String(counterpartOf(record).documento ?? ''))],
+  ['Documento', (record) => csvDocument(counterpartOf(record).documento)],
   [role, (record) => csvText(counterpartOf(record).nombre ?? '')],
   ['Moneda', ({ moneda }) => moneda ?? ''],
   ['Cotización', ({ cotizacion }) => csvRate(cotizacion)],

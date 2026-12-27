@@ -1,28 +1,51 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { upperFirst } from '../../lib/text/title-case';
 import type { ArcliEnvironment } from '../config/config.schemas';
-import { csvAmount, type CsvColumn, csvText, type ExportContent, toCsv } from '../export-file/export-file';
+import type { ExportJsonInput } from '../export/export.json-input';
+import { csvAmount, type CsvColumn, csvDocument, csvText, type ExportContent, toCsv } from '../export-file/export-file';
+import { documentOf } from '../period-vouchers/period-vouchers.export';
 
 import type { StoredPending } from './pending-store';
-import { receiverLabel, serializePendings, shortLabel, statusText } from './pendings.presenter';
+import { serializePendings, shortLabel, statusOf } from './pendings.presenter';
 
 /* El archivo de `arcli pendientes --exportar`. */
 
-/** `Sin enviar: ARCA no contestó…`, en dos columnas: el estado y por qué. */
-function statusParts(pending: StoredPending): { readonly reason: string; readonly state: string } {
-  const [state = '', ...reason] = statusText(pending).split(': ');
+/** El documento del receptor, como en `arcli comprobantes`: de lo que se mandó o, sin enviar, de lo que se cargó. */
+function receiverDocument({
+  entrada,
+  receptor,
+  servicio,
+  solicitud,
+  tipo,
+}: StoredPending): number | string | undefined {
+  if (servicio === 'wsfe') {
+    return documentOf({ receptorNumeroDocumento: receptor, tipo });
+  }
 
-  return { reason: upperFirst(reason.join(': ')), state };
+  const sent = solicitud && !('CbteTipo' in solicitud) ? solicitud : undefined;
+  const { cuitPais, idImpositivo } = (entrada ?? {}) as ExportJsonInput;
+  const countryCuit = sent?.Cuit_pais_cliente ?? cuitPais;
+
+  return documentOf({
+    receptorCuitPais: countryCuit === undefined ? undefined : String(countryCuit),
+    receptorIdImpositivo: (sent?.Id_impositivo ?? idImpositivo) || undefined,
+    tipo,
+  });
 }
 
+/** El nombre: en A, B y C, el que se cargó, porque a ARCA solo va el documento; en la E, el que se manda. */
+const receiverName = ({ contexto, receptor, servicio }: StoredPending) =>
+  contexto?.receptorNombre ?? (servicio === 'wsfex' ? receptor : undefined);
+
 const COLUMNS: ReadonlyArray<CsvColumn<StoredPending>> = [
-  ['Estado', (pending) => statusParts(pending).state],
+  ['Estado', (pending) => statusOf(pending).estado],
   ['Comprobante', shortLabel],
-  ['Receptor', (pending) => csvText(receiverLabel(pending))],
+  ['Documento', (pending) => csvDocument(receiverDocument(pending))],
+  ['Receptor', (pending) => csvText(receiverName(pending))],
   ['Moneda', ({ moneda }) => moneda ?? ''],
   ['Total', ({ totalCentavos }) => csvAmount(totalCentavos)],
   ['Fecha', ({ fecha }) => (fecha === undefined ? '' : formatArgentineDate(fecha))],
-  ['Por qué no salió', (pending) => csvText(statusParts(pending).reason)],
+  ['Por qué no salió', (pending) => csvText(upperFirst(statusOf(pending).motivo))],
 ];
 
 export const pendingsFile = (

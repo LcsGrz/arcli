@@ -9,6 +9,7 @@ import {
   location,
   MINUTE,
   neverSent,
+  queue,
   run,
   seen,
   sent,
@@ -73,6 +74,10 @@ async function seedPendings(): Promise<void> {
   await sent(invoice(41), { agoMs: EXPIRED + 2 * MINUTE });
   await sent(exportInvoice(7), { agoMs: EXPIRED + MINUTE });
   await neverSent();
+  await sent(invoice(42, { DocNro: 30712222227, DocTipo: 80 }), {
+    agoMs: EXPIRED + 3 * MINUTE,
+    contexto: { receptorNombre: 'ÑANDÚ S.A.' },
+  });
 }
 
 async function seedSummary(): Promise<void> {
@@ -92,14 +97,14 @@ const LISTS = [
 ] as const;
 
 describe('el CSV', () => {
-  it('clientes: acentos, CUIT con guiones y lo que parece fórmula con un apóstrofo', async () => {
+  it('clientes: acentos, documentos sin guiones ni puntos y lo que parece fórmula con un apóstrofo', async () => {
     await seedClients();
 
     expect(rowsOf(await exported('clientes.csv', 'clientes'))).toMatchInlineSnapshot(`
       [
         "Razón social;Nombre de fantasía;Alias;Tipo de documento;Documento;Condición de IVA;Domicilio;Emails;Teléfono;Contacto;Notas;País;CUIT del país;ID impositivo;Valores habituales;Último uso",
-        ""'=ÑANDÚ; S.A.";;nandu;CUIT;30-71222222-7;Responsable inscripto;Av. Güemes 742;a@example.com;'+54 11 5555;;;;;;;",
-        "José Pérez;;;DNI;12.345.678;;;;;;;;;;;",
+        ""'=ÑANDÚ; S.A.";;nandu;CUIT;30712222227;Responsable inscripto;Av. Güemes 742;a@example.com;'+54 11 5555;;;;;;;",
+        "José Pérez;;;DNI;12345678;;;;;;;;;;;",
       ]
     `);
   });
@@ -125,17 +130,40 @@ describe('el CSV', () => {
     `);
   });
 
-  it('pendientes: estado, comprobante, receptor, total, fecha y por qué no salió', async () => {
+  it('pendientes: estado, comprobante, documento, receptor, total, fecha y por qué no salió', async () => {
     await seedPendings();
 
     expect(rowsOf(await exported('pendientes.csv', 'pendientes'))).toMatchInlineSnapshot(`
       [
-        "Estado;Comprobante;Receptor;Moneda;Total;Fecha;Por qué no salió",
-        "Sin confirmar;Factura C 00002-00000041;DNI 12.345.678;PES;1234,35;18/11/2026;Se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.",
-        "Sin confirmar;Factura de exportación E 00003-00000007;Acme Inc.;DOL;100,50;18/11/2026;Se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.",
-        "Sin enviar;Factura C del punto de venta 3 (id);Consumidor final;PES;1000,00;18/11/2026;ARCA no contestó y no se llegó a mandar, así que no está emitido.",
+        "Estado;Comprobante;Documento;Receptor;Moneda;Total;Fecha;Por qué no salió",
+        "Sin confirmar;Factura C 00002-00000042;30712222227;ÑANDÚ S.A.;PES;1234,35;18/11/2026;Se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.",
+        "Sin confirmar;Factura C 00002-00000041;12345678;;PES;1234,35;18/11/2026;Se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.",
+        "Sin confirmar;Factura de exportación E 00003-00000007;US-000-TEST;Acme Inc.;DOL;100,50;18/11/2026;Se envió a ARCA y no hubo una respuesta clara. Puede estar emitido: no lo repitas sin revisarlo.",
+        "Sin enviar;Factura C del punto de venta 3 (id);;;PES;1000,00;18/11/2026;ARCA no contestó y no se llegó a mandar, así que no está emitido.",
       ]
     `);
+  });
+
+  it('pendientes: una E sin enviar lleva el ID impositivo que se cargó o, sin ese, la CUIT del país', async () => {
+    const unsent = (entrada: { readonly cuitPais: number; readonly idImpositivo?: string }) =>
+      queue().create({
+        atajo: 'fe',
+        entrada,
+        fecha: '2026-11-18',
+        origen: 'cola',
+        puntoVenta: 3,
+        receptor: 'Acme Inc.',
+        servicio: 'wsfex',
+        tipo: 19,
+      });
+
+    await unsent({ cuitPais: 55000002126, idImpositivo: 'US-000-TEST' });
+    await unsent({ cuitPais: 55000002126 });
+
+    const text = await exported('pendientes.csv', 'pendientes');
+
+    expect(text).toContain(';US-000-TEST;Acme Inc.;');
+    expect(text).toContain(';55000002126;Acme Inc.;');
   });
 
   it('resumen: una fila por dato, con las cifras de la pantalla', async () => {
