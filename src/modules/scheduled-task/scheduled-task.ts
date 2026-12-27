@@ -4,6 +4,7 @@ import { fieldsOf } from '../../lib/objects/fields-of';
 
 import { macTask } from './mac-task';
 import type { PlatformTask, TaskCommand, TaskOwner } from './platform-task';
+import { windowsTask } from './windows-task';
 
 /*
  * La tarea del sistema que emite los programados: una por usuario y carpeta de datos, no una por comprobante. Cada hora
@@ -71,7 +72,7 @@ function parseSaved(content: string | undefined): SavedTask {
 }
 
 function platformTask(owner: TaskOwner): PlatformTask {
-  return macTask(owner);
+  return owner.system.platform === 'win32' ? windowsTask(owner) : macTask(owner);
 }
 
 const taskError = (what: string, cause: unknown) =>

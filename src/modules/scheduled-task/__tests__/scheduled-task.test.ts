@@ -6,7 +6,7 @@ import { runsAlone } from '../scheduled-task';
 import { PATHS, type Platform, taskOn } from './scheduled-task.fixture';
 
 /** Lo que es igual en los tres sistemas. */
-describe.each(['darwin'] as Platform[])('%s', (platform) => {
+describe.each(['darwin', 'win32'] as Platform[])('%s', (platform) => {
   const taskFiles = (files: ReadonlyMap<string, string>) =>
     [...files.keys()].filter((path) => !path.endsWith('tarea.json'));
 
