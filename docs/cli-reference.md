@@ -1823,6 +1823,7 @@ arcli programadas editar 1a2b3c4d --sin-email
 - **Van las mismas opciones que al emitirlo,** con los mismos nombres cortos: `--monto`, `--item`, `--cliente`, `--descripcion`, `--vto` y las demás de ese comprobante. Una que no va en ese comprobante es un error. Todas, en `arcli programadas editar --ayuda`.
 - **No se cambian** el CUIT, el entorno ni el tipo de comprobante: para eso, cancelalo y programalo de nuevo.
 - **Para sacar algo,** `--sin-email` y `--sin-repetir`.
+- **El ID impositivo de una E es del país:** con otro `--pais-destino`, el guardado no va; escribí el nuevo con `--id-impositivo`.
 - **Lo que depende de lo que cambiaste también cambia,** y se ve en lo que cambia:
   - `--monto`, o varias `--alicuota` con su monto, reemplaza los ítems, y `--item`, los importes escritos. En exportación los ítems se cambian con `--item`.
   - `--cliente` reemplaza los datos del receptor y, en una FCE, la cuenta donde te pagan: va la de ese cliente o la predeterminada. La descripción, el concepto, la moneda, la condición de venta y la alícuota quedan como estaban, aunque ese cliente tenga otras habituales.

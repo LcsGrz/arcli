@@ -1,4 +1,3 @@
-import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { expected } from '../../lib/objects/expected';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
@@ -12,16 +11,13 @@ import {
   activityEdit,
   exportCurrencyEdit,
   exportPaymentEdit,
-  exportTypeEdit,
-  incotermEdit,
   paymentDateEdit,
   paymentTermsEdit,
-  permitsEdit,
 } from './export-editable-data';
 import { exportOptionalsGroup } from './export-options';
 import { pointOfSaleField } from './scheduled-edit.billing';
-import { destinationFields } from './scheduled-edit.export-client';
-import { stateOf, stepField } from './scheduled-edit.export-state';
+import { currencyField } from './scheduled-edit.currency';
+import { exportStepsOf, stateOf, stepField } from './scheduled-edit.export-state';
 import { answerOf, defineField, type Editing, type Field, type Flags, NO_MEMO } from './scheduled-edit.field';
 
 /* Los datos de la E en "Editar": cada pregunta es un paso de "Emitir factura E", corrido suelto. */
@@ -77,99 +73,33 @@ function optionalField(
   });
 }
 
-/** Los datos de la E que no son los de todos los días, los que van en ese comprobante. */
-export function exportExtraFields(editing: Editing, kind: ExportVoucherKind): Field[] {
-  const current = stateOf(editing.shown);
-  const note = isExportNote(kind);
-  const bills = current.exportType === BILLS_EXPORT_TYPE;
-  const permitFlags = (permits: readonly string[] = []): Flags => [
-    ...permits.flatMap((permit) => ['--permiso', permit]),
-    ...(permits.length > 0 && !note ? ['--permiso-existente'] : []),
-  ];
-  const typeFlags = ({ exportType, incoterm, permits }: ExportFlowState): Flags => [
-    '--tipo-expo',
-    String(exportType),
-    ...(exportType === BILLS_EXPORT_TYPE && incoterm ? ['--incoterm', incoterm, ...permitFlags(permits)] : []),
-  ];
-  const before = stateOf(editing.original);
-  const currency = (state: ExportFlowState) => ({
+/** La moneda de la factura E, con cómo pagan. */
+async function exportCurrencyRow(editing: Editing, current: ExportFlowState): Promise<Field> {
+  const name = exportCurrencyEdit<ExportFlowState>((each) => each.currencyCode ?? '').describe(current, NO_MEMO);
+  const paid = exportPaymentEdit<ExportFlowState>((state) => ({
     currencyCode: state.currencyCode ?? '',
     exchangeRate: state.exchangeRate,
     sameCurrency: state.sameCurrency,
+  })).describe(current, NO_MEMO);
+
+  return currencyField<ExportFlowState>(editing, {
+    current,
+    steps: await exportStepsOf(editing, ['moneda', 'pago']),
+    value: isForeignCurrency({ currencyCode: current.currencyCode })
+      ? `${name}, ${paid.charAt(0).toLowerCase()}${paid.slice(1)}`
+      : name,
   });
-  const currencyFlags = (state: ExportFlowState): Flags => {
-    const { currencyCode, exchangeRate, sameCurrency } = currency(state);
-    const foreign = isForeignCurrency({ currencyCode });
+}
 
-    // Ni la misma moneda ni una cotización escrita se pueden sacar con un flag: el archivo las conserva.
-    if (
-      currencyCode === before.currencyCode &&
-      ((before.sameCurrency && !sameCurrency) || (before.exchangeRate && !exchangeRate && !sameCurrency))
-    ) {
-      return [];
-    }
-
-    return [
-      '--moneda',
-      currencyCode,
-      ...(foreign && sameCurrency ? ['--misma-moneda'] : []),
-      ...(foreign && exchangeRate && !sameCurrency ? ['--cm', formatArgentineAmountInput(exchangeRate)] : []),
-    ];
-  };
+/** Los datos de la E que no son los de todos los días, los que van en ese comprobante. */
+export async function exportExtraFields(editing: Editing, kind: ExportVoucherKind): Promise<Field[]> {
+  const current = stateOf(editing.shown);
+  const note = isExportNote(kind);
+  const bills = current.exportType === BILLS_EXPORT_TYPE;
   const observationFlags = (flag: string, text: string | undefined): Flags => [flag, text ?? ''];
 
   return [
-    ...(note
-      ? []
-      : [
-          ...destinationFields(editing),
-          stepField(editing, {
-            edit: exportTypeEdit<ExportFlowState>(),
-            flags: typeFlags,
-            names: ['tipo', 'incoterm', 'permisos'],
-          }),
-          stepField(editing, {
-            edit: {
-              describe: (state) => {
-                const name = exportCurrencyEdit<ExportFlowState>((each) => each.currencyCode ?? '').describe(
-                  state,
-                  NO_MEMO,
-                );
-                const paid = exportPaymentEdit<ExportFlowState>(currency).describe(state, NO_MEMO);
-
-                return isForeignCurrency({ currencyCode: state.currencyCode })
-                  ? `${name}, ${paid.charAt(0).toLowerCase()}${paid.slice(1)}`
-                  : name;
-              },
-              id: 'moneda',
-              label: 'Moneda',
-            },
-            flags: currencyFlags,
-            names: ['moneda', 'pago', 'cotizacion'],
-          }),
-        ]),
-    ...(bills && !note
-      ? [
-          stepField(editing, {
-            edit: incotermEdit<ExportFlowState>(),
-            flags: ({ incoterm }) => (incoterm ? ['--incoterm', incoterm] : []),
-            names: ['incoterm'],
-          }),
-        ]
-      : []),
-    ...(bills
-      ? [
-          optionalField(editing, 'incoterm', {
-            flags: ({ incotermDescription }) => (incotermDescription ? ['--incoterms-desc', incotermDescription] : []),
-            id: 'descripcion-incoterm',
-          }),
-          stepField(editing, {
-            edit: permitsEdit<ExportFlowState>(),
-            flags: ({ permits }) => permitFlags(permits),
-            names: ['permisos'],
-          }),
-        ]
-      : []),
+    ...(note ? [] : [await exportCurrencyRow(editing, current)]),
     stepField(editing, {
       edit: paymentTermsEdit<ExportFlowState>(),
       flags: ({ paymentTerms }) => ['--forma-pago', paymentTerms ?? DEFAULT_EXPORT_PAYMENT_TERMS],

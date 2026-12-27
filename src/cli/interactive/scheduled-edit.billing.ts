@@ -1,13 +1,12 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate, isoDateToArcaDate } from '../../lib/dates/arca-date';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { expected } from '../../lib/objects/expected';
-import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { resolveBillingDateRange } from '../../modules/billing/billing.date-range';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { DEFAULT_PDF_DESCRIPTION } from '../../modules/billing/pdf-description';
 import { formatSaleCondition, resolveSaleCondition } from '../../modules/catalog/sale-condition';
 import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
-import { isFceInvoice, isNote, isReceipt } from '../../modules/catalog/voucher-kind-map';
+import { isFceInvoice, isReceipt } from '../../modules/catalog/voucher-kind-map';
 import { findBankAccount, listBankAccounts } from '../../modules/config/bank-accounts';
 import {
   type AdvancedOptionKey,
@@ -22,17 +21,17 @@ import type { InvoiceState } from '../../modules/interactive/invoice-input';
 import { defaultIvaRate } from '../../modules/interactive/iva-rate';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { validateDate, validateIssuingPointOfSale } from '../../modules/interactive/validators';
-import { BACK, type Back, type WizardStep } from '../../modules/interactive/wizard';
+import type { WizardStep } from '../../modules/interactive/wizard';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import { scheduledBillingInput } from '../../modules/pending/scheduled-edit';
 import { fromCents } from '../../modules/vouchers/voucher-record.values';
 import { systemClock } from '../../services/time/system-clock';
 
-import { actionChoice } from './action-choice';
 import { billingOptionalSteps } from './advanced-options';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import { askPointOfSale, pointOfSaleList } from './point-of-sale';
 import { chooseStep } from './prompts';
+import { currencyField } from './scheduled-edit.currency';
 import { answerOf, defineField, type Editing, type Field, type Flags, NO_MEMO } from './scheduled-edit.field';
 import { cbuSteps } from './steps/cbu';
 import { dateStep } from './steps/date';
@@ -209,24 +208,17 @@ export function billingExtraFields(editing: Editing, kind: VoucherKindDefinition
   const condition = (options: AdvancedOptions) =>
     resolveSaleCondition(options, { condicionVenta: config.condicionVenta });
 
-  const currencyFlags = (answer: AdvancedOptions): Flags => {
-    const foreign = isForeignCurrency(answer);
-    const rate = answer.exchangeRateSource ? undefined : answer.exchangeRate;
+  const currencyRow = (): Field[] => {
+    const option = billingOptionalSteps('divisas', context);
 
-    // Ni la misma moneda ni una cotización escrita se pueden sacar con un flag: el archivo las conserva.
-    if (
-      answer.currencyCode === before.currencyCode &&
-      ((before.sameCurrency && !answer.sameCurrency) || (before.exchangeRate && !rate && !answer.sameCurrency))
-    ) {
+    if (!option) {
       return [];
     }
 
-    return [
-      '--moneda',
-      foreign ? expected(answer.currencyCode, 'la moneda') : 'PES',
-      ...(foreign && answer.sameCurrency ? ['--misma-moneda'] : []),
-      ...(foreign && rate && !answer.sameCurrency ? ['--cm', formatArgentineAmountInput(rate)] : []),
-    ];
+    // La cotización la pregunta la fila, que sabe si sale una sola vez.
+    const steps = option.steps.filter((step) => step.name !== 'cotizacion');
+
+    return [currencyField<AdvancedOptions>(editing, { current, steps, value: describeCurrency(current) })];
   };
 
   return [
@@ -248,7 +240,7 @@ export function billingExtraFields(editing: Editing, kind: VoucherKindDefinition
     ...optional('vencimiento', {
       flags: ({ paymentDueDate }) => (paymentDueDate ? ['--vto', paymentDueDate] : []),
     }),
-    ...optional('divisas', { flags: currencyFlags, label: 'Moneda', value: describeCurrency(current) }),
+    ...currencyRow(),
     ...optional('alicuota', {
       flags: ({ ivaRate, ivaRateAmounts }) =>
         ivaRateAmounts?.length
@@ -297,30 +289,6 @@ export function billingExtraFields(editing: Editing, kind: VoucherKindDefinition
     }),
     pointOfSaleField(editing),
     ...(isFceInvoice(kind) ? [bankAccountField(editing, kind)] : []),
-    // Solo se puede prender: no hay flag que la saque.
-    ...(isNote(kind) && kind.isElectronicCredit && associated ? [cancellationField(editing)] : []),
     ...(input.associatedPeriod ? [periodField(editing)] : []),
   ];
-}
-
-function cancellationField({ shown, original }: Editing): Field {
-  const annuls = scheduledBillingInput(shown).cancellation;
-
-  return defineField<boolean>({
-    ask: async (answer): Promise<Back | boolean> => {
-      const chosen = await chooseStep(
-        '¿El comprador rechazó la factura?',
-        [actionChoice('check', 'Sí, es una nota de anulación', true), actionChoice('cross', 'No', false)],
-        answer,
-      );
-
-      return chosen === BACK ? BACK : chosen;
-    },
-    current: annuls,
-    flags: (cancellation) => (cancellation ? ['--anulacion'] : []),
-    id: 'anulacion',
-    label: 'Anulación',
-    original: scheduledBillingInput(original).cancellation,
-    value: annuls ? 'Sí' : 'No',
-  });
 }

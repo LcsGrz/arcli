@@ -43,7 +43,7 @@ export function stateOf(pending: StoredPending): ExportFlowState {
 }
 
 /** Los pasos de "Emitir factura E" con esos nombres, con sus tablas. */
-async function exportStepsOf(
+export async function exportStepsOf(
   { session }: Editing,
   names: readonly string[],
 ): Promise<Array<WizardStep<ExportFlowState>>> {

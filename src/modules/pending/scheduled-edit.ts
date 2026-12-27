@@ -13,6 +13,7 @@ import { exportTypeTakesPaymentDate } from '../export/export.dates';
 import type { ExportFlags } from '../export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../export/export.json-input';
 import { withSavedItems } from '../export/export.pending';
+import { isSameExportCountry } from '../export/export.same';
 import { lineFromSaved } from '../interactive/saved-item-lines';
 import type { StoredItem } from '../items/item-store';
 import { voucherItemsOf } from '../items/saved-items';
@@ -127,6 +128,8 @@ function droppedByEdit(pending: StoredPending, edit: ScheduledEdit): ReadonlySet
   const kind = getVoucherKindByArcaType(tipo);
   const discards: ReadonlyArray<readonly [when: boolean, keys: Iterable<EntryKey>]> = [
     [flags.cliente !== undefined, RECEIVER_KEYS[servicio]],
+    // El ID impositivo es del país: con otro destino, el guardado no va (al cargar un archivo, sí).
+    [isOtherDestination(pending, edit), ['idImpositivo']],
     // La de una nota E sale de su asociado.
     [isOtherAssociated(pending, edit), ['actividad']],
     // Como al programarlo sin `--monto`: el total es la suma.
@@ -140,6 +143,14 @@ function droppedByEdit(pending: StoredPending, edit: ScheduledEdit): ReadonlySet
   ];
 
   return new Set(discards.flatMap(([when, keys]) => (when ? [...keys] : [])));
+}
+
+/** Si los flags dicen otro país de destino que el guardado. */
+function isOtherDestination({ entrada }: Pick<StoredPending, 'entrada'>, { flags }: ScheduledEdit): boolean {
+  const next = 'paisDestino' in flags ? flags.paisDestino : undefined;
+  const saved = entrada && 'paisDestino' in entrada ? entrada.paisDestino : undefined;
+
+  return next !== undefined && saved !== undefined && !isSameExportCountry(String(next), String(saved));
 }
 
 /** Si los flags dicen otro comprobante asociado que el guardado. */

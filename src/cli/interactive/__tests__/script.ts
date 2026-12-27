@@ -1,4 +1,5 @@
 import { Separator } from '@inquirer/core';
+import { isDeepStrictEqual } from 'node:util';
 import { afterEach, vi } from 'vitest';
 
 import type { RowEdits } from '../../../modules/interactive/row-marks';
@@ -255,7 +256,11 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
       }
 
       const choices = onlyChoices(allChoices);
-      const choice = choices.find((item) => item.name.includes(answer));
+      // Enter sin mover: la opción con la que arranca la lista.
+      const choice =
+        answer === KEEP
+          ? (choices.find((item) => isDeepStrictEqual(item.value, _defaultValue)) ?? choices[0])
+          : choices.find((item) => item.name.includes(answer));
 
       if (!choice) {
         throw new Error(

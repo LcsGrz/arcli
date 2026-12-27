@@ -1,66 +1,144 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { expected } from '../../lib/objects/expected';
 import type { ExportCountry } from '../../modules/catalog/export-country';
-import type { ExportFlowState } from '../../modules/interactive/export-input';
+import { isSameExportClient, isSameExportCountry } from '../../modules/export/export.same';
+import { savedExportClientChoice } from '../../modules/interactive/export-input';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import type { StoredPending } from '../../modules/pending/pending-store';
 
-import { destinationEdit, taxIdEdit } from './export-editable-data';
 import { validateExportText } from './export-options';
 import { askClientName } from './export-saved-client';
 import { askTextStep } from './prompts';
 import { assistantClients } from './saved-clients';
-import { askExport, entryOf, stateOf, stepField } from './scheduled-edit.export-state';
+import { askExport, entryOf } from './scheduled-edit.export-state';
 import { defineField, type Editing, type Field, type Flags } from './scheduled-edit.field';
 
-/* Los datos de la E en "Editar": cada pregunta es un paso de "Emitir factura E", corrido suelto. */
-
-interface Destination {
-  readonly country?: ExportCountry;
-  readonly countryCuit?: number;
-  readonly name: string;
-  readonly taxId?: string;
-}
-
-const destinationFlags = ({ countryCuit, name, taxId }: Destination): Flags => [
-  '--pais-destino',
-  name,
-  ...(countryCuit === undefined ? [] : ['--cuit-pais', String(countryCuit)]),
-  ...(taxId ? ['--id-impositivo', taxId] : []),
-];
+/* El cliente de la E en "Editar": todo lo del receptor en una fila, así dos filas no escriben los mismos flags. */
 
 interface ClientAnswer {
   readonly address?: string;
-  readonly destination?: Destination;
+  /** El país como está guardado (su código) o, si es otro, su nombre. */
+  readonly country?: string;
+  readonly countryCuit?: number;
+  /** El nombre del país respondido, para escribirlo en el comando. */
+  readonly countryName?: string;
+  readonly linkedId?: string;
   readonly name: string;
+  /** Con qué se nombra al guardado elegido de la lista. */
   readonly ref?: string;
+  readonly taxId?: string;
 }
 
-/** El cliente de la E: uno guardado, o el escrito con su domicilio y, si es otro, su país como al emitir. */
-export function exportClientField(editing: Editing): Field {
-  const { shown, original, session } = editing;
-  const clientOf = (pending: StoredPending): ClientAnswer => {
-    const entry = entryOf(pending);
-    const name = entry.receptorNombre ?? entry.cliente ?? '';
-    const { cuitPais, idImpositivo, paisDestino, receptorDomicilio } = entry;
+function clientOf(pending: StoredPending): ClientAnswer {
+  const { cliente, cuitPais, idImpositivo, paisDestino, receptorDomicilio, receptorNombre } = entryOf(pending);
 
-    return {
-      address: receptorDomicilio,
-      destination:
-        paisDestino === undefined
-          ? undefined
-          : { countryCuit: cuitPais, name: String(paisDestino), taxId: idImpositivo },
-      name,
-    };
+  return {
+    address: receptorDomicilio,
+    country: paisDestino === undefined ? undefined : String(paisDestino),
+    countryCuit: cuitPais,
+    linkedId: pending.contexto?.clienteId,
+    name: receptorNombre ?? cliente ?? '',
+    taxId: idImpositivo,
   };
-  const before = clientOf(original);
+}
+
+const isCountry = (country: ExportCountry, stored: string | undefined): boolean =>
+  stored !== undefined &&
+  (isSameExportCountry(String(country.code), stored) || isSameExportCountry(country.name, stored));
+
+/**
+ * Lo escrito a mano: el domicilio, el país, su CUIT (si ARCA no publica uno) y el ID impositivo, con lo actual ya
+ * escrito. El CUIT y el ID son de un país: con otro no se proponen.
+ */
+async function askByHand(
+  editing: Editing,
+  name: string,
+  current: ClientAnswer,
+  original: ClientAnswer,
+): Promise<Back | ClientAnswer> {
+  // Con otro nombre, lo del cliente anterior no es suyo.
+  const known = isSameExportClient(name, current.name) ? current : undefined;
+  const address = await askTextStep('Domicilio del cliente:', {
+    previousAnswer: known?.address,
+    validate: validateExportText('clientAddress', 'El domicilio'),
+  });
+
+  if (address === BACK) {
+    return BACK;
+  }
+
+  const picked = await askExport(editing, ['pais'], {
+    clientName: name,
+    destinationCountry: known?.country,
+    options: {},
+  });
+
+  if (picked === BACK) {
+    return BACK;
+  }
+
+  const country = expected(picked.country, 'el país');
+  const kept = known && isCountry(country, known.country) ? known : undefined;
+  const state = await askExport(editing, ['cuit-pais', 'id-impositivo'], {
+    ...picked,
+    clientTaxId: kept?.taxId,
+    options: { clientCountryCuit: kept?.countryCuit },
+  });
+
+  if (state === BACK) {
+    return BACK;
+  }
+
+  return {
+    address: address.trim(),
+    country: isCountry(country, original.country) ? original.country : country.name,
+    countryCuit: state.options.clientCountryCuit,
+    countryName: country.name,
+    name,
+    taxId: state.clientTaxId,
+  };
+}
+
+/** El cliente de la E: uno guardado, o el escrito con todo lo suyo. */
+export function exportClientField(editing: Editing): Field {
+  const { shown, session } = editing;
+  const original = clientOf(editing.original);
   const current = clientOf(shown);
-  const isOther = (name: string) => name.trim().toLowerCase() !== before.name.trim().toLowerCase();
+
+  const flags = ({ address, country, countryCuit, countryName, name, ref, taxId }: ClientAnswer): Flags => {
+    if (ref) {
+      return ['--cliente', ref];
+    }
+
+    // Con otro cliente u otro país, lo del anterior no queda: va todo lo suyo.
+    const other = !isSameExportClient(name, original.name) || country !== original.country;
+    const lost =
+      !other &&
+      ((original.taxId !== undefined && !taxId) || (original.countryCuit !== undefined && countryCuit === undefined));
+
+    return lost
+      ? []
+      : [
+          '--receptor-nombre',
+          name,
+          '--receptor-domicilio',
+          address ?? '',
+          ...(other && country !== undefined ? ['--pais-destino', countryName ?? country] : []),
+          ...(countryCuit !== undefined && (other || countryCuit !== original.countryCuit)
+            ? ['--cuit-pais', String(countryCuit)]
+            : []),
+          ...(taxId && (other || taxId !== original.taxId) ? ['--id-impositivo', taxId] : []),
+        ];
+  };
 
   const ask = async (): Promise<Back | ClientAnswer> => {
+    const clients = assistantClients(session.runtime.config);
+    const linked = current.linkedId ? (await clients.list()).find(({ id }) => id === current.linkedId) : undefined;
     const chosen = await askClientName(
-      assistantClients(session.runtime.config),
+      clients,
       { countries: [] },
-      { clientName: current.name },
+      { clientName: current.name, savedClient: linked && savedExportClientChoice(linked) },
     );
 
     if (chosen === BACK) {
@@ -68,112 +146,24 @@ export function exportClientField(editing: Editing): Field {
     }
 
     if (chosen.savedClient) {
-      return { name: chosen.clientName ?? current.name, ref: chosen.savedClient.ref };
+      const { link, ref } = chosen.savedClient;
+
+      return { linkedId: link.id, name: chosen.clientName ?? current.name, ref };
     }
 
-    const name = chosen.clientName ?? '';
-    const sameAsNow = name.trim().toLowerCase() === current.name.trim().toLowerCase();
-    // Con otro nombre, el domicilio del anterior no va: se pregunta junto.
-    const address = await askTextStep('Domicilio del cliente:', {
-      previousAnswer: sameAsNow ? current.address : undefined,
-      validate: validateExportText('clientAddress', 'El domicilio'),
-    });
-
-    if (address === BACK) {
-      return BACK;
-    }
-
-    if (!isOther(name)) {
-      return { address: address.trim(), name };
-    }
-
-    // Otro cliente escrito: el país y el ID del anterior no son los suyos.
-    const state = await askExport(editing, ['pais', 'cuit-pais', 'id-impositivo'], {
-      clientName: name,
-      destinationCountry: sameAsNow ? current.destination?.name : undefined,
-      clientTaxId: sameAsNow ? current.destination?.taxId : undefined,
-      options: { clientCountryCuit: sameAsNow ? current.destination?.countryCuit : undefined },
-    });
-
-    if (state === BACK) {
-      return BACK;
-    }
-
-    return {
-      address: address.trim(),
-      destination: {
-        countryCuit: state.options.clientCountryCuit,
-        name: expected(state.destinationCountry, 'el país'),
-        taxId: state.clientTaxId,
-      },
-      name,
-    };
+    return askByHand(editing, chosen.clientName ?? '', current, original);
   };
 
   return defineField<ClientAnswer>({
     ask,
     current,
-    flags: ({ address, destination, name, ref }) =>
-      ref
-        ? ['--cliente', ref]
-        : [
-            '--receptor-nombre',
-            name,
-            '--receptor-domicilio',
-            address ?? '',
-            ...(destination && isOther(name) ? destinationFlags(destination) : []),
-          ],
+    flags,
     id: 'cliente',
     label: 'Cliente',
-    original: before,
+    original,
+    // El guardado al que ya está vinculado no es un cambio.
+    same: (answer, before) =>
+      answer.ref ? answer.linkedId === before.linkedId : isDeepStrictEqual(flags(answer), flags(before)),
     value: current.name,
   });
-}
-
-/** El destino y el ID impositivo de la factura, sin cambiar de cliente. */
-export function destinationFields(editing: Editing): Field[] {
-  const { shown, original } = editing;
-  const current = stateOf(shown);
-  const destinationOf = (state: ExportFlowState): Destination => ({
-    countryCuit: state.options.clientCountryCuit,
-    name: state.destinationCountry ?? '',
-    taxId: state.clientTaxId,
-  });
-
-  return [
-    defineField<Destination>({
-      ask: async () => {
-        // El CUIT es del país: con otro destino no se arrastra el anterior.
-        const state = await askExport(editing, ['pais', 'cuit-pais', 'id-impositivo'], {
-          ...current,
-          options: { ...current.options, clientCountryCuit: undefined },
-        });
-
-        return state === BACK
-          ? BACK
-          : {
-              country: state.country,
-              countryCuit: state.options.clientCountryCuit,
-              name: expected(state.destinationCountry, 'el país'),
-              taxId: state.clientTaxId,
-            };
-      },
-      current: destinationOf(current),
-      flags: destinationFlags,
-      id: 'destino',
-      label: destinationEdit<ExportFlowState>().label,
-      original: destinationOf(stateOf(original)),
-      // El guardado puede estar por código o por nombre.
-      same: ({ country, countryCuit, name, taxId }, before) =>
-        taxId === before.taxId &&
-        (before.name === String(country?.code) || before.name.toLowerCase() === name.toLowerCase()) &&
-        (countryCuit === undefined || countryCuit === before.countryCuit),
-      value: current.destinationCountry ?? 'el del cliente',
-    }),
-    stepField(editing, {
-      edit: taxIdEdit<ExportFlowState>(),
-      flags: ({ clientTaxId }) => (clientTaxId ? ['--id-impositivo', clientTaxId] : []),
-      names: ['id-impositivo'],
-    }),
-  ];
 }

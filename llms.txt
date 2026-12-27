@@ -828,6 +828,7 @@ la persona a qué dirección antes de su sí. Sin el email configurado es `EMAIL
 - `arcli programadas editar <id> --monto 18000 --emitir`: cambia lo que le pases, con los flags de emitir, sin cancelarlo; `--sin-email` y
   `--sin-repetir` sacan. No cambia CUIT, entorno ni tipo. Es otra aprobación: decile qué cambia y esperá su sí. Da lo de `ver` más
   `cambios: [{dato, antes, ahora}]`, vacío si no cambió nada. Si se repite, vale para el que sigue y los de después.
+  En una E, otro `--pais-destino` saca el ID impositivo guardado: pasá el nuevo con `--id-impositivo`.
 - `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
 - **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.
   `{emitidos, yaEmitidos, sinEmitir, resultados: [{emisor, entorno, id, resultado, motivo, cae, comprobante, mensaje}], fallas: [{emisor, entorno, programadas, codigo, error, sugerencia}], avisos}`.

@@ -1,6 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { BACK, type Back, runWizard, type StepMemo, type WizardStep } from '../../modules/interactive/wizard';
+import {
+  BACK,
+  type Back,
+  runWizard,
+  type StepMemo,
+  type WizardDependency,
+  type WizardStep,
+} from '../../modules/interactive/wizard';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
@@ -77,7 +84,46 @@ export function defineField<V>({ ask, current, flags, id, label, original, same,
   };
 }
 
-/** Lo que se responde en esas preguntas, partiendo de `initial`; `previous` marca la respuesta anterior de cada paso. */
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Si `after` contradice a `before`: solo cuenta lo que está en los dos, lo que la pregunta no toca no es un cambio. */
+function differs(before: unknown, after: unknown): boolean {
+  if (before === undefined || after === undefined) {
+    return false;
+  }
+
+  return isRecord(before) && isRecord(after)
+    ? Object.keys(before).some((key) => differs(before[key], after[key]))
+    : !isDeepStrictEqual(before, after);
+}
+
+interface Change {
+  readonly after: unknown;
+  readonly before: unknown;
+}
+
+const fieldOf = (value: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((each, key) => (isRecord(each) ? each[key] : undefined), value);
+
+const isStale = (dependency: WizardDependency, changes: ReadonlyMap<string, Change>): boolean => {
+  const name = typeof dependency === 'string' ? dependency : dependency.step;
+  const change = changes.get(name);
+
+  if (!change) {
+    return false;
+  }
+
+  return typeof dependency === 'string'
+    ? differs(change.before, change.after)
+    : dependency.fields.some((path) => differs(fieldOf(change.before, path), fieldOf(change.after, path)));
+};
+
+/**
+ * Lo que se responde en esas preguntas, partiendo de `initial`; `previous` marca la respuesta anterior de cada paso.
+ * El olvido de `dependsOn` se hace acá y no en `runWizard`: `previous` es el estado entero, no lo que devolvió cada
+ * paso, y comparado así todo parecería cambiado (y la cotización guardada no se propondría).
+ */
 export async function answerOf<S>(
   steps: ReadonlyArray<WizardStep<S>>,
   initial: S,
@@ -85,13 +131,27 @@ export async function answerOf<S>(
 ): Promise<Back | S> {
   // Se corren sueltos: lo que miran de un paso que no está se saca.
   const names = new Set(steps.map((step) => step.name));
-  const alone = steps.map((step) => ({
+  const changes = new Map<string, Change>();
+  const alone = steps.map((step): WizardStep<S> => ({
     ...step,
-    dependsOn: step.dependsOn?.filter((each) => names.has(typeof each === 'string' ? each : each.step)),
+    dependsOn: undefined,
     memoOf: step.memoOf !== undefined && names.has(step.memoOf) ? step.memoOf : undefined,
     onlyWhenEdited: undefined,
+    run: async (state, options) => {
+      const stale = step.dependsOn?.some((each) => isStale(each, changes)) === true;
+      const before = stale ? undefined : (options.previous ?? previous[step.name]);
+      const answer = await step.run(state, { ...options, previous: before });
+
+      changes.delete(step.name);
+
+      if (answer !== BACK && before !== undefined) {
+        changes.set(step.name, { after: answer, before });
+      }
+
+      return answer;
+    },
   }));
-  const state = await runWizard<S>(alone, initial, new Map(Object.entries(previous)));
+  const state = await runWizard<S>(alone, initial);
 
   return state ?? BACK;
 }

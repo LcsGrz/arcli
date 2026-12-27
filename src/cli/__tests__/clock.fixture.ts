@@ -307,11 +307,19 @@ function resetSdk(): void {
     fex('FEXGetPARAM_Incoterms', { ClsFEXResponse_Inc: [{ Inc_Ds: 'Free on Board', Inc_Id: 'FOB' }] }),
   );
   sdk.wsfex.getParamMon.mockResolvedValue(
-    fex('FEXGetPARAM_MON', { ClsFEXResponse_Mon: [{ Mon_Ds: 'Dolar Estadounidense', Mon_Id: 'DOL' }] }),
+    fex('FEXGetPARAM_MON', {
+      ClsFEXResponse_Mon: [
+        { Mon_Ds: 'Dolar Estadounidense', Mon_Id: 'DOL' },
+        { Mon_Ds: 'Euro', Mon_Id: '060' },
+      ],
+    }),
   );
   sdk.wsfex.getParamMonConCotizacion.mockResolvedValue(
     fex('FEXGetPARAM_MON_CON_COTIZACION', {
-      ClsFEXResponse_Mon_CON_Cotizacion: [{ Fecha_ctz: '09/11/2026', Mon_Id: 'DOL', Mon_ctz: 1450.25 }],
+      ClsFEXResponse_Mon_CON_Cotizacion: [
+        { Fecha_ctz: '09/11/2026', Mon_Id: 'DOL', Mon_ctz: 1450.25 },
+        { Fecha_ctz: '09/11/2026', Mon_Id: '060', Mon_ctz: 1700 },
+      ],
     }),
   );
   sdk.wsfex.getParamPtoVenta.mockResolvedValue(fex('FEXGetPARAM_PtoVenta', { ClsFEXResponse_PtoVenta: [] }));

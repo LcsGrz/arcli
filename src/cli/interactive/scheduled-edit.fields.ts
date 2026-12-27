@@ -13,7 +13,11 @@ import { getVoucherKindByArcaType, isNote } from '../../modules/catalog/voucher-
 import type { ExportItemInput } from '../../modules/export/export.types';
 import { receiverFlags } from '../../modules/interactive/equivalent-command';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
-import { activeSavedClient, type SavedClientChoice } from '../../modules/interactive/saved-client-choice';
+import {
+  activeSavedClient,
+  type SavedClientChoice,
+  savedClientChoice,
+} from '../../modules/interactive/saved-client-choice';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import type { StoredPending } from '../../modules/pending/pending-store';
@@ -21,17 +25,17 @@ import { scheduledBillingInput, writtenScheduledItems } from '../../modules/pend
 import { formatItemArgument, type VoucherItemInput } from '../../modules/vouchers/voucher-item';
 import { fromCents } from '../../modules/vouchers/voucher-record.values';
 import { systemClock } from '../../services/time/system-clock';
-import { REPEAT_FLAG, SCHEDULE_FLAG } from '../commands/schedule-flag.texts';
-import { WITHOUT_EMAIL_FLAG, WITHOUT_REPEAT_FLAG } from '../commands/scheduled-edit.options';
+import { SCHEDULE_FLAG } from '../commands/schedule-flag.texts';
+import { WITHOUT_EMAIL_FLAG } from '../commands/scheduled-edit.options';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 
 import { amountEdit, receiverEdit } from './editable-data';
 import { exportItemsEdit } from './export-editable-data';
-import { chooseStep } from './prompts';
 import { assistantClients } from './saved-clients';
 import { assistantItems } from './saved-items';
-import { dayStep, emailSteps, REPEAT_CHOICES, REPEAT_QUESTION, type ScheduleState } from './schedule.flow';
+import { dayStep, emailSteps, type ScheduleState } from './schedule.flow';
 import { billingExtraFields } from './scheduled-edit.billing';
+import { repeatField } from './scheduled-edit.currency';
 import { exportExtraFields } from './scheduled-edit.export';
 import { exportClientField } from './scheduled-edit.export-client';
 import { answerOf, defineField, type Editing, type Field, type Flags, NO_MEMO } from './scheduled-edit.field';
@@ -46,7 +50,7 @@ import { receiverIvaStep, receiverSteps } from './steps/receiver';
  * emitirlo. La respuesta son los flags de `arcli programadas editar` que lo dicen.
  */
 
-const paraOf = ({ contexto }: StoredPending): string => contexto?.programada?.para ?? '';
+export const paraOf = ({ contexto }: StoredPending): string => contexto?.programada?.para ?? '';
 
 export function dayField({ shown, original }: Editing): Field {
   const day = formatArgentineDate(paraOf(shown));
@@ -63,20 +67,6 @@ export function dayField({ shown, original }: Editing): Field {
     label: 'Sale el',
     original: formatArgentineDate(paraOf(original)),
     value: day,
-  });
-}
-
-function repeatField({ shown, original }: Editing): Field {
-  const repeats = shown.contexto?.programada?.serie !== undefined;
-
-  return defineField<boolean>({
-    ask: (current) => chooseStep(REPEAT_QUESTION, REPEAT_CHOICES, current),
-    current: repeats,
-    flags: (answer) => (answer ? [REPEAT_FLAG, 'mensual'] : [WITHOUT_REPEAT_FLAG]),
-    id: 'repite',
-    label: 'Se repite',
-    original: original.contexto?.programada?.serie !== undefined,
-    value: REPEAT_CHOICES.find(({ value }) => value === repeats)?.name ?? '',
   });
 }
 
@@ -180,6 +170,8 @@ interface ReceiverState {
 
 interface ReceiverAnswer {
   readonly client?: SavedClientChoice;
+  /** El cliente guardado al que ya está vinculado. */
+  readonly clientId?: string;
   readonly documentNumber?: number;
   readonly documentType: BillingCommandInput['documentType'];
   readonly ivaCondition: NonNullable<BillingCommandInput['ivaCondition']>;
@@ -191,6 +183,7 @@ function receiverAnswerOf(pending: StoredPending): ReceiverAnswer {
   const { documentNumber, documentType, ivaCondition, receiverAddress, receiverName } = scheduledBillingInput(pending);
 
   return {
+    clientId: pending.contexto?.clienteId,
     documentNumber,
     documentType,
     ivaCondition: expected(ivaCondition, 'la condición frente al IVA'),
@@ -206,6 +199,10 @@ function receiverField({ shown, original, session }: Editing, kind: VoucherKindD
   const described = receiverEdit<ReceiverState>().describe(current, NO_MEMO);
 
   const ask = async (): Promise<Back | ReceiverAnswer> => {
+    const clients = assistantClients(config);
+    const linked = current.clientId ? (await clients.list()).find(({ id }) => id === current.clientId) : undefined;
+    // Marcado como elegido de la lista: con Enter sigue vinculado.
+    const savedClient = linked && savedClientChoice(linked, 'lista');
     const [receptor, documento] = receiverSteps<ReceiverState>({
       electronicCredit: () => kind.isElectronicCredit,
       letter: () => kind.letter,
@@ -214,7 +211,7 @@ function receiverField({ shown, original, session }: Editing, kind: VoucherKindD
         context: () => ({ emitterCuit: cuit, today: formatDateAsArcaDate(systemClock.now()), voucherKind: kind }),
         draft: (patch) => patch,
       }),
-      savedClients: { clients: assistantClients(config), voucherKind: () => kind },
+      savedClients: { clients, voucherKind: () => kind },
       skip: () => false,
     });
     const state = await answerOf<ReceiverState>(
@@ -229,14 +226,17 @@ function receiverField({ shown, original, session }: Editing, kind: VoucherKindD
       ],
       {},
       {
-        documento: { documentNumber: current.documentNumber, savedClient: undefined },
-        'iva-receptor': { ivaCondition: current.ivaCondition },
+        documento: { documentNumber: current.documentNumber, savedClient },
+        // La del cliente guardado va sin preguntar, como al emitir: solo se marca una escrita distinta.
+        ...(savedClient?.ivaCondition === current.ivaCondition
+          ? {}
+          : { 'iva-receptor': { ivaCondition: current.ivaCondition } }),
         // Con la forma que devuelve el paso: con otra, se olvidaría el CUIT ya escrito.
         receptor: {
           documentNumber: undefined,
           documentType: current.documentType,
           ivaCondition: current.documentType === 'consumidor-final' ? 'consumidor-final' : undefined,
-          savedClient: undefined,
+          savedClient,
         },
       },
     );
@@ -273,13 +273,13 @@ function receiverField({ shown, original, session }: Editing, kind: VoucherKindD
   return defineField<ReceiverAnswer>({
     ask,
     current,
-    flags: ({ client, ...answer }) => receiverFlags(answer, client),
+    flags: ({ client, clientId: _linked, ...answer }) => receiverFlags(answer, client),
     id: 'receptor',
     label: 'Receptor',
     original: receiverAnswerOf(original),
     // El nombre y el domicilio del padrón no son un cambio; el de un pasaporte, que se escribe, sí.
     same: (answer, before) =>
-      !answer.client &&
+      (answer.client === undefined || answer.client.link.id === before.clientId) &&
       answer.documentType === before.documentType &&
       answer.documentNumber === before.documentNumber &&
       answer.ivaCondition === before.ivaCondition &&
@@ -344,7 +344,7 @@ export async function fieldsOf(editing: Editing): Promise<Field[]> {
       // El de una nota sale de su asociado.
       ...(note ? [] : [exportClientField(editing)]),
       emailField(editing),
-      ...exportExtraFields(editing, kind),
+      ...(await exportExtraFields(editing, kind)),
     ];
   }
 

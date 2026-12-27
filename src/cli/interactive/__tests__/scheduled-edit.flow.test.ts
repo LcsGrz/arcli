@@ -201,8 +201,9 @@ async function sameAsCommand(args: readonly string[], steps: Steps, flags: reado
   await program(args);
 
   const run = await assist(inEditor(...steps, ...DONE));
+  const written = vi.mocked(process.stderr.write).mock.calls.map(([text]) => String(text));
 
-  expect(run.error).toBeUndefined();
+  expect(run.error, stripVTControlCharacters(written.join('')).slice(-700)).toBeUndefined();
   expect(run.requests).toEqual([]);
   expect(output(run)).toContain(`arcli programadas editar`);
   expect(output(run).replaceAll(/\s+/g, ' ')).toContain(formatShellCommand(flags, 'linux'));
@@ -332,13 +333,15 @@ describe('lo demás que se puede cambiar', () => {
     );
   });
 
-  it('el mismo cliente de la E con otro domicilio no vuelve a preguntar el país', async () => {
+  it('el mismo cliente de la E con otro domicilio: el resto ya está escrito', async () => {
     await sameAsCommand(
       FE,
       [
         [LIST, 'Cliente'],
         [/cliente del exterior/, KEEP],
         [/Domicilio del cliente/, '2 Side St'],
+        [/País de destino/, ''],
+        [/ID impositivo/, KEEP],
       ],
       ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '2 Side St'],
     );
@@ -376,9 +379,13 @@ describe('volver a entrar a un dato ya cambiado', () => {
         [LIST, 'Cliente'],
         [/cliente del exterior/, KEEP],
         [/Domicilio del cliente/, '2 Side St'],
+        [/País de destino/, ''],
+        [/ID impositivo/, KEEP],
         [LIST, 'Cliente'],
         [/cliente del exterior/, KEEP],
         [/Domicilio del cliente/, KEEP],
+        [/País de destino/, ''],
+        [/ID impositivo/, KEEP],
       ],
       ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '2 Side St'],
     );
@@ -394,6 +401,21 @@ describe('volver a entrar a un dato ya cambiado', () => {
     expect(rows()).toEqual(before);
   });
 });
+
+const USD = ['fc', '-m', '100', '--cs', '--cfinal', '--moneda', 'USD'];
+const currency = (...rest: Steps): Steps => [[LIST, 'Moneda'], ...rest];
+
+type Typed = string | typeof KEEP;
+
+const client = (name: Typed, address: Typed, country: Typed, taxId: Typed, ...cuit: Steps): Steps => [
+  [LIST, 'Cliente'],
+  [/cliente del exterior/, name],
+  [/Domicilio del cliente/, address],
+  [/País de destino/, country],
+  ...cuit,
+  [/ID impositivo/, taxId],
+];
+const NO_CUIT: Steps[number] = [/CUIT del país/, ''];
 
 /** Un dato de los de "más": lo programado, lo que se responde y los flags que dicen lo mismo. */
 const MORE: ReadonlyArray<readonly [string, readonly string[], Steps, readonly string[]]> = [
@@ -585,22 +607,23 @@ const MORE: ReadonlyArray<readonly [string, readonly string[], Steps, readonly s
   [
     'el ID impositivo de la E',
     FE,
-    [
-      [LIST, 'ID impositivo'],
-      [/ID impositivo/, 'US-12'],
-    ],
-    ['--id-impositivo', 'US-12'],
+    client(KEEP, KEEP, '', 'US-12'),
+    ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '1 Main St', '--id-impositivo', 'US-12'],
   ],
   [
     'el destino de la E',
     FE,
+    client(KEEP, KEEP, 'uruguay', 'UY-1', NO_CUIT),
     [
-      [LIST, 'País de destino'],
-      [/País de destino/, 'uruguay'],
-      [/CUIT del país/, ''],
-      [/ID impositivo/, 'UY-1'],
+      '--receptor-nombre',
+      'ACME LLC',
+      '--receptor-domicilio',
+      '1 Main St',
+      '--pais-destino',
+      'URUGUAY',
+      '--id-impositivo',
+      'UY-1',
     ],
-    ['--pais-destino', 'URUGUAY', '--id-impositivo', 'UY-1'],
   ],
 ];
 
@@ -663,6 +686,338 @@ describe('lo que ya se sabe no se vuelve a escribir', () => {
       ],
       ['--monto', '18000'],
     );
+  });
+});
+
+describe('cambios combinados', () => {
+  it('el período deja de ir al pasar a productos', async () => {
+    await sameAsCommand(
+      FC,
+      [
+        [LIST, 'Período del servicio'],
+        [/Servicio desde/, '01/11/2026'],
+        [/Servicio hasta/, '30/11/2026'],
+        [LIST, 'Concepto'],
+        [/Qué estás facturando/, 'Productos'],
+      ],
+      ['--concepto', 'productos'],
+    );
+  });
+
+  it('escribir un vencimiento que era el programado, después de adelantar el día, no se pierde', async () => {
+    await sameAsCommand(
+      FC,
+      [
+        [LIST, 'Sale el'],
+        [/Qué día sale/, '12/11/2026'],
+        [LIST, 'Vencimiento del pago'],
+        [/Vencimiento del pago/, '15/11/2026'],
+      ],
+      ['--programar', '12/11/2026', '--vto', '15/11/2026'],
+    );
+  });
+
+  it('en una que sale una sola vez, la cotización oficial aceptada queda escrita', async () => {
+    await sameAsCommand(
+      ['fc', '-m', '100', '--cs', '--cfinal'],
+      currency([/Moneda del comprobante/, 'Dólares'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, KEEP]),
+      ['--moneda', 'USD', '--cm', '1452,50'],
+    );
+  });
+
+  it('volver a Moneda propone la cotización guardada y Enter la conserva', async () => {
+    await program([...USD, '--cm', '1500']);
+    const before = rows();
+    const run = await assist(
+      inEditor(
+        ...currency([/Moneda del comprobante/, 'Dólares'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, KEEP]),
+        [LIST, 'Listo'],
+      ),
+    );
+
+    expect(run.error).toBeUndefined();
+    expect(output(run)).not.toContain('no se puede sacar');
+    expect(rows()).toEqual(before);
+  });
+
+  it('de todos los meses a una sola vez, en dólares, pregunta la cotización ahí', async () => {
+    await sameAsCommand(
+      [...USD, '--repetir', 'mensual'],
+      [
+        [LIST, 'Se repite'],
+        [/Se repite/, 'Solo una vez'],
+        [/Cotización/, '1500'],
+      ],
+      ['--sin-repetir', '--cm', '1500'],
+    );
+  });
+
+  it('de una sola vez a todos los meses, después de elegir la moneda', async () => {
+    await sameAsCommand(
+      ['fc', '-m', '100', '--cs', '--cfinal'],
+      [
+        ...currency([/Moneda del comprobante/, 'Dólares'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, '1500']),
+        [LIST, 'Se repite'],
+        [/Se repite/, 'Todos los meses'],
+      ],
+      ['--moneda', 'USD', '--repetir', 'mensual'],
+    );
+  });
+
+  it('E: de dólares a euros se pregunta la cotización, sin arrastrar la del dólar', async () => {
+    await sameAsCommand(
+      FE,
+      currency([/Moneda del comprobante/, 'Euro'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, '1700']),
+      ['--moneda', '060', '--cm', '1700'],
+    );
+  });
+
+  it('E: de pesos a dólares', async () => {
+    await sameAsCommand(
+      [...FE.slice(0, -2), '--moneda', 'PES'],
+      // En servicios ARCA solo acepta la suya (2053): queda la propuesta.
+      currency([/Moneda del comprobante/, 'Dólares'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, KEEP]),
+      ['--moneda', 'DOL', '--cm', '1450,25'],
+    );
+  });
+
+  it('E: el cliente cambiado dos veces', async () => {
+    await sameAsCommand(
+      FE,
+      [
+        ...client('Globex Inc', '2 Side St', 'uruguay', 'UY-1', NO_CUIT),
+        ...client('Initech', '3 Third St', 'estados unidos', 'US-2'),
+      ],
+      [
+        '--receptor-nombre',
+        'Initech',
+        '--receptor-domicilio',
+        '3 Third St',
+        '--pais-destino',
+        'ESTADOS UNIDOS',
+        '--id-impositivo',
+        'US-2',
+      ],
+    );
+  });
+
+  it('E: a mano y después uno guardado', async () => {
+    const added = await runCommand(
+      [
+        'clientes',
+        'agregar',
+        '--alias',
+        'hooli',
+        '--nombre',
+        'Hooli',
+        '--domicilio',
+        '4 Fourth St',
+        '--pais-destino',
+        '212',
+        '--id-impositivo',
+        'US-4',
+        '--testing',
+      ],
+      { steps: [] },
+    );
+
+    expect(added.error).toBeUndefined();
+    await sameAsCommand(
+      FE,
+      [
+        [LIST, 'Cliente'],
+        [/cliente del exterior/, 'Globex Inc'],
+        [/Domicilio del cliente/, '2 Side St'],
+        [/País de destino/, 'uruguay'],
+        NO_CUIT,
+        [/ID impositivo/, 'UY-1'],
+        [LIST, 'Cliente'],
+        [/cliente del exterior/, 'Hooli'],
+      ],
+      ['--cliente', 'hooli'],
+    );
+  });
+
+  it('E: cambiar solo el país no deja el ID del anterior', async () => {
+    await sameAsCommand(
+      [...FE, '--pais-destino', 'uruguay', '--id-impositivo', 'UY-1'],
+      client(KEEP, KEEP, 'estados unidos', ''),
+      ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '1 Main St', '--pais-destino', 'ESTADOS UNIDOS'],
+    );
+  });
+
+  it('cambiar el país con el comando saca el ID del anterior, y lo dice', async () => {
+    const id = await program([...FE, '--id-impositivo', 'US-1']);
+    const run = await runCommand(
+      ['programadas', 'editar', id, '--pais-destino', 'uruguay', '--cuit-pais', '55000002126', '--testing', '--emitir'],
+      { steps: [] },
+    );
+
+    expect(run.error).toBeUndefined();
+    expect(output(run)).toMatch(/ID impositivo: se saca/);
+    expect(rows()[0]?.entrada).not.toHaveProperty('idImpositivo');
+  });
+
+  it('un cliente guardado elegido no pierde el vínculo al volver a entrar con Enter', async () => {
+    const added = await runCommand(
+      [
+        'clientes',
+        'agregar',
+        '--cuit',
+        String(CLIENT_CUIT),
+        '--nombre',
+        'ACME SA',
+        '--ir',
+        'responsable-inscripto',
+        '--alias',
+        'acme',
+        '--testing',
+      ],
+      { steps: [] },
+    );
+
+    expect(added.error).toBeUndefined();
+    await sameAsCommand(
+      FC,
+      [
+        [LIST, 'Receptor'],
+        [/A quién/, 'Cliente guardado'],
+        [/A qué cliente/, 'ACME SA'],
+        [LIST, 'Receptor'],
+        [/A quién/, KEEP],
+        [/A qué cliente/, ''],
+      ],
+      ['--cliente', 'acme'],
+    );
+  });
+
+  it.each(['Qué exportás', 'Incoterm', 'Permisos de embarque', 'País de destino', 'ID impositivo'])(
+    'en una E de bienes, "%s" no es una fila',
+    async (row) => {
+      await program([
+        ...FE,
+        '--tipo-expo',
+        '1',
+        '--incoterm',
+        'FOB',
+        '--permiso-existente',
+        '--permiso',
+        '25001EC01000001A',
+      ]);
+      // Sin volver a la lista: elegir una fila que no está corta el guion ahí.
+      const run = await assist([
+        [MENU, '·'],
+        [/Qué hacemos con este/, 'Editar'],
+        [LIST, row],
+      ]);
+
+      // La fila que no está no abre ninguna pregunta: lo siguiente es el menú.
+      expect((run.error as Error | undefined)?.message).toBe(
+        'Pregunta sin respuesta en el guion: "¿Qué hacemos con los programados?"',
+      );
+    },
+  );
+});
+
+/** Cambios de una fila que se pueden combinar de a dos, con los flags que dicen lo mismo. */
+type Change = readonly [string, Steps, readonly string[]];
+
+const C_CHANGES: readonly Change[] = [
+  ['el día', EDITS[0]![1].steps, EDITS[0]![1].flags],
+  ['el monto', amount('180'), ['--monto', '180']],
+  ['el email', EDITS[2]![1].steps, EDITS[2]![1].flags],
+  [
+    'el período',
+    [
+      [LIST, 'Período del servicio'],
+      [/Servicio desde/, '01/11/2026'],
+      [/Servicio hasta/, '30/11/2026'],
+    ],
+    ['--sd', '01/11/2026', '--sh', '30/11/2026'],
+  ],
+  [
+    'el vencimiento',
+    [
+      [LIST, 'Vencimiento del pago'],
+      [/Vencimiento del pago/, '10/12/2026'],
+    ],
+    ['--vto', '10/12/2026'],
+  ],
+  [
+    'la moneda',
+    currency([/Moneda del comprobante/, 'Dólares'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, '1500']),
+    ['--moneda', 'USD', '--cm', '1500'],
+  ],
+  [
+    'la descripción',
+    [
+      [LIST, 'Descripción'],
+      [/Descripción del comprobante/, 'Honorarios'],
+    ],
+    ['--descripcion', 'Honorarios'],
+  ],
+  [
+    'el punto de venta',
+    [
+      [LIST, 'Punto de venta'],
+      [/Punto de venta/, '5'],
+    ],
+    ['--punto-venta', '5'],
+  ],
+];
+
+const E_CHANGES: readonly Change[] = [
+  ['el día', EDITS[0]![1].steps, EDITS[0]![1].flags],
+  [
+    'el cliente',
+    client('Globex Inc', '2 Side St', 'estados unidos', 'US-9'),
+    [
+      '--receptor-nombre',
+      'Globex Inc',
+      '--receptor-domicilio',
+      '2 Side St',
+      '--pais-destino',
+      'ESTADOS UNIDOS',
+      '--id-impositivo',
+      'US-9',
+    ],
+  ],
+  [
+    'la moneda',
+    currency([/Moneda del comprobante/, 'Euro'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, '1700']),
+    ['--moneda', '060', '--cm', '1700'],
+  ],
+  [
+    'la forma de pago',
+    [
+      [LIST, 'Forma de pago'],
+      [/Forma de pago/, 'Contado'],
+    ],
+    ['--forma-pago', 'Contado'],
+  ],
+  [
+    'las observaciones',
+    [
+      [LIST, 'Observaciones'],
+      [/^Observaciones \(/, 'Gracias'],
+    ],
+    ['--observaciones', 'Gracias'],
+  ],
+];
+
+const pairs = (changes: readonly Change[]) =>
+  changes.flatMap((first) =>
+    changes
+      .filter((second) => second !== first)
+      .map((second) => [`${first[0]} y después ${second[0]}`, first, second] as const),
+  );
+
+describe.each([
+  ['Factura C de servicios', ['fc', '-m', '100', '--cs', '--cfinal'], C_CHANGES],
+  ['Factura E', FE, E_CHANGES],
+] as const)('%s: dos filas', (_family, args, changes) => {
+  it.each(pairs(changes))('%s', async (_name, [, first, firstFlags], [, second, secondFlags]) => {
+    await sameAsCommand(args, [...first, ...second], [...firstFlags, ...secondFlags]);
   });
 });
 

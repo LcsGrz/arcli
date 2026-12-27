@@ -27,7 +27,7 @@ import { actionChoice } from './action-choice';
 import { chooseStep, fitPageSize } from './prompts';
 import { askToSave } from './schedule.flow';
 import type { Flags } from './scheduled-edit.field';
-import { dayField, fieldsOf } from './scheduled-edit.fields';
+import { dayField, fieldsOf, paraOf } from './scheduled-edit.fields';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -40,7 +40,13 @@ import { showAssistantError } from './show-assistant-error';
 
 const DONE = 'listo';
 
-const paraOf = ({ contexto }: StoredPending): string => contexto?.programada?.para ?? '';
+/** Las filas que deciden cuáles otras hay. */
+const SHAPING: ReadonlySet<string> = new Set(['dia', 'concepto', 'monto']);
+
+/** Al cambiar la moneda o si se repite, la cotización escrita es la suya: la de las otras filas no va. */
+const RATE_ROWS: ReadonlySet<string> = new Set(['moneda', 'repite']);
+
+const withoutRate = (flags: Flags): Flags => flags.filter((each, at) => each !== '--cm' && flags[at - 1] !== '--cm');
 
 /** Los flags como los lee el comando, para que el resultado sea el mismo. */
 function editOf(flags: Flags, pending: StoredPending) {
@@ -68,20 +74,50 @@ export async function runScheduledEdit(session: InteractiveSession, scheduled: O
   let draft: ScheduledDraft | undefined;
   let marked: string | undefined;
 
-  /** Arma con `flags`; lo que no se puede se dice y queda lo de antes. */
+  const draftOf = (changes: ReadonlyMap<string, Flags>): Promise<ScheduledDraft> =>
+    draftEdit(scheduled, editOf([...changes.values()].flat(), original), false);
+
+  /** Cómo queda con esos cambios. */
+  const shownWith = (built: ScheduledDraft | undefined): StoredPending =>
+    built?.nuevo ? { ...original, ...built.nuevo } : original;
+
+  /** Saca los cambios de una fila que, con los que deciden las filas, ya no está. */
+  const dropHidden = async (changes: Map<string, Flags>): Promise<void> => {
+    const shaping = new Map([...changes].filter(([id]) => SHAPING.has(id)));
+
+    try {
+      const shown = shownWith(shaping.size > 0 ? await draftOf(shaping) : undefined);
+      const rows = new Set((await fieldsOf({ original, session, shown })).map(({ id }) => id));
+
+      [...changes.keys()].filter((id) => !rows.has(id)).forEach((id) => changes.delete(id));
+    } catch (error) {
+      // Si lo que decide las filas no se arma solo, se prueba con todo y el rechazo lo dice el intento completo.
+      if (isPromptCancellation(error)) {
+        throw error;
+      }
+    }
+  };
+
+  /** Arma con `flags`, que van al final (el último gana); lo que no se puede se dice y queda lo de antes. */
   const apply = async (id: string, flags: Flags): Promise<void> => {
     const next = new Map(changed);
 
+    next.delete(id);
+
     if (flags.length > 0) {
+      if (RATE_ROWS.has(id)) {
+        next.forEach((value, key) => next.set(key, withoutRate(value)));
+      }
+
       next.set(id, flags);
-    } else {
-      next.delete(id);
+    }
+
+    if (SHAPING.has(id)) {
+      await dropHidden(next);
     }
 
     try {
-      const all = [...next.values()].flat();
-
-      draft = all.length > 0 ? await draftEdit(scheduled, editOf(all, original), false) : undefined;
+      draft = next.size > 0 ? await draftOf(next) : undefined;
       changed.clear();
       next.forEach((value, key) => changed.set(key, value));
     } catch (error) {
@@ -90,6 +126,23 @@ export async function runScheduledEdit(session: InteractiveSession, scheduled: O
       }
 
       await showAssistantError(error);
+    }
+  };
+
+  /** Como quedaría sin lo cambiado en esa fila: contra eso se decide si su respuesta es un cambio. */
+  const without = async (id: string): Promise<StoredPending> => {
+    const rest = new Map(changed);
+
+    rest.delete(id);
+
+    try {
+      return shownWith(rest.size > 0 ? await draftOf(rest) : undefined);
+    } catch (error) {
+      if (isPromptCancellation(error)) {
+        throw error;
+      }
+
+      return original;
     }
   };
 
@@ -110,11 +163,8 @@ export async function runScheduledEdit(session: InteractiveSession, scheduled: O
   }
 
   for (;;) {
-    const fields = await fieldsOf({
-      original,
-      session,
-      shown: draft?.nuevo ? { ...original, ...draft.nuevo } : original,
-    });
+    const shown = shownWith(draft);
+    const fields = await fieldsOf({ original, session, shown });
     const choices = [
       ...fields.map((field) => ({
         name: `${field.label} ${uiSymbol('dash')} ${field.value}`,
@@ -137,8 +187,10 @@ export async function runScheduledEdit(session: InteractiveSession, scheduled: O
     if (choice !== DONE) {
       marked = choice;
 
+      const base = changed.has(choice) ? await without(choice) : shown;
+      const rows = await fieldsOf({ original: base, session, shown });
       const flags = await expected(
-        fields.find(({ id }) => id === choice),
+        rows.find(({ id }) => id === choice),
         'el dato elegido',
       ).ask();
 
