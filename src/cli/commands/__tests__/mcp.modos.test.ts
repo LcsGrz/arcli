@@ -48,7 +48,6 @@ beforeEach(() => {
   vi.mocked(openTaskSystem).mockReturnValue(createFakeTaskSystem());
   vi.mocked(installedArcli).mockReturnValue({ cliPath: '/opt/arcli/dist/cli/index.js', nodePath: '/opt/node' });
   vi.mocked(askInWindow).mockReset().mockResolvedValue('si');
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
 });
 
 type Data = Record<string, unknown>;
@@ -202,9 +201,9 @@ const CASES: readonly Case[] = [
   },
 ];
 
-/** Los argumentos de un comando con comillas simples de POSIX, sin `arcli`. */
+/** Los argumentos de un comando, sin `arcli` ni comillas: en Windows, un importe con coma va entre dobles. */
 const argsOf = (command: unknown) =>
-  [...String(command).matchAll(/(?:'[^']*'|[^\s'])+/g)].slice(1).map(([word]) => word.replaceAll("'", ''));
+  [...String(command).matchAll(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g)].slice(1).map(([word]) => word.replace(/['"]/g, ''));
 
 const withCode = (input: object, codigoConfirmacion: unknown) => ({ ...input, codigoConfirmacion });
 
