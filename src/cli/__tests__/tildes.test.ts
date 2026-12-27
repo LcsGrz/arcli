@@ -84,6 +84,8 @@ describe('textos en voseo y con tildes', () => {
         .map((match) => humanText(match[1] ?? match[2] ?? ''))
         // Un template anidado en otro corta mal el literal y deja codigo: se descarta.
         .filter((text) => text.includes(' ') && !text.includes('=>'))
+        // El encabezado de un XML no es texto de pantalla.
+        .filter((text) => !text.startsWith('<?xml'))
         // El SQL de src/services/data (columnas como `numero`) no es texto para quien usa el CLI. Solo ahí.
         .filter((text) => !(file.includes(SQL_FOLDER) && SQL.test(text)))
         .flatMap((text) => {

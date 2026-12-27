@@ -11,7 +11,7 @@ arcli items editar remera --precio 16500
 arcli items aumentar 10 --redondear 100
 arcli items reducir 5 remera
 arcli items eliminar remera
-arcli items --exportar items.csv  # para abrirlos en Excel
+arcli items --exportar items.xlsx  # para abrirlos en Excel
 ```
 
 ## En el asistente

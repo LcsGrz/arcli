@@ -1,14 +1,15 @@
-import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { arcaVoucherName, isExportVoucherType, voucherKindOfType } from '../catalog/voucher-types';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import {
-  csvAmount,
-  type CsvColumn,
-  csvDocument,
-  csvText,
+  amountCell,
+  dateCell,
+  documentCell,
   documentNumber,
+  type ExportColumn,
   type ExportContent,
-  toCsv,
+  listFile,
+  numberCell,
+  textCell,
 } from '../export-file/export-file';
 import { voucherShortcutByArcaType } from '../vouchers/voucher-fetch-command';
 import { fromCents, fromDecimalText, optionalPesos } from '../vouchers/voucher-record.values';
@@ -17,8 +18,8 @@ import type { StoredVoucherRecord } from '../vouchers/voucher-record-store';
 import { type PeriodVouchers, signedCents } from './period-vouchers';
 
 /*
- * Lo que se lleva quien consulta un período: el JSON (el de `--json` y el del archivo, el mismo) y el CSV para una
- * planilla en español.
+ * Lo que se lleva quien consulta un período: el JSON (el de `--json` y el del archivo, el mismo) y las columnas del
+ * CSV y del Excel.
  */
 
 export const orNull = <T>(value: T | undefined): T | null => value ?? null;
@@ -154,37 +155,35 @@ export function serializePeriodVouchers(
   };
 }
 
-// --- CSV --------------------------------------------------------------------------------------------------------------
-
-/** `1450.500000` como `1450,5`. */
-function csvRate(rate: string | undefined): string {
-  return rate === undefined ? '' : String(Number(rate)).replace('.', ',');
-}
+// --- CSV y Excel ------------------------------------------------------------------------------------------------------
 
 export const voucherColumns = <R extends ExportedVoucher>(
   role: 'Emisor' | 'Receptor',
   counterpartOf: (record: R) => Counterpart,
-): ReadonlyArray<CsvColumn<R>> => [
-  ['Fecha', ({ fecha }) => formatArgentineDate(fecha)],
-  ['Tipo', ({ tipo }) => arcaVoucherName(tipo)],
-  ['Letra', ({ tipo }) => letterOf(tipo) ?? ''],
-  ['Punto de venta', ({ puntoVenta }) => String(puntoVenta)],
-  ['Número', ({ numero }) => String(numero)],
-  ['Documento', (record) => csvDocument(counterpartOf(record).documento)],
-  [role, (record) => csvText(counterpartOf(record).nombre ?? '')],
-  ['Moneda', ({ moneda }) => moneda ?? ''],
-  ['Cotización', ({ cotizacion }) => csvRate(cotizacion)],
-  ['Neto', ({ netoCentavos, tipo }) => csvAmount(signedCents(tipo, netoCentavos))],
-  ['No gravado', ({ noGravadoCentavos, tipo }) => csvAmount(signedCents(tipo, noGravadoCentavos))],
-  ['Exento', ({ exentoCentavos, tipo }) => csvAmount(signedCents(tipo, exentoCentavos))],
-  ['IVA', ({ ivaCentavos, tipo }) => csvAmount(signedCents(tipo, ivaCentavos))],
-  ['Tributos', ({ tipo, tributosCentavos }) => csvAmount(signedCents(tipo, tributosCentavos))],
-  ['Total', ({ tipo, totalCentavos }) => csvAmount(signedCents(tipo, totalCentavos))],
-  ['CAE', ({ cae }) => cae],
+): ReadonlyArray<ExportColumn<R>> => [
+  ['Fecha', ({ fecha }) => dateCell(fecha)],
+  ['Tipo', ({ tipo }) => textCell(arcaVoucherName(tipo))],
+  ['Letra', ({ tipo }) => textCell(letterOf(tipo))],
+  ['Punto de venta', ({ puntoVenta }) => numberCell(puntoVenta)],
+  ['Número', ({ numero }) => numberCell(numero)],
+  ['Documento', (record) => documentCell(counterpartOf(record).documento)],
+  [role, (record) => textCell(counterpartOf(record).nombre)],
+  ['Moneda', ({ moneda }) => textCell(moneda)],
+  ['Cotización', ({ cotizacion }) => numberCell(fromDecimalText(cotizacion))],
+  ['Neto', ({ netoCentavos, tipo }) => amountCell(signedCents(tipo, netoCentavos))],
+  ['No gravado', ({ noGravadoCentavos, tipo }) => amountCell(signedCents(tipo, noGravadoCentavos))],
+  ['Exento', ({ exentoCentavos, tipo }) => amountCell(signedCents(tipo, exentoCentavos))],
+  ['IVA', ({ ivaCentavos, tipo }) => amountCell(signedCents(tipo, ivaCentavos))],
+  ['Tributos', ({ tipo, tributosCentavos }) => amountCell(signedCents(tipo, tributosCentavos))],
+  ['Total', ({ tipo, totalCentavos }) => amountCell(signedCents(tipo, totalCentavos))],
+  ['CAE', ({ cae }) => textCell(cae)],
 ];
 
 /** Lo que lleva el archivo. */
-export const periodVouchersFile = (result: PeriodVouchers, owner: PeriodVouchersOwner): ExportContent => ({
-  csv: () => toCsv(voucherColumns('Receptor', receiverOf), result.records),
-  json: () => serializePeriodVouchers(result, owner),
-});
+export const periodVouchersFile = (result: PeriodVouchers, owner: PeriodVouchersOwner): ExportContent =>
+  listFile(
+    'Comprobantes',
+    voucherColumns('Receptor', receiverOf),
+    () => result.records,
+    () => serializePeriodVouchers(result, owner),
+  );

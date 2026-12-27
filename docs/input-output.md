@@ -1230,7 +1230,7 @@ Los importes son números en pesos. Sale con `0` aunque no esté completo: antes
 - `faltantes`: números que no están guardados y pueden ser del período, con el `comando` que los trae. Si son varios seguidos y ningún comando los trae juntos, en producción es `arcli comprobantes importar emitidos.csv`, con un archivo de Mis Comprobantes que vaya de `desde` a `hasta` (en la E, no). `hasta` es `null` si no se sabe hasta cuál llegan. Vacío no quiere decir que esté todo: para eso está `completo`.
 - Sin comprobantes en el período: exit 0, con `comprobantes` y `totales` en `[]`.
 
-Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo objeto. El `.csv` es UTF-8 con BOM, con `;` entre columnas y coma decimal, y una fila por comprobante: `Fecha` (`DD/MM/AAAA`), `Tipo`, `Letra`, `Punto de venta`, `Número`, `Documento`, `Receptor`, `Moneda`, `Cotización`, `Neto`, `No gravado`, `Exento`, `IVA`, `Tributos`, `Total` y `CAE`. Lo que no está guardado va vacío. Un receptor o documento que empieza con `=`, `+`, `-` o `@` lleva un apóstrofo adelante, para que la planilla no lo tome como una fórmula.
+Con `--exportar`, la salida es la misma y el archivo `.json` lleva ese mismo objeto. El `.csv` es UTF-8 con BOM, con `;` entre columnas y coma decimal, y una fila por comprobante: `Fecha` (`DD/MM/AAAA`), `Tipo`, `Letra`, `Punto de venta`, `Número`, `Documento`, `Receptor`, `Moneda`, `Cotización`, `Neto`, `No gravado`, `Exento`, `IVA`, `Tributos`, `Total` y `CAE`. Lo que no está guardado va vacío. Un receptor o documento que empieza con `=`, `+`, `-` o `@` lleva un apóstrofo adelante, para que la planilla no lo tome como una fórmula. El `.xlsx` lleva las mismas columnas, [con su tipo](#el-archivo-de---exportar).
 
 ### Recibidos
 
@@ -1290,7 +1290,7 @@ Con `--recibidos`, los [comprobantes recibidos](consultas.md#comprobantes-recibi
 - `atajo` y `letra` son `null` en los que ARCLI no emite, por ejemplo un tique factura: `tipoArca` dice el código y `comprobante`, el nombre.
 - Las notas de crédito, de cualquier tipo, van en negativo, y lo que el archivo no informa, en `null`, como en los emitidos.
 
-En el `.csv` va `Emisor` en lugar de `Receptor` y, al final, una columna más: `Moneda original`.
+En el `.csv` y el `.xlsx` va `Emisor` en lugar de `Receptor` y, al final, una columna más: `Moneda original`.
 
 ## Importar comprobantes de ARCA (`comprobantes importar`)
 
@@ -2175,6 +2175,14 @@ Los errores son `ITEM_NOT_FOUND`, `ITEM_ALREADY_EXISTS`, `ITEM_CHANGED`, `ITEM_D
 ## El archivo de `--exportar`
 
 En `clientes`, `items`, `pendientes` y `resumen`, el `.json` es el mismo objeto de `--json`. El `.csv` es como el de [`comprobantes`](#comprobantes-de-un-período-comprobantes): UTF-8 con BOM, `;` entre columnas, importes con coma y sin `$`, fechas `DD/MM/AAAA`, lo vacío sin nada y un apóstrofo adelante de un texto que empieza con `=`, `+`, `-` o `@`.
+
+El `.xlsx` lleva las mismas columnas y filas que el `.csv`, también en `comprobantes`, en una sola hoja con los títulos fijos y con filtro:
+
+- **Número:** los importes (con dos decimales), el punto de venta, el número del comprobante, la cotización, las cantidades y el porcentaje. Las notas de crédito van en negativo.
+- **Fecha:** `DD/MM/AAAA`.
+- **Texto:** lo demás, también los documentos y el CAE, que se ven enteros. Uno que empieza con `=` va como es, sin apóstrofo: no se ejecuta.
+
+Lo que no está queda como celda vacía, no como `0`.
 
 | Comando      | Columnas                                                                                                                                                                                                                                                                                  |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -23,7 +23,7 @@ arcli comprobantes                                     # los del mes en curso
 arcli comprobantes --periodo semana                    # también hoy, ayer, mes, mes-pasado o año
 arcli comprobantes fb --periodo 11/2026 --pv 3         # las facturas B de noviembre del punto de venta 3
 arcli comprobantes --desde 1/10/2026 --hasta 15/11/2026 --cliente acme
-arcli comprobantes --periodo 2026 --exportar 2026.csv  # para abrirlo en Excel
+arcli comprobantes --periodo 2026 --exportar 2026.xlsx # para abrirlo en Excel
 ```
 
 Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, sin pasar nada a pesos. Las notas de crédito restan. El tipo, `--pv` y `--cliente` se combinan; sin `--pv` entran todos los puntos de venta, no solo el de la config. En el asistente es [Consultas → Comprobantes de un período](modo-interactivo.md#comprobantes-de-un-período), que además trae de ARCA los que faltan.
@@ -32,9 +32,9 @@ Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, 
 
 **Si pueden faltar comprobantes, avisa** y dice con qué comando traer cada uno (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`). El total sale igual, con lo que hay. En un período que todavía no terminó, el final se avisa solo si ARCA ya informó un número mayor que el último guardado. ARCA deja fechar un comprobante hasta 10 días antes de emitirlo: para confirmar un mes, corré `arcli ultimos` desde el día 11 del siguiente. Si faltan varios seguidos y ningún comando los trae juntos, en producción te manda a [importarlos](#importar-lo-que-facturaste-en-la-web-de-arca) y dice de qué número a qué número tiene que traer el archivo; en la E no, porque el archivo no sirve para las que están en moneda extranjera. Un comprobante autorizado con CAEA no se puede traer con `arcli consultar`: su número sigue apareciendo como faltante.
 
-**Exportar.** `--exportar` escribe un `.csv` (con las columnas separadas por `;` y coma decimal, para Excel en español) o un `.json`, según cómo termina el nombre. En los dos, las notas de crédito van en negativo. El archivo queda solo para tu usuario, porque tiene datos de tus clientes, y si ya existe no lo pisa salvo con `--reemplazar`. Excel puede mostrar el CAE en notación científica: para verlo entero, dale formato de número sin decimales a la columna.
+**Exportar.** `--exportar` escribe un Excel (`.xlsx`), un `.csv` o un `.json`, según cómo termina el nombre. En el Excel los importes se suman, las fechas se filtran y el CUIT y el CAE se ven enteros. El `.csv` (con las columnas separadas por `;` y coma decimal) es para otra planilla u otro sistema. En los tres, las notas de crédito van en negativo. El archivo queda solo para tu usuario, porque tiene datos de tus clientes, y si ya existe no lo pisa salvo con `--reemplazar`. Si abrís el `.csv` con Excel, puede mostrar el CAE en notación científica: usá el `.xlsx`.
 
-Detalle: [referencia](cli-reference.md#comprobantes-de-un-período) y [JSON y CSV](input-output.md#comprobantes-de-un-período-comprobantes).
+Detalle: [referencia](cli-reference.md#comprobantes-de-un-período) y [JSON, CSV y Excel](input-output.md#comprobantes-de-un-período-comprobantes).
 
 ## Importar lo que facturaste en la web de ARCA
 
