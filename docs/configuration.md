@@ -68,7 +68,7 @@ Con varios, la config se reparte:
 2. la variable `ARCLI_EMISOR`
 3. el que está en uso
 
-Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen hasta el final con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso: para pasarlos al nuevo, cerralos y volvé a abrirlos.
+Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso: para pasarlos al nuevo, cerralos y volvé a abrirlos. En el asistente además se puede [cambiar sin salir](modo-interactivo.md#varios-cuit).
 
 **Al sumar el segundo**, ARCLI copia el `config.json` como estaba a `config.antes-de-varios-cuit.json`, al lado, y después lo separa. Es todo o nada: si se corta, queda el `config.json` de antes.
 

@@ -54,7 +54,7 @@ type IssuerAnswers = ReadonlyArray<readonly [IssuerKey, string]>;
 /** Lo respondido que no se pudo guardar: vale hasta que termina la corrida, sin volver a pedirlo. */
 let unsaved: IssuerAnswers = [];
 
-/** @internal Para los tests: cada uno es una corrida nueva. */
+/** Al cambiar de CUIT: lo respondido era del anterior. También en los tests, donde cada uno es una corrida nueva. */
 export function resetUnsavedIssuer(): void {
   unsaved = [];
 }

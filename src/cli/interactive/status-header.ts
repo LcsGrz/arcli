@@ -1,4 +1,5 @@
 import { formatCuit } from '../../lib/identity/format-cuit';
+import { shownIssuer } from '../../lib/identity/run-issuer';
 import {
   CertificateExpiredError,
   type CertificateExpiryNotice,
@@ -96,7 +97,8 @@ function noticesWithExpired(expired: CertificateExpiryNotice): CertificateExpiry
   });
 }
 
-function formatIssuer(businessName: string | undefined, cuit: number): string {
+/** El nombre con el que se reconoce un CUIT en poco lugar; sin ninguno, el CUIT. */
+export function formatShortIssuer(businessName: string | undefined, cuit: number): string {
   if (!businessName) {
     return formatCuit(cuit);
   }
@@ -106,12 +108,15 @@ function formatIssuer(businessName: string | undefined, cuit: number): string {
     : businessName;
 }
 
-/** La barra, si no hay nada que consultar. */
+/** La barra, si no hay nada que consultar. Con varios CUIT dice de cuál es, para saber a cuál le falta. */
 function renderWithoutSession(error: unknown): string {
+  const issuer = shownIssuer();
+  const who = issuer ? [{ text: formatShortIssuer(issuer.alias ?? issuer.name, Number(issuer.cuit)) }] : [];
+
   // Vencido no se consulta ARCA (WSAA lo rechazaria): se dice por que en lugar de "falta configurar".
   if (error instanceof CertificateExpiredError) {
     const bar = statusBar(
-      [{ text: 'certificado vencido' }],
+      [...who, { text: 'certificado vencido' }],
       [{ color: 'danger', text: UNVERIFIED }, environmentSegment(error.notice.environment)],
       { rightSeparator: 'rule' },
     );
@@ -119,7 +124,7 @@ function renderWithoutSession(error: unknown): string {
     return `${bar}${certificateBox(noticesWithExpired(error.notice))}`;
   }
 
-  return statusBar([{ text: 'falta completar la configuración' }], [{ color: 'muted', text: UNVERIFIED }]);
+  return statusBar([...who, { text: 'falta completar la configuración' }], [{ color: 'muted', text: UNVERIFIED }]);
 }
 
 function healthSegment(health: ArcaHealth): StatusBarSegment {
@@ -143,7 +148,7 @@ function renderSessionBar({ runtime }: InteractiveSession, arca: StatusBarSegmen
   const { config, cuit, environment, pointOfSale } = runtime;
 
   return statusBar(
-    [{ text: formatIssuer(config.emisor?.razonSocial, cuit) }, { text: `PV ${pointOfSale ?? 'sin configurar'}` }],
+    [{ text: formatShortIssuer(config.emisor?.razonSocial, cuit) }, { text: `PV ${pointOfSale ?? 'sin configurar'}` }],
     [arca, environmentSegment(environment)],
     { rightSeparator: 'rule' },
   );
