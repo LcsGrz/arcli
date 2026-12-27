@@ -305,7 +305,7 @@ En "¿Emitimos…?", **No, programar para otro día** hace lo mismo que [`--prog
 
 `Esc` vuelve un paso, y desde la fecha, a "¿Emitimos…?" con la factura como estaba. La primera vez, después de guardarlo pregunta si querés que salga solo, como el comando.
 
-Lo que no se puede programar (una fecha ya elegida, el PDF o el email, la cotización sin escribir, un archivo con varios comprobantes) se dice ahí, con qué cambiar, y vuelve a "¿Emitimos…?".
+Lo que no se puede programar (una fecha ya elegida, el PDF o el email, la cotización sin escribir, un archivo con varios comprobantes) se dice ahí, con qué cambiar, y vuelve a "¿Emitimos…?". Para que se mande por email cuando salga, programalo con el comando y [`--email`](email.md#uno-programado).
 
 **Programados**, en el menú principal, tiene los de todos tus CUIT y entornos, también después de **Cambiar de CUIT** (si abriste ARCLI con `--emisor`, los del que esté en uso). Elegís uno para verlo entero y **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`.
 

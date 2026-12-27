@@ -54,6 +54,7 @@ import { attachExportPdf } from './export.command.pdf';
 import { assertLeavePendingApplies, readLeavePendingFlag, willAskToEmit } from './leave-pending-flag';
 import { readReviewFlag } from './review-flag';
 import { asksToSchedule, readScheduleFlag } from './schedule-flag';
+import { configToEmail } from './scheduled-email';
 import { writeVoucherReview } from './voucher-review.output';
 
 function writeExportResult(
@@ -229,6 +230,8 @@ export async function executeExportCommand(
       assertSchedulableExport(plan.input, schedule.repeats);
     }
 
+    const emailConfig = schedule ? await configToEmail(runtime, plan.input) : runtime.config;
+
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
     const interactive = !runtime.outputJson && isInteractiveTerminal();
 
@@ -253,7 +256,7 @@ export async function executeExportCommand(
         ...plan.warnings,
         ...(options.extraWarnings ?? []),
         ...(issuerWarning ? [issuerWarning] : []),
-        ...voucherEmailWarner(runtime.config)(plan.input, plan.input.emit || asks),
+        ...voucherEmailWarner(emailConfig)(plan.input, plan.input.emit || asks),
       ],
       gateway,
       input: plan.input,

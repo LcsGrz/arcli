@@ -1,10 +1,11 @@
 import type { Clock } from '../../lib/time/clock';
 import type { BillingPreviewGateways } from '../billing/billing.preview';
+import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { BillingExecutionResult, BillingGateway, BillingRuntime } from '../billing/billing.types.internal';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { EmissionInterruption } from '../emission/emission-interruption';
 import type { ExportGateway } from '../export/export.gateway';
-import type { ExportExecutionResult } from '../export/export.types';
+import type { ExportExecutionResult, ExportVoucherInput } from '../export/export.types';
 import type { LocalDataErrorReason } from '../local-data/local-data-error';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
@@ -57,10 +58,10 @@ export interface AcceptedDates {
   readonly to: string;
 }
 
-/** El comprobante, con el resultado de siempre: el que dan `emitBilling` y `emitExport`. */
+/** El comprobante, con el resultado de siempre (el que dan `emitBilling` y `emitExport`) y su entrada, para el PDF. */
 export type RetriedVoucher =
-  | { readonly result: BillingExecutionResult; readonly servicio: 'wsfe' }
-  | { readonly result: ExportExecutionResult; readonly servicio: 'wsfex' };
+  | { readonly input: BillingCommandInput; readonly result: BillingExecutionResult; readonly servicio: 'wsfe' }
+  | { readonly input: ExportVoucherInput; readonly result: ExportExecutionResult; readonly servicio: 'wsfex' };
 
 /** Lo que pasó con uno. `pending` es como quedó; si perdió su número, el perdido está en `pending.hallazgo`. */
 export type RetryResult = { readonly pending: StoredPending } & (

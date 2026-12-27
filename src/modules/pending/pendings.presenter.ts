@@ -14,6 +14,7 @@ import { clientDocumentType } from '../clients/saved-client';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportVoucherPayload } from '../export/export.types';
 import { describeLocalSave, type LocalSaveSubject, reasonText } from '../local-data/local-save.presenter';
+import { issuedVoucherCommand } from '../pdf/issued-command';
 import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
@@ -463,6 +464,32 @@ export function unsavedClientNotice(pending: StoredPending): string[] {
   ];
 }
 
+/** El comando sobre uno de la cola ya emitido; `undefined` si no se puede nombrar. `voucherType`: el atajo, si se sabe. */
+export const issuedPendingCommand = (
+  { numero, puntoVenta, tipo }: StoredPending,
+  environment: ArcliEnvironment,
+  command: string,
+  { flags, voucherType }: { readonly flags?: readonly string[]; readonly voucherType?: string } = {},
+): string | undefined => {
+  const shortcut = voucherType ?? (voucherKindOfType(tipo) && voucherCommandType(tipo));
+
+  return shortcut === undefined
+    ? undefined
+    : issuedVoucherCommand(command, { environment, number: numero, pointOfSale: puntoVenta, shortcut }, flags);
+};
+
+/** Con qué se manda el email de uno programado ya emitido. Sin las direcciones: lo leen también el registro y la conexión con IA. */
+export const scheduledEmailCommandText = (pending: StoredPending, environment: ArcliEnvironment): string =>
+  `mandalo con \`${issuedPendingCommand(pending, environment, 'email enviar', { flags: ['--email', '<dirección>'] }) ?? 'arcli email enviar'}\`. A quién iba está en \`arcli programadas ver ${shortId(pending)}\`.`;
+
+/** Se había programado con email y se resolvió de otra forma: solo sale al emitirlo ese día. */
+export const unsentEmailNotice = (pending: StoredPending, environment: ArcliEnvironment): string[] =>
+  pending.contexto?.programada?.email
+    ? [
+        `${voucherLabel(pending)}: el email que pediste al programarlo no se mandó ahora. Si no le llegó, ${scheduledEmailCommandText(pending, environment)}`,
+      ]
+    : [];
+
 /** Uno de la cola que ya estaba emitido y lo que pasó al guardarlo. Si no se intentó guardar, `undefined`. */
 export function localSaveOfPending(
   { numero, puntoVenta, tipo }: StoredPending,
@@ -501,6 +528,7 @@ export function discardNotices({ environment, requested, result }: DiscardReport
     ...(recovered.unidentifiedReceiver ? [`${voucherLabel(pending)}. ${UNIDENTIFIED_RECEIVER_NOTICE}`] : []),
     ...(save ? describeLocalSave(save) : []),
     ...unsavedClientNotice(pending),
+    ...unsentEmailNotice(pending, environment),
   ];
 }
 

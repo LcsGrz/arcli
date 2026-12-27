@@ -2029,6 +2029,7 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
   "repetir": null,
   "serie": null,
   "proximas": [],
+  "email": null,
   "creadoEl": "2026-12-20T15:00:00.000Z",
   "error": null,
   "vistaPrevia": {},
@@ -2037,6 +2038,8 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 ```
 
 `vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. En `avisos` van los de la vista previa, si ya hay [una igual programada](validation-rules.md#una-venta-igual-a-una-programada), si el certificado vence antes y, sin la tarea de `programadas activar`, que no sale solo. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
+
+Con `--email`, `email` es a quién se va a mandar cuando salga: `{ "asunto": null, "para": ["cliente@example.com"] }`. No dice si ya se mandó. Si el email no está configurado, es `EMAIL_NOT_CONFIGURED` y no queda programado; si faltan los datos del emisor para el PDF, `PDF_ISSUER_INCOMPLETE`.
 
 Con [`--repetir mensual`](cli-reference.md#todos-los-meses), `repetir` es `"mensual"`; `serie`, un id que es el mismo todos los meses (el `id` cambia), y `proximas`, los tres que siguen a este, con las fechas en ISO: `{ "fecha": "2027-02-28", "servicioDesde": "2027-02-01", "servicioHasta": "2027-02-28", "vencimientoPago": "2027-03-10" }`. Lo que el comprobante no lleva va en `null`. `proximas` está vacío si no se repite o si ese ya pasó su día.
 
@@ -2056,6 +2059,8 @@ Con [`--repetir mensual`](cli-reference.md#todos-los-meses), `repetir` es `"mens
 | `resultados[]`                        | `emisor`, `entorno` y lo mismo que en [`pendientes reintentar`](#comprobantes-pendientes-pendientes): `id`, `resultado`, `motivo`, `cae`, `comprobante` y `mensaje`     |
 | `fallas[]`                            | Un CUIT y entorno que no se pudo usar: `emisor`, `entorno`, `programadas` (cuántos siguen programados; `null` si no se pudieron leer), `codigo`, `error` y `sugerencia` |
 | `avisos`                              | Los precios que cambiaron, lo que no salió y los de otros días sin resolver, con el comando de cada uno                                                                 |
+
+Si se programó con `--email`, `comprobante` trae `pdf` y `email` como al emitir. Un email que no salió no cambia el código de salida: el comprobante está emitido, y `email.error.sugerencia` dice con qué mandarlo.
 
 Además de los motivos de `pendientes reintentar`, `motivo` puede ser `a-destiempo` (pasaron más de 3 días o cambió el mes) o `item-guardado` (un ítem ya no está o cambió de moneda). Con `cancelado` o `base-no-disponible`, si no se llegó a mandar sigue programado y sale la próxima vez. Código de salida: `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; si no, `1`, también si queda uno de otro día sin enviar o sin confirmar. En `1` y `2` va `PENDING_NOT_EMITTED` en stderr.
 

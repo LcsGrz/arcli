@@ -56,6 +56,22 @@ arcli fc -m 150000 --cs --cfinal --emitir --email cliente@example.com
 - **En un lote,** los demás se mandan igual, salvo que falle la contraseña o la conexión con el servidor: ahí ARCLI no sigue probando.
 - **Si queda [pendiente](cli-reference.md#comprobantes-pendientes),** al reintentarlo no se manda: hacelo después con `arcli email enviar`.
 
+### Uno programado
+
+```bash
+arcli fc -m 150000 --cs --cfinal --programar 26/12 --email cliente@example.com
+```
+
+Se manda el día que [sale](cli-reference.md#comprobantes-programados), con su PDF, a las direcciones que pusiste al programarlo. También con `--asunto`, o con `"email"` y `"asunto"` en `--cargar`.
+
+- **Para programarlo, el email tiene que andar:** si no está configurado, o faltan tus datos para el PDF, no queda programado. En una terminal ofrece completarlo ahí.
+- **Antes de confirmar** dice a quién va. Después lo ves con `arcli programadas ver <id>`.
+- **Todos los meses** (`--repetir mensual`): cada uno va a las mismas direcciones, hasta que lo canceles.
+- **Sale una sola vez.** Si falla, el comprobante ya está emitido y ARCLI no insiste: lo dicen el resultado, la notificación y el registro, con el `arcli email enviar` para mandarlo.
+- **Si el comprobante no sale ese día** o queda sin confirmar, cuando lo resuelvas el email no se manda solo. ARCLI dice con qué comando mandarlo.
+- **Si la computadora se apaga justo después de emitirlo,** el email puede no salir, y no se repite: mandalo con `arcli email enviar`.
+- **Desde el modo interactivo y desde un programa de IA** todavía no se puede programar con email.
+
 ### Mandar uno ya emitido
 
 ```bash

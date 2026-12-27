@@ -880,6 +880,23 @@ describe('la lista', () => {
     expect((await list({ conDatosDeClientes: true })).data).toMatchObject({ programadas: [{ receptor: OTHER_CUIT }] });
   });
 
+  it('a qué email se manda, solo si se pide', async () => {
+    const claveArchivo = join(location().dataDirectory, 'email.clave');
+
+    writeFileSync(claveArchivo, 'ficticia', { mode: 0o600 });
+    writeConfig({
+      email: { claveArchivo, servidor: 'smtp.ficticia.test', usuario: 'ana@ficticia.test' },
+      emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Ana Ficticia' },
+    });
+    await programada(TO_CLIENT, undefined, '--email', 'compras@ficticia.test', '--asunto', 'Para Acme');
+    await connect(undefined);
+
+    expect((await list()).text).not.toMatch(/compras@|Para Acme/);
+    expect((await list({ conDatosDeClientes: true })).data).toMatchObject({
+      programadas: [{ email: { asunto: 'Para Acme', para: ['compras@ficticia.test'] } }],
+    });
+  });
+
   it('con dos CUIT, solo las del pedido, y del entorno pedido', async () => {
     await addOtherIssuer();
     await programada(SALE_ARGS);

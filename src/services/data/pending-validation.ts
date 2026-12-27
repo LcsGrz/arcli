@@ -50,6 +50,7 @@ const common = {
       paisNombre: nonEmpty.optional(),
       programada: z
         .strictObject({
+          email: z.strictObject({ asunto: nonEmpty.optional(), para: z.array(nonEmpty).min(1) }).optional(),
           huella: nonEmpty,
           para: z.iso.date(),
           preciosDelDia: z.array(nonEmpty.nullable()).optional(),

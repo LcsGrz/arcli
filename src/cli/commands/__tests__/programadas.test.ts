@@ -94,7 +94,6 @@ describe('programar', () => {
     [['--programar', '17/11/2026'], /ya pasó/],
     [['--programar', 'nunca'], /fecha/i],
     [['--programar', '20/11/2026', '--fecha', '20/11/2026'], /--fecha/],
-    [['--programar', '20/11/2026', '--email', 'a@example.com'], /--email/],
     [['--programar', '20/11/2026', '--exportar-pdf'], /--exportar-pdf/],
     [['--programar', '20/11/2026', '--guardar-cliente'], /--guardar-cliente/],
     [['--programar', '20/11/2026', '--previsualizar'], /--previsualizar/],

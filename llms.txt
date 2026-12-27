@@ -811,10 +811,12 @@ emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otr
 
 `--programar` (`hoy`, `+5`, `26`, `26/12`, `26/12/2026`) deja el comprobante aprobado para ese día y no emite. Con `--json` hace falta
 `--emitir`, con el sí de la persona sobre la vista previa. **Sin `programadas activar` no sale solo:** ese día, o
-hasta 3 días después en el mismo mes, hay que correr `arcli programadas correr`, y `avisos` lo dice. No va con `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente` ni un lote; en moneda
-extranjera, con `--cotizacion-moneda`, salvo con `--repetir`.
+hasta 3 días después en el mismo mes, hay que correr `arcli programadas correr`, y `avisos` lo dice. No va con `--fecha`, `--exportar-pdf` sin `--email`, `--guardar-cliente` ni un lote; en moneda
+extranjera, con `--cotizacion-moneda`, salvo con `--repetir`. Con `--email` (y `--asunto`), ese día se manda con su PDF, una sola vez: decile a
+la persona a qué dirección antes de su sí. Sin el email configurado es `EMAIL_NOT_CONFIGURED`; sin los datos del emisor para el PDF,
+`PDF_ISSUER_INCOMPLETE`. No queda programado.
 
-`{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, repetir, serie, proximas, creadoEl, error, vistaPrevia, avisos}`
+`{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, repetir, serie, proximas, email: {asunto, para}|null, creadoEl, error, vistaPrevia, avisos}`
 `emisor` es `{alias, cuit, razonSocial}` y acá está siempre, también con un solo CUIT.
 
 - **`--repetir mensual`** (con `--programar`; no en notas) lo repite todos los meses, igual salvo la fecha, el período y el vencimiento, hasta
@@ -826,6 +828,7 @@ extranjera, con `--cotizacion-moneda`, salvo con `--repetir`.
 - `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
 - **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.
   `{emitidos, yaEmitidos, sinEmitir, resultados: [{emisor, entorno, id, resultado, motivo, cae, comprobante, mensaje}], fallas: [{emisor, entorno, programadas, codigo, error, sugerencia}], avisos}`.
+  Si se programó con `--email`, `comprobante.email` dice si salió; si falló, está emitido igual y `error.sugerencia` trae el comando.
   Suma los `motivo` `a-destiempo` e `item-guardado`. Lo que no sale queda en `arcli pendientes`; los de `fallas` y los que se
   cortaron antes de mandarse siguen programados. Exit `1` también si queda uno de otro día sin resolver: `avisos`
   dice con qué comando resolverlo.

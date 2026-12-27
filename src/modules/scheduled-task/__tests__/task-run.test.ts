@@ -74,6 +74,24 @@ it('nunca dice a quién, ni en la notificación ni en el registro', () => {
   expect(said.replace(/\D/g, '')).not.toContain(RECEIVER);
 });
 
+it('esconde la dirección aunque el servidor la devuelva con otras mayúsculas', () => {
+  const email = { error: { message: 'El servidor no aceptó ana+1@ficticia.test: no existe.' }, sent: true, to: [] };
+  const issued = {
+    ...pending(1, 'emitido'),
+    contexto: { programada: { email: { para: ['Ana+1@Ficticia.test'] } } },
+  };
+  const response = { errors: [], events: [], observaciones: [] };
+  const run = runOf(0, 0, {
+    reports: [
+      { kind: 'reintentado', result: { kind: 'emitido', pending: issued, voucher: { result: { email, response } } } },
+    ] as unknown as ScheduledRun['reports'],
+  });
+  const { log } = report([run]);
+
+  expect(log.join(' ')).toContain('no aceptó el receptor: no existe.');
+  expect(log.join(' ')).not.toMatch(/ficticia/i);
+});
+
 it('con varios CUIT dice de cuál es cada uno', () => {
   const studio = { issuer: { alias: 'estudio', cuit: '30709965812' } };
 

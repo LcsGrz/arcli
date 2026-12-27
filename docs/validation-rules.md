@@ -42,7 +42,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 - `--emitir` y `--previsualizar`
 - `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf`, `--email`, `--guardar-cliente`, `--dejar-pendiente` y `--programar`, que solo sirven al emitir
 - `--dejar-pendiente` con `--previsualizar`, o sin nada que pida emitir
-- `--programar` con `--previsualizar`, `--dejar-pendiente`, `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--numero`, `--id-solicitud`, un lote, una fecha que ya pasó o, en moneda extranjera y sin `--repetir`, sin `--cotizacion-moneda` o con `--misma-moneda`
+- `--programar` con `--previsualizar`, `--dejar-pendiente`, `--fecha`, `--exportar-pdf` sin `--email`, `--guardar-cliente`, `--numero`, `--id-solicitud`, un lote, una fecha que ya pasó o, en moneda extranjera y sin `--repetir`, sin `--cotizacion-moneda` o con `--misma-moneda`
 - `--repetir` sin `--programar`, en una nota de crédito o débito, con `--cotizacion-moneda` (cada mes va la oficial), o con otro valor que `mensual`
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
 - `--iva-receptor` o `--ir` y cualquier `--ir-*`

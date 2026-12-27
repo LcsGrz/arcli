@@ -15,7 +15,7 @@ import {
   localSaveOfVoucher,
   notAcceptedDateText,
   resultsOf,
-  retryClientNotices,
+  retryLeftUndoneNotices,
   retryLocalSaves,
   type RetryReport,
   retryVoucherNotices,
@@ -250,6 +250,6 @@ export function writeRetryReport(
   }: { readonly notices?: readonly string[]; readonly surface?: Surface; readonly title?: string } = {},
 ): void {
   writeTerminalOutput(formatRetryAsText(reports, environment, title, surface));
-  writePendingNotices([...notices, ...retryVoucherNotices(reports), ...retryClientNotices(reports)]);
+  writePendingNotices([...notices, ...retryVoucherNotices(reports), ...retryLeftUndoneNotices(reports, environment)]);
   writeLocalSaveNotices(retryLocalSaves(resultsOf(reports), environment));
 }
