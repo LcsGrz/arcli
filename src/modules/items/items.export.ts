@@ -24,4 +24,9 @@ const COLUMNS: ReadonlyArray<ExportColumn<StoredItem>> = [
 ];
 
 export const itemsFile = (items: readonly StoredItem[]): ExportContent =>
-  listFile('Ítems', COLUMNS, items, () => serializeItemList(items));
+  listFile(
+    'Ítems',
+    COLUMNS,
+    () => items,
+    () => serializeItemList(items),
+  );

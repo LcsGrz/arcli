@@ -40,4 +40,9 @@ const COLUMNS: ReadonlyArray<ExportColumn<StoredClient>> = [
 ];
 
 export const clientsFile = (clients: readonly StoredClient[]): ExportContent =>
-  listFile('Clientes', COLUMNS, clients, () => serializeClientList(clients));
+  listFile(
+    'Clientes',
+    COLUMNS,
+    () => clients,
+    () => serializeClientList(clients),
+  );

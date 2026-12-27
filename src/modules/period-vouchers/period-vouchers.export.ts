@@ -181,6 +181,9 @@ export const voucherColumns = <R extends ExportedVoucher>(
 
 /** Lo que lleva el archivo. */
 export const periodVouchersFile = (result: PeriodVouchers, owner: PeriodVouchersOwner): ExportContent =>
-  listFile('Comprobantes', voucherColumns('Receptor', receiverOf), result.records, () =>
-    serializePeriodVouchers(result, owner),
+  listFile(
+    'Comprobantes',
+    voucherColumns('Receptor', receiverOf),
+    () => result.records,
+    () => serializePeriodVouchers(result, owner),
   );

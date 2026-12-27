@@ -126,12 +126,12 @@ export interface ExportContent {
 export function listFile<R>(
   name: string,
   columns: ReadonlyArray<ExportColumn<R>>,
-  records: readonly R[],
+  records: () => readonly R[],
   json: () => object,
 ): ExportContent {
   const titles = columns.map(([title]) => title);
   const rows = <C>(write: (cell: Optional<ExportCell>) => C) =>
-    records.map((record) => columns.map(([, cell]) => write(cell(record))));
+    records().map((record) => columns.map(([, cell]) => write(cell(record))));
 
   return {
     csv: () => writeCsv([titles, ...rows(csvCell)]),

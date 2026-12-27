@@ -17,6 +17,21 @@ describe('writeXlsx', () => {
     expect(writeXlsx('Clientes', ['Nombre'], [[text('Ana')]]).equals(file)).toBe(true);
   });
 
+  /** El orden de las etiquetas y de los estilos importa: con otro, Excel dice que el archivo está dañado. */
+  it('los XML enteros de una hoja con una celda de cada tipo', () => {
+    const cells: readonly SheetCell[] = [
+      text('Ana'),
+      { kind: 'amount', value: -1210.1 },
+      { day: '20261130', kind: 'date' },
+      { kind: 'number', value: 3 },
+      { kind: 'percentage', value: 0.0571 },
+    ];
+    const parts = Object.entries(unzip(writeXlsx('Hoja', ['Texto', 'Importe', 'Fecha', 'Número', '%'], [cells])));
+
+    // Una etiqueta por línea, para que se lea qué cambió.
+    expect(parts.map(([name, xml]) => `${name}\n${xml.replaceAll('><', '>\n<')}`).join('\n\n')).toMatchSnapshot();
+  });
+
   it('los títulos quedan fijos y con filtro sobre toda la lista, también pasada la columna Z', () => {
     const titles = Array.from({ length: 28 }, (_, index) => `T${index}`);
     const sheet = sheetOf(titles, titles.map(text));

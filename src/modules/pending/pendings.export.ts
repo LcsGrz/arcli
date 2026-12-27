@@ -59,4 +59,10 @@ export const pendingsFile = (
   pendings: readonly StoredPending[],
   environment: ArcliEnvironment,
   notices: readonly string[],
-): ExportContent => listFile('Pendientes', COLUMNS, pendings, () => serializePendings(pendings, environment, notices));
+): ExportContent =>
+  listFile(
+    'Pendientes',
+    COLUMNS,
+    () => pendings,
+    () => serializePendings(pendings, environment, notices),
+  );

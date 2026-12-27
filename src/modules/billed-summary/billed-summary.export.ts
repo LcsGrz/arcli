@@ -69,4 +69,9 @@ function rowsOf(summary: BilledSummary): Row[] {
 }
 
 export const summaryFile = (summary: BilledSummary, owner: PeriodVouchersOwner): ExportContent =>
-  listFile('Resumen', COLUMNS, rowsOf(summary), () => serializeSummary(summary, owner));
+  listFile(
+    'Resumen',
+    COLUMNS,
+    () => rowsOf(summary),
+    () => serializeSummary(summary, owner),
+  );

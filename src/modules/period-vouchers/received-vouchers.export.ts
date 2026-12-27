@@ -45,4 +45,9 @@ const COLUMNS: ReadonlyArray<ExportColumn<ListedReceived>> = [
 
 /** Lo que lleva el archivo de `--exportar`. */
 export const receivedVouchersFile = (result: ReceivedVouchers, owner: PeriodVouchersOwner): ExportContent =>
-  listFile('Recibidos', COLUMNS, result.records, () => serializeReceivedVouchers(result, owner));
+  listFile(
+    'Recibidos',
+    COLUMNS,
+    () => result.records,
+    () => serializeReceivedVouchers(result, owner),
+  );

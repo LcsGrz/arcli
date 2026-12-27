@@ -214,9 +214,12 @@ describe('config en ARCLI_CONFIG_DIR', () => {
   });
 });
 
-/** Lo que tarda en cargar y solo hace falta al correr un comando: ARCA, las preguntas, MCP y los módulos de facturación. */
+/**
+ * Lo que tarda en cargar y solo hace falta al correr un comando: ARCA, las preguntas, MCP, los módulos de facturación y
+ * lo que arma el archivo de `--exportar`.
+ */
 const ACTION_ONLY =
-  /node_modules\/(@arcasdk|@inquirer|@modelcontextprotocol|node-forge|ora)\/|dist\/modules\/(billing|emission|export|pending)\//;
+  /node_modules\/(@arcasdk|@inquirer|@modelcontextprotocol|node-forge|ora)\/|dist\/(modules\/(billing|emission|export|export-file|pending)\/|lib\/files\/xlsx)/;
 
 /** Los módulos de `ACTION_ONLY` que cargó de verdad el proceso, anotados por un hook de Node. */
 function loadedForActions(...args: string[]): string[] {
