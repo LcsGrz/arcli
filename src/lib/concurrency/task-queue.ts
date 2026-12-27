@@ -1,8 +1,11 @@
+import { AsyncResource } from 'node:async_hooks';
+
 /** Tareas que arrancan en el orden en que se agregan, hasta `limit` a la vez. */
 export interface TaskQueue {
   /**
    * Arranca la tarea, o la deja en la cola si no hay lugar. La promesa se puede esperar mas tarde o no esperarse nunca:
-   * un rechazo que nadie espera no es un `unhandledRejection`.
+   * un rechazo que nadie espera no es un `unhandledRejection`. Corre en el contexto (`AsyncLocalStorage`) de quien la
+   * agrega, y no en el de la que terminó y le hizo lugar.
    */
   readonly add: <T>(task: () => Promise<T>) => Promise<T>;
   /** Lo que esta en la cola ya no arranca y su promesa se rechaza. Lo que esta en curso sigue: no se aborta. */
@@ -43,13 +46,13 @@ export function createTaskQueue(limit: number): TaskQueue {
 
         waiting.push({
           discard,
-          start: async () => {
+          start: AsyncResource.bind(async () => {
             try {
               resolve(await task());
             } catch (error) {
               reject(error);
             }
-          },
+          }),
         });
       });
 

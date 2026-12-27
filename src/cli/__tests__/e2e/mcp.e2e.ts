@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createCertificate } from '../../../testing/arca-server';
+import { nameTokensByCertificate, receivedVouchers } from '../../../testing/arca-tokens';
 import { databaseSnapshot } from '../../../testing/database-snapshot';
 import { invoiceA, receivedCsv } from '../../../testing/issued-csv';
 import { createClientsAt, localDataPathsFor, saveVouchersAt } from '../../../testing/local-data-seed';
@@ -418,6 +420,62 @@ describe('emitir, con el sí de la persona', () => {
     expect(readPendingRows(location())).toMatchObject([{ cae: null, estado: 'enviando', numero: 42 }]);
   });
 });
+
+// Los casos, con el programa en memoria, en commands/__tests__/mcp.emisor.test.ts: acá, con procesos de verdad.
+it.each(['auto', 'legacy'] as const)(
+  'con dos CUIT, pedidos a la vez: cada uno sale con el suyo, aunque cambie el que está en uso (%s)',
+  async (mode) => {
+    const [own, other] = [location().cuit, '20333333334'];
+    const { cert, key } = createCertificate();
+
+    arca().useLedger();
+    nameTokensByCertificate(arca(), { otro: cert, propio: arca().cert });
+    await startArcli('emisores', 'agregar', other, '--alias', 'estudio').closed;
+    writeFileSync(file('otro.pem'), cert);
+    writeFileSync(file('otro-key.pem'), key);
+    writeFileSync(
+      join(location().dataDirectory, 'datos', other, 'config.json'),
+      JSON.stringify({
+        cert: { testing: file('otro.pem') },
+        consultarPadron: false,
+        cuit: other,
+        key: { testing: file('otro-key.pem') },
+        pdf: 'nunca',
+        puntoVentaPorDefecto: 7,
+      }),
+    );
+    await connect(mode, true);
+    // Con una respuesta ya eligió el suyo: el cliente se da por conectado antes de que arranque.
+    await ask('emisores');
+    await startArcli('emisores', 'usar', 'estudio').closed;
+
+    const emit = (montoTotal: number, emisor?: string) =>
+      ask('emitir_comprobante', {
+        comprobante: { concepto: 'servicios', montoTotal, tipoDocumento: 'consumidor-final' },
+        tipo: 'fc',
+        ...(emisor === undefined ? {} : { emisor }),
+      });
+    const answers = await Promise.all([emit(1000, 'estudio'), emit(2000), emit(3000, other), emit(4000, own)]);
+
+    expect(answers.map(({ data }) => data)).toMatchObject(
+      [other, own, other, own].map((cuit) => ({ emisor: { cuit }, emitido: 'si' })),
+    );
+
+    const fromOwn = { certificate: 'propio', cuit: own, pointOfSale: '3' };
+    const fromOther = { certificate: 'otro', cuit: other, pointOfSale: '7' };
+
+    expect(receivedVouchers(arca()).toSorted((one, next) => Number(one.total) - Number(next.total))).toEqual([
+      { ...fromOther, total: '1000' },
+      { ...fromOwn, total: '2000' },
+      { ...fromOther, total: '3000' },
+      { ...fromOwn, total: '4000' },
+    ]);
+    expect((await ask('emisores')).data.emisores).toMatchObject([
+      { cuit: own, enUso: true },
+      { alias: 'estudio', cuit: other, enUso: false },
+    ]);
+  },
+);
 
 describe('nada cambia', () => {
   it('al consultar: ni la config, ni los clientes, ni los comprobantes, ni los pendientes', async () => {

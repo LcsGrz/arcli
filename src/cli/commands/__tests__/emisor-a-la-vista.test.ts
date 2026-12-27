@@ -204,19 +204,6 @@ describe('el cuadro de `arcli mcp`', () => {
     ]);
   });
 
-  it.each(['auto', 'legacy'] as const)('un sí dado para uno no emite con otro (%s)', async (era) => {
-    await useEstudio();
-    // Sin nada que los distinga en el cuadro, salvo el CUIT.
-    await connect(async () => {
-      await run('emisores', 'usar', ANA);
-
-      return YES();
-    }, era);
-
-    expect((await emit()).data).toMatchObject({ emitido: 'no', motivo: 'cambio' });
-    expect(sent()).toBe(0);
-  });
-
   it('con uno solo, si se cambia el CUIT entre el cuadro y el sí, tampoco', async () => {
     let answered = false;
 

@@ -8,17 +8,27 @@ import {
 import { createTaskQueue } from '../../lib/concurrency/task-queue';
 import { debugError } from '../../lib/debug/debug-error';
 import { serializeError } from '../../lib/errors/serialize-error';
+import { shownIssuer } from '../../lib/identity/run-issuer';
 import { withTemporaryFile } from '../../services/files/temporary-file';
 import type { ScriptResult } from '../../services/process/run-node-script';
+import { issuerEnvironment, withProcessIssuer } from '../config-service';
 import { CLI_VERSION } from '../version';
 
 import { commandAnswer, commandData, CommandFailure, errorAnswer, type McpAnswer } from './mcp-answer';
 import { type Confirm, createConfirmation } from './mcp-confirmation';
+import { inChosenIssuer, ISSUER_INSTRUCTIONS, listIssuers, withConfirmedIssuer, withIssuerField } from './mcp-issuers';
 import type { ArcliCall, McpTool, McpToolLevel } from './mcp-tool';
 import { MCP_TOOLS } from './mcp-tools';
 
-/** Corre `arcli` con esos argumentos. */
-export type RunArcli = (args: readonly string[], signal: AbortSignal) => Promise<ScriptResult>;
+/** Corre `arcli` con esos argumentos y esas variables, que dicen con qué CUIT. */
+export type RunArcli = (
+  args: readonly string[],
+  signal: AbortSignal,
+  environment: Readonly<Record<string, string>>,
+) => Promise<ScriptResult>;
+
+/** Lo mismo con el CUIT del pedido, y de a uno. */
+type RunCommand = (args: readonly string[], signal: AbortSignal) => Promise<ScriptResult>;
 
 /** Lo que lee el programa de IA al conectarse. */
 const INSTRUCTIONS = [
@@ -40,7 +50,7 @@ const LEVEL_ANNOTATIONS: Readonly<Record<McpToolLevel, { readonly destructiveHin
 
 async function run(
   { args, attachment, file }: ArcliCall,
-  runArcli: RunArcli,
+  runArcli: RunCommand,
   signal: AbortSignal,
 ): Promise<ScriptResult> {
   if (attachment) {
@@ -54,12 +64,23 @@ async function run(
 
 /**
  * De a un comando por vez: los programas de IA piden varias cosas juntas, y dos `arcli` que piden el ticket de ARCA a la
- * vez se pisan (`coe.alreadyAuthenticated`; adentro de un proceso lo evita `installSharedLogin`).
+ * vez se pisan (`coe.alreadyAuthenticated`; adentro de un proceso lo evita `installSharedLogin`). El CUIT es el del pedido
+ * que lo corre: la cola conserva su contexto.
  */
-function oneAtATime(runArcli: RunArcli): RunArcli {
+function oneAtATime(runArcli: RunArcli): RunCommand {
   const queue = createTaskQueue(1);
 
-  return (args, signal) => queue.add(() => runArcli(args, signal));
+  return (args, signal) => queue.add(() => runArcli(args, signal, issuerEnvironment()));
+}
+
+function failureAnswer(error: unknown): McpAnswer {
+  if (error instanceof CommandFailure) {
+    return error.failure;
+  }
+
+  debugError(error);
+
+  return errorAnswer(serializeError(error));
 }
 
 async function call(
@@ -69,7 +90,7 @@ async function call(
     confirm,
     context,
     runArcli,
-  }: { readonly confirm: Confirm; readonly context: ServerContext; readonly runArcli: RunArcli },
+  }: { readonly confirm: Confirm; readonly context: ServerContext; readonly runArcli: RunCommand },
 ): Promise<InputRequiredResult | McpAnswer> {
   const { signal } = context.mcpReq;
 
@@ -83,25 +104,24 @@ async function call(
     return await confirm(context, {
       review: () => tool.review(input, async (command) => commandData(command, await run(command, runArcli, signal))),
       save: async ({ answerOf, save }) => {
-        const result = await run(save, runArcli, signal);
+        const result = await withConfirmedIssuer(() => run(save, runArcli, signal));
 
         return answerOf ? answerOf(result) : commandAnswer(save, result);
       },
     });
   } catch (error) {
-    if (error instanceof CommandFailure) {
-      return error.failure;
-    }
-
-    debugError(error);
-
-    return errorAnswer(serializeError(error));
+    // Acá y no afuera: los comandos del error llevan el CUIT del pedido.
+    return failureAnswer(error);
   }
 }
 
-/** El servidor con todas las herramientas. Uno por conexión. */
+/** El servidor con todas las herramientas. Uno por conexión: el CUIT en uso ya tiene que estar elegido (`issuerEnvironment`). */
 export function createMcpServer(runArcli: RunArcli): McpServer {
-  const server = new McpServer({ name: 'arcli', title: 'ARCLI', version: CLI_VERSION }, { instructions: INSTRUCTIONS });
+  const hasSeveralIssuers = shownIssuer() !== undefined;
+  const server = new McpServer(
+    { name: 'arcli', title: 'ARCLI', version: CLI_VERSION },
+    { instructions: hasSeveralIssuers ? `${INSTRUCTIONS}\n${ISSUER_INSTRUCTIONS}` : INSTRUCTIONS },
+  );
   const runInTurn = oneAtATime(runArcli);
   const confirm = createConfirmation(server);
   // El programa de IA ve el esquema; los datos los valida `prepare`, con los errores de ARCLI y no los del SDK.
@@ -109,19 +129,26 @@ export function createMcpServer(runArcli: RunArcli): McpServer {
     '~standard': { ...schema, validate: (value) => ({ value }) },
   });
 
-  for (const tool of MCP_TOOLS) {
+  for (const tool of hasSeveralIssuers ? [listIssuers, ...MCP_TOOLS] : MCP_TOOLS) {
     const { description, input, level, name, title } = tool;
     const saves = tool.level !== 'directo' || tool.saves === true;
+    const choosesIssuer = hasSeveralIssuers && tool !== listIssuers;
 
     server.registerTool(
       name,
       {
         annotations: { ...LEVEL_ANNOTATIONS[level], openWorldHint: true, readOnlyHint: !saves },
         description,
-        inputSchema: unvalidated(input),
+        inputSchema: unvalidated(choosesIssuer ? withIssuerField(input) : input),
         title,
       },
-      async (value, context) => call(tool, value, { confirm, context, runArcli: runInTurn }),
+      async (value, context) => {
+        const attend = async (data: unknown) => call(tool, data, { confirm, context, runArcli: runInTurn });
+
+        return choosesIssuer
+          ? inChosenIssuer(name, value, attend).catch(failureAnswer)
+          : withProcessIssuer(() => attend(value));
+      },
     );
   }
 

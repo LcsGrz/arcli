@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 
 import { ConfigurationError } from '../lib/errors/app-error';
@@ -17,26 +18,49 @@ import { nodeLocalFiles } from '../services/files/local-files';
 
 import { dataDirectory } from './data-directory';
 
-/**
- * El CUIT de esta corrida: se elige al abrir la config por primera vez y no cambia, aunque otro ARCLI use otro. Solo lo
- * cambian `switchIssuer` y `continueWithIssuer`.
- */
-let selection: IssuerSelection = {};
+/** El CUIT de una corrida: se elige al abrir la config por primera vez y no cambia, aunque otro ARCLI use otro. */
+interface IssuerRun {
+  /** Si se eligió con `--emisor` o `ARCLI_EMISOR`. */
+  chosen: boolean;
+  /** Solo la cambian `switchIssuer` y `continueWithIssuer`. */
+  selection: IssuerSelection;
+}
 
-/** Si la corrida se abrió con `--emisor` o `ARCLI_EMISOR`. */
-let chosenForThisRun = false;
+const processRun: IssuerRun = { chosen: false, selection: {} };
+
+/** Los que corren adentro de este proceso con el suyo (`withOwnIssuer`), a la vez y sin mezclarse. */
+const ownRuns = new AsyncLocalStorage<IssuerRun>();
+
+const currentRun = (): IssuerRun => ownRuns.getStore() ?? processRun;
 
 // Lo que se muestra (y los comandos para copiar) dice el CUIT de esta corrida, no el que esté en uso después.
 setRunIssuer(() => {
-  const { alias, cuit, hasOthers = false, name } = selection;
+  const { alias, cuit, hasOthers = false, name } = currentRun().selection;
 
   return cuit === undefined ? undefined : { alias, cuit, hasOthers, name };
 });
 
 /** Al empezar cada comando: `requested` es `--emisor` o `ARCLI_EMISOR`; sin él, el CUIT en uso. */
 export function selectIssuer(requested: string | undefined): void {
-  chosenForThisRun = requested !== undefined;
-  selection = { requested };
+  Object.assign(currentRun(), { chosen: requested !== undefined, selection: { requested } });
+}
+
+/**
+ * Corre algo con su propio CUIT, hasta que termina lo que espera, sin tocar el del proceso ni el de otro que corra a la vez.
+ * Lo usa cada pedido de `arcli mcp` que elige uno.
+ */
+export function withOwnIssuer<T>(requested: string | undefined, run: () => T): T {
+  return ownRuns.run({ chosen: requested !== undefined, selection: { requested } }, run);
+}
+
+/** Con el CUIT del proceso, también si se lo llama desde algo que corre con el suyo. */
+export const withProcessIssuer = <T>(run: () => T): T => ownRuns.run(processRun, run);
+
+/** El CUIT configurado de `<alias|CUIT>`. `source`: qué revisar si no está. */
+export function configuredCuit(ref: string, source: string): string {
+  const files = openConfigFiles(dataDirectory());
+
+  return findIssuer(configuredIssuers(readRootConfig(files), files.root.path)?.issuers ?? [], ref, source).cuit;
 }
 
 /**
@@ -45,13 +69,15 @@ export function selectIssuer(requested: string | undefined): void {
  * esta. Lo que quien llama tenga cargado del anterior, lo tiene que soltar.
  */
 export function switchIssuer(cuit: string): boolean {
-  if (!chosenForThisRun) {
+  const run = currentRun();
+
+  if (!run.chosen) {
     useIssuer(openConfigFiles(dataDirectory()), cuit);
   }
 
   moveTo(cuit);
 
-  return chosenForThisRun;
+  return run.chosen;
 }
 
 /**
@@ -59,21 +85,24 @@ export function switchIssuer(cuit: string): boolean {
  * no está, `IssuerConfigStore` frena en vez de usar el de la raíz.
  */
 function moveTo(cuit: string): void {
-  const { cuit: previous, hasOthers, listed } = selection;
+  const run = currentRun();
+  const { cuit: previous, hasOthers, listed } = run.selection;
 
-  selection = listed
+  run.selection = listed
     ? { cuit, hasOthers: hasOthers === true || cuit !== previous, listed, requested: cuit }
     : { requested: cuit };
 }
 
-const openStore = (): IssuerConfigStore => new IssuerConfigStore(openConfigFiles(dataDirectory()), selection);
+const openStore = (): IssuerConfigStore =>
+  new IssuerConfigStore(openConfigFiles(dataDirectory()), currentRun().selection);
 
 /**
- * Las variables para los comandos que corre `arcli mcp`: con varios CUIT, todos usan el de este proceso. Se llama al
- * empezar, que lo deja elegido, y en cada comando.
+ * Las variables para los comandos que corre `arcli mcp`: con varios CUIT, el de esta corrida. Se llama al empezar, que lo
+ * deja elegido, y en cada comando. Con uno solo no hace falta decirlo, salvo que se haya pedido (`requested`).
  */
 export function issuerEnvironment(): Readonly<Record<string, string>> {
   const store = openStore();
+  const { selection } = currentRun();
   let isSingle = false;
 
   try {
@@ -111,7 +140,7 @@ export function readIssuerConfigIfPossible(cuit: string): ArcliConfig | undefine
 }
 
 /** Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. */
-export const issuersOfRun = (): readonly NamedIssuer[] => listIssuers(selection.requested);
+export const issuersOfRun = (): readonly NamedIssuer[] => listIssuers(currentRun().selection.requested);
 
 /** Todos, también con `--emisor`. */
 export const allIssuers = (): readonly NamedIssuer[] => listIssuers(undefined);

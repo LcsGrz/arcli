@@ -984,6 +984,11 @@ De consulta, todas con `entorno` obligatorio: `resumen`, `comprobantes`, `consul
 `--cargar`). Contestan con el JSON del comando, solo con los campos permitidos: sin rutas, cuentas bancarias ni, en
 `comprobantes` y `pendientes`, de quién es cada uno (salvo `conDatosDeClientes: true`). Un error trae `codigo`, `error` y `sugerencia`.
 
+Si la persona tiene más de un CUIT, todas aceptan `emisor` (opcional): el alias o el CUIT propio con el que trabaja ese pedido, nunca el
+del cliente. Sin él va el que estaba en uso al abrirse. `emisores` los lista: `{emisores: [{alias, cuit, razonSocial, enUso}]}`. Uno que
+no está es `INPUT_VALIDATION_ERROR`. No se puede cambiar el que está en uso, agregar ni eliminar. Un pendiente se
+sigue con el `emisor` que dio la respuesta. Con un solo CUIT no hay campo ni lista.
+
 Emite `emitir_comprobante` (`entorno`, `tipo` y `comprobante`, como `previsualizar_comprobante`), de a uno y solo si la persona confirma la
 vista previa en un cuadro del programa de IA. Contesta `emitido`: `"si"` (con `cae` y `numero`), `"no"` (con `motivo` y `comando` si no se
 confirmó) o `"no-se-sabe"`: puede estar emitido, no lo pidas de nuevo; seguilo

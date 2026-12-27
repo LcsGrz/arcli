@@ -1,8 +1,9 @@
 import { Client, type ClientCapabilities, type ElicitResult } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import { afterEach, expect } from 'vitest';
+import { afterEach, expect, vi } from 'vitest';
 
+import { issuerEnvironment, selectIssuer } from '../../config-service';
 import { createMcpServer } from '../../mcp/mcp-server';
 
 import { arca, run } from './pendientes.fixture';
@@ -43,14 +44,18 @@ export const onRun = (action: typeof beforeRun) => void (beforeRun = action);
 export async function connect(reply: Reply | undefined, era: Era = 'auto', capabilities?: ClientCapabilities) {
   const [near, far] = InMemoryTransport.createLinkedPair();
 
+  // Como `serveMcp`: el CUIT en uso queda elegido al empezar, y cada comando recibe el suyo en sus variables.
+  selectIssuer(undefined);
+  issuerEnvironment();
   serveStdio(
     () =>
-      createMcpServer(async (args, signal) => {
+      createMcpServer(async (args, signal, environment) => {
         signal.throwIfAborted();
         commands.push([...args]);
         await beforeRun?.(args);
+        vi.stubEnv('ARCLI_EMISOR', environment.ARCLI_EMISOR);
 
-        return run(...args);
+        return run(...args).finally(() => vi.stubEnv('ARCLI_EMISOR', undefined));
       }),
     { transport: far },
   );
@@ -82,6 +87,17 @@ export async function ask(name: string, input: Record<string, unknown>) {
   const text = block?.type === 'text' ? block.text : '';
 
   return { data: JSON.parse(text) as Record<string, unknown>, isError: isError === true, text };
+}
+
+/** Las herramientas que ve el programa de IA. */
+export async function tools() {
+  const { tools: listed } = await client!.listTools();
+
+  return listed.map(({ annotations, inputSchema, name }) => ({
+    fields: Object.keys(inputSchema.properties ?? {}),
+    name,
+    readOnly: annotations?.readOnlyHint,
+  }));
 }
 
 /** Un pedido como va por el cable, para repetir uno o contestar un cuadro sin que se haya mostrado. */

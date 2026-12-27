@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { createTaskQueue } from '../../lib/concurrency/task-queue';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { issuerLabel, runIssuer, shownIssuer } from '../../lib/identity/run-issuer';
+import { withIssuerFlag, withIssuerFlags } from '../../lib/shell/issuer-flag';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 
 import { answer, type McpAnswer, personTerminal } from './mcp-answer';
@@ -74,8 +75,8 @@ function shortLine(text: string): string {
 }
 
 /** El texto del cuadro. */
-function changeMessage({ notes = [], question, rows }: ReviewedChange): string {
-  const issuer = shownIssuer();
+function changeMessage({ everyIssuer, notes = [], question, rows }: ReviewedChange): string {
+  const issuer = everyIssuer ? undefined : shownIssuer();
 
   return [
     shortLine(question),
@@ -98,8 +99,9 @@ function shownOf(change: ReviewedChange): Shown {
   const seen = JSON.stringify([runIssuer()?.cuit, question, rows, notes, args, file, version]);
 
   return {
-    command: formatShellCommand(['arcli', ...change.command], process.platform),
-    commandNote: change.commandNote,
+    // Con el CUIT de ahora: la respuesta puede llegar en un pedido con otro.
+    command: withIssuerFlag(formatShellCommand(['arcli', ...change.command], process.platform)),
+    commandNote: change.commandNote && withIssuerFlags(change.commandNote),
     commandUse: change.commandUse,
     fingerprint: createHash('sha256')
       .update(seen)

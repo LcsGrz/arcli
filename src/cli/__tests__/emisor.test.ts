@@ -8,7 +8,7 @@ import { DEBUG_PREFIX, setDebugOutput } from '../../lib/debug/debug-log';
 import { withIssuerFlag } from '../../lib/shell/issuer-flag';
 import { addIssuer } from '../../modules/config/add-issuer';
 import { openConfigFiles } from '../../services/files/config-files';
-import { issuerEnvironment, selectIssuer, withConfigService } from '../config-service';
+import { issuerEnvironment, selectIssuer, withConfigService, withOwnIssuer } from '../config-service';
 import { startDebug } from '../debug';
 import { reportCliError, shouldPrintErrorAsJson } from '../error-output';
 import { isIssuerOption, takeLeadingIssuer } from '../issuer-option';
@@ -252,6 +252,19 @@ describe('con varios CUIT', () => {
 
     expect({ code, stdout }).toEqual({ code: 1, stdout: '' });
     expect(JSON.parse(stderr)).toMatchObject({ error: `No tenés configurado el emisor "${ANA}".` });
+  });
+
+  it('un pedido de `arcli mcp` con su CUIT frena si la lista desaparece: no usa el de la raíz', () => {
+    selectIssuer(undefined);
+    issuerEnvironment();
+
+    withOwnIssuer(ESTUDIO, () => {
+      issuerEnvironment();
+      writeFileSync(rootPath(), readFileSync(join(directory, 'datos', ANA, 'config.json')));
+      expect(() => withConfigService((service) => service.getConfig())).toThrow('La lista de tus CUIT ya no está');
+      // El comando recibe el suyo, y falla porque ya no está.
+      expect(issuerEnvironment()).toEqual({ ARCLI_EMISOR: ESTUDIO });
+    });
   });
 
   it('los comandos de `arcli mcp` usan el CUIT con el que empezó, aunque después cambie el que está en uso', () => {
