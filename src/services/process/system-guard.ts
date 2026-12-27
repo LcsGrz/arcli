@@ -1,6 +1,10 @@
 import { isTestRun } from '../../lib/test-run';
 
-/** La ponen el setup de los tests y el de los e2e, para el `arcli` compilado que lanzan. */
+/**
+ * La ponen el setup de los tests y el de los e2e, para el `arcli` compilado que lanzan.
+ *
+ * @internal Exportado para los tests.
+ */
 export const NO_SYSTEM_VARIABLE = 'ARCLI_SIN_SISTEMA';
 
 /**

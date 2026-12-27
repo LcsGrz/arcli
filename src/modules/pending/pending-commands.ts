@@ -19,8 +19,11 @@ export const retryCommand = (environment: ArcliEnvironment, ...args: readonly st
   `\`${['arcli pendientes reintentar', ...args, `--${environment}`].join(' ')}\``;
 export const listCommand = (environment: ArcliEnvironment) => `\`arcli pendientes --${environment}\``;
 
-/** Lo que emite los programados: mientras no haya una tarea del sistema, lo corre la persona. */
+/** Lo que emite los programados: lo corre la tarea del sistema o, sin ella, la persona. */
 export const RUN_SCHEDULED_COMMAND = '`arcli programadas correr`';
+/** Crea la tarea del sistema que los emite. */
+export const ACTIVATE_COMMAND = '`arcli programadas activar`';
+export const DEACTIVATE_COMMAND = '`arcli programadas desactivar`';
 export const cancelScheduledCommand = (id = '<id>'): string => `\`arcli programadas cancelar ${id}\``;
 
 /** Si se había pedido con `--email`: la cola no guarda a quién. */
