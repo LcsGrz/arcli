@@ -131,7 +131,7 @@ export async function withAndWithout(args: readonly string[]) {
 }
 
 /** El comprobante 12 que ajustan las notas: sin él, ARCA no puede decir su fecha. */
-export function keepAssociated(isElectronicCredit: boolean, letter: string, number = 12): void {
+export function keepAssociated(isElectronicCredit: boolean, letter: string, number = 12, changes: object = {}): void {
   arca().keep('FECAESolicitar', number, {
     CbteDesde: number,
     CbteFch: '20261105',
@@ -149,6 +149,7 @@ export function keepAssociated(isElectronicCredit: boolean, letter: string, numb
     MonCotiz: 1,
     MonId: 'PES',
     Resultado: 'A',
+    ...changes,
   });
 }
 

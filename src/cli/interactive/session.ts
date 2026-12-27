@@ -32,7 +32,7 @@ import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
 import { scheduledBillingPending } from '../commands/billing.command.schedule';
-import { batchScheduleError, clockOfDay, monthlyRateFor } from '../commands/schedule-flag';
+import { batchScheduleError, clockOfDay, officialRateFor } from '../commands/schedule-flag';
 import { recordEmission } from '../emitted-vouchers';
 import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import { batchIdFor, openLocalPendings, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
@@ -233,8 +233,8 @@ async function previewSingle(
   plan: PreviewBillingOptions['plan'],
   clock: Clock,
   associated?: ReadAssociated,
-  /** Al programar uno que se repite (`monthlyRateFor`). */
-  monthlyRate?: PreviewBillingOptions['monthlyRate'],
+  /** Al programar (`officialRateFor`). */
+  officialRate?: PreviewBillingOptions['officialRate'],
 ): Promise<BillingPreviewItem> {
   const [item] = await waitForArca(
     'Consultando ARCA...',
@@ -243,7 +243,7 @@ async function previewSingle(
         associated,
         clock,
         gateways: assistantPreviewGateways(session),
-        monthlyRate,
+        officialRate,
         savedWarnings: savedWarningsFor(session.runtime, plan.rows),
         namesOptions: false,
         plan,
@@ -291,10 +291,10 @@ function billingSchedule(
     },
     prepare: async (day, repeats, to) => {
       const clock = clockOfDay(day);
-      const monthlyRate = monthlyRateFor(repeats, systemClock.now());
+      const officialRate = officialRateFor(repeats, systemClock.now());
       const plan = await planAt(clock);
       const inputs = plan.inputs.map((input) => withEmail(input, to));
-      const previewed = await previewSingle(session, { ...plan, inputs }, clock, undefined, monthlyRate);
+      const previewed = await previewSingle(session, { ...plan, inputs }, clock, undefined, officialRate);
 
       return { pending: scheduledBillingPending(previewed, { config, day, repeats }), previewed };
     },

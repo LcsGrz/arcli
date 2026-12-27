@@ -40,6 +40,7 @@ import type {
 } from './pending-store';
 import { CUT_BEFORE_SENDING } from './pending-texts';
 import { decideEvent, storedKeyOf } from './pending-transitions';
+import { type RatedPending, takesOfficialRate, unusedRateOf } from './scheduled-rate';
 import { datesInSeries, datesOf, newSeries, withDates } from './scheduled-series';
 
 /*
@@ -81,7 +82,11 @@ export function scheduledFrom(
       ...contexto,
       programada: {
         ...(email ? { email: defined({ asunto: emailSubject, para: email }) } : {}),
-        huella: scheduledFingerprint(solicitud, { hasPricesOfTheDay, repeats }),
+        huella: scheduledFingerprint(solicitud, {
+          hasPricesOfTheDay,
+          officialRate: takesOfficialRate({ ...data, entrada, moneda }),
+          repeats,
+        }),
         para: datesOf(solicitud).fecha,
         ...(hasPricesOfTheDay ? { preciosDelDia: prices } : {}),
         ...(serie ? { serie } : {}),
@@ -104,11 +109,17 @@ export function scheduledFrom(
  */
 export function assertAsScheduled(
   request: SaleRequest,
+  pending: RatedPending,
   { huella, preciosDelDia, serie }: ScheduledData,
   movedDueDate?: string,
 ): void {
-  const fingerprint = scheduledFingerprint(request, {
+  const unusedRate = unusedRateOf(pending);
+  // La que se guardó escrita y no se usa entró en la huella: lo demás tiene que ser igual.
+  const approved =
+    unusedRate !== undefined && 'Moneda_ctz' in request ? { ...request, Moneda_ctz: unusedRate } : request;
+  const fingerprint = scheduledFingerprint(approved, {
     hasPricesOfTheDay: preciosDelDia !== undefined,
+    officialRate: unusedRate === undefined && takesOfficialRate(pending),
     repeats: serie !== undefined,
   });
 
@@ -131,12 +142,14 @@ function hasDatesOf(serie: ScheduledSeries, request: SaleRequest, movedDueDate: 
 
 /** Lo escrito que no va con `--programar`. */
 interface Unschedulable {
+  /** ARCA solo acepta la suya del día en que sale: en una E de servicios o cobrada en la misma moneda. */
+  readonly arcaRate?: 'same-currency' | 'services';
   readonly date?: string;
   readonly email?: unknown;
   /** Sin nombres de flags: el asistente dice qué cambiar con "No, editar datos". */
   readonly namesOptions?: boolean;
-  /** Lleva la cotización que dé ARCA ese día. */
-  readonly officialRate: boolean;
+  /** Falta la cotización, en moneda extranjera, y se puede elegir. */
+  readonly missingRate: boolean;
   readonly number?: number;
   readonly pdf?: boolean;
   /** Todos los meses. */
@@ -146,17 +159,24 @@ interface Unschedulable {
   readonly writtenRate: boolean;
 }
 
+/** WSFEX v3.1.0: 2053 y, con el pago en la misma moneda, 1604 (historial 3.0.0). */
+const ARCA_RATE_REASONS = {
+  'same-currency': 'Si te pagan en la misma moneda, ARCA exige su cotización (error 1604)',
+  services: 'En una E de servicios ARCA exige su cotización (error 2053)',
+} as const;
+
 /**
  * Lo que ese día no saldría como se escribió: se rechaza al programar. La cotización de ARCA cambia todos los días, así que
- * el total en pesos no sería el que se aprobó. Si se repite es al revés: lo aprobado es el total en la moneda, y una
- * cotización escrita quedaría vieja al mes siguiente (en una E de servicios, ARCA pide la del día hábil anterior: 2053, WSFEX).
+ * el total en pesos no sería el que se aprobó. Es al revés si se repite, porque una escrita quedaría vieja al mes siguiente,
+ * y donde ARCA solo acepta la suya (`arcaRate`), porque ese día la rechazaría: lo aprobado es el total en la moneda.
  */
 export function assertSchedulable({
+  arcaRate,
   date,
   email,
+  missingRate,
   namesOptions = true,
   number,
-  officialRate,
   pdf,
   repeats,
   saveClient,
@@ -195,6 +215,16 @@ export function assertSchedulable({
     );
   }
 
+  if (arcaRate && writtenRate) {
+    throw new InputValidationError(
+      `${ARCA_RATE_REASONS[arcaRate]}: programado va la de ese día, no una escrita.`,
+      undefined,
+      namesOptions
+        ? 'Sacá `--cotizacion-moneda` (o `cotizacionMoneda` del archivo).'
+        : 'Sacá `cotizacionMoneda` del archivo.',
+    );
+  }
+
   if (repeats && writtenRate) {
     throw new InputValidationError(
       `${namesOptions ? '`--repetir` no va con `--cotizacion-moneda`' : 'Con una cotización escrita no se puede repetir'}: cada mes va la oficial de ARCA de ese momento.`,
@@ -205,12 +235,12 @@ export function assertSchedulable({
     );
   }
 
-  if (officialRate && !repeats) {
+  if (missingRate && !repeats) {
     throw new InputValidationError(
       'Para programar en moneda extranjera hay que escribir la cotización: la de ARCA de ese día no va a ser la que ves ahora.',
       undefined,
       namesOptions
-        ? 'Pasala con `--cotizacion-moneda` (no va con `--misma-moneda`). Si el comprobante es en pesos, pasá `--moneda PES`.'
+        ? 'Pasala con `--cotizacion-moneda`. Si el comprobante es en pesos, pasá `--moneda PES`.'
         : 'Escribila con "No, editar datos". Si el comprobante es en pesos, cambiá ahí la moneda.',
     );
   }

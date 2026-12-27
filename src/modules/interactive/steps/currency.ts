@@ -2,7 +2,7 @@ import { isForeignCurrency } from '../../billing/billing.currency';
 import type { BillingCommandInput } from '../../billing/billing.schemas';
 import { toIsoCurrencyCode } from '../../catalog/currency-codes';
 import { DEFAULT_CURRENCY_CODE } from '../../catalog/currency-defaults';
-import { type ExportType, SERVICES_EXPORT_TYPE } from '../../catalog/export-values';
+import { type ExportExchangeRateCase, exportFixedExchangeRate } from '../../export/export.currency';
 
 /** La moneda de un comprobante de A, B o C, como pagan y la cotizacion: lo que escriben las preguntas de la moneda. */
 export type CurrencyChoice = Pick<
@@ -51,15 +51,6 @@ export function repeatCurrencyLock(
     : undefined;
 }
 
-/** De una E, lo que decide si la cotizacion se puede escribir. */
-export interface ExportExchangeRateCase {
-  /** Codigo de ARCA (`DOL`, `PES`) o ISO. */
-  readonly currencyCode: string;
-  readonly exportType: ExportType;
-  /** "¿Cómo te pagan?" en la moneda (`--misma-moneda`); en las notas no va (1605). */
-  readonly sameCurrency?: boolean;
-}
-
 /**
  * Si el asistente pregunta la cotizacion de una E: solo en moneda extranjera (en pesos es 1) y cuando ARCA acepta otra
  * que la suya. En servicios exige la de aduana del dia habil anterior en la factura y la del asociado en la nota (2053,
@@ -68,20 +59,4 @@ export interface ExportExchangeRateCase {
  */
 export function exportAsksExchangeRate(voucher: ExportExchangeRateCase): boolean {
   return isForeignCurrency({ currencyCode: voucher.currencyCode }) && exportFixedExchangeRate(voucher) === undefined;
-}
-
-/**
- * Por que ARCA no acepta otra cotizacion en una E en moneda extranjera: `services` (2053) o `same-currency` (1604).
- * `undefined` en pesos (no hay cotizacion que mostrar) o si se puede escribir otra (`exportAsksExchangeRate`).
- */
-export function exportFixedExchangeRate(voucher: ExportExchangeRateCase): 'same-currency' | 'services' | undefined {
-  if (!isForeignCurrency({ currencyCode: voucher.currencyCode })) {
-    return undefined;
-  }
-
-  if (voucher.exportType === SERVICES_EXPORT_TYPE) {
-    return 'services';
-  }
-
-  return voucher.sameCurrency ? 'same-currency' : undefined;
 }

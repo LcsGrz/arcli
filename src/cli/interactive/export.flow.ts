@@ -54,7 +54,7 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { attachExportPdf, exportEmailable } from '../commands/export.command.pdf';
-import { clockOfDay, monthlyRateFor } from '../commands/schedule-flag';
+import { clockOfDay, officialRateFor } from '../commands/schedule-flag';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
@@ -699,7 +699,7 @@ export async function emitExportVoucher(
               countsTableDeadlines: false,
               gateway,
               input: scheduled,
-              monthlyRate: monthlyRateFor(repeats, systemClock.now()),
+              officialRate: officialRateFor(repeats, systemClock.now()),
               savedWarnings: savedWarningsFor(runtime),
               namesOptions: false,
               runtime,

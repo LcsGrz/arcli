@@ -338,14 +338,14 @@ describe('programar desde el asistente guarda lo mismo que su comando equivalent
   });
 });
 
-/** Factura C en dólares, cobrada en pesos a `rate`, o en dólares (sin cotización escrita). */
+/** Factura C en dólares, cobrada en pesos a `rate`, o sin escribir la cotización. */
 const usdSteps = (rate: string | undefined): Steps => [
   ...FC_STEPS.slice(0, -1),
   [/Agregamos/, ['Moneda extranjera']],
   [/Moneda del comprobante/, '(USD)'],
-  ...(rate === undefined
-    ? [[/Cómo te pagan/, 'En dólares'] as const]
-    : [[/Cómo te pagan/, 'En pesos'] as const, [/Cotización de USD/, rate] as const]),
+  [/Cómo te pagan/, 'En pesos'],
+  // Sin escribirla queda la oficial que se propone.
+  [/Cotización de USD/, rate ?? KEEP],
   [/Monto total en USD/, '10'],
 ];
 
@@ -402,6 +402,54 @@ describe('en moneda extranjera', () => {
     expect(shownOn(errors)).toContain('Con una cotización escrita no se puede repetir');
     expect(shownOn(errors)).not.toContain('--repetir');
     expect(rows()).toEqual([]);
+  });
+
+  it('cobrada en dólares, una sola vez: dice que va la oficial de ese día, y guarda lo mismo que el comando', async () => {
+    const steps: Steps = [
+      ...FC_STEPS.slice(0, -1),
+      [/Agregamos/, ['Moneda extranjera']],
+      [/Moneda del comprobante/, '(USD)'],
+      [/Cómo te pagan/, 'En dólares'],
+      [/Monto total en USD/, '10'],
+      ...schedule('+5', false),
+    ];
+    const assistant = await runAssistant(invoiceFlow, { steps });
+    const shown = stripVTControlCharacters(allOutput(assistant).join('')).replaceAll(/[\s│╏┃]+/g, ' ');
+
+    expect(assistant.error).toBeUndefined();
+    expect(shown).toContain('ese día va la cotización oficial de ARCA');
+
+    const stored = takeRows();
+
+    expect(stored[0]).toMatchObject({ entrada: { mismaMoneda: true }, estado: 'programado', moneda: 'DOL' });
+    await runCommand(shownCommand(allOutput(assistant), 'fc'), { steps: [] });
+    expect(takeRows()).toEqual(stored);
+  });
+
+  it('E de servicios, una sola vez: dice que va la oficial de ese día, y guarda lo mismo que el comando', async () => {
+    const steps: Steps = [
+      ...FE_STEPS.flatMap((step): Steps =>
+        String(step[0]) === String(/Moneda del comprobante/)
+          ? [
+              [step[0], '(USD)'],
+              [/Cómo te pagan/, 'En pesos'],
+            ]
+          : [step],
+      ),
+      ...schedule('+5', false),
+    ];
+    const assistant = await runAssistant(invoiceFlow, { steps });
+    const shown = stripVTControlCharacters(allOutput(assistant).join('')).replaceAll(/[\s│╏┃]+/g, ' ');
+
+    expect(assistant.error).toBeUndefined();
+    expect(shown).toContain('ese día va la cotización oficial de ARCA');
+
+    const stored = takeRows();
+
+    expect(stored[0]).toMatchObject({ estado: 'programado', moneda: 'DOL' });
+    expect(JSON.stringify(stored)).not.toContain('cotizacionMoneda');
+    await runCommand(shownCommand(allOutput(assistant), 'fe'), { steps: [] });
+    expect(comparable(takeRows(), false)).toEqual(comparable(stored, false));
   });
 
   it('con la cotización escrita guarda lo mismo que el comando', async () => {

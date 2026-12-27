@@ -16,11 +16,12 @@ import {
   seen,
   writeConfig,
 } from './pendientes.fixture';
-import { FC, FE, NCC } from './pendientes.reintentar.fixture';
+import { FC, NCC } from './pendientes.reintentar.fixture';
 import { errorOf, inTerminal } from './pending-unsent.fixture';
 import {
   addOtherIssuer,
   correr,
+  FE,
   type Json,
   jsonOf,
   lista,

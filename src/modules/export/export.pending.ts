@@ -1,7 +1,7 @@
 import { formatArcaDateAsArgentineDate, parseArgentineDateInputAsArcaDate } from '../../lib/dates/arca-date';
 import { isArcaDown } from '../../lib/errors/connection-error';
 import { defined } from '../../lib/objects/defined';
-import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
@@ -12,6 +12,8 @@ import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, optionalCents } from '../vouchers/voucher-record.values';
 
+import { resolveExportType } from './export.catalogs';
+import { exportFixedExchangeRate, exportRateOfTheDay, isForeignExportCurrency } from './export.currency';
 import { resolveExportVoucherDate } from './export.dates';
 import { completeExportAmount } from './export.items';
 import type { ExportJsonInput } from './export.json-input';
@@ -157,18 +159,25 @@ function withFixedDates(input: ExportVoucherInput, now: Date): ExportVoucherInpu
   };
 }
 
-/** Como `assertSchedulableBilling`. Sin moneda va en dólares, o en la de su asociado, que todavía no se leyó. */
+/**
+ * Como `assertSchedulableBilling`. Sin moneda va en dólares, o en la de su asociado, que todavía no se leyó. Tampoco se leyó el
+ * tipo de una nota sin escribirlo: se controla otra vez al armarla (`scheduledFromExport`).
+ */
 export function assertSchedulableExport(input: ExportVoucherInput, repeats: boolean, namesOptions = true): void {
-  const isForeign =
-    input.sameCurrency === true ||
-    resolveBillingCurrencyCode(input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE) !== ARCA_LOCAL_CURRENCY_CODE;
+  const isForeign = isForeignExportCurrency(input.currencyCode);
+  const voucher = {
+    currencyCode: input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE,
+    exportType: resolveExportType(input.exportType),
+    sameCurrency: input.sameCurrency,
+  };
 
   assertSchedulable({
+    arcaRate: exportRateOfTheDay({ ...voucher, isNote: isExportNote(input.voucherKind ?? EXPORT_VOUCHER_KIND) }),
+    missingRate: isForeign && input.exchangeRate === undefined && exportFixedExchangeRate(voucher) === undefined,
     namesOptions,
     date: input.voucherDate,
     email: input.email,
     number: input.voucherNumber ?? input.requestId,
-    officialRate: input.sameCurrency === true || (input.exchangeRate === undefined && isForeign),
     pdf: input.pdf,
     repeats,
     saveClient: input.saveClient,
@@ -182,6 +191,11 @@ export function scheduledFromExport(
   resolved: ResolvedExportVoucher,
   { now, repeats }: { readonly now: Date; readonly repeats: boolean },
 ): QueuedPending {
+  const { Moneda_Id: currencyCode, Tipo_expo: exportType } = resolved.payload;
+
+  // De una nota, con el tipo y la moneda que tomó de su asociado.
+  assertSchedulableExport({ ...input, currencyCode, exportType: resolveExportType(exportType) }, repeats);
+
   const sent = pendingFromExport(withFixedDates(input, now), resolved);
 
   return scheduledFrom(sent, { email: input, items: input.items, repeats });

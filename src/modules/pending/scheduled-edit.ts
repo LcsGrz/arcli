@@ -22,6 +22,7 @@ import { fromCents, isoDate } from '../vouchers/voucher-record.values';
 
 import type { QueuedPending, ScheduledDates, StoredPending } from './pending-store';
 import { withPricesOfTheDay } from './scheduled';
+import { type RatedPending, unusedRateOf } from './scheduled-rate';
 import { datesInSeries, editedSeries, MONTHLY, upcomingDates, withDates } from './scheduled-series';
 
 /*
@@ -95,8 +96,9 @@ export function entryToEdit(pending: StoredPending, edit: ScheduledEdit, stored:
   const saved = expected(pending.entrada, 'lo que se cargó del programado');
   const priced = keepsItems(pending, edit) ? withPricesToEdit(pending, stored) : saved;
   const dated = serie ? withDates(priced, servicio, writtenDates(datesInSeries(serie, serie.mes))) : priced;
-  // Lo que se repite va con la cotización oficial de cada mes: la escrita no sirve.
-  const dropsRate = repeats === true && serie === undefined;
+  // Lo que se repite va con la cotización oficial de cada mes, y una E de servicios, con la de ese día: la escrita no sirve.
+  const dropsRate =
+    (repeats === true && serie === undefined) || unusedRateOf(withRateFlags(pending, edit)) !== undefined;
 
   const dropped = droppedByEdit(pending, edit);
 
@@ -115,6 +117,14 @@ export function entryToEdit(pending: StoredPending, edit: ScheduledEdit, stored:
       : {}),
   };
 }
+
+/** Lo que decide si ARCA acepta una cotización escrita, como queda. */
+const withRateFlags = ({ entrada, moneda, servicio, tipo }: StoredPending, { flags }: ScheduledEdit): RatedPending => ({
+  entrada: { ...entrada, ...('tipoExpo' in flags && flags.tipoExpo !== undefined ? { tipoExpo: flags.tipoExpo } : {}) },
+  moneda: flags.codigoMoneda ?? moneda,
+  servicio,
+  tipo,
+});
 
 /**
  * Lo guardado que ya no vale con lo que se pide, además de lo que descarta un flag sobre `--cargar`. Lo guardado tiene

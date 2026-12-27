@@ -10,6 +10,7 @@ import {
   type ExportType,
 } from '../../../modules/catalog/export-values';
 import { exportActivityProblem } from '../../../modules/export/export.catalogs';
+import { type ExportExchangeRateCase, exportFixedExchangeRate } from '../../../modules/export/export.currency';
 import type { ExportGateway } from '../../../modules/export/export.gateway';
 import { EXPORT_RULES } from '../../../modules/export/export.rules';
 import type { ExportActivity, ExportCountryCuit, ExportCurrency } from '../../../modules/export/export.types';
@@ -19,11 +20,7 @@ import { availableChoice, exportCurrencyChoices } from '../../../modules/interac
 import type { ExportRuleEnv } from '../../../modules/interactive/export-input';
 import type { ExportOptions, ExportRuleScope } from '../../../modules/interactive/export-optionals';
 import { scopedRuleValidator } from '../../../modules/interactive/rule-validator';
-import {
-  exportAsksExchangeRate,
-  type ExportExchangeRateCase,
-  exportFixedExchangeRate,
-} from '../../../modules/interactive/steps/currency';
+import { exportAsksExchangeRate } from '../../../modules/interactive/steps/currency';
 import { type Lens, reapplyLens } from '../../../modules/interactive/steps/lens';
 import {
   validateCurrencyCode,

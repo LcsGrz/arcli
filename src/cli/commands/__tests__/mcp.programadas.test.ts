@@ -28,8 +28,8 @@ import {
   YES,
 } from './mcp.fixture';
 import { location, queue, rows, run, writeConfig } from './pendientes.fixture';
-import { arcaLedger, emissions, FE, unconfirmed, useRetryCommand } from './pendientes.reintentar.fixture';
-import { addOtherIssuer, correr, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
+import { arcaLedger, emissions, unconfirmed, useRetryCommand } from './pendientes.reintentar.fixture';
+import { addOtherIssuer, correr, FE, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
 
 /**
  * Programar desde un programa de IA, con un cliente de MCP de verdad en memoria, una base de verdad y el ARCA falso. Lo que
@@ -465,6 +465,27 @@ it('todos los meses en dólares: el cuadro y la respuesta dicen qué total se ap
   vi.setSystemTime(new Date(Date.UTC(2027, 0, 15, 15)));
   await correr();
   expect(new Set(emissions().map(({ body }) => Number(readTag(body, 'MonCotiz'))))).toEqual(new Set([1500]));
+});
+
+it('una sola vez cobrada en dólares: el cuadro y la respuesta dicen que va la oficial de ese día', async () => {
+  arcaLedger().quote({ 20261117: 1450, 20261119: 1500 });
+
+  const comprobante = { ...SALE, codigoMoneda: 'DOL', mismaMoneda: true };
+  const text = /El total es en dólares estadounidenses \(USD\): ese día va la cotización oficial de ARCA\./;
+
+  await connect(YES);
+
+  const { data, isError } = await schedule({}, comprobante);
+  const [message = ''] = shownMessages();
+
+  expect(isError).toBe(false);
+  expect(shownHeads()[0]![0]).toContain('por 1.000 USD para el 20/11/2026');
+  expect(shownHeads()[0]![2]).toContain('Fecha 20/11/2026 · con la cotización oficial de ese día');
+  expect(message).toMatch(text);
+  expect(data).toMatchObject({ programada: 'si', repetir: null });
+  expect(data.mensaje).toMatch(text);
+  expect(rows()[0]?.entrada).not.toHaveProperty('cotizacionMoneda');
+  await expectSameAsCommand(comprobante, '20/11/2026');
 });
 
 describe('que no salga dos veces', () => {
@@ -1209,6 +1230,15 @@ describe('editar una programada: queda igual que con el comando', () => {
     await edit(id, { comprobante: { codigoMoneda: 'DOL' } });
 
     expect(shownHeads()[0]![2]).toContain('con la cotización oficial de cada mes');
+  });
+
+  it('cobrada en dólares y una sola vez, el total va con la cotización de ese día', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(NO);
+    await edit(id, { comprobante: { codigoMoneda: 'DOL', mismaMoneda: true } });
+
+    expect(shownHeads()[0]![2]).toContain('con la cotización oficial de ese día');
   });
 
   it('"mañana" va al comando como el día que es', async () => {

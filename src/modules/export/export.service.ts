@@ -1,5 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
-import type { MonthlyRate } from '../billing/billing.currency';
+import type { OfficialRate } from '../billing/billing.currency';
 import { type ExportCountry, resolveExportDestinationCountry } from '../catalog/export-country';
 import { EXPORT_VOUCHER_KIND } from '../catalog/export-kinds';
 import { MAX_EXPORT_REQUEST_ID, MAX_EXPORT_VOUCHER_NUMBER } from '../catalog/export-values';
@@ -130,7 +130,7 @@ export interface ExportServiceOptions {
    */
   readonly countsTableDeadlines?: boolean;
   /** Si se repite todos los meses. */
-  readonly monthlyRate?: MonthlyRate;
+  readonly officialRate?: OfficialRate;
   /** Si los avisos nombran la opcion para corregir un dato. El asistente pasa `false`: no tiene opciones. */
   readonly namesOptions?: boolean;
   /** La base de esta computadora: la nota toma de ella los textos de su asociado, que ARCA puede haber cambiado. */
@@ -140,14 +140,14 @@ export interface ExportServiceOptions {
 export class ExportService {
   private readonly clock: Clock;
   private readonly countsTableDeadlines: boolean;
-  private readonly monthlyRate: MonthlyRate | undefined;
+  private readonly officialRate: OfficialRate | undefined;
   private readonly namesOptions: boolean;
   private readonly records: ExportServiceOptions['records'];
 
   public constructor(options: ExportServiceOptions) {
     this.clock = options.clock;
     this.countsTableDeadlines = options.countsTableDeadlines ?? true;
-    this.monthlyRate = options.monthlyRate;
+    this.officialRate = options.officialRate;
     this.namesOptions = options.namesOptions ?? true;
     this.records = options.records;
   }
@@ -209,7 +209,7 @@ export class ExportService {
     const { associated, input, voucherKind } = request;
     const tables = createExportTableReader({ countsDeadlines: this.countsTableDeadlines });
     const catalogs = await resolveExportCatalogs({ destinationCountry, request, started, tables });
-    const money = await resolveExportMoney({ gateway, monthlyRate: this.monthlyRate, request, started, tables });
+    const money = await resolveExportMoney({ gateway, officialRate: this.officialRate, request, started, tables });
     const numbers = await resolveExportNumbers(request, gateway);
     const activities = await resolveExportActivityCode(request.activityCode, started.activities, tables);
     const payload = buildExportPayload(input, {

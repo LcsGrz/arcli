@@ -100,6 +100,42 @@ export function resolveExportCurrency(
   };
 }
 
+/** De una E, lo que decide si la cotizacion se puede escribir. */
+export interface ExportExchangeRateCase {
+  /** Codigo de ARCA (`DOL`, `PES`) o ISO. */
+  readonly currencyCode: string;
+  readonly exportType: ExportType;
+  /** "¿Cómo te pagan?" en la moneda (`--misma-moneda`); en las notas no va (1605). */
+  readonly sameCurrency?: boolean;
+}
+
+/**
+ * Por que ARCA no acepta otra cotizacion en una E en moneda extranjera: `services` (2053) o `same-currency` (1604).
+ * `undefined` en pesos (no hay cotizacion que mostrar) o si se puede escribir otra. En servicios es la
+ * de aduana del dia habil anterior en la factura, y en la nota la de su asociado.
+ */
+export function exportFixedExchangeRate(voucher: ExportExchangeRateCase): 'same-currency' | 'services' | undefined {
+  if (!isForeignCurrency({ currencyCode: voucher.currencyCode })) {
+    return undefined;
+  }
+
+  if (voucher.exportType === SERVICES_EXPORT_TYPE) {
+    return 'services';
+  }
+
+  return voucher.sameCurrency ? 'same-currency' : undefined;
+}
+
+/**
+ * Lo mismo, si es la oficial de cuando se emite: una nota de servicios lleva la de su asociado, que no cambia. Programada, no
+ * se escribe, porque ese dia ARCA la rechazaria.
+ */
+export const exportRateOfTheDay = ({
+  isNote,
+  ...voucher
+}: ExportExchangeRateCase & { readonly isNote: boolean }): ReturnType<typeof exportFixedExchangeRate> =>
+  isNote ? undefined : exportFixedExchangeRate(voucher);
+
 /** De que dia se pide la cotizacion de aduana y por que. */
 export interface ExportQuotationDate {
   /** Fecha ARCA (yyyymmdd) con la que se consulta `FEXGetPARAM_MON_CON_COTIZACION`. */

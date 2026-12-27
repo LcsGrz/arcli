@@ -127,9 +127,13 @@ const FE = [
   '55000002126',
   '--item',
   'Consultoria|1|100|unidades',
+  // De otros: en una de servicios la cotización no se escribe.
+  '--tipo-expo',
+  '4',
   '--cm',
   '1450,25',
 ];
+const FE_SERVICES = [...FE.slice(0, -4), '--tipo-expo', '2'];
 
 const FCE_A = [
   'fcea',
@@ -775,9 +779,30 @@ describe('cambios combinados', () => {
   it('E: de pesos a dólares', async () => {
     await sameAsCommand(
       [...FE.slice(0, -2), '--moneda', 'PES'],
-      // En servicios ARCA solo acepta la suya (2053): queda la propuesta.
       currency([/Moneda del comprobante/, 'Dólares'], [/Cómo te pagan/, 'En pesos'], [/Cotización/, KEEP]),
       ['--moneda', 'DOL', '--cm', '1450,25'],
+    );
+  });
+
+  it('E de servicios: a dólares no se pregunta la cotización, que la pone ARCA (2053)', async () => {
+    await sameAsCommand(
+      [...FE_SERVICES, '--moneda', 'PES'],
+      currency([/Moneda del comprobante/, 'Dólares'], [/Cómo te pagan/, 'En pesos']),
+      ['--moneda', 'DOL'],
+    );
+  });
+
+  it.each([
+    ['E de servicios', FE_SERVICES],
+    ['B cobrada en dólares', ['fb', '-m', '100', '--cs', '--cfinal', '--moneda', 'USD', '--misma-moneda']],
+  ])('%s: de todos los meses a una sola vez no se pregunta la cotización', async (_name, args) => {
+    await sameAsCommand(
+      [...args, '--repetir', 'mensual'],
+      [
+        [LIST, 'Se repite'],
+        [/Se repite/, 'Solo una vez'],
+      ],
+      ['--sin-repetir'],
     );
   });
 

@@ -5,9 +5,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { CONFIG_COPY_FILE_NAME } from '../../../modules/config/issuer-config-store';
 
 import { arca, arcaIsDown, location, run, seen } from './pendientes.fixture';
-import { emissions, FC, FE, useRetryCommand } from './pendientes.reintentar.fixture';
+import { emissions, FC, useRetryCommand } from './pendientes.reintentar.fixture';
 import { inTerminal } from './pending-unsent.fixture';
-import { addOtherIssuer, correr, type Json, jsonOf, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
+import {
+  addOtherIssuer,
+  correr,
+  FE,
+  type Json,
+  jsonOf,
+  lista,
+  on,
+  OTHER_CUIT,
+  programada,
+} from './programadas.fixture';
 
 /** Los programados con varios CUIT: con cuál se factura se ve igual que al emitir, y cada comando lleva el suyo. */
 // Como desde el código fuente: no hay tarea que crear, y no pregunta por ella.

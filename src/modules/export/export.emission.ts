@@ -1,5 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
-import type { MonthlyRate } from '../billing/billing.currency';
+import type { OfficialRate } from '../billing/billing.currency';
 import type { ClientStore } from '../clients/client-store';
 import { rememberSavedClientCountry } from '../clients/saved-client-use';
 import { unsentEmail } from '../email/email-request';
@@ -47,7 +47,7 @@ export interface PreviewExportOptions {
   readonly gateway: ExportPreviewGateway;
   readonly input: ExportVoucherInput;
   /** Si se repite todos los meses. */
-  readonly monthlyRate?: MonthlyRate;
+  readonly officialRate?: OfficialRate;
   /** Como en `previewBilling`. */
   readonly savedWarnings?: SavedWarnings;
   /** Ver `ExportServiceOptions.namesOptions`: el asistente pasa `false`. */
@@ -72,7 +72,7 @@ export async function previewExport(options: PreviewExportOptions): Promise<Expo
   const service = new ExportService({
     clock: options.clock,
     countsTableDeadlines: options.countsTableDeadlines,
-    monthlyRate: options.monthlyRate,
+    officialRate: options.officialRate,
     namesOptions: options.namesOptions,
     records: options.records,
   });

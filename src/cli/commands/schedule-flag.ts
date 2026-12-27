@@ -4,7 +4,7 @@ import { arcaDateToInstant, formatArcaDateAsArgentineDate, formatDateAsArcaDate 
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import type { Clock } from '../../lib/time/clock';
-import type { MonthlyRate } from '../../modules/billing/billing.currency';
+import type { OfficialRate } from '../../modules/billing/billing.currency';
 import type { EmitDecisionSource } from '../../modules/emission/emit-decision';
 import { MONTHLY } from '../../modules/pending/scheduled-series';
 import { systemClock } from '../../services/time/system-clock';
@@ -17,8 +17,8 @@ import { isWritten } from './written-flag';
 export interface Schedule {
   /** El de ese día: con él se lee y se muestra el comprobante, así las fechas se cuentan desde ahí. */
   readonly clock: Clock;
-  /** Si se repite: la cotización de la vista previa es la de hoy, de referencia. */
-  readonly monthlyRate?: MonthlyRate;
+  /** Si no la lleva escrita, la cotización de la vista previa es la de hoy, de referencia. */
+  readonly officialRate: OfficialRate;
   /** Todos los meses. */
   readonly repeats: boolean;
 }
@@ -71,7 +71,7 @@ export function readScheduleFlag(command: Command, isNote: boolean): Schedule | 
   const now = systemClock.now();
   const para = readScheduleDay(programar, now);
 
-  return { clock: clockOfDay(para), monthlyRate: monthlyRateFor(repeats, now), repeats };
+  return { clock: clockOfDay(para), officialRate: officialRateFor(repeats, now), repeats };
 }
 
 /** El día en que sale, `yyyymmdd`, escrito como las demás fechas. Uno que ya pasó es un error de entrada. */
@@ -87,9 +87,11 @@ export function readScheduleDay(value: string, now: Date): string {
   return para;
 }
 
-/** Lo que se repite va con la cotización oficial de cada mes: la de la vista previa, de `now`, es de referencia. */
-export const monthlyRateFor = (repeats: boolean, now: Date): MonthlyRate | undefined =>
-  repeats ? { referenceDay: formatDateAsArcaDate(now) } : undefined;
+/** Sin una escrita va la cotización oficial de cuando sale: la de la vista previa, de `now`, es de referencia. */
+export const officialRateFor = (repeats: boolean, now: Date): OfficialRate => ({
+  referenceDay: formatDateAsArcaDate(now),
+  repeats,
+});
 
 /** El reloj de ese día: con él se lee y se muestra lo programado. */
 export const clockOfDay = (day: string): Clock => ({ now: () => arcaDateToInstant(day) });
