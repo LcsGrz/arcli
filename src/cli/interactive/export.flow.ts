@@ -166,8 +166,21 @@ export async function askPermitsStep(
   return { permits: permits.length > 0 ? permits : undefined };
 }
 
-/** Pasos de la factura E; cada uno se puede deshacer con "Volver". */
-function exportSteps(
+/** De dónde salen las tablas de las preguntas. */
+export function exportFlowLoaders(gateway: ReturnType<typeof createExportVoucherGateway>): ExportFlowLoaders {
+  // Las preguntas vuelven a consultar una tabla que no contesto a tiempo (`asking`); la vista previa, no.
+  return {
+    activities: activitiesLoader(gateway.asking),
+    currencies: currenciesLoader(gateway.asking),
+    exchangeRate: exportExchangeRateLoader(gateway),
+    incoterms: () => gateway.asking.getIncoterms(),
+    languages: () => gateway.asking.getLanguages(),
+    units: () => gateway.asking.getUnits(),
+  };
+}
+
+/** Pasos de la factura E; cada uno se puede deshacer con "Volver". "Editar" un programado los usa de a uno. */
+export function exportSteps(
   tables: ExportTables,
   configuredActivity: number | undefined,
   loaders: ExportFlowLoaders,
@@ -779,21 +792,7 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
     );
   const state = await runWizard<ExportFlowState>(
     withFinalizeNotice(
-      exportSteps(
-        tables,
-        configuredActivity,
-        {
-          // Las preguntas vuelven a consultar una tabla que no contesto a tiempo (`asking`); la vista previa, no.
-          activities: activitiesLoader(gateway.asking),
-          currencies: currenciesLoader(gateway.asking),
-          exchangeRate: exportExchangeRateLoader(gateway),
-          incoterms: () => gateway.asking.getIncoterms(),
-          languages: () => gateway.asking.getLanguages(),
-          units: () => gateway.asking.getUnits(),
-        },
-        clients,
-        assistantItems(config),
-      ),
+      exportSteps(tables, configuredActivity, exportFlowLoaders(gateway), clients, assistantItems(config)),
     ),
     fromMenu
       ? {

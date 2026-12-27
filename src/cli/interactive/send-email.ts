@@ -34,10 +34,9 @@ export const billingRecipient = ({
   documentNumber,
   documentType,
   savedClient,
-}: Partial<Pick<BillingCommandInput, 'documentNumber' | 'documentType' | 'savedClient'>>): EmailRecipientRef => ({
+}: BillingCommandInput): EmailRecipientRef => ({
   clientId: savedClient?.id,
-  document:
-    documentNumber && documentType ? { number: documentNumber, typeCode: documentTypeCode(documentType) } : undefined,
+  document: documentNumber ? { number: documentNumber, typeCode: documentTypeCode(documentType) } : undefined,
 });
 
 export const savedConfig = (): ArcliConfig => withConfigService((service) => service.getConfig());

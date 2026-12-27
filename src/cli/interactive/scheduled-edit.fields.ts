@@ -2,6 +2,7 @@ import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { expected } from '../../lib/objects/expected';
+import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import type { BillingItem } from '../../modules/billing/billing.items';
 import { parseBillingItem } from '../../modules/billing/billing.items';
 import { needsPassportName } from '../../modules/billing/billing.passport-name';
@@ -9,13 +10,12 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import { getExportVoucherKindByArcaType, isExportNote } from '../../modules/catalog/export-kinds';
 import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
 import { getVoucherKindByArcaType, isNote } from '../../modules/catalog/voucher-kind-map';
-import { readExportJsonInput } from '../../modules/export/export.json-input';
 import type { ExportItemInput } from '../../modules/export/export.types';
 import { receiverFlags } from '../../modules/interactive/equivalent-command';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
 import { activeSavedClient, type SavedClientChoice } from '../../modules/interactive/saved-client-choice';
 import { fieldLens } from '../../modules/interactive/steps/lens';
-import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { BACK, type Back } from '../../modules/interactive/wizard';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import { scheduledBillingInput, writtenScheduledItems } from '../../modules/pending/scheduled-edit';
 import { formatItemArgument, type VoucherItemInput } from '../../modules/vouchers/voucher-item';
@@ -27,14 +27,15 @@ import { createExportVoucherGateway } from '../export-voucher-gateway';
 
 import { amountEdit, receiverEdit } from './editable-data';
 import { exportItemsEdit } from './export-editable-data';
-import { validateExportText } from './export-options';
-import { askClientName } from './export-saved-client';
-import { askTextStep, chooseStep } from './prompts';
+import { chooseStep } from './prompts';
 import { assistantClients } from './saved-clients';
 import { assistantItems } from './saved-items';
 import { dayStep, emailSteps, REPEAT_CHOICES, REPEAT_QUESTION, type ScheduleState } from './schedule.flow';
+import { billingExtraFields } from './scheduled-edit.billing';
+import { exportExtraFields } from './scheduled-edit.export';
+import { exportClientField } from './scheduled-edit.export-client';
+import { answerOf, defineField, type Editing, type Field, type Flags, NO_MEMO } from './scheduled-edit.field';
 import { billingRecipient } from './send-email';
-import type { InteractiveSession } from './session';
 import { amountStep, billingAmountValidator } from './steps/amount';
 import { exportItemsStep } from './steps/export-items';
 import { askPassportName } from './steps/passport-name';
@@ -45,80 +46,38 @@ import { receiverIvaStep, receiverSteps } from './steps/receiver';
  * emitirlo. La respuesta son los flags de `arcli programadas editar` que lo dicen.
  */
 
-/** Los flags de un dato cambiado; vacío, el dato queda como estaba. */
-export type Flags = readonly string[];
-
-export interface Field {
-  readonly id: string;
-  readonly label: string;
-  /** El valor con lo cambiado hasta ahora. */
-  readonly value: string;
-  /** Pregunta el dato nuevo. */
-  readonly ask: () => Promise<Back | Flags>;
-}
-
-interface Editing {
-  /** Lo programado, con lo cambiado. */
-  readonly shown: StoredPending;
-  readonly original: StoredPending;
-  readonly session: InteractiveSession;
-}
-
-export const paraOf = ({ contexto }: StoredPending): string => contexto?.programada?.para ?? '';
-
-async function answerOf<S>(steps: ReadonlyArray<WizardStep<S>>, initial: S, previous: Record<string, Partial<S>>) {
-  const state = await runWizard<S>(steps, initial, new Map(Object.entries(previous)));
-
-  return state ?? BACK;
-}
-
-/** Los flags nuevos, o ninguno si son los mismos que ya daba lo guardado. */
-const changedFrom = (before: Flags, after: Flags): Flags =>
-  JSON.stringify(before) === JSON.stringify(after) ? [] : after;
+const paraOf = ({ contexto }: StoredPending): string => contexto?.programada?.para ?? '';
 
 export function dayField({ shown, original }: Editing): Field {
   const day = formatArgentineDate(paraOf(shown));
 
-  return {
-    ask: async () => {
-      const state = await answerOf<ScheduleState>([dayStep()], {}, { dia: { day } });
+  return defineField({
+    ask: async (current) => {
+      const state = await answerOf<ScheduleState>([dayStep()], {}, { dia: { day: current } });
 
-      if (state === BACK) {
-        return BACK;
-      }
-
-      const answered = expected(state.day, 'el día');
-
-      return answered === formatArgentineDate(paraOf(original)) ? [] : [SCHEDULE_FLAG, answered];
+      return state === BACK ? BACK : expected(state.day, 'el día');
     },
+    current: day,
+    flags: (answered) => [SCHEDULE_FLAG, answered],
     id: 'dia',
     label: 'Sale el',
+    original: formatArgentineDate(paraOf(original)),
     value: day,
-  };
+  });
 }
 
 function repeatField({ shown, original }: Editing): Field {
   const repeats = shown.contexto?.programada?.serie !== undefined;
-  const repeated = original.contexto?.programada?.serie !== undefined;
 
-  return {
-    ask: async () => {
-      const answer = await chooseStep(REPEAT_QUESTION, REPEAT_CHOICES, repeats);
-
-      if (answer === BACK) {
-        return BACK;
-      }
-
-      if (answer === repeated) {
-        return [];
-      }
-
-      return answer ? [REPEAT_FLAG, 'mensual'] : [WITHOUT_REPEAT_FLAG];
-    },
+  return defineField<boolean>({
+    ask: (current) => chooseStep(REPEAT_QUESTION, REPEAT_CHOICES, current),
+    current: repeats,
+    flags: (answer) => (answer ? [REPEAT_FLAG, 'mensual'] : [WITHOUT_REPEAT_FLAG]),
     id: 'repite',
     label: 'Se repite',
+    original: original.contexto?.programada?.serie !== undefined,
     value: REPEAT_CHOICES.find(({ value }) => value === repeats)?.name ?? '',
-  };
+  });
 }
 
 const itemFlags = (items: readonly VoucherItemInput[]): Flags =>
@@ -130,20 +89,33 @@ interface AmountState {
 }
 
 /** El monto de A, B y C, con sus ítems (Tab). */
-async function amountField({ shown, session }: Editing, kind: VoucherKindDefinition): Promise<Field> {
+async function amountField({ shown, original, session }: Editing, kind: VoucherKindDefinition): Promise<Field> {
   const { config, cuit } = session.runtime;
   const saved = assistantItems(config);
-  const items = writtenScheduledItems(shown, (await saved?.list()) ?? [])?.map(parseBillingItem);
-  const totalAmount = shown.totalCentavos === undefined ? undefined : fromCents(shown.totalCentavos);
+  const list = (await saved?.list()) ?? [];
+  const amountOf = (pending: StoredPending): AmountState => ({
+    items: writtenScheduledItems(pending, list)?.map(parseBillingItem),
+    totalAmount: pending.totalCentavos === undefined ? undefined : fromCents(pending.totalCentavos),
+  });
+  const current = amountOf(shown);
   const edit = amountEdit<AmountState>('Monto', () => shown.moneda);
-  const flagsOf = ({ items: list, totalAmount: amount }: AmountState): Flags =>
-    list ? itemFlags(list) : ['--monto', formatArgentineAmountInput(expected(amount, 'el monto'))];
 
-  return {
+  return defineField<AmountState>({
     ask: async () => {
       const rules = {
-        context: () => ({ emitterCuit: cuit, today: formatDateAsArcaDate(systemClock.now()), voucherKind: kind }),
-        draft: (patch: Partial<BillingCommandInput>) => patch,
+        context: () => {
+          const input = scheduledBillingInput(shown);
+
+          return {
+            emitterCuit: cuit,
+            // Con ella corre el tope del consumidor final, al preguntar.
+            exchangeRate: isForeignCurrency(input) ? input.exchangeRate : 1,
+            today: formatDateAsArcaDate(systemClock.now()),
+            voucherKind: kind,
+          };
+        },
+        // Con todo lo programado, el rechazo lo dice la pregunta y no nombra opciones.
+        draft: (patch: Partial<BillingCommandInput>) => ({ ...scheduledBillingInput(shown), ...patch }),
       };
       const step = amountStep<AmountState>({
         amount: fieldLens('totalAmount'),
@@ -152,28 +124,33 @@ async function amountField({ shown, session }: Editing, kind: VoucherKindDefinit
         label: 'Monto total',
         validate: () => billingAmountValidator(rules),
       });
-      const current = { items, totalAmount };
-      const state = await answerOf<AmountState>([step], current, { monto: current });
 
-      return state === BACK ? BACK : changedFrom(flagsOf(current), flagsOf(state));
+      return answerOf<AmountState>([step], current, { monto: current });
     },
+    current,
+    flags: ({ items, totalAmount }) =>
+      items ? itemFlags(items) : ['--monto', formatArgentineAmountInput(expected(totalAmount, 'el monto'))],
     id: 'monto',
-    label: items ? 'Ítems' : edit.label,
-    value: edit.describe({ items, totalAmount }, { get: () => undefined, set: () => undefined }),
-  };
+    label: current.items ? 'Ítems' : edit.label,
+    original: amountOf(original),
+    value: edit.describe(current, NO_MEMO),
+  });
 }
 
-/** Los ítems de la E, que van siempre. */
-async function exportItemsField({ shown, session }: Editing): Promise<Field> {
-  const saved = assistantItems(session.runtime.config);
-  const items = writtenScheduledItems(shown, (await saved?.list()) ?? []);
-  const currency = () => shown.moneda ?? '';
-  const edit = exportItemsEdit<{ readonly items?: readonly ExportItemInput[] }>(currency);
+type ExportItems = { readonly items?: readonly ExportItemInput[] };
 
-  return {
+/** Los ítems de la E, que van siempre. */
+async function exportItemsField({ shown, original, session }: Editing): Promise<Field> {
+  const saved = assistantItems(session.runtime.config);
+  const list = (await saved?.list()) ?? [];
+  const items = writtenScheduledItems(shown, list);
+  const currency = () => shown.moneda ?? '';
+  const edit = exportItemsEdit<ExportItems>(currency);
+
+  return defineField<ExportItems>({
     ask: async () => {
       const gateway = createExportVoucherGateway(session.runtime);
-      const step = exportItemsStep<{ readonly items?: readonly ExportItemInput[] }>({
+      const step = exportItemsStep<ExportItems>({
         currency,
         initial: () => items ?? [],
         items: fieldLens('items'),
@@ -181,14 +158,16 @@ async function exportItemsField({ shown, session }: Editing): Promise<Field> {
         units: () => gateway.asking.getUnits(),
         voucher: 'el comprobante',
       });
-      const state = await answerOf([step], {}, {});
 
-      return state === BACK ? BACK : changedFrom(itemFlags(items ?? []), itemFlags(state.items ?? []));
+      return answerOf([step], {});
     },
+    current: { items },
+    flags: (answer) => itemFlags(answer.items ?? []),
     id: 'monto',
     label: edit.label,
-    value: edit.describe({ items }, { get: () => undefined, set: () => undefined }),
-  };
+    original: { items: writtenScheduledItems(original, list) },
+    value: edit.describe({ items }, NO_MEMO),
+  });
 }
 
 interface ReceiverState {
@@ -199,166 +178,154 @@ interface ReceiverState {
   readonly savedClient?: SavedClientChoice;
 }
 
-/** El receptor de A, B y C y su condición frente al IVA, como al emitir. */
-function receiverField({ shown, session }: Editing, kind: VoucherKindDefinition): Field {
-  const receiver = scheduledBillingInput(shown);
-  const { config, cuit } = session.runtime;
-  const { documentNumber, documentType } = receiver;
-  const described = receiverEdit<ReceiverState>().describe(
-    { documentNumber, documentType },
-    { get: () => undefined, set: () => undefined },
-  );
+interface ReceiverAnswer {
+  readonly client?: SavedClientChoice;
+  readonly documentNumber?: number;
+  readonly documentType: BillingCommandInput['documentType'];
+  readonly ivaCondition: NonNullable<BillingCommandInput['ivaCondition']>;
+  readonly receiverAddress?: string;
+  readonly receiverName?: string;
+}
+
+function receiverAnswerOf(pending: StoredPending): ReceiverAnswer {
+  const { documentNumber, documentType, ivaCondition, receiverAddress, receiverName } = scheduledBillingInput(pending);
 
   return {
-    ask: async () => {
-      const [receptor, documento] = receiverSteps<ReceiverState>({
-        electronicCredit: () => kind.isElectronicCredit,
-        letter: () => kind.letter,
-        message: () => '¿A quién le facturás?',
-        rules: () => ({
-          context: () => ({ emitterCuit: cuit, today: formatDateAsArcaDate(systemClock.now()), voucherKind: kind }),
-          draft: (patch) => patch,
-        }),
-        savedClients: { clients: assistantClients(config), voucherKind: () => kind },
-        skip: () => false,
-      });
-      const state = await answerOf<ReceiverState>(
-        [
-          receptor,
-          documento,
-          receiverIvaStep<ReceiverState>({
-            dependsOn: ['receptor', 'documento'],
-            letter: () => kind.letter,
-            session,
-          }),
-        ],
-        {},
-        {
-          documento: { documentNumber: receiver.documentNumber },
-          'iva-receptor': { ivaCondition: receiver.ivaCondition },
-          receptor: { documentType: receiver.documentType },
-        },
-      );
-
-      if (state === BACK) {
-        return BACK;
-      }
-
-      const client = activeSavedClient(state);
-      let name = client ? undefined : state.receiver?.name;
-
-      // Un pasaporte en la B no tiene padrón: su nombre se pregunta, como al emitir.
-      if (!name && !client && needsPassportName({ letter: kind.letter }, state.documentType)) {
-        const written = await askPassportName(receiver.receiverName);
-
-        if (written === BACK) {
-          return BACK;
-        }
-
-        name = written || undefined;
-      }
-
-      const flags = receiverFlags(
-        {
-          documentNumber: state.documentNumber,
-          documentType: expected(state.documentType, 'el tipo de documento'),
-          ivaCondition: expected(state.ivaCondition, 'la condición frente al IVA'),
-          receiverAddress: client ? undefined : state.receiver?.address,
-          receiverName: name,
-        },
-        client,
-      );
-      const same =
-        !client &&
-        state.documentType === receiver.documentType &&
-        state.ivaCondition === receiver.ivaCondition &&
-        (state.documentType === 'consumidor-final' || state.documentNumber === receiver.documentNumber);
-
-      return same ? [] : flags;
-    },
-    id: 'receptor',
-    label: 'Receptor',
-    value: [described, receiver.receiverName].filter(Boolean).join(', '),
+    documentNumber,
+    documentType,
+    ivaCondition: expected(ivaCondition, 'la condición frente al IVA'),
+    receiverAddress,
+    receiverName,
   };
 }
 
-/** El cliente de la E: uno guardado, o su nombre y domicilio. */
-function exportClientField({ shown, session }: Editing): Field {
-  const entry = readExportJsonInput(shown.entrada ?? {});
-  const name = entry.receptorNombre ?? entry.cliente ?? '';
+/** El receptor de A, B y C y su condición frente al IVA, como al emitir. */
+function receiverField({ shown, original, session }: Editing, kind: VoucherKindDefinition): Field {
+  const current = receiverAnswerOf(shown);
+  const { config, cuit } = session.runtime;
+  const described = receiverEdit<ReceiverState>().describe(current, NO_MEMO);
 
-  return {
-    ask: async () => {
-      const chosen = await askClientName(
-        assistantClients(session.runtime.config),
-        { countries: [] },
-        { clientName: name },
-      );
+  const ask = async (): Promise<Back | ReceiverAnswer> => {
+    const [receptor, documento] = receiverSteps<ReceiverState>({
+      electronicCredit: () => kind.isElectronicCredit,
+      letter: () => kind.letter,
+      message: () => '¿A quién le facturás?',
+      rules: () => ({
+        context: () => ({ emitterCuit: cuit, today: formatDateAsArcaDate(systemClock.now()), voucherKind: kind }),
+        draft: (patch) => patch,
+      }),
+      savedClients: { clients: assistantClients(config), voucherKind: () => kind },
+      skip: () => false,
+    });
+    const state = await answerOf<ReceiverState>(
+      [
+        receptor,
+        documento,
+        receiverIvaStep<ReceiverState>({
+          dependsOn: ['receptor', 'documento'],
+          letter: () => kind.letter,
+          session,
+        }),
+      ],
+      {},
+      {
+        documento: { documentNumber: current.documentNumber, savedClient: undefined },
+        'iva-receptor': { ivaCondition: current.ivaCondition },
+        // Con la forma que devuelve el paso: con otra, se olvidaría el CUIT ya escrito.
+        receptor: {
+          documentNumber: undefined,
+          documentType: current.documentType,
+          ivaCondition: current.documentType === 'consumidor-final' ? 'consumidor-final' : undefined,
+          savedClient: undefined,
+        },
+      },
+    );
 
-      if (chosen === BACK) {
+    if (state === BACK) {
+      return BACK;
+    }
+
+    const client = activeSavedClient(state);
+    const documentType = expected(state.documentType, 'el tipo de documento');
+    let name = client ? undefined : state.receiver?.name;
+
+    // Un pasaporte en la B no tiene padrón: su nombre se pregunta, como al emitir.
+    if (!name && !client && needsPassportName({ letter: kind.letter }, documentType)) {
+      const written = await askPassportName(current.receiverName);
+
+      if (written === BACK) {
         return BACK;
       }
 
-      if (chosen.savedClient) {
-        return ['--cliente', chosen.savedClient.ref];
-      }
+      name = written || undefined;
+    }
 
-      // Con otro nombre, el domicilio del anterior no va: se pregunta junto.
-      const address = await askTextStep('Domicilio del cliente:', {
-        previousAnswer: entry.receptorDomicilio,
-        validate: validateExportText('clientAddress', 'El domicilio'),
-      });
-
-      return address === BACK
-        ? BACK
-        : changedFrom(
-            ['--receptor-nombre', name, '--receptor-domicilio', entry.receptorDomicilio ?? ''],
-            ['--receptor-nombre', chosen.clientName ?? '', '--receptor-domicilio', address.trim()],
-          );
-    },
-    id: 'cliente',
-    label: 'Cliente',
-    value: name,
+    return {
+      client,
+      documentNumber: documentType === 'consumidor-final' ? undefined : state.documentNumber,
+      documentType,
+      ivaCondition: expected(state.ivaCondition, 'la condición frente al IVA'),
+      receiverAddress: client ? undefined : state.receiver?.address,
+      receiverName: name,
+    };
   };
+
+  return defineField<ReceiverAnswer>({
+    ask,
+    current,
+    flags: ({ client, ...answer }) => receiverFlags(answer, client),
+    id: 'receptor',
+    label: 'Receptor',
+    original: receiverAnswerOf(original),
+    // El nombre y el domicilio del padrón no son un cambio; el de un pasaporte, que se escribe, sí.
+    same: (answer, before) =>
+      !answer.client &&
+      answer.documentType === before.documentType &&
+      answer.documentNumber === before.documentNumber &&
+      answer.ivaCondition === before.ivaCondition &&
+      (!needsPassportName({ letter: kind.letter }, answer.documentType) || answer.receiverName === before.receiverName),
+    value: [described, current.receiverName].filter(Boolean).join(', '),
+  });
 }
 
 function emailField({ shown, original, session }: Editing): Field {
   const email = shown.contexto?.programada?.email?.para;
-  const had = original.contexto?.programada?.email?.para;
 
-  return {
-    ask: async () => {
+  return defineField<readonly string[] | undefined>({
+    ask: async (current) => {
+      const clientId = shown.contexto?.clienteId;
       const state = await answerOf<ScheduleState>(
         emailSteps({
           recipient: async () => ({
-            client: billingRecipient({
-              ...(shown.servicio === 'wsfe' ? { documentNumber: scheduledBillingInput(shown).documentNumber } : {}),
-              savedClient: shown.contexto?.clienteId ? { id: shown.contexto.clienteId } : undefined,
-            }),
-            written: email,
+            // La E no tiene documento: solo el cliente guardado.
+            client:
+              shown.servicio === 'wsfe'
+                ? billingRecipient({
+                    ...scheduledBillingInput(shown),
+                    savedClient: clientId ? { id: clientId } : undefined,
+                  })
+                : { clientId },
+            written: current,
           }),
           runtime: session.runtime,
         }),
         {},
-        { direccion: { to: email }, email: { sends: email !== undefined } },
+        { direccion: { to: current }, email: { sends: current !== undefined } },
       );
 
       if (state === BACK) {
         return BACK;
       }
 
-      if (!state.sends) {
-        return had ? [WITHOUT_EMAIL_FLAG] : [];
-      }
-
-      const to = expected(state.to, 'a quién').join(',');
-
-      return to === had?.join(',') ? [] : ['--email', to];
+      return state.sends ? expected(state.to, 'a quién') : undefined;
     },
+    current: email,
+    flags: (to) => (to ? ['--email', to.join(',')] : [WITHOUT_EMAIL_FLAG]),
     id: 'email',
     label: 'Email',
+    original: original.contexto?.programada?.email?.para,
     value: email?.join(', ') ?? 'no se manda',
-  };
+  });
 }
 
 /** Los datos que se pueden cambiar en ese comprobante, con su valor. */
@@ -377,6 +344,7 @@ export async function fieldsOf(editing: Editing): Promise<Field[]> {
       // El de una nota sale de su asociado.
       ...(note ? [] : [exportClientField(editing)]),
       emailField(editing),
+      ...exportExtraFields(editing, kind),
     ];
   }
 
@@ -389,5 +357,6 @@ export async function fieldsOf(editing: Editing): Promise<Field[]> {
     await amountField(editing, kind),
     ...(associatedVoucher ? [] : [receiverField(editing, kind)]),
     emailField(editing),
+    ...billingExtraFields(editing, kind),
   ];
 }

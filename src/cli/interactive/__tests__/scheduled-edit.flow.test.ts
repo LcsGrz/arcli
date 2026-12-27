@@ -14,10 +14,11 @@ import { CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG } from '../../__tests__/clock.fixtu
 import { dataDirectory } from '../../data-directory';
 import { openLocalItems } from '../../local-clients';
 import { runScheduledFlow } from '../scheduled.flow';
+import { askRecipients } from '../send-email';
 
 import { runAssistant, runCommand, useOnePathFixture } from './one-path.fixture';
 import { ctrlC, type Steps } from './one-path.prompts';
-import { editing, KEEP } from './script';
+import { editing, KEEP, rejecting } from './script';
 
 /*
  * "Editar" en "Programados": cada dato que se cambia deja la misma fila que `arcli programadas editar` con sus flags, y
@@ -42,6 +43,11 @@ vi.mock('../prompts', async (original) =>
 vi.mock('../../../services/process/installed-arcli', () => ({ installedArcli: () => ({}) }));
 vi.mock('../../../services/process/task-system', () => ({ openTaskSystem: vi.fn() }));
 vi.mock('../email.flow', () => ({ runEmailSetup: vi.fn() }));
+vi.mock('../send-email', async (original) => {
+  const actual = await original<typeof import('../send-email')>();
+
+  return { ...actual, askRecipients: vi.fn(actual.askRecipients) };
+});
 
 const profile = useOnePathFixture();
 
@@ -125,18 +131,28 @@ const FE = [
   '1450,25',
 ];
 
+const FCE_A = [
+  'fcea',
+  '-m',
+  '5000000',
+  '--cs',
+  '--cuit',
+  String(CLIENT_CUIT),
+  '--ir-ri',
+  '--cbu',
+  '0110599520000012345678',
+];
+const NCC = ['ncc', '-m', '1000', '--cs', '--consumidor-final', '--pd', '1/11', '--ph', '10/11'];
+
 const FAMILIES: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['Factura A', FA],
   ['Factura B', ['fb', '-m', '1000', '--cs', '--consumidor-final']],
   ['Factura C', FC],
   ['Factura C todos los meses', [...FC, '--repetir', 'mensual']],
-  [
-    'FCE A',
-    ['fcea', '-m', '5000000', '--cs', '--cuit', String(CLIENT_CUIT), '--ir-ri', '--cbu', '0110599520000012345678'],
-  ],
+  ['FCE A', FCE_A],
   ['Recibo C', ['rc', '-m', '1000', '--cs', '--consumidor-final']],
   ['Factura E', FE],
-  ['Nota de crédito C', ['ncc', '-m', '1000', '--cs', '--consumidor-final', '--pd', '1/11', '--ph', '10/11']],
+  ['Nota de crédito C', NCC],
 ];
 
 /** Un dato: lo que responde el asistente y los flags que dicen lo mismo. */
@@ -298,8 +314,354 @@ describe('lo demás que se puede cambiar', () => {
         [LIST, 'Cliente'],
         [/cliente del exterior/, 'Globex Inc'],
         [/Domicilio del cliente/, '2 Side St'],
+        // Con otro cliente, su país y su ID impositivo, como al emitir.
+        [/País de destino/, 'uruguay'],
+        [/CUIT del país/, ''],
+        [/ID impositivo/, 'UY-99'],
       ],
-      ['--receptor-nombre', 'Globex Inc', '--receptor-domicilio', '2 Side St'],
+      [
+        '--receptor-nombre',
+        'Globex Inc',
+        '--receptor-domicilio',
+        '2 Side St',
+        '--pais-destino',
+        'URUGUAY',
+        '--id-impositivo',
+        'UY-99',
+      ],
+    );
+  });
+
+  it('el mismo cliente de la E con otro domicilio no vuelve a preguntar el país', async () => {
+    await sameAsCommand(
+      FE,
+      [
+        [LIST, 'Cliente'],
+        [/cliente del exterior/, KEEP],
+        [/Domicilio del cliente/, '2 Side St'],
+      ],
+      ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '2 Side St'],
+    );
+  });
+});
+
+const amount = (typed: string | typeof KEEP): Steps => [
+  [LIST, 'Monto'],
+  [/Monto total/, typed],
+];
+
+describe('volver a entrar a un dato ya cambiado', () => {
+  it('con Enter, el cambio queda', async () => {
+    await sameAsCommand(FC, [...amount('18000'), ...amount(KEEP)], ['--monto', '18000']);
+  });
+
+  it('el receptor, con Enter en todo, queda cambiado y no se vuelve a escribir', async () => {
+    await sameAsCommand(
+      FC,
+      [
+        ...RECEIVER,
+        [LIST, 'Receptor'],
+        [/A quién/, 'CUIT'],
+        [/CUIT/, KEEP],
+        [/Condición frente al IVA/, 'Responsable inscripto'],
+      ],
+      ['--cuit', String(CLIENT_CUIT), '--ir', 'responsable-inscripto'],
+    );
+  });
+
+  it('el cliente de la E, con Enter, queda cambiado', async () => {
+    await sameAsCommand(
+      FE,
+      [
+        [LIST, 'Cliente'],
+        [/cliente del exterior/, KEEP],
+        [/Domicilio del cliente/, '2 Side St'],
+        [LIST, 'Cliente'],
+        [/cliente del exterior/, KEEP],
+        [/Domicilio del cliente/, KEEP],
+      ],
+      ['--receptor-nombre', 'ACME LLC', '--receptor-domicilio', '2 Side St'],
+    );
+  });
+
+  it('volver a escribir lo programado ya no es un cambio', async () => {
+    await program(FC);
+    const before = rows();
+    const run = await assist(inEditor(...amount('18000'), ...amount('15000'), [LIST, 'Listo']));
+
+    expect(run.error).toBeUndefined();
+    expect(output(run)).not.toContain('arcli programadas editar');
+    expect(rows()).toEqual(before);
+  });
+});
+
+/** Un dato de los de "más": lo programado, lo que se responde y los flags que dicen lo mismo. */
+const MORE: ReadonlyArray<readonly [string, readonly string[], Steps, readonly string[]]> = [
+  [
+    'el concepto',
+    FC,
+    [
+      [LIST, 'Concepto'],
+      [/Qué estás facturando/, 'Productos'],
+    ],
+    ['--concepto', 'productos'],
+  ],
+  [
+    'el período del servicio',
+    FC,
+    [
+      [LIST, 'Período del servicio'],
+      [/Servicio desde/, '01/11/2026'],
+      [/Servicio hasta/, '30/11/2026'],
+    ],
+    ['--sd', '01/11/2026', '--sh', '30/11/2026'],
+  ],
+  [
+    'el vencimiento',
+    FC,
+    [
+      [LIST, 'Vencimiento del pago'],
+      [/Vencimiento del pago/, '30/11/2026'],
+    ],
+    ['--vto', '30/11/2026'],
+  ],
+  [
+    'la moneda',
+    ['fc', '-m', '100', '--cs', '--consumidor-final'],
+    [
+      [LIST, 'Moneda'],
+      [/Moneda/, 'Dólares'],
+      [/Cómo te pagan/, 'En pesos'],
+      [/cotización/i, '1500'],
+    ],
+    ['--moneda', 'USD', '--cm', '1500'],
+  ],
+  [
+    'la alícuota',
+    FA,
+    [
+      [LIST, 'Alícuota'],
+      [/Alícuota de IVA/, '10,5'],
+    ],
+    ['--alicuota', '10.5'],
+  ],
+  [
+    'el importe exento',
+    FA,
+    [
+      [LIST, 'Importe exento'],
+      [/Parte exenta/, '100'],
+    ],
+    ['--exento', '100'],
+  ],
+  [
+    'el importe no gravado',
+    FA,
+    [
+      [LIST, 'Importe no gravado'],
+      [/Parte no gravada/, '100'],
+    ],
+    ['--nogravado', '100'],
+  ],
+  [
+    'la descripción',
+    FC,
+    [
+      [LIST, 'Descripción'],
+      [/Descripción del comprobante/, 'Honorarios'],
+    ],
+    ['--descripcion', 'Honorarios'],
+  ],
+  [
+    'la condición de venta',
+    FC,
+    [
+      [LIST, 'Condición de venta'],
+      [/Condición de venta/, 'Cheque'],
+    ],
+    ['--condicion-venta', 'cheque'],
+  ],
+  [
+    'el punto de venta',
+    FC,
+    [
+      [LIST, 'Punto de venta'],
+      [/Punto de venta/, '5'],
+    ],
+    ['--punto-venta', '5'],
+  ],
+  [
+    'la modalidad de la FCE',
+    FCE_A,
+    [
+      [LIST, 'Modalidad de transferencia'],
+      [/Modalidad de transferencia/, 'ADC'],
+    ],
+    ['--transferencia', 'adc'],
+  ],
+  [
+    'el CBU de la FCE',
+    FCE_A,
+    [
+      [LIST, 'CBU y alias'],
+      [/CBU del emisor/, '2850590940090418135201'],
+      [/Alias del CBU/, ''],
+    ],
+    ['--cbu', '2850590940090418135201'],
+  ],
+  [
+    'el período de una nota',
+    NCC,
+    [
+      [LIST, 'Período asociado'],
+      [/Período desde/, '05/11/2026'],
+      [/Período hasta/, KEEP],
+    ],
+    ['--pd', '05/11/2026', '--ph', '10/11/2026'],
+  ],
+  [
+    'la forma de pago de la E',
+    FE,
+    [
+      [LIST, 'Forma de pago'],
+      [/Forma de pago/, 'Contado'],
+    ],
+    ['--forma-pago', 'Contado'],
+  ],
+  [
+    'la moneda de la E',
+    FE,
+    [
+      [LIST, 'Moneda'],
+      [/Moneda del comprobante/, 'Pesos'],
+    ],
+    ['--moneda', 'PES'],
+  ],
+  [
+    'el idioma de la E',
+    FE,
+    [
+      [LIST, 'Idioma'],
+      [/Idioma del comprobante/, 'Inglés'],
+    ],
+    ['--idioma', '2'],
+  ],
+  [
+    'las observaciones de la E',
+    FE,
+    [
+      [LIST, 'Observaciones'],
+      [/^Observaciones \(/, 'Gracias'],
+    ],
+    ['--observaciones', 'Gracias'],
+  ],
+  [
+    'las observaciones comerciales de la E',
+    FE,
+    [
+      [LIST, 'Observaciones comerciales'],
+      [/Observaciones comerciales/, 'Neto 30'],
+    ],
+    ['--obs-comerciales', 'Neto 30'],
+  ],
+  [
+    'la actividad de la E',
+    FE,
+    [
+      [LIST, 'Actividad'],
+      [/Actividad de WSFEX/, '479100'],
+    ],
+    ['--actividad', '479100'],
+  ],
+  [
+    'la fecha de pago de la E',
+    FE,
+    [
+      [LIST, 'Fecha de pago'],
+      [/Fecha de pago/, '30/11/2026'],
+    ],
+    ['--fecha-pago', '30/11/2026'],
+  ],
+  [
+    'el ID impositivo de la E',
+    FE,
+    [
+      [LIST, 'ID impositivo'],
+      [/ID impositivo/, 'US-12'],
+    ],
+    ['--id-impositivo', 'US-12'],
+  ],
+  [
+    'el destino de la E',
+    FE,
+    [
+      [LIST, 'País de destino'],
+      [/País de destino/, 'uruguay'],
+      [/CUIT del país/, ''],
+      [/ID impositivo/, 'UY-1'],
+    ],
+    ['--pais-destino', 'URUGUAY', '--id-impositivo', 'UY-1'],
+  ],
+];
+
+describe('los demás datos: la misma fila que el comando', () => {
+  it.each(MORE)('%s', async (_name, args, steps, flags) => {
+    await sameAsCommand(args, steps, flags);
+  });
+});
+
+describe('lo que ya se sabe no se vuelve a escribir', () => {
+  it('programado con un CUIT, al email se le pasa de quién es: en producción propone el guardado', async () => {
+    await sameAsCommand(
+      FA,
+      [
+        [LIST, 'Email'],
+        [/por email cuando salga/, 'Sí'],
+        [/^Email \(/, 'cliente@ficticia.test'],
+      ],
+      ['--email', 'cliente@ficticia.test'],
+    );
+
+    expect(vi.mocked(askRecipients).mock.calls[0]?.[1]).toMatchObject({
+      document: { number: CLIENT_CUIT, typeCode: 80 },
+    });
+  });
+
+  it('al cambiar solo la condición de IVA, el CUIT queda', async () => {
+    await sameAsCommand(
+      FA,
+      [
+        [LIST, 'Receptor'],
+        [/A quién/, 'CUIT'],
+        [/CUIT/, KEEP],
+        [/Condición frente al IVA/, 'Responsable monotributo'],
+      ],
+      ['--cuit', String(CLIENT_CUIT), '--ir', 'responsable-monotributo'],
+    );
+  });
+
+  it('el nombre de un pasaporte es un cambio', async () => {
+    await sameAsCommand(
+      ['fb', '-m', '1000', '--cs', '--pasaporte', '123456', '--receptor-nombre', 'John Doe', '--ir-cf'],
+      [
+        [LIST, 'Receptor'],
+        [/A quién/, 'pasaporte'],
+        [/asaporte/, KEEP],
+        [/Condición frente al IVA/, 'Consumidor final'],
+        [/Nombre/, 'Jane Doe'],
+      ],
+      ['--pasaporte', '123456', '--ir-cf', '--receptor-nombre', 'Jane Doe'],
+    );
+  });
+
+  it('un importe rechazado no nombra opciones del comando', async () => {
+    await sameAsCommand(
+      FC,
+      [
+        [LIST, 'Monto'],
+        [/Monto total/, rejecting('18000', ['20000000', /requiere identificar al consumidor final\.$/])],
+      ],
+      ['--monto', '18000'],
     );
   });
 });

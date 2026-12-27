@@ -26,7 +26,8 @@ import { isPromptCancellation } from '../prompt-cancellation';
 import { actionChoice } from './action-choice';
 import { chooseStep, fitPageSize } from './prompts';
 import { askToSave } from './schedule.flow';
-import { dayField, fieldsOf, type Flags, paraOf } from './scheduled-edit.fields';
+import type { Flags } from './scheduled-edit.field';
+import { dayField, fieldsOf } from './scheduled-edit.fields';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -38,6 +39,8 @@ import { showAssistantError } from './show-assistant-error';
  */
 
 const DONE = 'listo';
+
+const paraOf = ({ contexto }: StoredPending): string => contexto?.programada?.para ?? '';
 
 /** Los flags como los lee el comando, para que el resultado sea el mismo. */
 function editOf(flags: Flags, pending: StoredPending) {
