@@ -37,6 +37,8 @@ export function settled(pending: StoredPending): RetryResult | undefined {
       return { cae: pending.cae, kind: 'ya-emitido', pending };
     case 'enviando':
       return notEmitted('otro-arcli-lo-emite', pending);
+    case 'programado':
+      return notEmitted('programado', pending);
     case 'sin-confirmar':
     case 'sin-enviar':
       return undefined;

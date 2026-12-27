@@ -138,7 +138,7 @@ const OPTIONS = classify({
   dni: '--dni',
   entero:
     '--punto-venta --pv --apv --asociado-punto-venta --dia --ar --at --numero --id-solicitud --cantidad --actividad --idioma',
-  'fecha de un día': '--fecha --vencimiento --vto --afecha --fecha-pago',
+  'fecha de un día': '--fecha --vencimiento --vto --afecha --fecha-pago --programar',
   'fecha de un rango':
     '--servicio-desde --sd --servicio-hasta --sh --periodo-desde --pd --periodo-hasta --ph --desde --hasta',
   importe: '--monto --exento --nogravado --cm --cotizacion-moneda --precio --redondear',
@@ -260,6 +260,7 @@ const LATER_ERRORS: readonly RegExp[] = [
   /^Todavía no guardaste ítems/,
   /^El CUIT .* ya está configurado/,
   // Contra otra fecha.
+  /^El \S+ ya pasó: `--programar` lleva la fecha de hoy o una posterior/,
   /^`--desde` \(.*\) es posterior a /,
   /^La fecha de inicio de servicio no puede ser posterior a la fecha de fin/,
   /^El vencimiento de pago \(.*\) no puede ser anterior al /,
@@ -278,6 +279,7 @@ const LATER_ERRORS: readonly RegExp[] = [
   /^El comprobante asociado de una nota E tiene que ser otro comprobante E/,
   /son el mismo dato y llegaron con valores distintos/,
   // Contra lo que falta.
+  /^Para programarlo sin que te preguntemos falta `--emitir`/,
   /^Falta el punto de venta/,
 ];
 
@@ -303,6 +305,13 @@ const EXPORT_SALE = [
 
 /** Lo que hace falta además de lo obligatorio para que el comando llegue a leer ese dato. */
 function contextOf(command: string, flag: string): readonly string[] {
+  // No van juntos: sin él, la fecha se lee y después falta `--emitir`.
+  return flag === '--programar'
+    ? saleOf(command, flag).filter((arg) => arg !== '--previsualizar')
+    : saleOf(command, flag);
+}
+
+function saleOf(command: string, flag: string): readonly string[] {
   const pair = RANGE_PAIRS[flag];
   const withPair = pair ? [pair, TODAY] : [];
 

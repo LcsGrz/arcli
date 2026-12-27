@@ -19,9 +19,12 @@ import type { ExportVoucherPayload } from '../export/export.types';
  *   `SENDING_EXPIRES_MS` (lib/time/times.ts) se lee como `sin-confirmar`.
  * - `sin-confirmar`: se mandó (o se pudo haber mandado) y no se sabe.
  * - `a-revisar`: lo decide una persona (`dudoso` o `rechazado`).
+ * - `programado`: sale el día de `contexto.programada.para` (`arcli programadas`). No está en la cola ni se puede tomar:
+ *   ese día pasa a `sin-enviar` (`toca`), y sigue como cualquier otro.
  * - `emitido` y `descartado`: cerrados.
  */
-export type PendingState = 'a-revisar' | 'descartado' | 'emitido' | 'enviando' | 'sin-confirmar' | 'sin-enviar';
+export type PendingState =
+  'a-revisar' | 'descartado' | 'emitido' | 'enviando' | 'programado' | 'sin-confirmar' | 'sin-enviar';
 
 /**
  * Por qué está en `a-revisar` (`dudoso`, `rechazado`) o `descartado` (`rechazado`: ARCA lo rechazó en la primera emisión;
@@ -65,6 +68,18 @@ interface PendingFinding extends PendingFindingInput {
   readonly otras?: readonly string[];
 }
 
+/** Lo que se aprobó al programarlo (`scheduled.ts`). */
+export interface ScheduledData {
+  /** De la solicitud que se mostró, sin lo que puede cambiar hasta ese día (`scheduledFingerprint`). */
+  readonly huella: string;
+  /** Qué día sale, `YYYY-MM-DD`. */
+  readonly para: string;
+  /** El id del ítem guardado de cada renglón que lleva su precio, que se vuelve a leer ese día; los demás, `null`. */
+  readonly preciosDelDia?: ReadonlyArray<string | null>;
+  /** Con qué se reconoce una venta igual (`saleFingerprint`), para avisar al emitir o programar otra. */
+  readonly venta: string;
+}
+
 /** Lo que ARCA no tiene y hace falta para guardar el comprobante emitido y mostrarlo. */
 interface PendingContext {
   /** E: la fecha del asociado que dio ARCA (`YYYY-MM-DD`), que se imprime. La de la entrada, si se escribió, no se usa. */
@@ -76,6 +91,8 @@ interface PendingContext {
   readonly itemsGuardados?: ReadonlyArray<string | null>;
   /** E: el país como se muestra. */
   readonly paisNombre?: string;
+  /** De uno que se programó: queda también después de ese día. */
+  readonly programada?: ScheduledData;
   readonly receptorDomicilio?: string;
   readonly receptorNombre?: string;
 }
@@ -113,12 +130,15 @@ interface ExportContent {
   readonly solicitud: ExportVoucherPayload;
 }
 
-/** Uno nuevo: en una emisión, con la solicitud que se está por mandar (queda `enviando`); en la cola, sin ella. */
+/** Uno nuevo: en una emisión, con la solicitud que se está por mandar (queda `enviando`); en la cola o programado, sin ella. */
 export type NewPending = PendingData &
   (
     | ((BillingContent | ExportContent) & { readonly origen: 'emision' })
     | ((Omit<BillingContent, 'solicitud'> | Omit<ExportContent, 'solicitud'>) & { readonly origen: 'cola' })
   );
+
+/** El de una emisión, con su solicitud. */
+export type SentPending = Extract<NewPending, { readonly origen: 'emision' }>;
 
 /** Uno guardado. Los momentos, en ISO UTC. */
 export interface StoredPending extends PendingData {
@@ -203,6 +223,13 @@ export type PendingEvent =
    * o con su número visto libre.
    */
   | { readonly hecho: 'repetida'; readonly hallazgo: PendingFinding }
+  /**
+   * Llegó el día de uno `programado`: pasa a `sin-enviar`, con `fecha` y, si lleva precios del día, con la entrada y el
+   * total de hoy. De dos ARCLI que lo sacan a la vez, a uno le da `not-allowed`.
+   */
+  | ({ readonly hecho: 'toca' } & Pick<StoredPending, 'entrada' | 'totalCentavos'> & { readonly fecha: string })
+  /** Uno programado no salió ese día, y por qué: queda `sin-enviar`, para que decida la persona. */
+  | { readonly hecho: 'no-salio'; readonly error: PendingError }
   /** La persona dijo que lo dudoso es otra venta: pierde el número. */
   | { readonly hecho: 'es-otra-venta' }
   /**
@@ -275,6 +302,8 @@ export interface PendingStore {
   findByStart(start: string): Promise<readonly StoredPending[]>;
   /** Los que se ven en la cola: `sin-enviar`, `sin-confirmar` y `a-revisar`, del más viejo al más nuevo. */
   list(): Promise<readonly StoredPending[]>;
+  /** Los que se programaron y no están cerrados, también los que ya pasaron a la cola, por el día en que salen. */
+  listScheduled(): Promise<readonly StoredPending[]>;
   /**
    * Los que tienen alguna de esas claves, en cualquier estado (también `enviando` y los cerrados, sin los vaciados), del
    * más viejo al más nuevo.

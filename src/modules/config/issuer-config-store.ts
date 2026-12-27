@@ -167,7 +167,7 @@ export class IssuerConfigStore implements ConfigStore {
 }
 
 /** Como está guardada: la config la valida quien la lee. */
-function businessName({ emisor }: StoredConfig): string | undefined {
+export function businessName({ emisor }: StoredConfig): string | undefined {
   const name: unknown =
     typeof emisor === 'object' && emisor !== null && 'razonSocial' in emisor ? emisor.razonSocial : undefined;
 

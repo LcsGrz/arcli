@@ -162,6 +162,8 @@ const savedDataRows = (data: IssuerSavedData): Array<readonly [string, string | 
   ['Recibidos de testing', amount(data.recibidos.testing)],
   ['Pendientes', amount(data.pendientes.produccion)],
   ['Pendientes de testing', amount(data.pendientes.testing)],
+  ['Programados', amount(data.programadas.produccion)],
+  ['Programados de testing', amount(data.programadas.testing)],
   ['Clientes', amount(data.clientes)],
   ['Ítems', amount(data.items)],
   ['Certificados', amount(data.certificados)],
@@ -413,6 +415,15 @@ export function keptPendingsNotice(cuit: string, { produccion, testing }: Issuer
   return [
     `Ese CUIT tiene ${joinWithAnd(counts)}. ${isOne ? 'Puede estar emitido o no, y ARCLI ya no te lo va a recordar' : 'Pueden estar emitidos o no, y ARCLI ya no te los va a recordar'}. Para ${isOne ? 'resolverlo' : 'resolverlos'}, volvé a agregarlo con \`arcli emisores agregar ${cuit}\`.`,
   ];
+}
+
+/** Los programados de un CUIT que se saca: sin él configurado, `arcli programadas correr` no los emite. */
+export function keptScheduledNotice(cuit: string, count: number): string[] {
+  return count === 0
+    ? []
+    : [
+        `Ese CUIT tiene ${count === 1 ? 'un comprobante programado, que no va' : `${count} comprobantes programados, que no van`} a salir. Para que ${count === 1 ? 'salga' : 'salgan'}, volvé a agregarlo con \`arcli emisores agregar ${cuit}\`.`,
+      ];
 }
 
 export function formatRemovedIssuerAsText({ data, issuer, left, notices }: RemovedIssuer): string {

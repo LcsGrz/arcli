@@ -154,6 +154,7 @@ export function closingGaps(closing: MonthClosing, platform: NodeJS.Platform): C
   const replace = buildClosingCommand(closing, { platform, reemplazar: true });
   const checkConfig = 'arcli config revisar';
   const pendingsCommand = listCommand(entorno);
+  const scheduledCommand = `arcli programadas --${entorno}`;
 
   return [
     ...(numeracion.sinArca === undefined
@@ -179,6 +180,15 @@ export function closingGaps(closing: MonthClosing, platform: NodeJS.Platform): C
               pendientes.error === undefined
                 ? `${pendientes.cantidad === 1 ? 'Hay 1 comprobante pendiente' : `Hay ${pendientes.cantidad} comprobantes pendientes`} que puede ser de este mes. Para verlos: ${pendingsCommand}`
                 : `No se pudieron leer los comprobantes pendientes: ${pendientes.error} Para verlos: ${pendingsCommand}`,
+            paso: 'pendientes',
+          } as const,
+        ]),
+    ...(pendientes.programados === 0
+      ? []
+      : [
+          {
+            comando: scheduledCommand,
+            mensaje: `${pendientes.programados === 1 ? 'Hay 1 comprobante programado para este mes que no salió' : `Hay ${pendientes.programados} comprobantes programados para este mes que no salieron`}. Para verlos: \`${scheduledCommand}\``,
             paso: 'pendientes',
           } as const,
         ]),
@@ -335,7 +345,11 @@ export function serializeClosing(closing: MonthClosing, platform: NodeJS.Platfor
         nuevos: pdf.nuevos,
         yaEstaban: pdf.yaEstaban,
       },
-      pendientes: { cantidad: pendientes.cantidad, error: orNull(pendientes.error) },
+      pendientes: {
+        cantidad: pendientes.cantidad,
+        error: orNull(pendientes.error),
+        programados: pendientes.programados,
+      },
     },
     periodo: periodo.periodo,
   };

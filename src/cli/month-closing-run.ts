@@ -180,15 +180,21 @@ async function countPendings(
   const pendings = openLocalPendings({ cuit, environment });
 
   try {
-    const found = await readPendings({ environment, pendings }, (store) => store.list());
+    const [found, scheduled] = await readPendings({ environment, pendings }, async (store) => [
+      await store.list(),
+      (await store.listScheduled()).filter(({ estado }) => estado === 'programado'),
+    ]);
 
-    return { cantidad: pendingsOfMonth(found, periodo).length };
+    return {
+      cantidad: pendingsOfMonth(found, periodo).length,
+      programados: pendingsOfMonth(scheduled, periodo).length,
+    };
   } catch (error) {
     if (!(error instanceof AppError)) {
       throw error;
     }
 
-    return { cantidad: 0, error: error.message };
+    return { cantidad: 0, error: error.message, programados: 0 };
   }
 }
 

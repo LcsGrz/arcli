@@ -15,11 +15,18 @@ export interface IssuerSavedData {
   readonly clientes: number | null;
   readonly comprobantes: ByEnvironment;
   readonly items: number | null;
+  /** Sin los programados, que todavía no se mandaron. */
   readonly pendientes: ByEnvironment;
+  readonly programadas: ByEnvironment;
   readonly recibidos: ByEnvironment;
 }
 
-export function summarizeSavedData({ databases }: LocalDataStatus, { files }: IssuerFilesScan): IssuerSavedData {
+/** `scheduled`: los que esperan su día, que están en la base de pendientes. */
+export function summarizeSavedData(
+  { databases }: LocalDataStatus,
+  { files }: IssuerFilesScan,
+  scheduled: Readonly<Record<ArcliEnvironment, number>>,
+): IssuerSavedData {
   const recordsOf = (base: LocalDataStatus['databases'][number]['base'], environment: ArcliEnvironment | null) => {
     const database = databases.find((candidate) => candidate.base === base && candidate.environment === environment);
 
@@ -28,6 +35,12 @@ export function summarizeSavedData({ databases }: LocalDataStatus, { files }: Is
   const both = (base: LocalDataStatus['databases'][number]['base']): ByEnvironment => ({
     produccion: recordsOf(base, 'produccion'),
     testing: recordsOf(base, 'testing'),
+  });
+  const open = both('pendientes');
+  /** De los que hay en esa base, si se pudo leer. */
+  const pendings = (count: (total: number, scheduled: number) => number): ByEnvironment => ({
+    produccion: open.produccion === null ? null : count(open.produccion, scheduled.produccion),
+    testing: open.testing === null ? null : count(open.testing, scheduled.testing),
   });
   const clients = databases.find(({ base }) => base === 'clientes');
   const count = (extension: string) => files.filter((path) => path.endsWith(extension)).length;
@@ -38,7 +51,8 @@ export function summarizeSavedData({ databases }: LocalDataStatus, { files }: Is
     clientes: recordsOf('clientes', null),
     comprobantes: both('comprobantes'),
     items: clients?.records === null ? null : (clients?.items ?? 0),
-    pendientes: both('pendientes'),
+    pendientes: pendings((total, waiting) => total - waiting),
+    programadas: pendings((_total, waiting) => waiting),
     recibidos: both('recibidos'),
   };
 }

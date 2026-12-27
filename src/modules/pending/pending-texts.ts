@@ -49,3 +49,6 @@ export function cleanEvent(event: PendingEvent): PendingEvent {
 
   return event;
 }
+
+/** Por qué no salió uno programado que se cortó. */
+export const CUT_BEFORE_SENDING = 'se cortó antes de mandarlo';

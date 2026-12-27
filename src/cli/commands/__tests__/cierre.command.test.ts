@@ -147,7 +147,7 @@ describe('el mes completo', () => {
         },
         numeracion: { estado: 'completa', faltantes: [] },
         pdf: { fallidos: [], yaEstaban: [] },
-        pendientes: { cantidad: 0, error: null },
+        pendientes: { cantidad: 0, error: null, programados: 0 },
       },
       periodo: '2026-10',
     });
@@ -223,6 +223,25 @@ describe('con faltantes', () => {
     expect(text.indexOf('FALTA PARA CERRAR OCTUBRE DE 2026')).toBeLessThan(text.indexOf('CIERRE DE MES'));
     expect(text).toContain('Falta algo');
     expect(text).toContain('Hay 1 comprobante pendiente');
+  });
+
+  it('un programado de ese mes que no salió falta; el de otro mes, no', async () => {
+    await seedOctober();
+    arcaSays({ 11: 2 });
+
+    const schedule = (date: string) =>
+      run('fc', '-m', '1000', '--cs', '--cfinal', '--programar', date, '--emitir', '--produccion');
+
+    vi.setSystemTime(new Date('2026-10-20T15:00:00.000Z'));
+    expect((await schedule('25/10/2026')).code).toBe(0);
+    expect((await schedule('05/11/2026')).code).toBe(0);
+    vi.setSystemTime(new Date('2026-11-18T15:00:00.000Z'));
+
+    const json = await closingJson();
+
+    expect(json.pasos.pendientes).toEqual({ cantidad: 0, error: null, programados: 1 });
+    expect(missing(json)).toEqual([['pendientes', 'arcli programadas --produccion']]);
+    expect(seen(await cierre())).toContain('Hay 1 comprobante programado para este mes que no salió');
   });
 
   it('un tipo que nunca se guardó también falta: ARCA dice que hay', async () => {
