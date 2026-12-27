@@ -1735,6 +1735,8 @@ arcli pendientes reintentar
 
 `--programar <fecha>`, en cualquier comando que emite, lo deja aprobado para que salga ese día. Muestra la vista previa como va a salir, pregunta una vez y lo guarda en esta computadora, sin emitir nada.
 
+En el [asistente](modo-interactivo.md#programar-para-otro-día) se programa al final de la factura y se ven en **Programados**.
+
 > **Sale solo si lo activás.** La primera vez que programás en una terminal, ARCLI pregunta si querés que salgan solos; también se prende con [`arcli programadas activar`](#que-salgan-solos). Si no, ese día, o hasta 3 días después en el mismo mes, hay que correr `arcli programadas correr`.
 
 ```bash

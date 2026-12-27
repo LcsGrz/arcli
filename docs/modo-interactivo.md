@@ -40,7 +40,7 @@ El modo interactivo no agrega comandos de emisión ni cambia flags, claves de co
 
 Con más de un CUIT, antes de **Salir** está **Cambiar de CUIT** (ver [Varios CUIT](#varios-cuit)).
 
-Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)). Si quedaron comprobantes sin emitir o sin confirmar, suma **N comprobantes pendientes** (ver [Comprobantes pendientes](#comprobantes-pendientes)).
+Si hay una versión nueva de ARCLI, el menú suma arriba de todo **Actualizar a la versión X.Y.Z** (ver [Actualizar](#actualizar)). Si quedaron comprobantes sin emitir o sin confirmar, suma **N comprobantes pendientes** (ver [Comprobantes pendientes](#comprobantes-pendientes)). Si hay comprobantes programados, o la tarea que los emite está activa, suma **Programados** (ver [Programar para otro día](#programar-para-otro-día)).
 
 **Opciones nuevas.** Lo que se sumó en las últimas versiones lleva `(nuevo)` al final, en color, también en las listas de adentro. Configuración lo lleva mientras tenga alguna opción nueva. La marca se va sola dos versiones menores después.
 
@@ -124,7 +124,7 @@ Después, **una sola pregunta con todos los opcionales** (ver abajo). Enter sin 
 
 En una `B` con pasaporte (también el de los datos del consumidor final, en "Emitir recibo", las notas y "Repetir"), al final pregunta el nombre del receptor. Enter lo omite, pero sin él después no se arma el Libro IVA de ese mes, y la vista previa lo avisa.
 
-Después muestra la vista previa (la misma de `--previsualizar`), el comando equivalente (salvo con `asistente.comandoEquivalente` en no) y pregunta si emitir, con los mismos botones que los comandos con flags: **Sí, emitir ahora**, **Sí, emitir y generar el PDF** (ver [PDF](#pdf)) o **No, dejar sin emitir**, más **No, editar datos**, que cambia solo los datos que marques y vuelve a la vista previa ([Editar datos antes de emitir](#volver-cancelar-y-salir)). En **producción** pregunta una sola vez, como el CLI con flags, y la pregunta lo dice: `¿Emitimos la factura C en PRODUCCIÓN?`. Al confirmar se emite lo que mostró la vista previa, con las mismas fechas aunque ya sea otro día; si ARCA ya no acepta la fecha, la rechaza y no se emite. Esc en "¿Emitimos…?" no es "no": vuelve a la última pregunta con todo lo respondido ([Volver desde la confirmación](#volver-cancelar-y-salir)).
+Después muestra la vista previa (la misma de `--previsualizar`), el comando equivalente (salvo con `asistente.comandoEquivalente` en no) y pregunta si emitir, con los mismos botones que los comandos con flags: **Sí, emitir ahora**, **Sí, emitir y generar el PDF** (ver [PDF](#pdf)) o **No, dejar sin emitir**, más **No, programar para otro día** ([abajo](#programar-para-otro-día)) y **No, editar datos**, que cambia solo los datos que marques y vuelve a la vista previa ([Editar datos antes de emitir](#volver-cancelar-y-salir)). En **producción** pregunta una sola vez, como el CLI con flags, y la pregunta lo dice: `¿Emitimos la factura C en PRODUCCIÓN?`. Al confirmar se emite lo que mostró la vista previa, con las mismas fechas aunque ya sea otro día; si ARCA ya no acepta la fecha, la rechaza y no se emite. Esc en "¿Emitimos…?" no es "no": vuelve a la última pregunta con todo lo respondido ([Volver desde la confirmación](#volver-cancelar-y-salir)).
 
 **Si ARCA no contesta antes de mandarlo,** después del error pregunta **¿Lo dejamos pendiente?**: con "Sí" queda guardado en esta computadora con sus datos ([pendientes](cli-reference.md#dejar-pendiente-lo-que-no-se-llegó-a-mandar)) y volvés al menú. Cuando ARCA conteste lo emitís desde [Comprobantes pendientes](#comprobantes-pendientes) o con `arcli pendientes reintentar`. En "Cargar un archivo" pregunta una vez por los que faltan.
 
@@ -241,7 +241,7 @@ La factura y las notas E tienen al final **"¿Agregamos algún opcional?"** (en 
 
 ### PDF
 
-El PDF se elige en la pregunta **"¿Emitimos…?"**, que siempre tiene **Sí, emitir ahora**, **Sí, emitir y generar el PDF** y **No, dejar sin emitir**, y antes de esta última **No, editar datos**. Lo elegido decide, diga lo que diga `config.pdf`: después de emitir no se pregunta nada más del PDF. La config solo elige dónde arranca el cursor: con `siempre`, en **Sí, emitir y generar el PDF**; con `preguntar` (el valor por defecto) o `nunca`, en **Sí, emitir ahora**. Lo mismo vale para las notas de crédito y débito, el recibo y la `E`. Es la misma pregunta que hacen los comandos con flags: ver [PDF de comprobantes](pdf.md#cuándo-se-genera).
+El PDF se elige en la pregunta **"¿Emitimos…?"**, que siempre tiene **Sí, emitir ahora**, **Sí, emitir y generar el PDF** y **No, dejar sin emitir**, y antes de esta última **No, programar para otro día** y **No, editar datos**. Lo elegido decide, diga lo que diga `config.pdf`: después de emitir no se pregunta nada más del PDF. La config solo elige dónde arranca el cursor: con `siempre`, en **Sí, emitir y generar el PDF**; con `preguntar` (el valor por defecto) o `nunca`, en **Sí, emitir ahora**. Lo mismo vale para las notas de crédito y débito, el recibo y la `E`. Es la misma pregunta que hacen los comandos con flags: ver [PDF de comprobantes](pdf.md#cuándo-se-genera).
 
 Si elegís el PDF, pregunta cuatro datos opcionales que solo van en el PDF: la descripción, el nombre y el domicilio del receptor, y la condición de venta. Para esta última muestra una lista (Omitir, Contado, Tarjeta de Débito, Tarjeta de Crédito, Cuenta Corriente, Cheque, Transferencia Bancaria, Otros medios de pago electrónico, Otra) donde también podés escribir otra (ver **Elegir o escribir**, arriba): la de la config (`condicionVenta`) arranca marcada, o escrita si es un texto libre, así que Enter la mantiene. "Omitir" también evita que reaparezca el valor configurado. Esta lista no tiene "← Volver", porque las preguntas anteriores del PDF no vuelven, y Esc no genera el PDF: el comprobante ya quedó emitido.
 
@@ -294,6 +294,20 @@ Lo que no se elige usa los valores por defecto, igual que el CLI sin esos flags.
 Si dejás lo que arrancó escrito, va como el CLI sin `--cm`: el comando equivalente no lleva `--cm` y, pegado, toma la misma de la config o la oficial del día en que se pega. Si cambiás lo escrito, es la cotización acordada y va con `--cm`. Si no se puede consultar la oficial (sin conexión), arranca vacía y la escribís; la vista previa avisa que no la pudo comparar con la oficial, como con `--cm`.
 
 **Fechas en el comando equivalente.** Las fechas se pueden escribir a medias (`25`, `1/11`) o relativas (`hoy`, `ayer`, `mañana`, `+N` y `-N`, N días desde hoy, hasta 999), como en el CLI; la ayuda de cada pregunta de fecha lo recuerda. La respuesta, el comando equivalente y la vista previa las llevan completas: `-1` el 25/11/2026 queda `24/11/2026` (`--vto 24/11/2026`, y en la `E` `--fecha-pago 24/11/2026`), así pegado otro día da la misma fecha. Las validaciones son las mismas que con una fecha escrita a mano. El comando equivalente tampoco fija lo que el CLI toma solo: la cotización oficial o la de `config.cotizacion` no van con `--cm`. `mes-actual` y `mes-pasado` no valen en el asistente: para el período del servicio, "Repetir" ofrece "Este mes" y "El mes pasado". La excepción es la fecha de inicio de actividades que piden el PDF y la configuración: se escribe completa (D/MM/YYYY), sin relativas, como `emisor.inicioActividades`.
+
+## Programar para otro día
+
+En "¿Emitimos…?", **No, programar para otro día** hace lo mismo que [`--programar`](cli-reference.md#comprobantes-programados), en facturas, recibos, notas, la `E` y "Repetir". No emite nada en ese momento.
+
+1. **¿Qué día sale?** Como las demás fechas: `hoy`, `mañana`, `+5`, `26/12`. No puede ser una que ya pasó.
+2. **¿Se repite?** "Solo una vez" o "Todos los meses" (`--repetir mensual`). En las notas y en moneda extranjera no se pregunta.
+3. La vista previa de ese día, el comando equivalente con `--programar`, el aviso con las próximas fechas si se repite, y **¿Lo programamos…?**, que arranca en "No".
+
+`Esc` vuelve un paso, y desde la fecha, a "¿Emitimos…?" con la factura como estaba. La primera vez, después de guardarlo pregunta si querés que salga solo, como el comando.
+
+Lo que `--programar` no admite (el PDF o el email ya pedidos, la cotización de ARCA, un lote) se dice con el mismo texto del comando y vuelve a "¿Emitimos…?".
+
+**Programados**, en el menú principal, tiene los de todos tus CUIT y entornos. Elegís uno para verlo entero y **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`.
 
 ## Emitir recibo
 

@@ -14,7 +14,11 @@ import { unsentEmail } from '../../modules/email/email-request';
 import { emitExport, type ExportPreview, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
-import { unsentAfterExportPreview } from '../../modules/export/export.pending';
+import {
+  assertSchedulableExport,
+  scheduledFromExport,
+  unsentAfterExportPreview,
+} from '../../modules/export/export.pending';
 import { formatExportResultAsText } from '../../modules/export/export.presenter';
 import { clientDataFromExportResult } from '../../modules/export/export.save-client';
 import type { CachedExportGateway } from '../../modules/export/export.table-cache';
@@ -50,6 +54,7 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { attachExportPdf, exportEmailable } from '../commands/export.command.pdf';
+import { clockOfDay } from '../commands/schedule-flag';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
@@ -658,6 +663,31 @@ export async function emitExportVoucher(
           source && (() => savedClientIdOf(runtime, source)),
         ),
       pdf: input.pdf,
+      // Lo que hace `--programar` en `fe`, `nce` y `nde`, con el reloj de ese día.
+      schedule: {
+        runtime,
+        assert: (_previewed, repeats) => assertSchedulableExport(input, repeats),
+        prepare: async (day, repeats) => {
+          const clock = clockOfDay(day);
+          const previewed = await waitForArca('Consultando WSFEX...', () =>
+            previewExport({
+              associated,
+              clock,
+              countsTableDeadlines: false,
+              gateway,
+              input,
+              savedWarnings: savedWarningsFor(runtime),
+              namesOptions: false,
+              runtime,
+            }),
+          );
+
+          return {
+            pending: scheduledFromExport(input, previewed.resolved, { now: clock.now(), repeats }),
+            previewed,
+          };
+        },
+      },
       preview: async () => {
         const before = timeouts?.log().length ?? 0;
 

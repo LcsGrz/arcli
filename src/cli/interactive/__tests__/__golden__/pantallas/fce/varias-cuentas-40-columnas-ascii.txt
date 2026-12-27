@@ -113,6 +113,7 @@ arcli fcea -m 6050000 --cs --cuit 30709965812 --ir responsable-inscripto --cuent
   arranca en: v Sí, emitir ahora
   > v Sí, emitir ahora
   · v Sí, emitir y generar el PDF
+  · ~ No, programar para otro día
   · ~ No, editar datos
   · x No, dejar sin emitir
   = x No, dejar sin emitir

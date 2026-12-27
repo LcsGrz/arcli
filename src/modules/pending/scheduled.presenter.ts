@@ -2,6 +2,7 @@ import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/date
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { serializeError } from '../../lib/errors/serialize-error';
+import { formatCuit } from '../../lib/identity/format-cuit';
 import { issuerLabel, type NamedIssuer, serializeRunIssuer } from '../../lib/identity/run-issuer';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { asSentence } from '../../lib/text/title-case';
@@ -35,7 +36,7 @@ import { hasRejection, isAllIssued, resultsOf, type RetryReport, serializeRetry 
 import type { RetryResult } from './pending-retry.types';
 import type { ScheduledDates, StoredPending } from './pending-store';
 import { isDoubtful } from './pending-transitions';
-import { orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
+import { joinParts, orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
 import { upcomingDates } from './scheduled-series';
 import { monthlyRateLines, seriesGoesOnText } from './scheduled-series.presenter';
@@ -202,6 +203,11 @@ export function formatScheduledAsText(
   pendings: readonly StoredPending[],
   scope: ScheduledScope,
   alone: string,
+  /** El pie donde no son los comandos (el asistente): reemplaza a `alone` y a cómo verlos y sacarlos. */
+  footer: readonly string[] = [
+    alone,
+    `Para ver uno entero: \`arcli programadas ver <id>\`. Para sacarlo: ${cancelScheduledCommand()}.`,
+  ],
 ): string {
   const indent = '  ';
   const width = panelContentWidth('wide') - indent.length;
@@ -217,8 +223,7 @@ export function formatScheduledAsText(
 
   return listingPanel(`Comprobantes programados ${uiSymbol('separator')} ${scopeText(scope)}`, blocks.join('\n\n'), {
     legend: [
-      alone,
-      `Para ver uno entero: \`arcli programadas ver <id>\`. Para sacarlo: ${cancelScheduledCommand()}.`,
+      ...footer,
       ...(pendings.some(({ estado }) => estado !== 'programado')
         ? [`Los que no salieron se resuelven en ${listCommand(scope.environment)}.`]
         : []),
@@ -226,8 +231,18 @@ export function formatScheduledAsText(
   });
 }
 
-export const formatNothingScheduledAsText = (alone: string): string =>
-  noticePanel(`No hay comprobantes programados. ${alone}`, 'muted');
+export const formatNothingScheduledAsText = (alone: string, howTo?: string): string =>
+  noticePanel(['No hay comprobantes programados.', howTo, alone].filter(Boolean).join(' '), 'muted');
+
+/** La fila de uno en la lista del asistente. `scope`: cuando hay de más de un CUIT o entorno. */
+export const scheduledOptionName = (pending: StoredPending, scope?: ScheduledScope): string =>
+  joinParts([
+    formatArgentineDate(dayOf(pending)),
+    clientVoucherName(pending.tipo),
+    totalLabel(pending),
+    scope && (scope.issuer.alias ?? formatCuit(scope.issuer.cuit)),
+    scope && formatEnvironmentLabel(scope.environment),
+  ]);
 
 /** Uno entero, con lo que se va a emitir. */
 export function formatScheduledDetailAsText({ pending, ...scope }: ScheduledIn): string {
@@ -252,8 +267,13 @@ export function formatScheduledDetailAsText({ pending, ...scope }: ScheduledIn):
     ['Estado', stateText(pending)],
     ['Id', pending.id],
   ];
-  const labelWidth = resolveKeyValueLabelWidth('wide', rows);
-  const valueWidth = panelContentWidth('wide') - labelWidth - 4;
+  const content = panelContentWidth('wide');
+  // En una terminal angosta la columna de la ficha no puede dejar sin lugar a los valores.
+  const labelWidth = Math.min(
+    resolveKeyValueLabelWidth('wide', rows),
+    Math.max(Math.floor(content * 0.4), ...rows.map(([label]) => label.length)),
+  );
+  const valueWidth = content - labelWidth - 4;
 
   return sheetPanel(
     `Comprobante programado ${uiSymbol('separator')} ${clientVoucherName(pending.tipo)}`,

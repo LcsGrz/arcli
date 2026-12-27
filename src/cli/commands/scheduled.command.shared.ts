@@ -1,13 +1,11 @@
-import type { Command } from 'commander';
-
 import { explicitEnvironment } from '../../modules/config/arca-profile';
 import { arcliEnvironmentSchema } from '../../modules/config/config.schemas';
 import { toLocalDataAppError } from '../../modules/local-data/local-data-app-errors';
 import type { PendingStore } from '../../modules/pending/pending-store';
 import type { ScheduledRun, ScheduledScope } from '../../modules/pending/scheduled.presenter';
 import { issuersOfRun } from '../config-service';
-import { getGlobalOptions } from '../global-options';
 import { type LocalPendings, openLocalPendings } from '../local-records';
+import type { GlobalCliOptions } from '../types';
 
 /** Los programados de un CUIT y entorno. */
 export interface OpenScope extends ScheduledScope {
@@ -15,8 +13,8 @@ export interface OpenScope extends ScheduledScope {
 }
 
 /** Cada programado queda atado a su CUIT y entorno, así que se miran todos, salvo que se pida uno. */
-export function openScopes(command: Command): readonly OpenScope[] {
-  const wanted = explicitEnvironment(getGlobalOptions(command));
+export function openScopes(options: GlobalCliOptions): readonly OpenScope[] {
+  const wanted = explicitEnvironment(options);
   const environments = wanted ? [wanted] : arcliEnvironmentSchema.options;
 
   return issuersOfRun().flatMap((issuer) =>

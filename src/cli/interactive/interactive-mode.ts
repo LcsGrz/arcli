@@ -36,6 +36,7 @@ import { createAssistantSalesPoints } from './point-of-sale';
 import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
+import { hasScheduled, runScheduledFlow } from './scheduled.flow';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 import { formatShortIssuer, openStatusHeader, type StatusHeader } from './status-header';
@@ -53,6 +54,7 @@ type MenuOption =
   | 'nota-credito'
   | 'nota-debito'
   | 'pendientes'
+  | 'programados'
   | 'recibo'
   | 'repetir'
   | 'salir';
@@ -115,7 +117,10 @@ async function resolveSession(
 
 /** Devuelve si la opcion corrio: sin una sesion, no. */
 async function runOption(
-  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'emisor' | 'items' | 'pendientes' | 'salir'>,
+  option: Exclude<
+    MenuOption,
+    'actualizar' | 'clientes' | 'config' | 'emisor' | 'items' | 'pendientes' | 'programados' | 'salir'
+  >,
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
   /** "Estado de ARCA" en Consultas ya mostro como esta ARCA. */
@@ -144,12 +149,15 @@ function updateChoice(update: UpdateCheckResult) {
   return { name: colorize(name, 'highlight'), short: name, value: 'actualizar' as const };
 }
 
-/** El botón de los comprobantes pendientes, arriba del menú junto al de actualizar. */
-function pendingChoices(watch: PendingWatch): Array<Choice<MenuOption> | Separator> {
+const SCHEDULED_CHOICE: Choice<MenuOption> = { name: 'Programados', short: 'Programados', value: 'programados' };
+
+/** Los botones de los comprobantes pendientes y programados, arriba del menú junto al de actualizar. */
+function pendingChoices(watch: PendingWatch, scheduled: boolean): Array<Choice<MenuOption> | Separator> {
   const button = watch.button();
+  const last = [...(scheduled ? [SCHEDULED_CHOICE] : []), new Separator(' ')];
 
   if (!button) {
-    return [];
+    return scheduled ? last : [];
   }
 
   const { count, verifying } = button;
@@ -158,7 +166,7 @@ function pendingChoices(watch: PendingWatch): Array<Choice<MenuOption> | Separat
     ? `${short} ${uiSymbol('separator')} Verificando en ARCA si se emitió${uiSymbol('ellipsis')}`
     : short;
 
-  return [{ name: colorize(name, 'highlight'), short, value: 'pendientes' }, new Separator(' ')];
+  return [{ name: colorize(name, 'highlight'), short, value: 'pendientes' }, ...last];
 }
 
 /** Un turno, para que lo que no espera nada (`NO_UPDATE_NOTIFIER`) ya se sepa antes de dibujar. */
@@ -431,10 +439,12 @@ async function runAssistant(
   await nextTurn();
 
   // Cuenta los pendientes y empieza a verificar los que están sin confirmar, sin esperarlo.
+  let scheduled = false;
   const menu = async () => {
     await watch.refresh();
+    scheduled = await hasScheduled(options);
 
-    return [...pendingChoices(watch), ...menuChoices()];
+    return [...pendingChoices(watch, scheduled), ...menuChoices()];
   };
   const first = await menu();
   // La primera vez, si no entra lo que falta, se espera a npm como a ARCA: despues, recien en el proximo menu. Con el
@@ -490,7 +500,7 @@ async function runAssistant(
 
     // La que ya se sabe es una opcion mas; la que llega despues aparece con el menu abierto, si entra.
     const update = updateQuery.value() ?? undefined;
-    const pending = pendingChoices(watch);
+    const pending = pendingChoices(watch, scheduled);
     const choices = menuChoices();
     const updateMayArrive = updateQuery.value() === undefined;
     // Con el botón de los pendientes abajo, la versión nueva no entra como opción viva: el menú se dibuja de nuevo.
@@ -573,6 +583,8 @@ async function runAssistant(
         next = (await runAndReopenHeader(() => runConfigMenu(options))) ?? undefined;
       } else if (option === 'pendientes') {
         await runPendingsFlow(options, watch);
+      } else if (option === 'programados') {
+        await runScheduledFlow(options);
       } else if (option === 'clientes') {
         // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
         await runClientsMenu(options, salesPoints);

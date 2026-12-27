@@ -134,6 +134,7 @@ arcli nce --ar 7 --apv 3 --item 'Según detalle|1|500' --testing --emitir
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✎ No, editar datos
@@ -219,6 +220,7 @@ arcli nce --ar 7 --apv 3 --item 'Según detalle|1|300' --testing --emitir
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✕ No, dejar sin emitir

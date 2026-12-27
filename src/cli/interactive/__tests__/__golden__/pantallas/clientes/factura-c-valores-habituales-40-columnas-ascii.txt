@@ -115,6 +115,7 @@ arcli fc -m 1000 --cs --cliente loro --testing --emitir
   arranca en: v Sí, emitir ahora
   > v Sí, emitir ahora
   · v Sí, emitir y generar el PDF
+  · ~ No, programar para otro día
   · ~ No, editar datos
   · x No, dejar sin emitir
   = x No, dejar sin emitir

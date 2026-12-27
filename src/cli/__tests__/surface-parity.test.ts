@@ -148,7 +148,11 @@ beforeAll(async () => {
   vi.stubEnv('ARCLI_CONFIG_DIR', directory);
   // Con un pendiente: el botón del menú está solo si hay.
   writeFileSync(join(directory, 'config.json'), JSON.stringify({ cuit: '20111111112' }));
-  await openLocalPendings({ cuit: 20111111112, environment: 'testing' }).store.create(queuedPending());
+  const { store } = openLocalPendings({ cuit: 20111111112, environment: 'testing' });
+
+  await store.create(queuedPending());
+  // Y con un programado, por "Programados".
+  await store.create({ ...queuedPending(), contexto: { programada: { huella: 'x', para: '2027-01-01', venta: 'y' } } });
   // Con el plugin de PDF de una versión anterior: Configuración lo ofrece solo si está.
   mkdirSync(join(directory, 'plugins', 'pdf'), { recursive: true });
   vi.spyOn(process.stdout, 'write').mockReturnValue(true);

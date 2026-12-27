@@ -1,5 +1,3 @@
-import type { Command } from 'commander';
-
 import {
   activateConfirmationError,
   formatActivatedAsText,
@@ -12,13 +10,11 @@ import { taskLogPath } from '../../services/files/task-run-files';
 import { writeCommandOutput } from '../command-output';
 import { confirmUnless } from '../confirm-below';
 import { isInteractiveTerminal } from '../interactive-terminal';
-import { resolveOutputJson } from '../output-json';
 import { countAboutToRun, currentScheduledTask, taskFolder } from '../scheduled-task';
 
 /* `arcli programadas activar` y `desactivar`: la tarea del sistema que corre `programadas correr`. */
 
-export async function activateScheduledTask(confirmed: boolean, command: Command): Promise<void> {
-  const json = resolveOutputJson(command);
+export async function activateScheduledTask(confirmed: boolean, json: boolean): Promise<void> {
   const task = currentScheduledTask();
 
   // Una que ya está permitida se pone al día sin volver a preguntar. Donde no se puede, se dice antes de preguntar.
@@ -44,8 +40,7 @@ export async function activateScheduledTask(confirmed: boolean, command: Command
   });
 }
 
-export async function deactivateScheduledTask(command: Command): Promise<void> {
-  const json = resolveOutputJson(command);
+export async function deactivateScheduledTask(json: boolean): Promise<void> {
   const wasThere = await currentScheduledTask().deactivate();
 
   writeCommandOutput(json, {

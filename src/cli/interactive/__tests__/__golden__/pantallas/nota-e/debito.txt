@@ -134,6 +134,7 @@ arcli nde --ar 7 --apv 3 --item 'Intereses|1|150' --testing --emitir
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✕ No, dejar sin emitir
