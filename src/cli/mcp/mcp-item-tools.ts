@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
-import { formatArgentineAmountInput, formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
+import {
+  formatArgentineAmount,
+  formatArgentineAmountInput,
+  formatArgentinePercentage,
+} from '../../lib/numbers/argentine-amount';
 import { PDF_DESCRIPTION_MAX } from '../../modules/billing/pdf-description';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
 import {
   CLEARABLE_ITEM_FIELDS,
   type ItemInput,
@@ -9,10 +14,17 @@ import {
   parseNewItem,
 } from '../../modules/items/item-actions';
 import { itemAliasTakenError } from '../../modules/items/item-errors';
-import { itemPricesFingerprint, planItemPrices, type PriceDirection } from '../../modules/items/item-prices';
+import {
+  itemPricesFingerprint,
+  type ItemPricesPlan,
+  planItemPrices,
+  type PriceDirection,
+} from '../../modules/items/item-prices';
 import { findItem, isAliasTaken, itemName, normalizeItem, withoutItemMark } from '../../modules/items/item-rules';
 import type { ItemData, StoredItem } from '../../modules/items/item-store';
 import {
+  formatItemPrice,
+  itemCountText,
   itemFromSerialized,
   itemPriceTexts,
   itemTexts,
@@ -21,8 +33,10 @@ import {
   type serializeItemList,
 } from '../../modules/items/items.presenter';
 import { applyChanges, savedChangeTexts } from '../../modules/local-data/saved-changes';
+import { joinParts } from '../../modules/pending/pendings.presenter';
 import { SAVE_SEEN_PRICES_COMMAND } from '../commands/items.command';
 
+import { changeSummary } from './mcp-summary';
 import {
   type ConfirmedTool,
   defineConfirmedTool,
@@ -115,11 +129,17 @@ const addItem = defineConfirmedTool({
 
     rejectTakenAlias(data, items);
 
+    const notes = sameNameNote(items, data.descripcion);
+
     return {
       ...itemCall(['items', 'agregar', descripcion, ...itemFlags(input)]),
-      notes: sameNameNote(items, data.descripcion),
-      question: '¿Guardamos este ítem?',
+      notes,
+      question: `¿Guardamos este ítem a ${formatItemPrice(data)}?`,
       rows: itemTexts(data).flatMap(([dato, text]) => row(dato, text)),
+      summary: [
+        `Descripción: ${data.descripcion}`,
+        joinParts([...notes, data.alias && `Alias: ${data.alias}`, data.codigo && `Código: ${data.codigo}`]),
+      ].filter(Boolean),
     };
   },
   title: 'Agregar un ítem',
@@ -149,6 +169,8 @@ const editItem = defineConfirmedTool({
       return { nothing: { guardado: false, mensaje: 'No cambia nada: esos datos ya están así.' } };
     }
 
+    const rows = editedRows(changed);
+
     rejectTakenAlias(
       next,
       items.filter(({ id }) => id !== saved.id),
@@ -158,7 +180,8 @@ const editItem = defineConfirmedTool({
       // Por su id: es el mismo aunque cambie el alias.
       ...itemCall(['items', 'editar', saved.id, ...itemFlags(input), ...clear.map((field) => `--sin-${field}`)]),
       question: `¿Cambiamos estos datos de ${itemName(saved)}?`,
-      rows: editedRows(changed),
+      rows,
+      summary: changeSummary(rows),
       version: saved.updatedAt,
     };
   },
@@ -168,6 +191,17 @@ const editItem = defineConfirmedTool({
 // --- Precios ----------------------------------------------------------------------------------------------------------
 
 const PRICES_QUESTION: Readonly<Record<PriceDirection, string>> = { aumentar: 'Aumentamos', reducir: 'Reducimos' };
+
+/** A cuánto se redondea; vacío, si no se pidió. Con ítems de varias monedas, sin decir cuál. */
+function roundingText({ changes, rounding }: ItemPricesPlan): string {
+  const [currency, ...others] = new Set(changes.map(({ item: { moneda } }) => moneda));
+
+  if (rounding === undefined) {
+    return '';
+  }
+
+  return others.length === 0 ? formatMoneyLabel(rounding, currency) : formatArgentineAmount(rounding);
+}
 
 const pricesResult = fields('porcentaje', 'redondeo')
   .extend({ avisos: texts, items: listOf(item.extend(fields('precioAnterior').shape)) })
@@ -194,6 +228,9 @@ const changePrices = defineConfirmedTool({
       rounding,
     });
     const fingerprint = itemPricesFingerprint(plan);
+    const otherCurrencies = otherCurrenciesText(plan.otherCurrencies);
+    const roundingTo = roundingText(plan);
+    const rows = itemPriceTexts(plan);
     const request = [
       ...[direction, percentage, ...refs],
       ...(moneda === undefined ? [] : ['--moneda', moneda]),
@@ -202,11 +239,12 @@ const changePrices = defineConfirmedTool({
 
     return {
       command: ['items', ...request],
-      notes: otherCurrenciesText(plan.otherCurrencies),
-      question: `¿${PRICES_QUESTION[direction]} ${formatArgentinePercentage(plan.percentage)} estos precios?`,
-      rows: itemPriceTexts(plan),
+      notes: [...otherCurrencies, ...(roundingTo ? [`Cada precio va al múltiplo de ${roundingTo} más cercano.`] : [])],
+      question: `¿${PRICES_QUESTION[direction]} ${formatArgentinePercentage(plan.percentage)} el precio de ${itemCountText(rows.length)}${roundingTo && `, redondeado a ${roundingTo}`}?`,
+      rows,
       // Con la huella de lo que se mostró: si un precio cambia antes de guardar, no se guarda ninguno.
       save: { args: ['items', SAVE_SEEN_PRICES_COMMAND, fingerprint, ...request, '--json'], shown: pricesResult },
+      summary: changeSummary(rows, otherCurrencies),
       version: fingerprint,
     };
   },

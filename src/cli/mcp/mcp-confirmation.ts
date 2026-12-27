@@ -1,6 +1,7 @@
 import {
   acceptedContent,
   CLIENT_CAPABILITIES_META_KEY,
+  CLIENT_INFO_META_KEY,
   type ClientCapabilities,
   type ElicitRequestFormParams,
   inputRequired,
@@ -26,8 +27,14 @@ import type { Review, ReviewedChange } from './mcp-tool';
 
 const QUESTION_KEY = 'confirmacion';
 
-/** Se confirma con el sí marcado: aceptar el cuadro sin contestarlo no alcanza. */
+/** Con la casilla, se confirma con el sí marcado: aceptar el cuadro sin contestarlo no alcanza. */
 const confirmed = z.object({ confirmar: z.literal(true) });
+
+/**
+ * Los programas donde se comprobó que un formulario sin campos lo contesta la persona: ahí van solo los dos botones. En los demás
+ * va la casilla, porque hay programas que lo aceptan solos, sin mostrarlo (Codex, el motor de ChatGPT, con acceso total).
+ */
+const buttonsOnlyClient = z.object({ name: z.enum(['claude-code']) });
 
 /** Lo que se espera a la persona en los programas de antes de la revisión 2026-07-28, que dejan el pedido abierto. */
 const ANSWER_TIMEOUT_MS = 10 * 60_000;
@@ -54,6 +61,8 @@ interface Shown {
   readonly commandNote?: string;
   readonly commandUse?: string;
   readonly fingerprint: string;
+  /** Si el cuadro lleva la casilla: la respuesta se lee según lo que se mandó. */
+  readonly hasCheckbox: boolean;
   /** Cómo se dice que no se hizo. */
   readonly undone: object;
 }
@@ -72,10 +81,11 @@ function shortLine(text: string): string {
     : characters.join('');
 }
 
-/** El texto del cuadro. */
-function changeMessage({ notes = [], question, rows }: ReviewedChange): string {
+/** El texto del cuadro. La pregunta y el resumen, sin renglones vacíos: hay programas que muestran solo los tres primeros. */
+function changeMessage({ notes = [], question, rows, summary }: ReviewedChange): string {
   return [
     shortLine(question),
+    ...summary.map(shortLine),
     '',
     ...rows.flatMap(({ ahora, antes, dato }) =>
       antes === undefined
@@ -86,10 +96,10 @@ function changeMessage({ notes = [], question, rows }: ReviewedChange): string {
   ].join('\n');
 }
 
-function shownOf(change: ReviewedChange): Shown {
+function shownOf(change: ReviewedChange, hasCheckbox: boolean): Shown {
   const { attachment, args, file } = change.save;
-  const { notes, question, rows, version } = change;
-  const seen = JSON.stringify([question, rows, notes, args, file, version]);
+  const { notes, question, rows, summary, version } = change;
+  const seen = JSON.stringify([question, summary, rows, notes, args, file, version]);
 
   return {
     command: formatShellCommand(['arcli', ...change.command], process.platform),
@@ -99,6 +109,7 @@ function shownOf(change: ReviewedChange): Shown {
       .update(seen)
       .update(attachment ?? '')
       .digest('hex'),
+    hasCheckbox,
     undone: change.undone ?? { guardado: false },
   };
 }
@@ -116,29 +127,37 @@ const notSaved = (motivo: NotSavedReason, { command, commandNote, commandUse, un
     motivo,
   });
 
-const formOf = (change: ReviewedChange): ElicitRequestFormParams => ({
+const formOf = (change: ReviewedChange, { hasCheckbox }: Shown): ElicitRequestFormParams => ({
   message: changeMessage(change),
   mode: 'form',
-  requestedSchema: {
-    properties: { confirmar: { title: change.accept ?? 'Sí, lo confirmo', type: 'boolean' } },
-    required: ['confirmar'],
-    type: 'object',
-  },
+  requestedSchema: hasCheckbox
+    ? {
+        properties: { confirmar: { title: change.accept ?? 'Sí, lo confirmo', type: 'boolean' } },
+        required: ['confirmar'],
+        type: 'object',
+      }
+    : { properties: {}, type: 'object' },
 });
 
 /** `undefined` si la persona dijo que sí. */
-function rejectionOf(responses: Record<string, unknown> | undefined): NotSavedReason | undefined {
-  if (acceptedContent(responses, QUESTION_KEY, confirmed)) {
-    return undefined;
-  }
-
+function rejectionOf(
+  responses: Record<string, unknown> | undefined,
+  { hasCheckbox }: Shown,
+): NotSavedReason | undefined {
   const response = inputResponse(responses, QUESTION_KEY);
 
   if (response.kind !== 'elicit') {
     return 'fallo';
   }
 
-  return response.action === 'cancel' ? 'cancelado' : 'rechazado';
+  switch (response.action) {
+    case 'accept':
+      return hasCheckbox && !acceptedContent(responses, QUESTION_KEY, confirmed) ? 'rechazado' : undefined;
+    case 'cancel':
+      return 'cancelado';
+    case 'decline':
+      return 'rechazado';
+  }
 }
 
 interface Steps {
@@ -170,7 +189,7 @@ export function createConfirmation(server: McpServer): Confirm {
     responses: Record<string, unknown> | undefined,
     { review, save }: Steps,
   ): Promise<McpAnswer> => {
-    const rejection = rejectionOf(responses);
+    const rejection = rejectionOf(responses, shown);
 
     if (rejection) {
       return notSaved(rejection, shown);
@@ -183,7 +202,9 @@ export function createConfirmation(server: McpServer): Confirm {
         return answer(change.nothing);
       }
 
-      return shownOf(change).fingerprint === shown.fingerprint ? save(change) : notSaved('cambio', shown);
+      return shownOf(change, shown.hasCheckbox).fingerprint === shown.fingerprint
+        ? save(change)
+        : notSaved('cambio', shown);
     });
   };
 
@@ -212,10 +233,12 @@ export function createConfirmation(server: McpServer): Confirm {
       return answer(change.nothing);
     }
 
-    const shown = shownOf(change);
     // Los programas de la revisión nueva dicen en cada pedido qué saben hacer; los de antes, al conectarse.
     const envelope: Readonly<Record<string, unknown>> = mcpReq.envelope ?? {};
     const current = envelope[CLIENT_CAPABILITIES_META_KEY] as ClientCapabilities | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- como abajo
+    const client = current ? envelope[CLIENT_INFO_META_KEY] : server.server.getClientVersion();
+    const shown = shownOf(change, !buttonsOnlyClient.safeParse(client).success);
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- es la de los programas de antes; los nuevos van por `current`
     const { elicitation } = current ?? server.server.getClientCapabilities() ?? {};
 
@@ -224,7 +247,7 @@ export function createConfirmation(server: McpServer): Confirm {
       return notSaved('sin-cuadro', shown);
     }
 
-    const form = formOf(change);
+    const form = formOf(change, shown);
 
     if (current) {
       const requestState = randomUUID();

@@ -68,6 +68,8 @@ export interface ReviewedChange {
   readonly question: string;
   readonly rows: readonly ChangeRow[];
   readonly save: ArcliCall;
+  /** Hasta dos renglones, pegados a la pregunta: con ella tienen que alcanzar para decidir (mcp-summary.ts). */
+  readonly summary: readonly string[];
   /** Cómo se dice que no se hizo, si no es `guardado: false`. */
   readonly undone?: object;
   /** De qué versión de lo guardado salió, si las filas no alcanzan para saber que cambió. */
@@ -136,7 +138,9 @@ export function defineTool<Shape extends z.ZodRawShape>({
   input: shape,
   ...tool
 }: Omit<DirectTool, 'input' | 'level' | 'prepare'> & {
-  readonly command: (input: Input<Shape>) => Pick<ArcliCall, 'args' | 'file' | 'shown'>;
+  readonly command: (
+    input: Input<Shape> & { readonly entorno: ArcliEnvironment },
+  ) => Pick<ArcliCall, 'args' | 'file' | 'shown'>;
   readonly input: Shape;
 }): DirectTool {
   const { input, parse } = strictInput(tool.name, { entorno: environment, ...shape });

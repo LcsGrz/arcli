@@ -19,9 +19,13 @@ export type Era = (typeof ERAS)[number];
 export type Reply = () => ElicitResult | Promise<ElicitResult>;
 
 export const YES: Reply = () => ({ action: 'accept', content: { confirmar: true } });
+/** Con los dos botones, sin casilla. */
+export const ACCEPT: Reply = () => ({ action: 'accept' });
+/** El programa donde van solo los dos botones. */
+export const CLAUDE_CODE = 'claude-code';
 
 interface Form {
-  /** Lo que dice la casilla del sí. */
+  /** Lo que dice la casilla del sí; sin casilla, `undefined`. */
   readonly accept: string | undefined;
   readonly message: string;
 }
@@ -34,13 +38,19 @@ let beforeRun: ((args: readonly string[]) => Promise<unknown> | void) | undefine
 /** Los cuadros que se vieron. */
 export const shownForms = () => forms;
 export const shownMessages = () => forms.map(({ message }) => message);
+/** Lo que muestra Claude Code de cada uno: los tres primeros renglones. */
+export const shownHeads = () => shownMessages().map((message) => message.split('\n').slice(0, 3));
 /** Los comandos que corrió el servidor. */
 export const ranCommands = () => commands;
 /** Algo que pasa justo antes de que el servidor corra un comando. */
 export const onRun = (action: typeof beforeRun) => void (beforeRun = action);
 
 /** Se conecta y contesta los cuadros con `reply`; sin `reply`, no los muestra. */
-export async function connect(reply: Reply | undefined, era: Era = 'auto', capabilities?: ClientCapabilities) {
+export async function connect(
+  reply: Reply | undefined,
+  era: Era = 'auto',
+  { capabilities, name = 'prueba' }: { readonly capabilities?: ClientCapabilities; readonly name?: string } = {},
+) {
   const [near, far] = InMemoryTransport.createLinkedPair();
 
   serveStdio(
@@ -55,7 +65,7 @@ export async function connect(reply: Reply | undefined, era: Era = 'auto', capab
     { transport: far },
   );
   client = new Client(
-    { name: 'prueba', version: '1.0.0' },
+    { name, version: '1.0.0' },
     { capabilities: capabilities ?? (reply ? { elicitation: { form: {} } } : {}), versionNegotiation: { mode: era } },
   );
 

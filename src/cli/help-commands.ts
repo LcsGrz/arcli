@@ -325,7 +325,7 @@ export function createMcpHelp(): string {
     section(
       'Para qué sirve',
       compactList([
-        'Preguntarle a Claude, o a otro programa de IA, cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
+        'Preguntarle a tu programa de IA, como Claude, cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
         'Emitir un comprobante A, B o C conversando: antes ves la vista previa y la confirmás. Sin tu sí, no se emite.',
         'Importar el archivo de Mis Comprobantes, cargar clientes e ítems, cambiar precios y datos de la configuración: antes de guardar, ves qué cambia y lo confirmás.',
       ]),
@@ -334,7 +334,7 @@ export function createMcpHelp(): string {
     section(
       'Cómo se conecta',
       compactList([
-        'Este comando no se usa a mano: lo abre el programa de IA. En Claude Code se conecta una vez, con:',
+        'Sirve para cualquier programa de IA que abra servidores MCP locales (stdio). Este comando no se usa a mano: lo abre ese programa. Por ejemplo, en Claude Code se conecta una vez, con:',
         'claude mcp add --scope user arcli -- arcli mcp',
         `Los demás programas: ${MCP_GUIDE_URL}`,
       ]),

@@ -2,6 +2,7 @@ import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import type { BillingJsonInput } from '../../modules/billing/billing.json-input';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import { documentTypeFromCode } from '../../modules/catalog/arca-codes';
+import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { writtenItemArgument } from '../../modules/items/saved-items';
 
 /** Lo que `arcli mcp` recibe de un comprobante: `--cargar` sin las claves que emiten, guardan, mandan un email o llevan la cuenta bancaria. */
@@ -20,10 +21,13 @@ export type VoucherInput = Omit<
   | 'transferencia'
 >;
 
+/** El documento que quedó en la solicitud. */
+type SentDocument = Pick<UnnumberedVoucherRequest, 'DocNro' | 'DocTipo'>;
+
 type FlagValue = boolean | null | number | string | undefined;
 
 /** Con el documento que quedó en la solicitud: si vino solo el número, el tipo sale de la configuración. */
-function documentFlags({ numeroDocumento, tipoDocumento }: VoucherInput, request: UnnumberedVoucherRequest): string[] {
+function documentFlags({ numeroDocumento, tipoDocumento }: VoucherInput, request: SentDocument): string[] {
   const type = documentTypeFromCode(request.DocTipo);
 
   if (type === undefined || (numeroDocumento === undefined && tipoDocumento === undefined)) {
@@ -37,7 +41,7 @@ function documentFlags({ numeroDocumento, tipoDocumento }: VoucherInput, request
  * Los flags que dan el mismo comprobante que esas claves de `--cargar`, para que la persona lo emita a mano: lo que no se
  * escribió sale igual de su configuración. Una clave nueva no compila hasta tener su flag.
  */
-export function voucherFlags(input: VoucherInput, request: UnnumberedVoucherRequest): string[] {
+function voucherFlags(input: VoucherInput, request: SentDocument): string[] {
   const { comprobanteAsociado: associated, periodoAsociado: period } = input;
   const amount = (value: number | undefined) => (value === undefined ? undefined : formatArgentineAmountInput(value));
   const flags = {
@@ -91,3 +95,11 @@ export function voucherFlags(input: VoucherInput, request: UnnumberedVoucherRequ
       ),
   ];
 }
+
+/** Los argumentos para emitirlo a mano. Sin `--emitir`: en la terminal muestra la vista previa y pregunta. */
+export const voucherArgs = (
+  tipo: string,
+  input: VoucherInput,
+  request: SentDocument,
+  entorno: ArcliEnvironment,
+): readonly string[] => [tipo, ...voucherFlags(input, request), `--${entorno}`];

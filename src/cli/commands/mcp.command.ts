@@ -9,9 +9,22 @@ export function registerMcpCommand(program: Command): void {
     .description(
       'conectar ARCLI con Claude u otro programa de IA, para consultar, emitir, importar y cargar clientes e ítems',
     )
+    // Los de más se miran abajo: la app de ChatGPT guarda un renglón en blanco del formulario como un argumento vacío.
+    .allowExcessArguments()
     .addHelpText('after', createMcpHelp());
 
   configureSpanishHelp(command);
 
-  command.action(async () => (await import('./mcp.action')).serveMcp());
+  command.action(async () => {
+    const excess = command.args.filter((arg) => arg.trim());
+
+    if (excess.length > 0) {
+      command.error(
+        `error: too many arguments for 'mcp'. Expected 0 arguments but got ${excess.length}: ${excess.join(', ')}.`,
+        { code: 'commander.excessArguments' },
+      );
+    }
+
+    (await import('./mcp.action')).serveMcp();
+  });
 }

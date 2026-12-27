@@ -1,10 +1,12 @@
 [← Volver a la documentación](README.md)
 
-# Conectar ARCLI con Claude
+# Conectar ARCLI con Claude u otro programa de IA
 
-Conectás ARCLI una vez y le preguntás a Claude, en tus palabras, cuánto facturaste o qué dice ARCA de un CUIT. Contesta con lo mismo que ves en ARCLI.
+Conectás ARCLI una vez y le preguntás a tu programa de IA, en tus palabras, cuánto facturaste o qué dice ARCA de un CUIT. Contesta con lo mismo que ves en ARCLI.
 
 También puede emitir un comprobante, importar los de ARCA, cargar clientes e ítems y cambiar datos de tu configuración, pero **antes ves qué va a hacer y lo confirmás vos**.
+
+Sirve para cualquier programa de IA que abra servidores MCP locales (`stdio`). Esta guía usa Claude como ejemplo: [qué está probado](#qué-está-probado).
 
 ## Antes de empezar
 
@@ -48,6 +50,10 @@ claude mcp add --scope user arcli -- arcli mcp
 
 Las rutas van completas porque Claude Desktop puede no encontrar `arcli` por su nombre. Si después cambiás Node o ARCLI de lugar, hay que corregirlas.
 
+## Conectarlo a otro programa de IA
+
+Buscá en su configuración dónde se agrega un servidor MCP local (`stdio`) y cargá lo mismo que para Claude Desktop: como comando, la ruta de Node; como argumentos, la ruta de ARCLI y `mcp`. Lo demás de esta guía es igual: donde dice Claude, es tu programa.
+
 ## Qué le podés preguntar
 
 | Le preguntás                                                     | Qué mira                                                |
@@ -71,10 +77,12 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Emitir un comprobante
 
-Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro muestra cada uno. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo, y el cuadro te lo muestra. Después, tu programa de IA te muestra un cuadro con el comprobante entero:
+Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro dice cuántos son. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo. Después, tu programa de IA te muestra un cuadro como este:
 
 ```text
-¿Emitimos la factura C en PRODUCCIÓN?
+¿Emitimos en PRODUCCIÓN la factura C por $ 15.000?
+Para Consumidor final · punto de venta 3 · Servicios
+Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026
 
 Entorno: PRODUCCIÓN. Es un comprobante de verdad
 Comprobante: Factura C
@@ -90,11 +98,17 @@ Servicio hasta: 18/11/2026
 Vencimiento del pago: 18/11/2026
 ```
 
-Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de crédito. Para emitirlo, marcá **Sí, emitir** y aceptá. En testing funciona igual, y el cuadro lo dice.
+Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de crédito. Para emitirlo, en Claude Code aceptá (**Accept**); en los demás programas, marcá **Sí, emitir** y aceptá. Si algo está mal, rechazá (**Decline**). En testing funciona igual, y el cuadro lo dice.
+
+Los tres primeros renglones tienen lo que hace falta para decidir. **En Claude Code ves solo esos**, y los muy largos se cortan. El detalle de abajo, con cada ítem, lo ves en los programas que muestran el cuadro entero.
+
+Antes del cuadro, le pedimos a tu programa de IA que te cuente en el chat qué se va a emitir y qué salió de tu configuración. Eso lo escribe la IA; el cuadro lo arma ARCLI con lo que se le manda a ARCA, y es el único sí que vale.
+
+El cuadro es un resumen. Para ver todo, pedíselo antes de emitir ("mostrame el detalle completo"): te muestra cada dato, los avisos y el comando para emitirlo vos en la terminal. Si el cuadro dice **Hay 1 aviso** y no lo ves, rechazá y pedile lo mismo.
 
 - **Se emite lo que viste.** Si mientras tanto cambió algo, como la fecha, la cotización o el precio de un ítem guardado, no se emite y lo confirmás de nuevo.
 - **Un sí vale para un comprobante.** No emite varios juntos. Si el pedido llega dos veces, sale uno solo.
-- **Si ya hiciste uno igual ese día**, a la misma persona y por el mismo total, el cuadro te dice cuál es. Emití otro solo si es otra venta.
+- **Si ya hiciste uno igual ese día**, a la misma persona y por el mismo total, el cuadro te pregunta si es otra venta y te dice el número de la que ya hiciste. Aceptá solo si es otra.
 - **Si ARCA no llega a contestar**, puede estar emitido o no. Claude no emite otro: [sigue ese](#seguir-un-comprobante-pendiente), que primero se busca en ARCA.
 - **Si cerrás el programa mientras se emite**, el comprobante no se pierde: queda guardado en ARCLI o entre los [pendientes](cli-reference.md#comprobantes-pendientes).
 
@@ -107,7 +121,7 @@ Si ARCA no contestó, el comprobante queda entre los [pendientes](cli-reference.
 - **Ya estaba emitida:** te da su CAE. No se manda nada.
 - **No está emitida:** ves el cuadro con el comprobante y se emite solo si lo confirmás. Si mientras tanto la hiciste por otro lado, no la confirmes.
 - **ARCA ya no acepta su fecha:** el cuadro te muestra la que tenía y la de hoy. Para elegir otra, usá el comando que te pasa Claude.
-- **Ya hay una emitida que puede ser la misma:** el cuadro te muestra las dos para que las compares. Marcá **Es otra venta, emitirla** solo si lo es. Si es la misma, no confirmes: Claude te pasa el comando para sacarla de los pendientes. Si está en dólares u otra moneda, o es una Factura de Crédito Electrónica, se resuelve en la terminal, donde ves con qué cotización o vencimiento va. Si además ARCA ya no acepta su fecha, también se termina en la terminal.
+- **Ya hay una emitida que puede ser la misma:** el cuadro pregunta **¿Es otra venta?**, con el número de la que tiene ARCA. Aceptá solo si lo es (fuera de Claude Code, marcando **Es otra venta, emitirla**). Si es la misma, rechazá: Claude te pasa el comando para sacarla de los pendientes. Si está en dólares u otra moneda, o es una Factura de Crédito Electrónica, se resuelve en la terminal, donde ves con qué cotización o vencimiento va. Si además ARCA ya no acepta su fecha, también se termina en la terminal.
 - **ARCA sigue sin contestar:** no se sabe. Pedíselo de nuevo en unos minutos.
 
 Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no puede decidirlo.
@@ -124,7 +138,7 @@ Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no
 | "Aumentá todos los precios un 8,3% y redondeá a 100"              | Cambia los que están en pesos, todos o ninguno                            |
 | "Usá el punto de venta 5"                                         | Cambia ese dato de tu configuración                                       |
 
-Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuáles quedan afuera; en un cliente, un ítem o la configuración, lo que decía y lo que va a decir; al cambiar precios, el de antes y el nuevo de cada ítem. Para guardarlo, marcá **Sí, lo confirmo** y aceptá.
+Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuántos quedan afuera; en un cliente, un ítem o la configuración, el primer dato que cambia, con el de antes y el nuevo, y cuáles son los otros; al cambiar precios, cuántos ítems, el porcentaje, el redondeo y el primero. Debajo va cada cambio, que en Claude Code no se ve: ahí, pedile antes que te los muestre en el chat. Para guardarlo, en Claude Code aceptá; en los demás, marcá **Sí, lo confirmo** y aceptá.
 
 **Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro o si tu programa no sabe mostrarlo. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. Si el archivo, el cliente o un precio cambió mientras lo mirabas, tampoco se guarda y hay que pedirlo de nuevo. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
 
@@ -155,11 +169,11 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 
 ## Qué está probado
 
-- **Claude Code en macOS:** lo probamos conversando en testing: cuánto se facturó, los datos de un CUIT, el resumen y una vista previa. Las demás consultas, con un programa de prueba y un ARCA simulado.
+- **Claude Code en macOS:** lo probamos conversando: cuánto se facturó, los datos de un CUIT, el resumen, una vista previa y emitir, aceptando y rechazando. Las demás consultas, con un programa de prueba y un ARCA simulado.
 - **Importar, clientes, ítems y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
-- **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Todavía no lo probamos conversando con Claude.
+- **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Aceptar y rechazar, también conversando con Claude Code.
 - **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
-- **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Sin probar.
+- **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Todavía sin probar.
 
 El detalle de cada herramienta, en la [referencia](cli-reference.md#conexión-con-ia). Si preferís que tu asistente emita con la terminal, [mirá cómo](formas-de-uso/con-ia.md).

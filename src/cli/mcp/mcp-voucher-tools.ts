@@ -5,19 +5,12 @@ import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { defined } from '../../lib/objects/defined';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { billingPayloadRows } from '../../modules/billing/billing.display';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { PDF_DESCRIPTION_MAX } from '../../modules/billing/pdf-description';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
-import {
-  conceptFromCode,
-  isTaxIdDocumentType,
-  ivaConditionFromCode,
-  ivaRateFromId,
-} from '../../modules/catalog/arca-codes';
-import { getVoucherKindByArcaType, isWithheld, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
-import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import { isTaxIdDocumentType } from '../../modules/catalog/arca-codes';
+import { getVoucherKindByArcaType, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import {
   billingConceptValueSchema,
   billingDocumentTypeSchema,
@@ -32,9 +25,10 @@ import { repeatedSalesQuestion } from '../../modules/pending/repeated-sale.prese
 import type { serializePeriodVouchers } from '../../modules/period-vouchers/period-vouchers.export';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import type { ScriptResult } from '../../services/process/run-node-script';
-import { formatEmissionQuestion } from '../emission-texts';
 
+import { confirmedVoucher, type Receiver } from './confirmed-voucher';
 import { answer, CommandFailure, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
+import { amountText, emissionQuestion, emissionSummary, EMIT_LABEL } from './mcp-summary';
 import {
   type ChangeRow,
   defineConfirmedTool,
@@ -47,7 +41,7 @@ import {
   row,
 } from './mcp-tool';
 import { fields, listOf, text, texts } from './shown-fields';
-import { voucherFlags, type VoucherInput } from './voucher-flags';
+import { voucherArgs, type VoucherInput } from './voucher-flags';
 import { itemRows, voucherItem, withShownItems } from './voucher-items';
 
 /*
@@ -241,8 +235,6 @@ type IssuedJson = Pick<
   'cae' | 'comprobante' | 'moneda' | 'numero' | 'numeroDocumento' | 'puntoVenta' | 'total'
 >;
 
-const dateText = (date: string | undefined) => (date ? formatArcaDateAsArgentineDate(date) : undefined);
-
 /** Lo que dice si dos ventas son iguales, como `isEqualSale`: además del tipo y el punto de venta, a quién y por cuánto. */
 const isSameSale = (
   { DocNro, ImpTotal, MonId }: UnnumberedVoucherRequest,
@@ -299,8 +291,6 @@ async function findIssued(
   );
 }
 
-type Receiver = Pick<VoucherInput, 'receptorDomicilio' | 'receptorNombre'>;
-
 /**
  * El nombre y el domicilio del receptor: lo que se escribió, lo del cliente guardado y, con un CUIT, lo que falte del
  * padrón. Si el padrón no contesta, sin eso. `fromPadron` es lo que hay que mandar escrito: lo demás ya lo tiene el
@@ -350,53 +340,6 @@ async function findReceiver(
   }
 }
 
-/**
- * Lo confirmado, con lo que salió de la fecha, la config, el cliente guardado o el padrón ya escrito: si algo de eso cambia
- * o no contesta al emitir, sale lo que se vio.
- */
-function confirmedVoucher(
-  comprobante: VoucherInput,
-  solicitud: UnnumberedVoucherRequest,
-  fromPadron: Receiver,
-): VoucherInput {
-  const { comprobanteAsociado: associated, mismaMoneda, periodoAsociado: period } = comprobante;
-  const isForeign = isForeignCurrency({ currencyCode: solicitud.MonId });
-  const [rate] = solicitud.Iva ?? [];
-  const [sent] = solicitud.CbtesAsoc ?? [];
-
-  return defined<VoucherInput>({
-    ...comprobante,
-    ...fromPadron,
-    // Con `alicuotas`, cada una ya está escrita. La C no informa IVA.
-    alicuotaIva: rate && !comprobante.alicuotas ? ivaRateFromId(rate.Id) : comprobante.alicuotaIva,
-    codigoMoneda: solicitud.MonId,
-    comprobanteAsociado:
-      associated &&
-      defined({
-        ...associated,
-        fecha: associated.fecha && (dateText(sent?.CbteFch) ?? associated.fecha),
-        tipo: sent && isWithheld(getVoucherKindByArcaType(sent.Tipo)) ? sent.Tipo : associated.tipo,
-      }),
-    concepto: conceptFromCode(solicitud.Concepto),
-    // Con la misma moneda la pone ARCA, según la fecha.
-    cotizacionMoneda: isForeign && !mismaMoneda ? solicitud.MonCotiz : comprobante.cotizacionMoneda,
-    dia: undefined,
-    fechaComprobante: dateText(solicitud.CbteFch),
-    ivaReceptor: ivaConditionFromCode(solicitud.CondicionIVAReceptorId) ?? comprobante.ivaReceptor,
-    periodoAsociado:
-      period && solicitud.PeriodoAsoc
-        ? { desde: dateText(solicitud.PeriodoAsoc.FchDesde), hasta: dateText(solicitud.PeriodoAsoc.FchHasta) }
-        : period,
-    puntoVenta: solicitud.PtoVta,
-    servicioDesde: dateText(solicitud.FchServDesde),
-    servicioHasta: dateText(solicitud.FchServHasta),
-    vencimientoPago: dateText(solicitud.FchVtoPago),
-  });
-}
-
-/** Lo que dice la casilla del sí. */
-export const EMIT_LABEL = 'Sí, emitir';
-
 export const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
   produccion: 'PRODUCCIÓN. Es un comprobante de verdad',
   testing: 'testing. Es de prueba, sin validez fiscal',
@@ -413,9 +356,12 @@ function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
     : [];
 }
 
+const EMITS_BY_CONFIG =
+  'muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.';
+
 const emitVoucher = defineConfirmedTool({
   description:
-    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo). Antes, la persona ve la vista previa y la confirma en un cuadro. Usalo solo si pidió emitir; si falta un dato, preguntáselo. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
+    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo). Usalo solo si la persona pidió emitir; si falta un dato, preguntáselo. Antes de llamarla, usá `previsualizar_comprobante` y mostrale en el chat, claro y ordenado, lo que se va a emitir, con los avisos y los datos que no te dijo y salieron de su configuración (período, vencimiento, punto de venta). No le pidas otra confirmación en el chat: la da en el cuadro que abre esta herramienta, y es la única que vale. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
   input: { entorno: environment, ...input },
   level: 'emite',
   name: 'emitir_comprobante',
@@ -448,17 +394,13 @@ const emitVoucher = defineConfirmedTool({
 
     const issued = await findIssued(tipo, solicitud, entorno, read);
     const { fromPadron, receiver } = await findReceiver(comprobante, solicitud, entorno, read);
-    const question = formatEmissionQuestion(formatVoucherWithArticle(kind), entorno);
-    const another = repeatedSalesQuestion(1);
 
     return {
-      accept: issued.length > 0 ? another.yes : EMIT_LABEL,
+      accept: issued.length > 0 ? repeatedSalesQuestion(1).yes : EMIT_LABEL,
       answerOf: (result) => emissionAnswer(entorno, result),
-      // Sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo con `emitir true` en la config.
-      command: [tipo, ...voucherFlags(comprobante, solicitud), `--${entorno}`],
-      commandNote:
-        'Avisale que muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.',
-      question: issued.length > 0 ? `Ya hay una venta igual emitida. ${another.message} ${question}` : question,
+      command: voucherArgs(tipo, comprobante, solicitud, entorno),
+      commandNote: `Avisale que ${EMITS_BY_CONFIG}`,
+      question: emissionQuestion(kind, entorno, { amount: amountText(solicitud), isRepeated: issued.length > 0 }),
       rows: [
         ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
         ...issuedRow(issued),
@@ -480,6 +422,12 @@ const emitVoucher = defineConfirmedTool({
         file: confirmedVoucher(voucher, solicitud, fromPadron),
         shown: issuedVoucher,
       },
+      summary: emissionSummary(solicitud, {
+        avisos: avisos.length,
+        issued,
+        items: items.length,
+        name: receiver.receptorNombre,
+      }),
       undone: { entorno, emitido: 'no' },
     };
   },
@@ -487,9 +435,27 @@ const emitVoucher = defineConfirmedTool({
 });
 
 const previewVoucher = defineTool({
-  command: ({ comprobante, tipo }) => ({ args: [tipo, '--previsualizar'], file: comprobante, shown: preview }),
-  description:
-    'Arma un comprobante A, B o C (factura, nota o recibo), lo valida y muestra lo que se le mandaría a ARCA. No emite nada: para eso está `emitir_comprobante`, que ya muestra la vista previa. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
+  command: ({ comprobante, entorno, tipo }) => ({
+    args: [tipo, '--previsualizar'],
+    file: comprobante,
+    shown: preview.transform(({ solicitud, ...shown }) => ({
+      ...shown,
+      comando: formatShellCommand(
+        [
+          'arcli',
+          ...voucherArgs(
+            tipo,
+            comprobante,
+            { DocNro: Number(solicitud.DocNro), DocTipo: Number(solicitud.DocTipo) },
+            entorno,
+          ),
+        ],
+        process.platform,
+      ),
+      solicitud,
+    })),
+  }),
+  description: `Arma un comprobante A, B o C (factura, nota o recibo), lo valida y muestra lo que se le mandaría a ARCA. No emite nada: para eso está \`emitir_comprobante\`, que ya muestra un resumen. Si la persona pide ver el detalle, o todo antes de emitir, usá esta y mostrale todos los datos, los \`avisos\` y \`comando\`, que es para que lo corra en ${personTerminal()}: ${EMITS_BY_CONFIG} No lo corras vos. No sirve para la Factura E ni para la Factura de Crédito Electrónica.`,
   input,
   name: 'previsualizar_comprobante',
   title: 'Vista previa de un comprobante',
