@@ -310,7 +310,16 @@ Lo que no se puede programar (una fecha ya elegida, el PDF sin email, la cotizac
 
 **Programados**, en el menú principal, tiene los de todos tus CUIT y entornos, también después de **Cambiar de CUIT** (si abriste ARCLI con `--emisor`, los del que esté en uso). Elegís uno para verlo entero, **Editarlo** o **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`.
 
-**Editar** abre "¿Qué querés cambiar?" con los datos de ese comprobante y su valor al lado: el día en que sale, si se repite, el monto (o los ítems), el receptor (o el cliente, en la E) y el email, los que van en él. Elegís uno, lo cambiás y volvés a la lista con el valor nuevo; con **Listo** ves la vista previa, qué cambia y el [comando equivalente](cli-reference.md#cambiar-uno-programado), y confirmás. Hasta que digas que sí sigue programado el de antes. Un cambio que no se puede se dice y los demás quedan. Lo que no está en la lista, como la descripción o la moneda, se cambia con `arcli programadas editar`.
+**Editar** abre "¿Qué querés cambiar?" con los datos de ese comprobante y su valor al lado. Elegís uno, lo cambiás con la misma pregunta que al emitirlo y volvés a la lista con el valor nuevo; con **Listo** ves la vista previa, qué cambia y el [comando equivalente](cli-reference.md#cambiar-uno-programado), y confirmás. Hasta que digas que sí sigue programado el de antes. Con Enter sobre un dato ya cambiado, queda el cambio; si volvés a escribir lo programado, deja de ser un cambio. Un cambio que no se puede se dice y los demás quedan.
+
+Solo aparecen los que van en ese comprobante:
+
+- **Primero:** el día en que sale, si se repite, el monto (o los ítems), el receptor (o el cliente, en la E) y el email.
+- **Factura, recibo y notas A, B y C:** concepto, período del servicio, vencimiento del pago, moneda, alícuota, importe exento y no gravado (en A y B), descripción, condición de venta y punto de venta. Con ítems no hay exento, no gravado ni descripción; en una nota sobre un comprobante, la moneda y la alícuota salen de él.
+- **FCE:** además, la cuenta donde te pagan y la modalidad de transferencia; en sus notas sobre una factura, si es de anulación. Las notas por período suman el período asociado.
+- **E:** país de destino, ID impositivo, qué exportás, moneda y cómo te pagan, forma de pago, actividad de WSFEX, fecha de pago, idioma, observaciones y punto de venta; en bienes, también incoterm, su descripción y permisos de embarque. Una nota E ofrece menos, porque sale de su asociado. Con otro cliente escrito a mano, se preguntan su país y su ID impositivo.
+
+El comprobante asociado y el asunto del email se cambian con `arcli programadas editar`. Lo que no tiene opción para sacarlo (el exento, por ejemplo) se saca cancelando y programando de nuevo.
 
 ## Emitir recibo
 

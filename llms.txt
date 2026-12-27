@@ -1024,8 +1024,8 @@ en ese cuadro o ventana. Contesta `emitido: "no"` y `programada`: `"si"` (con `i
 `false`, pasale `comando` a la persona: activarlo es de ella, y no hay herramienta.
 
 `editar_programada` (`entorno`, `id` y solo lo que cambia: `comprobante`, `programar` o `repetir`, `"mensual"` o `"no"`) lo cambia sin
-cancelarlo, con el sí de la persona viendo qué cambia. Contesta `cambiada`: `"si"` o `"no"`. No emite. Las FCE, las E y el email al que
-se manda los cambia la persona. `cancelar_programada` (`entorno`, `id`) lo saca, con otro cuadro, y si se repite corta todos los que
+cancelarlo, con el sí de la persona viendo qué cambia. Contesta `cambiada`: `"si"` o `"no"`. No emite. Las FCE, las E, el email al que
+se manda y a quién va uno que se manda por email los cambia la persona (contesta `guardado: false` con el `comando`). `cancelar_programada` (`entorno`, `id`) lo saca, con otro cuadro, y si se repite corta todos los que
 siguen. Contesta `cancelada`: `"si"` o `"no"`.
 
 `reintentar_pendiente` (`entorno`, `id`) consulta en ARCA y, si ya estaba emitido, da su `cae` sin mandar nada. Si no, la persona

@@ -137,7 +137,9 @@ export function exportExtraFields(editing: Editing, kind: ExportVoucherKind): Fi
                 );
                 const paid = exportPaymentEdit<ExportFlowState>(currency).describe(state, NO_MEMO);
 
-                return isForeignCurrency({ currencyCode: state.currencyCode }) ? `${name}, ${paid}` : name;
+                return isForeignCurrency({ currencyCode: state.currencyCode })
+                  ? `${name}, ${paid.charAt(0).toLowerCase()}${paid.slice(1)}`
+                  : name;
               },
               id: 'moneda',
               label: 'Moneda',
