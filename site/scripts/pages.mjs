@@ -93,9 +93,9 @@ export const PAGES = [
   { icon: 'chispa', label: 'Con IA', slug: 'uso/con-ia', src: 'docs/formas-de-uso/con-ia.md' },
   {
     description:
-      'Conectá ARCLI con Claude para preguntarle cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
+      'Conectá ARCLI con Claude u otro programa de IA para preguntarle cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
     icon: 'chispa',
-    label: 'Conectar con Claude',
+    label: 'Conectar con tu IA',
     slug: 'uso/conectar-con-ia',
     src: 'docs/conectar-con-ia.md',
   },

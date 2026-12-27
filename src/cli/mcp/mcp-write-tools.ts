@@ -27,12 +27,14 @@ import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { CONFIG_LABELS } from '../../modules/config/config.sections';
 import { type ConfigPublicKey, storedKeyOf } from '../../modules/config/config-key-table';
 import { parseConfigValue } from '../../modules/config/config-value-parser';
+import { joinParts } from '../../modules/pending/pendings.presenter';
 import type { serializeImport } from '../../modules/vouchers/voucher-import.report';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { clearFlagWord } from '../commands/clients.command.options';
 import { formatImportDays, importProblemText, limitedImportItems } from '../import-vouchers-output';
 import { readImportBytes } from '../import-vouchers-run';
 
+import { addedSummary, changeSummary, identityText, noticesText } from './mcp-summary';
 import {
   type ConfirmedTool,
   defineConfirmedTool,
@@ -79,6 +81,24 @@ function importRows(name: string, { archivo, completados, iguales, noImportados,
     { ahora: String(noImportados.length), dato: 'No se importan' },
   ];
 }
+
+/** Cuántos y de cuándo; y lo que queda afuera. */
+const importSummary = (
+  name: string,
+  { archivo, avisos, completados, noImportados, nuevos, periodo }: ImportJson,
+): string[] => [
+  joinParts([
+    `Nuevos: ${nuevos}`,
+    completados > 0 ? `Se completan: ${completados}` : undefined,
+    periodo ? `Período: ${formatImportDays(periodo)}` : undefined,
+  ]),
+  joinParts([
+    `Comprobantes ${archivo}, de producción`,
+    noImportados.length > 0 ? `No se importan: ${noImportados.length}` : undefined,
+    noticesText(avisos.length),
+    name,
+  ]),
+];
 
 /** Cuántos quedan afuera por cada motivo, y los avisos de la vista previa. */
 function importNotes({ archivo, avisos, noImportados }: ImportJson): string[] {
@@ -135,6 +155,7 @@ const importVouchers = defineConfirmedTool({
       question: '¿Importamos estos comprobantes?',
       rows: importRows(basename(path), preview),
       save: { ...call, args: [...command, '--confirmar', '--produccion', '--json'], shown: importResult },
+      summary: importSummary(basename(path), preview),
     };
   },
   title: 'Importar comprobantes de ARCA',
@@ -209,7 +230,7 @@ function clientIdentity(client: ClientData): string {
   const name = clientDisplayName(client);
   const detail = formatClientDocument(client) ?? client.alias;
 
-  return detail === undefined || detail === name ? name : `${name} (${detail})`;
+  return detail === undefined || detail === name ? name : identityText(name, detail);
 }
 
 /** Uno que ya está se avisa antes de preguntar, con el error de `clientes agregar`. */
@@ -245,14 +266,17 @@ const addClient = defineConfirmedTool({
     assertClientCanBeSaved(data);
     await rejectSavedClient(data, read);
 
+    const rows = [
+      ...clientChangeTexts({}, data).flatMap(({ ahora, dato }) => row(dato, ahora)),
+      ...row('País', countryName),
+    ];
+
     return {
       // Sin el padrón, que sumaría datos que el cuadro no mostró.
       ...clientCall(['clientes', 'agregar', ...clientFlags(input), '--sin-padron'], entorno),
       question: '¿Agregamos este cliente?',
-      rows: [
-        ...clientChangeTexts({}, data).flatMap(({ ahora, dato }) => row(dato, ahora)),
-        ...row('País', countryName),
-      ],
+      rows,
+      summary: addedSummary(clientIdentity(data), rows),
     };
   },
   title: 'Agregar un cliente',
@@ -282,13 +306,15 @@ const editClient = defineConfirmedTool({
       return { nothing: { entorno, guardado: false, mensaje: 'No cambia nada: esos datos ya están así.' } };
     }
 
+    const rows = editedRows(changes);
     const clearFlags = (clear ?? []).map((field) => `--sin-${clearFlagWord(field)}`);
 
     return {
       // Por su id: es el mismo aunque cambie el alias.
       ...clientCall(['clientes', 'editar', saved.id, ...clientFlags(input), ...clearFlags], entorno),
       question: `¿Cambiamos estos datos de ${clientIdentity(before)}?`,
-      rows: editedRows(changes),
+      rows,
+      summary: changeSummary(rows),
       version: saved.actualizadoEl,
     };
   },
@@ -354,11 +380,12 @@ const changeConfig = defineConfirmedTool({
     }
 
     const command = ['config', 'establecer', clave, valor];
+    const rows = [{ ahora, antes, dato: CONFIG_LABELS[clave] }];
 
     return {
       command,
       question: '¿Cambiamos este dato de la configuración?',
-      rows: [{ ahora, antes, dato: CONFIG_LABELS[clave] }],
+      rows,
       save: {
         args: [...command, '--json'],
         shown: ownJson<PublicConfigSnapshot>().transform((config) => ({
@@ -369,6 +396,7 @@ const changeConfig = defineConfirmedTool({
           valor: withoutPrivateData(formatSerializedConfigValue(clave, config)),
         })),
       },
+      summary: changeSummary(rows),
     };
   },
   title: 'Cambiar la configuración',

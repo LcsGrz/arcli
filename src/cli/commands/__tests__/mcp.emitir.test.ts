@@ -10,7 +10,9 @@ import type { ConfirmedTool, ReadArcli } from '../../mcp/mcp-tool';
 import { MCP_TOOLS } from '../../mcp/mcp-tools';
 
 import {
+  ACCEPT,
   ask,
+  CLAUDE_CODE,
   connect,
   dollarAt,
   ERAS,
@@ -19,6 +21,7 @@ import {
   rawCall,
   type Reply,
   shownForms,
+  shownHeads,
   shownMessages,
   useMcpClient,
   YES,
@@ -99,27 +102,26 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
       puntoVenta: 3,
       solicitud: { CbteFch: '20261118', ImpTotal: 1000 },
     });
-    expect(shownForms()).toEqual([
-      {
-        accept: 'Sí, emitir',
-        message: [
-          '¿Emitimos la factura C en testing?',
-          '',
-          'Entorno: testing. Es de prueba, sin validez fiscal',
-          'Comprobante: Factura C',
-          'Concepto: Servicios',
-          'Punto de venta: 3',
-          'Fecha del comprobante: 18/11/2026',
-          'Receptor: Consumidor final',
-          'Moneda: Pesos argentinos (ARS)',
-          'Importe neto: $ 1.000',
-          'Importe total: $ 1.000',
-          'Servicio desde: 18/11/2026',
-          'Servicio hasta: 18/11/2026',
-          'Vencimiento del pago: 18/11/2026',
-          'Descripción: Clases de noviembre',
-        ].join('\n'),
-      },
+    expect(shownMessages()).toEqual([
+      [
+        '¿Emitimos en testing la factura C por $ 1.000?',
+        'Para Consumidor final · punto de venta 3 · Servicios',
+        'Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
+        '',
+        'Entorno: testing. Es de prueba, sin validez fiscal',
+        'Comprobante: Factura C',
+        'Concepto: Servicios',
+        'Punto de venta: 3',
+        'Fecha del comprobante: 18/11/2026',
+        'Receptor: Consumidor final',
+        'Moneda: Pesos argentinos (ARS)',
+        'Importe neto: $ 1.000',
+        'Importe total: $ 1.000',
+        'Servicio desde: 18/11/2026',
+        'Servicio hasta: 18/11/2026',
+        'Vencimiento del pago: 18/11/2026',
+        'Descripción: Clases de noviembre',
+      ].join('\n'),
     ]);
     expect(sentToArca()).toBe(1);
     expect(await savedVoucher(caeOf())).toMatchObject({ numero: NEXT });
@@ -155,11 +157,34 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
         motivo,
       });
       expect(shownMessages().map((message) => message.split('\n')[0])).toEqual(
-        reply ? [`¿Emitimos la factura C en ${entorno === 'produccion' ? 'PRODUCCIÓN' : 'testing'}?`] : [],
+        reply ? [`¿Emitimos en ${entorno === 'produccion' ? 'PRODUCCIÓN' : 'testing'} la factura C por $ 1.000?`] : [],
       );
       expect(emissions()).toEqual([]);
       expect(sentToArca()).toBe(0);
       expect(rows(entorno)).toEqual([]);
+    },
+  );
+
+  it('en Claude Code alcanza con aceptar', async () => {
+    await connect(ACCEPT, era, { name: CLAUDE_CODE });
+
+    expect((await emit()).data).toMatchObject({ emitido: 'si' });
+    expect(shownForms()).toMatchObject([{ accept: undefined }]);
+    expect(sentToArca()).toBe(1);
+  });
+
+  // Codex, con acceso total, acepta solo un formulario sin campos, y contesta así.
+  it.each(['codex-mcp-client', 'Claude-Code', ''])(
+    'en %j va la casilla, y aceptar sin marcarla no emite',
+    async (name) => {
+      await connect(() => ({ action: 'accept', content: {} }), era, { name });
+
+      const answer = await emit().catch(() => undefined);
+
+      expect(answer?.data.emitido ?? 'no').toBe('no');
+      expect(shownForms()).toMatchObject([{ accept: 'Sí, emitir' }]);
+      expect(sentToArca()).toBe(0);
+      expect(rows()).toEqual([]);
     },
   );
 
@@ -188,7 +213,7 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
   });
 
   it('pedido de nuevo después de emitirse: el cuadro dice que ya está, y sin otro sí no emite', async () => {
-    const replies = [YES, () => ({ action: 'decline' }) as const, YES];
+    const replies = [YES, () => ({ action: 'decline' }) as const, YES, () => ({ action: 'decline' }) as const];
 
     await connect(() => replies.shift()!(), era);
     await emit();
@@ -196,13 +221,23 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
     expect((await emit()).data).toMatchObject({ emitido: 'no', motivo: 'rechazado' });
     expect(sentToArca()).toBe(1);
     expect(shownForms()[1]?.accept).toBe('Sí, emitir otra');
+    expect(shownHeads()[1]).toEqual([
+      '¿Es otra venta? ¿Emitimos en testing la factura C por $ 1.000?',
+      'Ya emitiste una igual, N° 00003-00000042. Aceptá solo si es otra venta.',
+      'Para Consumidor final · Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
+    ]);
     expect(shownMessages()[1]).toContain(
-      `Ya hay una venta igual emitida. ¿Es otra venta? ¿Emitimos la factura C en testing?\n\nEntorno: testing. Es de prueba, sin validez fiscal\nYa emitida, con esta fecha: Factura C 00003-00000042 (CAE ${caeOf()})`,
+      `\n\nEntorno: testing. Es de prueba, sin validez fiscal\nYa emitida, con esta fecha: Factura C 00003-00000042 (CAE ${caeOf()})`,
     );
 
     // La persona dice que es otra.
     expect((await emit()).data).toMatchObject({ emitido: 'si', numero: NEXT + 1 });
     expect(sentToArca()).toBe(2);
+
+    await emit();
+    expect(shownHeads()[3]?.[1]).toBe(
+      'Ya emitiste 2 iguales, la última N° 00003-00000043. Aceptá solo si es otra venta.',
+    );
   });
 
   describe('entre el cuadro y el sí', () => {
@@ -334,9 +369,7 @@ describe.each(ERAS)('emitir desde la IA (%s)', (era) => {
     });
 
     expect((await emit()).data).toMatchObject({ emitido: 'si', numero: NEXT + 1 });
-    expect(shownForms()).toMatchObject([
-      { accept: 'Sí, emitir otra', message: expect.stringContaining(`(CAE ${caeOf()})`) },
-    ]);
+    expect(shownMessages()).toEqual([expect.stringContaining(`(CAE ${caeOf()})`)]);
     expect(authorizedNumbers()).toEqual([NEXT, NEXT + 1]);
   });
 
@@ -460,9 +493,9 @@ describe('con `emisor.facturaA` en `sujeta-a-retencion`', () => {
     await emit({ ...FACTURA, comprobanteAsociado: { atajo: 'fa', numero: NEXT } }, 'nca');
 
     expect(shownMessages().map((message) => message.split('\n')[0])).toEqual([
-      '¿Emitimos la factura A sujeta a retención en testing?',
-      expect.stringMatching(/^Ya hay una venta igual emitida\. .*la factura A sujeta a retención/),
-      '¿Emitimos la nota de crédito A sujeta a retención en testing?',
+      '¿Emitimos en testing la factura A sujeta a retención por $ 1.210?',
+      '¿Es otra venta? ¿Emitimos en testing la factura A sujeta a retención por $ 1.210?',
+      '¿Emitimos en testing la nota de crédito A sujeta a retención por $ 1.210?',
     ]);
     expect(lastSent()).toMatch(/CbteTipo>53</);
     expect(lastSent()).toMatch(/Tipo>51</);
@@ -543,6 +576,15 @@ describe('una confirmación sirve una vez', () => {
     const other = { ...input, comprobante: { ...SALE, montoTotal: 9000 } };
 
     expect((await rawCall('emitir_comprobante', other, { inputResponses, requestState })).text).toContain('"cambio"');
+    // Se lee según el cuadro que se mandó: con casilla, aceptar solo no alcanza aunque después diga otro nombre.
+    const boxed = await rawCall('emitir_comprobante', input);
+    const accepted = await rawCall('emitir_comprobante', input, {
+      _meta: { 'io.modelcontextprotocol/clientInfo': { name: CLAUDE_CODE, version: '1' } },
+      inputResponses: { confirmacion: { action: 'accept', content: {} } },
+      requestState: boxed.requestState,
+    });
+
+    expect(accepted.text).toContain('"motivo":"rechazado"');
     expect((await rawCall('emitir_comprobante', input, { inputResponses })).resultType).toBe('input_required');
     expect((await rawCall('emitir_comprobante', input, { inputResponses, requestState: 'x' })).text).toContain(
       'no existe',
@@ -620,10 +662,35 @@ describe('el cuadro', () => {
 
     const [message = ''] = shownMessages();
 
+    expect(shownHeads()[0]).toEqual([
+      '¿Emitimos en testing la factura A por 1.210 USD (cotización 1.450)?',
+      expect.stringMatching(/^Hay 1 aviso · Para \S.* \(CUIT 30-70996581-2\) · punto de venta 3 · Servicios$/),
+      'Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
+    ]);
     expect(message).toMatch(/^Receptor: \S+/m);
     expect(message).toContain('Cotización: 1.450');
     expect(message).toContain('Domicilio: Calle Falsa 123\nCondición de venta: ninguna');
     expect(message).toMatch(/^Aviso: .*cotización oficial.*`--cotizacion-moneda`\.$/m);
+  });
+
+  it('con un nombre largo se ven igual el documento y el punto de venta, y abajo va entero', async () => {
+    const receptorNombre = 'Cooperativa de Trabajo y Consumo del Litoral Argentino Limitada';
+
+    await connect(YES);
+    await emit({
+      concepto: 'productos',
+      ivaReceptor: 'consumidor-final',
+      montoTotal: 1000,
+      numeroDocumento: 12_345_678,
+      receptorNombre,
+      tipoDocumento: 'dni',
+    });
+
+    expect(shownHeads()[0]?.slice(1)).toEqual([
+      'Para Cooperativa de Trabajo y Co… (DNI 12.345.678) · punto de venta 3 · Productos',
+      'Fecha 18/11/2026',
+    ]);
+    expect(shownMessages()[0]).toContain(`Receptor: ${receptorNombre}\n`);
   });
 
   it('sin el padrón, sin nombre', async () => {
@@ -636,6 +703,7 @@ describe('el cuadro', () => {
       tipoDocumento: 'cuit',
     });
 
+    expect(shownHeads()[0]?.[1]).toBe('Para CUIT 30-70996581-2 · punto de venta 3 · Servicios');
     expect(shownMessages()[0]).toContain('Número de documento: 30-70996581-2\nIVA receptor:');
     expect(sentToArca()).toBe(1);
   });
@@ -663,6 +731,7 @@ describe('con ítems', () => {
 
     expect((await previewOf(WITH_ITEMS, 'fc')).file).toMatchObject({ ImpTotal: 400 });
     expect((await emit(WITH_ITEMS)).data).toMatchObject({ emitido: 'si', solicitud: { ImpTotal: 400 } });
+    expect(shownHeads()[0]?.[1]).toBe('Para Consumidor final · punto de venta 3 · Productos · 2 ítems');
     expect(shownMessages()[0]).toContain('Ítem 1: Remera, 2 x $ 150 = $ 300\nÍtem 2: Envío, 1 x $ 100 = $ 100');
     expect(shownMessages()[0]).toContain('Importe total: $ 400');
     expect(lastSent()).toContain('<ImpTotal>400</ImpTotal>');
@@ -754,9 +823,12 @@ describe('el comando para correrlo a mano', () => {
     await connect(undefined);
 
     const { data } = await emit(comprobante, tipo);
-    const { file } = await previewOf(comprobante, tipo);
+    const { command, file } = await previewOf(comprobante, tipo);
 
     expect(data).toMatchObject({ motivo: 'sin-cuadro' });
+    // La vista previa da el mismo, para quien pide el detalle.
+    expect(command).toBe(data.comando);
+    expect(sentToArca()).toBe(0);
 
     const args = splitCommand(String(data.comando));
     const byHand = await run(...args.slice(1), '--previsualizar', '--json');
@@ -780,7 +852,7 @@ describe('el comando para correrlo a mano', () => {
 async function previewOf(comprobante: object, tipo: string) {
   const { data } = await ask('previsualizar_comprobante', { comprobante, entorno: 'testing', tipo });
 
-  return { file: data.solicitud as UnnumberedVoucherRequest };
+  return { command: data.comando, file: data.solicitud as UnnumberedVoucherRequest };
 }
 
 /** Los argumentos de un comando con comillas simples de POSIX. */

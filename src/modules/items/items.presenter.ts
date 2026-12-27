@@ -111,7 +111,8 @@ const priceOnly = ({ moneda, precio }: ItemData): string => formatMoneyLabel(pre
 export const formatItemPrice = (item: ItemData): string =>
   `${priceOnly(item)}${item.unidad === DEFAULT_UNIT ? '' : ` por ${item.unidad}`}`;
 
-const countOf = (count: number) => (count === 1 ? '1 ítem' : `${count} ítems`);
+/** `1 ítem`, `8 ítems`. */
+export const itemCountText = (count: number): string => (count === 1 ? '1 ítem' : `${count} ítems`);
 
 /** `arcli items [texto]`. Sin ninguno, cómo agregar el primero; con un texto sin resultados, cuál no encontró. */
 export function formatItemListAsText(items: readonly StoredItem[], filter?: string): string {
@@ -138,7 +139,7 @@ export function formatItemListAsText(items: readonly StoredItem[], filter?: stri
   );
 
   return listingPanel('Ítems', lines, {
-    legend: [searched === undefined ? countOf(items.length) : `${countOf(items.length)} con "${searched}"`],
+    legend: [searched === undefined ? itemCountText(items.length) : `${itemCountText(items.length)} con "${searched}"`],
   });
 }
 
@@ -191,7 +192,7 @@ export function otherCurrenciesText(otherCurrencies: ItemPricesPlan['otherCurren
   const total = otherCurrencies.reduce((sum, { count }) => sum + count, 0);
   const listed = joinWithAnd(otherCurrencies.map(({ count, currency }) => `${count} en ${currency}`));
 
-  return [`${total === 1 ? 'No cambia' : 'No cambian'} ${countOf(total)} de otra moneda (${listed}).`];
+  return [`${total === 1 ? 'No cambia' : 'No cambian'} ${itemCountText(total)} de otra moneda (${listed}).`];
 }
 
 /** `otherCurrenciesText` para los comandos: con el flag que elige la moneda. */
