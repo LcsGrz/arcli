@@ -815,6 +815,7 @@ arcli acceso-directo ~/Documentos
 - **Todavía no son las 8, hora argentina:** solos salen desde esa hora.
 - **La computadora estaba apagada o con la sesión cerrada:** sale cuando la abrís, hasta 3 días después y en el mismo mes.
 - **Quedó en los pendientes:** ARCA no contestó o lo rechazó, y no se vuelve a mandar solo. `arcli pendientes reintentar`.
+- **Salió, pero no viste la notificación:** en macOS aparece a nombre de Editor de Scripts. Permitila con ese nombre en Ajustes del Sistema > Notificaciones.
 - **Qué hizo cada vez** está en `programadas/registro.log`, en la carpeta de `arcli config ruta`.
 
 ### `SCHEDULED_TASK_ERROR`

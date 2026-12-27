@@ -1785,6 +1785,7 @@ Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--em
 - **Si ya hay uno para hoy,** la pregunta lo dice, y sale en la próxima hora, desde las 8. Si lo querés antes, `arcli programadas correr` lo emite a cualquier hora.
 - **Si no se llega a ARCA no se toca ninguno:** siguen programados y prueba de nuevo a la hora. Si ARCA contesta pero falla, quedan en los pendientes, como al correrlo a mano.
 - **Te avisa con una notificación** qué se emitió o qué no: tipo, número y total, nunca a quién. Con varios CUIT, también con cuál. Lo que sigue sin resolver lo recuerda una vez por día. Si el sistema no la muestra, el comprobante sale igual.
+- **En macOS la notificación sale a nombre de Editor de Scripts,** el programa del sistema que la muestra. Se permite o se silencia con ese nombre, en Ajustes del Sistema > Notificaciones.
 - **Lo que hizo** queda en `programadas/registro.log`, en la [carpeta de datos](configuration.md#ubicación-del-archivo), sin claves ni datos de tus clientes y con un tope de tamaño.
 - **No lleva claves:** la tarea guarda solo las rutas de ARCLI y de Node, y la de la carpeta de datos si usás `ARCLI_CONFIG_DIR`.
 - **Si actualizás o movés Node o ARCLI** y esas rutas ya no están, lo avisan `arcli programadas`, el menú del asistente y cada comprobante que emitís. Lo mismo si la tarea dejó de estar. Se arregla con `arcli programadas activar`, o solo la próxima vez que programes en una terminal.
