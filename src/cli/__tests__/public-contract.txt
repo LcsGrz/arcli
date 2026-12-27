@@ -44,6 +44,7 @@ clave ivaReceptor
 clave json
 clave key.produccion
 clave key.testing
+clave mcp.confirmacion
 clave moneda
 clave monotributo.tope
 clave pdf

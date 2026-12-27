@@ -28,6 +28,7 @@ import {
   arcliEnvironmentSchema,
   arcliPdfModeSchema,
   MAX_PORT,
+  mcpConfirmationSchema,
 } from './config.schemas';
 import { describeConfigIssues } from './config-issues';
 import type { ValueConfigKey } from './config-key-table';
@@ -397,6 +398,8 @@ export function parseConfigValue(
       return parseChoice(facturaASchema, value, displayKey);
     case 'pdf':
       return parseChoice(arcliPdfModeSchema, value, displayKey);
+    case 'mcp.confirmacion':
+      return parseChoice(mcpConfirmationSchema, value, displayKey);
     case 'pdfCarpeta':
       return parsePath(value, displayKey);
     case 'pdfNavegador':

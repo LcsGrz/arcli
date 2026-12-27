@@ -56,6 +56,9 @@ Asistente
   Mostrar el comando equivalente: sí (por defecto) [asistente.comandoEquivalente]
   Ofrecer guardar clientes nuevos: sí (por defecto) [asistente.ofrecerGuardarCliente]
 
+Conexión con IA
+  Cómo confirmás lo que hace la IA: dialogo (por defecto) [mcp.confirmacion]
+
 Datos locales
   Copia diaria: sí (por defecto) [copias]
 
@@ -255,6 +258,13 @@ Preguntas
       "no" No
       Symbol(mantener) Dejar el de por defecto (sí)
       propone nada
+  mcp.confirmacion
+    elige: Cómo confirmás lo que hace la IA:
+      "dialogo" En un cuadro, con aceptar o cancelar
+      "chat" En el chat, contestándole a la IA
+      "comando" Con el comando, que corrés vos en la terminal
+      Symbol(mantener) Dejar el de por defecto (dialogo)
+      propone nada
   copias
     elige: Copia diaria:
       "si" Sí
@@ -319,6 +329,9 @@ Salida y listados
 Asistente
   Mostrar el comando equivalente: no [asistente.comandoEquivalente]
   Ofrecer guardar clientes nuevos: no [asistente.ofrecerGuardarCliente]
+
+Conexión con IA
+  Cómo confirmás lo que hace la IA: chat [mcp.confirmacion]
 
 Datos locales
   Copia diaria: no [copias]
@@ -519,6 +532,13 @@ Preguntas
       "no" No
       Symbol(borrar) Volver al de por defecto (sí)
       propone "no"
+  mcp.confirmacion
+    elige: Cómo confirmás lo que hace la IA:
+      "dialogo" En un cuadro, con aceptar o cancelar
+      "chat" En el chat, contestándole a la IA
+      "comando" Con el comando, que corrés vos en la terminal
+      Symbol(borrar) Volver al de por defecto (dialogo)
+      propone "chat"
   copias
     elige: Copia diaria:
       "si" Sí

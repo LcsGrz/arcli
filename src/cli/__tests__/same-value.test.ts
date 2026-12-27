@@ -213,6 +213,7 @@ const CONFIG_KEYS: Readonly<Record<ConfigPublicKey, Classification>> = {
   'key.produccion': 'ruta',
   'key.testing': 'ruta',
   moneda: OWN,
+  'mcp.confirmacion': OWN,
   'monotributo.tope': 'importe',
   pdf: OWN,
   pdfCarpeta: 'ruta',

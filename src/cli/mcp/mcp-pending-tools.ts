@@ -27,6 +27,7 @@ import {
   defineConfirmedTool,
   defineTool,
   environment,
+  HOW_CONFIRMS,
   type ReadArcli,
   type Review,
   row,
@@ -47,7 +48,7 @@ import { ENVIRONMENT_TEXT } from './shown-voucher';
 /*
  * Los comprobantes pendientes: la lista, y seguir uno. Todo sale de `arcli pendientes` y `arcli pendientes reintentar` con
  * `--json`; acá se dice qué ve la persona en el cuadro y qué se corre con su sí. Que vaya con otra fecha, o que sea otra
- * venta, lo contesta ella en el cuadro: la herramienta no lo recibe.
+ * venta, lo contesta ella al confirmar: la herramienta no lo recibe.
  */
 
 // --- Salida -----------------------------------------------------------------------------------------------------------
@@ -144,7 +145,7 @@ function nextStep(reason: string | null): string {
   }
 
   return isOneOf(['dudoso'], reason)
-    ? 'Pedilo de nuevo con `reintentar_pendiente`: la persona dice en el cuadro si es otra venta.'
+    ? 'Pedilo de nuevo con `reintentar_pendiente`: la persona dice al confirmarlo si es otra venta.'
     : BY_HAND();
 }
 
@@ -320,6 +321,8 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
     accept: EMIT_LABEL,
     answerOf: (result) => retryAnswer(asked, result, { pending }),
     command: retryArgs(asked),
+    // Con la fecha escrita: sin ella, la terminal pregunta cuál.
+    sameCommand: newDate === undefined ? undefined : retryArgs(asked, `--fecha=${newDate}`),
     notes: [message.replace(` ${MISSING_EMIT}`, ''), invoicedElsewhereText()],
     question: emissionQuestion(kind, entorno, {
       amount: total && rate && pending.moneda !== ARCA_LOCAL_CURRENCY_CODE ? `${total} (cotización ${rate})` : total,
@@ -378,7 +381,9 @@ function otherSaleReview(asked: Asked, pending: PendingJson): Review {
     command: ['pendientes', 'descartar', shortId({ id }), `--${entorno}`],
     commandNote: `Si es otra venta, pedilo de nuevo para que lo acepte en el cuadro; en la terminal es \`${commandText(byHand)}\`.`,
     commandUse: 'Si es la misma venta, ya está emitida: para sacarla de los pendientes',
+    sameCommand: byHand,
     notes: ['Si es la misma venta, ya está emitida: no la emitas de nuevo.', invoicedElsewhereText()],
+    otherSale: true,
     question: emissionQuestion(kind, entorno, { amount: totalText(pending), isRepeated: true }),
     rows: [
       ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
@@ -421,8 +426,7 @@ const look = ({ entorno, id }: Asked, read: ReadArcli, ...flags: readonly string
   });
 
 export const retryPending = defineConfirmedTool({
-  description:
-    'Sigue un comprobante pendiente. Primero lo busca en ARCA: si ya estaba emitido, da su CAE y no manda nada. Si no, la persona ve el comprobante en un cuadro y se emite solo si lo confirma. También contesta ahí si va con otra fecha, o si es otra venta: no lo decidas vos. De a uno. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`.',
+  description: `Sigue un comprobante pendiente. Primero lo busca en ARCA: si ya estaba emitido, da su CAE y no manda nada. Si no, la persona ve el comprobante y se emite solo si lo confirma, ${HOW_CONFIRMS}. También contesta ahí si va con otra fecha, o si es otra venta: no lo decidas vos. De a uno. La respuesta dice \`emitido\`: \`si\`, \`no\` o \`no-se-sabe\`.`,
   input: {
     entorno: environment,
     id: pendingId.describe(

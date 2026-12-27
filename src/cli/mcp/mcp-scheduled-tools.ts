@@ -12,7 +12,7 @@ import { formatShortQuestion } from '../emission-texts';
 import { receiverText, totalText } from './mcp-pending-tools';
 import { activateNote, scheduledFields } from './mcp-schedule';
 import { identityText } from './mcp-summary';
-import { defineConfirmedTool, defineTool, environment, ownJson, row } from './mcp-tool';
+import { defineConfirmedTool, defineTool, environment, HOW_CONFIRMS, ownJson, row } from './mcp-tool';
 import { clientsChoice, fields, listOf, pendingId, text, texts } from './shown-fields';
 import { ENVIRONMENT_TEXT } from './shown-voucher';
 
@@ -89,8 +89,7 @@ const cancelled = scheduledFields
   }));
 
 export const cancelScheduled = defineConfirmedTool({
-  description:
-    'Cancela un comprobante programado, para que no salga. Si se repite, corta la serie: no sale ninguno más. Antes, la persona ve cuál es y lo confirma en un cuadro. Usalo solo si lo pidió. No sirve para uno ya emitido: eso se ajusta con una nota de crédito.',
+  description: `Cancela un comprobante programado, para que no salga. Si se repite, corta la serie: no sale ninguno más. Antes, la persona ve cuál es y lo confirma, ${HOW_CONFIRMS}. Usalo solo si lo pidió. No sirve para uno ya emitido: eso se ajusta con una nota de crédito.`,
   input: { entorno: environment, id: pendingId.describe('El `id` que da `programadas`. Alcanza con el principio.') },
   name: 'cancelar_programada',
   review: async ({ entorno, id: typed }, read) => {

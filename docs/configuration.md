@@ -32,7 +32,7 @@ Si dos ARCLI cambian la config a la vez (por ejemplo, la terminal y `arcli mcp`)
 
 En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `datos/` (ver [Datos locales](#datos-locales)), `programadas/` (si activaste que [salgan solos](cli-reference.md#que-salgan-solos): el permiso y lo que hizo la tarea) y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); y tu categoría, que también guarda `arcli resumen`; si lo borrás, se vuelve a leer). Si abriste el asistente con [`--debug`](cli-reference.md#--debug), también hay un `debug-<número>.log` con lo que hizo, sin datos privados: lo podés borrar. **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
-`arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
+`arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, asistente y conexión con IA. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
 
 ## Varios CUIT
 
@@ -55,10 +55,10 @@ Cada CUIT necesita su propio certificado y su punto de venta: `agregar` dice qu�
 
 Con varios, la config se reparte:
 
-| Dónde                      | Qué guarda                                                                                                                                                              |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.json`              | Lo tuyo, igual con cualquier CUIT: `tema`, `filasPorLista`, `json`, `bruto`, `copias` y `asistente.*`. También la lista (`emisores`) y cuál está en uso (`emisorEnUso`) |
-| `datos/<CUIT>/config.json` | Todo lo demás: `entorno`, `puntoVenta`, certificados, cuentas, `emisor.*`, lo que se usa al facturar, `emitir`, `exportacion.*`, `monotributo.tope`, `pdf*` y `email.*` |
+| Dónde                      | Qué guarda                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config.json`              | Lo tuyo, igual con cualquier CUIT: `tema`, `filasPorLista`, `json`, `bruto`, `copias`, `asistente.*` y `mcp.confirmacion`. También la lista (`emisores`) y cuál está en uso (`emisorEnUso`) |
+| `datos/<CUIT>/config.json` | Todo lo demás: `entorno`, `puntoVenta`, certificados, cuentas, `emisor.*`, lo que se usa al facturar, `emitir`, `exportacion.*`, `monotributo.tope`, `pdf*` y `email.*`                     |
 
 `arcli config` las muestra juntas y `arcli config establecer` y `eliminar` guardan cada clave donde va. `arcli config ruta` da la del CUIT elegido. El `cuit` de cada una no se cambia ni se borra, tampoco si después queda uno solo: para usar otro, sumalo con `arcli emisores agregar` y elegilo con `arcli emisores usar`. La contraseña que guarda `arcli email configurar` también es de cada CUIT (`datos/<CUIT>/email.clave`).
 
@@ -277,6 +277,18 @@ Lo que solo cambia el [modo interactivo](modo-interactivo.md), no los comandos c
 arcli config establecer asistente.comandoEquivalente no
 arcli config establecer asistente.ofrecerGuardarCliente no
 ```
+
+### Conexión con IA
+
+| Clave              | Tipo   | Valor por defecto | Descripción                                                                                                                                                                                                                                                  |
+| ------------------ | ------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mcp.confirmacion` | string | `dialogo`         | Cómo confirmás lo que emite o guarda [`arcli mcp`](conectar-con-ia.md#cómo-confirmás): `dialogo` (un cuadro), `chat` (en la conversación) o `comando` (lo corrés vos). Con `chat`, ARCLI le cree a la IA que dijiste que sí. Desde la IA no se puede cambiar |
+
+```bash
+arcli config establecer mcp.confirmacion comando
+```
+
+Vale desde el próximo pedido, sin cerrar el programa de IA. Un valor que no es ninguno de los tres vale como `dialogo`.
 
 ### Email
 

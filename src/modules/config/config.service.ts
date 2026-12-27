@@ -34,7 +34,13 @@ import {
   type PlannedChangeNotes,
   plannedChangeNotes,
 } from './bank-accounts.file';
-import { type ArcliConfig, arcliConfigSchema, CONFIG_DEFAULTS } from './config.schemas';
+import {
+  type ArcliConfig,
+  arcliConfigSchema,
+  CONFIG_DEFAULTS,
+  MCP_CHAT_WARNING,
+  type McpConfirmation,
+} from './config.schemas';
 import { describeConfigIssues } from './config-issues';
 import {
   type AccountStoredKey,
@@ -368,11 +374,7 @@ export class ConfigService {
     }
 
     // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
-    const secret = SECRET_PATH_KEYS[canonicalKey];
-    const warning =
-      key === 'tema'
-        ? themeBackgroundWarning(String(parsedValue))
-        : secret && secretPermissionWarning(this.files, String(parsedValue), secret);
+    const warning = this.valueWarning(canonicalKey, String(parsedValue));
 
     return {
       apply: (draft) => {
@@ -382,6 +384,21 @@ export class ConfigService {
       keys: [canonicalKey],
       ...(warning ? { warnings: () => [warning] } : {}),
     };
+  }
+
+  /** Lo que hay que saber de un valor que se guarda igual. */
+  private valueWarning(key: CanonicalConfigKey, value: string): string | undefined {
+    if (key === 'tema') {
+      return themeBackgroundWarning(value);
+    }
+
+    if (key === 'mcp.confirmacion') {
+      return value === ('chat' satisfies McpConfirmation) ? MCP_CHAT_WARNING : undefined;
+    }
+
+    const secret = SECRET_PATH_KEYS[key];
+
+    return secret && secretPermissionWarning(this.files, value, secret);
   }
 
   /**

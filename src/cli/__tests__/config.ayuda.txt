@@ -94,6 +94,8 @@ Claves
   Asistente
     - asistente.comandoEquivalente: Mostrar el comando equivalente (true/false, si/no o 1/0; por defecto si)
     - asistente.ofrecerGuardarCliente: Ofrecer guardar clientes nuevos (true/false, si/no o 1/0; por defecto si)
+  Conexión con IA
+    - mcp.confirmacion: Cómo confirmás lo que hace la IA (dialogo, chat, comando; por defecto dialogo)
   Datos locales
     - copias: Copia diaria (true/false, si/no o 1/0; por defecto si)
   Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.
@@ -193,6 +195,8 @@ Claves
   Asistente
     - asistente.comandoEquivalente: Mostrar el comando equivalente (true/false, si/no o 1/0; por defecto si)
     - asistente.ofrecerGuardarCliente: Ofrecer guardar clientes nuevos (true/false, si/no o 1/0; por defecto si)
+  Conexión con IA
+    - mcp.confirmacion: Cómo confirmás lo que hace la IA (dialogo, chat, comando; por defecto dialogo)
   Datos locales
     - copias: Copia diaria (true/false, si/no o 1/0; por defecto si)
   Guardar: arcli config establecer <clave> <valor>. Borrar: arcli config eliminar <clave>.

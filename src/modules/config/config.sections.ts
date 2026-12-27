@@ -10,6 +10,7 @@ type ConfigSectionId =
   | 'exportacion'
   | 'facturacion'
   | 'fce'
+  | 'ia'
   | 'monotributo'
   | 'pdf'
   | 'salida';
@@ -78,6 +79,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
   },
   { id: 'salida', keys: ['filasPorLista', 'emitir', 'json', 'bruto', 'tema'], label: 'Salida y listados' },
   { id: 'asistente', keys: ['asistente.comandoEquivalente', 'asistente.ofrecerGuardarCliente'], label: 'Asistente' },
+  { id: 'ia', keys: ['mcp.confirmacion'], label: 'Conexión con IA' },
   { id: 'datos', keys: ['copias'], label: 'Datos locales' },
 ];
 
@@ -122,6 +124,7 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   json: 'Salida JSON',
   'key.produccion': 'Clave privada de producción',
   'key.testing': 'Clave privada de testing',
+  'mcp.confirmacion': 'Cómo confirmás lo que hace la IA',
   moneda: 'Moneda',
   'monotributo.tope': 'Tope de ingresos anuales propio',
   pdf: 'Cuándo generar el PDF',

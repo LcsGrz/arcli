@@ -59,6 +59,7 @@ vi.mock('../../../modules/config/config.service', () => ({
         },
         ivaReceptorPorDefecto: store.ivaReceptor,
         key: { produccion: store['key.produccion'], testing: store['key.testing'] },
+        mcp: { confirmacion: store['mcp.confirmacion'] },
         monedaPorDefecto: store.moneda,
         output: {},
         puntoVentaPorDefecto: store.puntoVenta ? Number(store.puntoVenta) : undefined,
@@ -302,6 +303,7 @@ describe('runConfigMenu', () => {
       'PDF',
       'Salida y listados',
       'Asistente',
+      'Conexión con IA',
       'Datos locales',
     ]);
   });
@@ -376,6 +378,34 @@ describe('runConfigMenu', () => {
     expect(store.pdfNavegador).toBe('/usr/bin/chrome');
     expect(stripAnsi(printed)).toContain('Guardado.');
     expect(stripAnsi(printed)).toMatch(/"pdfNavegador"\s+está\s+deprecada/);
+  });
+
+  it.each([
+    ['chat', true],
+    ['comando', false],
+  ])('al elegir confirmar lo de la IA con `%s`, dice qué cambia: %s', async (mode, warns) => {
+    script = createScript([]);
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
+    chooseStepMock
+      .mockImplementationOnce(
+        async (_message, choices) =>
+          onlyChoices(choices).find((choice) => /lo que hace la IA/.test(choice.name))?.value,
+      )
+      .mockResolvedValueOnce(mode)
+      .mockResolvedValueOnce(BACK);
+
+    let printed = '';
+
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      printed += String(chunk);
+      return true;
+    });
+
+    await runConfigMenu();
+
+    expect(store['mcp.confirmacion']).toBe(mode);
+    expect(stripAnsi(printed)).toContain('Guardado.');
+    expect(/ARCLI[\s│]+no[\s│]+ve[\s│]+la[\s│]+conversación/.test(stripAnsi(printed))).toBe(warns);
   });
 
   it('vuelve al menú con la última opción marcada', async () => {

@@ -1433,6 +1433,18 @@ Las que consultan contestan directo:
 
 `previsualizar_comprobante` suma `datos`, una lista de `{dato, valor}` con lo mismo que ve la persona al confirmar.
 
+Las que emiten o guardan se confirman según `mcp.confirmacion`, que la persona cambia con `arcli config establecer` y ninguna herramienta puede tocar:
+
+| Valor                   | Qué contesta la herramienta la primera vez                                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dialogo` (por defecto) | Pregunta en un cuadro o en una ventana, como se explica abajo, y contesta con lo que pasó                                                                                            |
+| `chat`                  | No hace nada: `motivo: "espera-confirmacion"`, los datos y `codigoConfirmacion`. Con el sí de la persona en un mensaje nuevo, se repite el mismo pedido con ese `codigoConfirmacion` |
+| `comando`               | No hace nada: `motivo: "por-comando"`, los datos y `comando`, que hace lo que se mostró. Lo corre la persona                                                                         |
+
+Con `chat` y con `comando`, la respuesta trae `mensaje` (qué hacer), `pregunta`, `resumen` (los renglones cortos del cuadro), `datos` (lista de `{dato, valor}`, con `antes` si había otro valor), `avisos`, `notas` y `comando`, además de `emitido: "no"`, `programada: "no"`, `cancelada: "no"` o `guardado: false`. Con más de un CUIT, el primer dato es `Emisor`. Los números de cuenta van tapados.
+
+El `codigoConfirmacion` sirve una vez, por 10 minutos y para ese pedido: antes de hacerlo se vuelve a mirar y, si los datos no son los mismos, contesta `motivo: "cambio"`. Uno usado, vencido o inventado es `INPUT_VALIDATION_ERROR`, y con `dialogo` y con `comando`, cualquiera: no se hace nada, y hay que pedirlo de nuevo sin él. Lo demás de esta sección describe `dialogo`.
+
 Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo acepta, en testing y en producción. Si el programa no muestra cuadros, ARCLI abre [su propia ventana](conectar-con-ia.md#si-tu-programa-de-ia-no-muestra-el-cuadro), que se contesta igual. En Claude Code se acepta o se rechaza; en los demás programas hay que marcar además el sí, porque algunos aceptan solos un cuadro sin nada para marcar. Sus tres primeros renglones alcanzan para decidir (algunos programas muestran solo esos):
 
 | Herramienta            | Comando                                     | Datos                                                                                                                                                                               |
@@ -1483,7 +1495,7 @@ Las que guardan le muestran antes a la persona, en ese cuadro o ventana, qué ca
 | `cambiar_precios`       | `arcli items aumentar` o `reducir` | `sentido` (`aumentar` o `reducir`), `porcentaje`, `items` o `moneda`, y `redondear`. Sin `items`, los que están en pesos                                                                                               |
 | `cambiar_configuracion` | `arcli config establecer`          | `clave` y `valor`                                                                                                                                                                                                      |
 
-- **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.facturaA`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra.
+- **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.facturaA`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra, tampoco `mcp.confirmacion`.
 - **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado` (dijo que no, o cerró la ventana de ARCLI), `cancelado` (cerró el cuadro del programa, venció el tiempo o se cortó el pedido), `sin-cuadro` (el programa no lo muestra y tampoco se pudo abrir la ventana), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente, el ítem o la config cambiaron mientras se confirmaba; sin `comando`).
 - **Los precios** se guardan todos o ninguno, y tienen que ser los que mostró el cuadro: si uno cambia justo antes de guardar, sale `ITEM_CHANGED`.
 - **Los clientes y los ítems** no se eliminan desde la IA.
