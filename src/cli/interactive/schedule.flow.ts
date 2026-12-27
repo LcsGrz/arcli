@@ -6,6 +6,7 @@ import { isNote } from '../../modules/catalog/voucher-kind-map';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import type { NewPending } from '../../modules/pending/pending-store';
+import { MONTHLY } from '../../modules/pending/scheduled-series';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
@@ -153,7 +154,7 @@ export async function scheduleFromAssistant<P>(options: ScheduleOptions<P>): Pro
       const command =
         equivalentCommand &&
         (() =>
-          `${equivalentCommand()} ${SCHEDULE_FLAG} ${formatArcaDateAsArgentineDate(date)}${repeats ? ` ${REPEAT_FLAG} mensual` : ''}`);
+          `${equivalentCommand()} ${SCHEDULE_FLAG} ${formatArcaDateAsArgentineDate(date)}${repeats ? ` ${REPEAT_FLAG} ${MONTHLY}` : ''}`);
 
       try {
         // Lo que no va con lo elegido en "¿Se repite?" se dice acá y se vuelve a preguntar.
