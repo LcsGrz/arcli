@@ -11,7 +11,7 @@ vi.unmock('../mail-draft');
 vi.mock('node:child_process', () => ({ execFile: vi.fn(), spawn: vi.fn() }));
 
 const DRAFT: EmailDraft = {
-  attachmentPath: '/tmp/Facturas ñ/Factura C.pdf',
+  attachmentPaths: ['/tmp/Facturas ñ/Factura C.pdf'],
   subject: 'Factura C de "Ana" & $(whoami) — ñandú',
   text: 'Hola:\n\n`rm -rf` ; 100% é + #1',
   to: ['ana@ejemplo.com', 'juan+f@ejemplo.com'],
@@ -61,12 +61,29 @@ describe('en una Mac con Mail', () => {
 
     expect(file).toBe('/usr/bin/osascript');
     expect(args.slice(0, 3)).toEqual(['-l', 'JavaScript', '-e']);
-    expect(args.slice(4)).toEqual([DRAFT.attachmentPath, DRAFT.subject, DRAFT.text, ...DRAFT.to]);
+    expect(args.slice(4)).toEqual(['1', ...DRAFT.attachmentPaths, DRAFT.subject, DRAFT.text, ...DRAFT.to]);
     expect(options).toMatchObject({ timeout: 30_000 });
     expect(options).not.toHaveProperty('shell');
     expect(code).toContain('com.apple.share.Mail.compose');
     expect(code).not.toContain('whoami');
     expect(code).not.toMatch(/send|enviar/i);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it('con varios archivos, los adjunta todos; sin ninguno, el borrador va solo', async () => {
+    const paths = ['/tmp/lista.csv', '/tmp/pdf/-raro.pdf'];
+
+    await expect(createMailDrafter('darwin').open({ ...DRAFT, attachmentPaths: paths })).resolves.toEqual({
+      attached: true,
+    });
+    await expect(createMailDrafter('darwin').open({ ...DRAFT, attachmentPaths: [] })).resolves.toEqual({
+      attached: false,
+    });
+
+    const [several, none] = vi.mocked(execFile).mock.calls.map((call) => (call[1] as unknown as string[]).slice(4));
+
+    expect(several).toEqual(['2', ...paths, DRAFT.subject, DRAFT.text, ...DRAFT.to]);
+    expect(none).toEqual(['0', DRAFT.subject, DRAFT.text, ...DRAFT.to]);
     expect(spawn).not.toHaveBeenCalled();
   });
 
@@ -80,7 +97,7 @@ describe('en una Mac con Mail', () => {
     await expect(createMailDrafter('darwin').open(DRAFT)).resolves.toEqual({ attached: false, textLeftOut: false });
     expect(spawned()).toEqual([
       ['/usr/bin/open', [link().href]],
-      ['/usr/bin/open', ['-R', DRAFT.attachmentPath]],
+      ['/usr/bin/open', ['-R', ...DRAFT.attachmentPaths]],
     ]);
   });
 });
@@ -116,7 +133,7 @@ describe('sin Mail', () => {
 
     expect(spawned()).toEqual([
       ['D:\\Windows\\System32\\rundll32.exe', ['url.dll,FileProtocolHandler', link().href]],
-      ['D:\\Windows\\explorer.exe', [`/select,"${DRAFT.attachmentPath}"`]],
+      ['D:\\Windows\\explorer.exe', [`/select,"${DRAFT.attachmentPaths[0]}"`]],
     ]);
     expect(vi.mocked(spawn).mock.calls[1]?.[2]).toMatchObject({ windowsVerbatimArguments: true });
   });

@@ -96,7 +96,7 @@ export interface ArcaServer {
   useLedger(today?: () => string): ArcaLedger;
 }
 
-function createCertificate(): { readonly cert: string; readonly key: string } {
+export function createCertificate(): { readonly cert: string; readonly key: string } {
   const pair = generateKeyPairSync('rsa', {
     modulusLength: 2048,
     privateKeyEncoding: { format: 'pem', type: 'pkcs8' },

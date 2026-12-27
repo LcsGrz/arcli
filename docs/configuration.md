@@ -68,7 +68,7 @@ Con varios, la config se reparte:
 2. la variable `ARCLI_EMISOR`
 3. el que está en uso
 
-Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen hasta el final con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso: para pasarlos al nuevo, cerralos y volvé a abrirlos.
+Uno que no está configurado es un error (`INPUT_VALIDATION_ERROR`) que dice cuáles hay. Con un solo CUIT, vale el suyo. `--cuit` sigue siendo el del receptor. Un comando, el asistente o `arcli mcp` ya abiertos siguen con el CUIT con el que empezaron, aunque en otra terminal cambie el que está en uso: para pasarlos al nuevo, cerralos y volvé a abrirlos. En el asistente además se puede [cambiar sin salir](modo-interactivo.md#varios-cuit).
 
 **Al sumar el segundo**, ARCLI copia el `config.json` como estaba a `config.antes-de-varios-cuit.json`, al lado, y después lo separa. Es todo o nada: si se corta, queda el `config.json` de antes.
 
@@ -95,7 +95,7 @@ Si te queda uno solo, la config sigue repartida en los dos archivos y todo se ve
 
 ### Volver a una versión anterior
 
-**Si volvés a una versión anterior** con varios CUIT, esa versión no encuentra el CUIT ni los certificados: el `config.json` ya no los tiene. No se pierde nada de `datos/` ni de `certificados/`. Para seguir con el CUIT de antes, guardá aparte el `config.json` y poné en su lugar la copia `config.antes-de-varios-cuit.json`; para volver a la versión nueva, devolvé el que guardaste. Lo que la versión anterior guarde en el `config.json` no pasa a la config de ningún CUIT. Con una anterior a la 2.8.0, alcanza con abrirla para que se borre la lista de CUIT: guardá el `config.json` antes.
+**Si volvés a una versión anterior** con varios CUIT, esa versión no encuentra el CUIT ni los certificados: el `config.json` ya no los tiene. No se pierde nada de `datos/` ni de `certificados/`. Para seguir con el CUIT de antes, guardá aparte el `config.json` y poné en su lugar la copia `config.antes-de-varios-cuit.json`; para volver a la versión nueva, devolvé el que guardaste. Lo que la versión anterior guarde en el `config.json` no pasa a la config de ningún CUIT. Con una anterior a la 2.8.0, alcanza con abrirla para que se borre la lista de CUIT: guardá el `config.json` antes. Si cambiás el `config.json` con el asistente abierto y la lista ya no está, no sigue con el CUIT de la copia: salvo que sea el mismo, da error hasta que lo cierres y lo vuelvas a abrir.
 
 ## Claves soportadas
 

@@ -94,6 +94,7 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'emitir-recibo': { en: withFlag(RECEIPTS, '--emitir') },
   'estado-arca': { en: ['estado'] },
   'exportar-libro-iva': { en: ['libro-iva'] },
+  'cerrar-mes': { en: ['cierre'] },
   'generar-pdf': { en: withFlag([...WSFE, ...WSFEX], '--exportar-pdf') },
   'generar-pdf-emitido': { en: ['pdf generar'] },
   'listar-ultimos': { en: ['ultimos'] },
@@ -132,9 +133,11 @@ const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
 
 const ITEMS_SEARCH = ['Ítems > Buscar un ítem'];
 
+const ISSUERS = ['Configuración > Tus CUIT'];
+
 const ONLY_COMMANDS_ISSUERS = {
   en: [],
-  excepcion: 'docs/architecture.md: Los CUIT se suman, se eligen y se eliminan solo con los comandos, por ahora',
+  excepcion: 'docs/architecture.md: El detalle de un CUIT y eliminarlo están solo en los comandos',
 };
 
 /**
@@ -181,11 +184,11 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'email-estado': { en: ['Configuración > Email'] },
   'email-probar': { en: ['Configuración > Email'] },
   'email-enviar': { en: ['Consultas > Mis comprobantes'] },
-  'emisores-agregar': ONLY_COMMANDS_ISSUERS,
-  'emisores-alias': ONLY_COMMANDS_ISSUERS,
+  'emisores-agregar': { en: ISSUERS },
+  'emisores-alias': { en: ISSUERS },
   'emisores-eliminar': ONLY_COMMANDS_ISSUERS,
-  'emisores-listar': ONLY_COMMANDS_ISSUERS,
-  'emisores-usar': ONLY_COMMANDS_ISSUERS,
+  'emisores-listar': { en: ISSUERS },
+  'emisores-usar': { en: ISSUERS },
   'emisores-ver': ONLY_COMMANDS_ISSUERS,
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
@@ -197,6 +200,10 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'emitir-recibo': { en: ['Emitir recibo'] },
   'estado-arca': { en: ['Consultas > Estado de ARCA'] },
   'exportar-libro-iva': { en: ['Consultas > Libro IVA'] },
+  'cerrar-mes': {
+    en: [],
+    excepcion: 'docs/modo-interactivo.md: El cierre de mes está solo en los comandos, por ahora',
+  },
   // Se elige en "¿Emitimos?".
   'generar-pdf': { en: EMISSION_SCREENS },
   'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },

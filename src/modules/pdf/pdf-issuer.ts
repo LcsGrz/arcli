@@ -18,21 +18,24 @@ export function listMissingIssuerKeys(config: Pick<ArcliConfig, 'cuit' | 'emisor
   return config.cuit ? missing : ['cuit', ...missing];
 }
 
+/** Los comandos que cargan los datos del emisor que faltan, uno por dato. */
+export function issuerSetupCommands(config: Pick<ArcliConfig, 'cuit' | 'emisor'>): string[] {
+  return listMissingIssuerKeys(config).map((key) => {
+    const example = REQUIRED_ISSUER_KEYS.find(([, configKey]) => configKey === key)?.[2] ?? '<valor>';
+
+    // Sin backticks: el flag del CUIT se agrega acá y no al mostrarlo.
+    return withIssuerFlag(`arcli config establecer ${key} ${example}`);
+  });
+}
+
 export function resolvePdfIssuer(config: Pick<ArcliConfig, 'cuit' | 'emisor'>, letter: string): InvoicePdfIssuer {
   const missing = listMissingIssuerKeys(config);
   const { emisor } = config;
 
   if (missing.length > 0 || !config.cuit || !emisor.razonSocial || !emisor.domicilio || !emisor.inicioActividades) {
-    const commands = missing.map((key) => {
-      const example = REQUIRED_ISSUER_KEYS.find(([, configKey]) => configKey === key)?.[2] ?? '<valor>';
-
-      // Sin backticks: el flag del CUIT se agrega acá y no al mostrarlo.
-      return withIssuerFlag(`arcli config establecer ${key} ${example}`);
-    });
-
     throw new PdfError('PDF_ISSUER_INCOMPLETE', `Faltan datos del emisor para el PDF: ${missing.join(', ')}.`, {
       details: { faltan: missing },
-      suggestion: `Configuralos una vez con:\n${commands.join('\n')}`,
+      suggestion: `Configuralos una vez con:\n${issuerSetupCommands(config).join('\n')}`,
     });
   }
 

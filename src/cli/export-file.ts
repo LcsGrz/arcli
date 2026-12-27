@@ -3,6 +3,7 @@ import { basename, dirname, resolve } from 'node:path';
 
 import { AppError, InputValidationError } from '../lib/errors/app-error';
 import { type ExportContent, type ExportFormat, exportFormatOf } from '../modules/export-file/export-file';
+import { leftoverNotices as describeLeftovers } from '../modules/vat-book/vat-book.presenter';
 import { writeOwnerOnlyFiles } from '../services/files/write-owner-only-files';
 import { noticePanel, renderJson } from '../ui';
 
@@ -111,7 +112,5 @@ export function formatExportedList(
 
 /** El aviso de las copias que quedaron al reemplazar un archivo. */
 export function leftoverNotices(leftovers: readonly string[] = []): Array<{ readonly text: string }> {
-  return leftovers.map((path) => ({
-    text: `Quedó una copia del archivo anterior en ${path}: borrala cuando no la necesites.`,
-  }));
+  return describeLeftovers(leftovers, 'archivo').map((text) => ({ text }));
 }

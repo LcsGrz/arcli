@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 
 import { summaryFile } from '../../modules/billed-summary/billed-summary.export';
+import { confirmationRange } from '../../modules/billed-summary/billed-summary.period';
 import { serializeSummary } from '../../modules/billed-summary/billed-summary.presenter';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { systemClock } from '../../services/time/system-clock';
@@ -40,7 +41,7 @@ export async function showSummary(
   const confirmation = todoImportado
     ? 'todo-importado'
     : ports && !runtime.outputJson && isInteractiveTerminal()
-      ? await askImportConfirmation(now, anterior)
+      ? await askImportConfirmation(confirmationRange(now, anterior))
       : 'sin-preguntar';
   const waiting = waitingSpinner(runtime);
   const summary = await withQuerySpinner(runtime, (spinner) => {

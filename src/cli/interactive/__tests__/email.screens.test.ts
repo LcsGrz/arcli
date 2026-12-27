@@ -179,7 +179,7 @@ describe('Mis comprobantes: mandar por email', () => {
 
     expect(openDraft).toHaveBeenCalledTimes(1);
     expect(at(openDraft.mock.calls, 0)[0]).toMatchObject({
-      attachmentPath: expect.stringMatching(/\.pdf$/),
+      attachmentPaths: [expect.stringMatching(/\.pdf$/)],
       to: [TO],
     });
     expect(send).not.toHaveBeenCalled();

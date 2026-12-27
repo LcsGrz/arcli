@@ -1,5 +1,6 @@
 import { buildSummaryCommand } from '../../modules/billed-summary/billed-summary.command-line';
 import { summaryFile } from '../../modules/billed-summary/billed-summary.export';
+import { confirmationRange } from '../../modules/billed-summary/billed-summary.period';
 import type { BilledSummary } from '../../modules/billed-summary/billed-summary.types';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
@@ -39,7 +40,9 @@ async function showSummary(
   const { runtime } = session;
   const now = systemClock.now();
   // En testing no se pregunta: nunca se puede comprobar.
-  const confirmation = ports ? await askImportConfirmation(now, anterior, { back: true }) : 'sin-preguntar';
+  const confirmation = ports
+    ? await askImportConfirmation(confirmationRange(now, anterior), { back: true })
+    : 'sin-preguntar';
 
   if (confirmation === BACK) {
     return BACK;
