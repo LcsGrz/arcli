@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { askInWindow } from '../../../services/process/ask-in-window';
 import { installedArcli } from '../../../services/process/installed-arcli';
 import { openTaskSystem } from '../../../services/process/task-system';
 import { readTag } from '../../../testing/arca-soap';
@@ -11,7 +12,9 @@ import type { ConfirmedTool } from '../../mcp/mcp-tool';
 import { MCP_TOOLS } from '../../mcp/mcp-tools';
 
 import {
+  ACCEPT,
   ask,
+  CLAUDE_CODE,
   connect,
   ERAS,
   onRun,
@@ -19,6 +22,7 @@ import {
   rawCall,
   type Reply,
   shownForms,
+  shownHeads,
   shownMessages,
   useMcpClient,
   YES,
@@ -37,6 +41,7 @@ vi.mock('../../spinner', async (original) => ({
   startSpinner: () => null,
 }));
 vi.mock('../../../services/process/installed-arcli', () => ({ installedArcli: vi.fn() }));
+vi.mock('../../../services/process/ask-in-window', () => ({ askInWindow: vi.fn() }));
 vi.mock('../../../services/process/task-system', () => ({ openTaskSystem: vi.fn() }));
 
 const ARCLI = { cliPath: '/opt/arcli/dist/cli/index.js', nodePath: '/opt/node' };
@@ -51,6 +56,7 @@ beforeEach(() => {
   Object.values(ARCLI).forEach((path) => system.programs.add(path));
   vi.mocked(openTaskSystem).mockReturnValue(system);
   vi.mocked(installedArcli).mockReturnValue(ARCLI);
+  vi.mocked(askInWindow).mockReset().mockResolvedValue('sin-ventana');
 });
 
 const NO: Reply = () => ({ action: 'decline' });
@@ -102,11 +108,10 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
       {
         accept: 'Sí, programarla',
         message: [
-          '¿Programamos la factura C para el 20/11/2026 en testing?',
+          '¿Programamos en testing la factura C por $ 1.000 para el 20/11/2026?',
+          'Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios',
+          'Fecha 20/11/2026 · período 20/11/2026 al 20/11/2026 · vence 20/11/2026',
           '',
-          'Importe total: $ 1.000',
-          'Receptor: Consumidor final',
-          'Sale solo: no, hasta que lo actives',
           'Ahora: no se emite nada',
           'Sale el: 20/11/2026',
           'Entorno: testing. Es de prueba, sin validez fiscal',
@@ -114,8 +119,10 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
           'Concepto: Servicios',
           'Punto de venta: 3',
           'Fecha del comprobante: 20/11/2026',
+          'Receptor: Consumidor final',
           'Moneda: Pesos argentinos (ARS)',
           'Importe neto: $ 1.000',
+          'Importe total: $ 1.000',
           'Servicio desde: 20/11/2026',
           'Servicio hasta: 20/11/2026',
           'Vencimiento del pago: 20/11/2026',
@@ -145,18 +152,22 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
     [
       'con nombre',
       { ivaReceptor: 'responsable-inscripto', numeroDocumento: Number(OTHER_CUIT), tipoDocumento: 'cuit' },
-      'Receptor: PRUEBA SA\nNúmero de documento: 30-70996581-2',
+      'PRUEBA SA (CUIT 30-70996581-2)',
     ],
     [
       'sin nombre',
       { ivaReceptor: 'consumidor-final', numeroDocumento: 12_345_678, tipoDocumento: 'dni' },
-      'Número de documento: 12.345.678',
+      'DNI 12.345.678',
     ],
   ])('lo más importante va arriba, con un receptor %s', async (_name, receiver, shown) => {
     await connect(YES);
     await schedule({}, { concepto: 'servicios', montoTotal: 1000, ...receiver });
 
-    expect(shownMessages()[0]).toContain(`\n\nImporte total: $ 1.000\n${shown}\nSale solo: no, hasta que lo actives\n`);
+    expect(shownHeads()[0]).toEqual([
+      '¿Programamos en testing la factura C por $ 1.000 para el 20/11/2026?',
+      `Para ${shown} · no sale solo: hay que activarlo · punto de venta 3 · Servicios`,
+      expect.stringMatching(/^Fecha 20\/11\/2026 · /),
+    ]);
   });
 
   it('todos los meses: las fechas, el período y el vencimiento de las que siguen', async () => {
@@ -166,10 +177,13 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
     const [{ accept, message } = { accept: '', message: '' }] = shownForms();
 
     expect(accept).toBe('Sí, programarla todos los meses');
-    expect(message).toMatch(/^¿Programamos la factura C para todos los meses, desde el 31\/01\/2027, en testing\?\n/);
+    expect(shownHeads()[0]).toEqual([
+      '¿Programamos en testing la factura C por $ 1.000 para todos los meses, desde el 31/01/2027?',
+      'Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · período 01/01/2027 al 31/01/2027 · vence 10/02/2027',
+    ]);
     expect(message).toContain(
       [
-        'Sale solo: no, hasta que lo actives',
         'Ahora: no se emite nada',
         'Sale el: 31/01/2027',
         'Se repite: todos los meses, igual salvo las fechas, hasta que lo canceles',
@@ -219,7 +233,7 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
 
     expect(data).toMatchObject({
       comando:
-        'arcli fc --consumidor-final --concepto servicios --monto 1000 --servicio-desde 01/01/2027 --servicio-hasta 31/01/2027 --vencimiento 10/02/2027 --programar 31/01/2027 --repetir mensual --testing',
+        'arcli fc --consumidor-final --concepto servicios --monto 1000 --servicio-desde 01/01/2027 --servicio-hasta 31/01/2027 --vencimiento 10/02/2027 --testing --programar 31/01/2027 --repetir mensual',
       emitido: 'no',
       motivo,
       programada: 'no',
@@ -254,7 +268,7 @@ describe.each(ERAS)('programar desde la IA (%s)', (era) => {
     expect(own.data).toMatchObject({ emisor: { cuit: location().cuit }, puntoVenta: 3, repetir: null, total: 1000 });
     expect(other.data).toMatchObject({ emisor: { cuit: OTHER_CUIT }, puntoVenta: 7, repetir: 'mensual', total: 2000 });
     expect(shownMessages().find((message) => message.includes('$ 2.000'))).toMatch(
-      /^Emisor: estudio \(30-70996581-2\)$/m,
+      /^¿Programamos en testing con estudio \(30-70996581-2\) la factura C por \$ 2\.000 para todos los meses, desde el 31\/01\/2027\?\n[^]*\nEmisor: estudio \(30-70996581-2\)\n/,
     );
     expect(rows().map(({ punto_venta: pointOfSale }) => pointOfSale)).toEqual([3]);
     expect(
@@ -286,7 +300,10 @@ describe('se guarda lo que se mostró', () => {
     await schedule({ tipo: 'rc' });
 
     expect(shownForms()).toMatchObject([
-      { accept: 'Sí, programarlo', message: expect.stringMatching(/^¿Programamos el recibo C para el 20\/11\/2026/) },
+      {
+        accept: 'Sí, programarlo',
+        message: expect.stringMatching(/^¿Programamos en testing el recibo C por \$ 1\.000 para el 20\/11\/2026\?\n/),
+      },
     ]);
   });
 
@@ -349,6 +366,55 @@ describe('se guarda lo que se mostró', () => {
     await expectSameAsCommand(sale, '20/11/2026');
   });
 
+  it.each([
+    [
+      'una',
+      schedule,
+      {},
+      '¿Programamos en testing la factura C por $ 300 para el 20/11/2026?',
+      'Fecha 20/11/2026 · con el precio de ese día',
+    ],
+    [
+      'todos los meses',
+      monthly,
+      {},
+      '¿Programamos en testing la factura C por $ 300 para todos los meses, desde el 31/01/2027?',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · con el precio de cada mes',
+    ],
+    [
+      'todos los meses, en dólares',
+      monthly,
+      { codigoMoneda: 'DOL' },
+      '¿Programamos en testing la factura C por 300 USD para todos los meses, desde el 31/01/2027?',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · con el precio y la cotización oficial de cada mes',
+    ],
+  ])(
+    'con ítems guardados, los tres renglones dicen con qué precio sale: %s',
+    async (_name, program, extra, ...lines) => {
+      const [question, third] = lines;
+      const currency = 'codigoMoneda' in extra ? ['--moneda', 'USD'] : [];
+
+      arcaLedger().quote({ 20261117: 1450, 20261118: 1455 });
+      await run('items', 'agregar', 'Remera', '--alias', 'remera', '--precio', '150', ...currency);
+      await connect(NO);
+      await program(
+        {},
+        {
+          ...extra,
+          concepto: 'productos',
+          items: [{ cantidad: 2, item: 'remera' }],
+          tipoDocumento: 'consumidor-final',
+        },
+      );
+
+      expect(shownHeads()[0]).toEqual([
+        question,
+        'Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Productos · 1 ítem',
+        third,
+      ]);
+    },
+  );
+
   it('un sí para programarla una vez no vale para todos los meses, ni para emitirla ahora', async () => {
     await connect(YES);
 
@@ -380,9 +446,12 @@ it('todos los meses en dólares: el cuadro y la respuesta dicen qué total se ap
   const [message = ''] = shownMessages();
 
   expect(isError).toBe(false);
-  expect(message).toMatch(
-    /\n\nImporte total: 1\.000 USD\nReceptor: Consumidor final\nAviso: La cotización de la vista previa/,
-  );
+  expect(shownHeads()[0]).toEqual([
+    '¿Programamos en testing la factura C por 1.000 USD para todos los meses, desde el 15/01/2027?',
+    'Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios',
+    'Todos los meses desde el 15/01/2027, hasta que lo canceles · con la cotización oficial de cada mes · período 15/01/2027 al 15/01/2027 · vence 15/01/2027',
+  ]);
+  expect(message).toMatch(/^Aviso: La cotización de la vista previa/m);
   expect(message).toContain(
     'Se repite: todos los meses, igual salvo las fechas y la cotización, hasta que lo canceles',
   );
@@ -418,11 +487,23 @@ describe('que no salga dos veces', () => {
   });
 
   it.each([
-    ['una', schedule, 'el 20/11/2026', 'para el 20/11/2026'],
-    ['todos los meses', monthly, 'el 31/01/2027', 'para todos los meses, desde el 31/01/2027,'],
+    [
+      'una',
+      schedule,
+      'el 20/11/2026',
+      'para el 20/11/2026',
+      'Fecha 20/11/2026 · período 20/11/2026 al 20/11/2026 · vence 20/11/2026',
+    ],
+    [
+      'todos los meses',
+      monthly,
+      'el 31/01/2027',
+      'para todos los meses, desde el 31/01/2027',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · período 01/01/2027 al 31/01/2027 · vence 10/02/2027',
+    ],
   ])(
     'pedida de nuevo (%s): lo dicen la pregunta y la casilla, y sin otro sí queda una',
-    async (_name, program, day, when) => {
+    async (_name, program, day, when, dates) => {
       const replies = [YES, NO, YES];
 
       await connect(() => replies.shift()!());
@@ -434,10 +515,12 @@ describe('que no salga dos veces', () => {
       const again = shownForms()[1]!;
 
       expect(again.accept).toBe('Sí, es otra venta');
-      expect(again.message.startsWith('Ya hay ')).toBe(true);
-      expect(again.message).toContain(
-        `Ya hay una venta igual programada para ${day}. ¿Es otra venta? ¿Programamos la factura C ${when} en testing?\n\nImporte total: $ 1.000\nReceptor: Consumidor final\nAviso: Hay una venta igual programada para ${day} (`,
-      );
+      expect(shownHeads()[1]).toEqual([
+        `Ya hay una venta igual programada para ${day}. ¿Es otra venta? ¿Programamos en testing la factura C por $ 1.000 ${when}?`,
+        `Esta, en testing por $ 1.000 · Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios`,
+        dates,
+      ]);
+      expect(again.message).toContain(`\nAviso: Hay una venta igual programada para ${day} (`);
 
       // La persona dice que es otra.
       expect((await program()).data).toMatchObject({ programada: 'si' });
@@ -445,7 +528,7 @@ describe('que no salga dos veces', () => {
     },
   );
 
-  it('una igual ya hecha otro día: el aviso va antes de si sale solo', async () => {
+  it('una igual ya hecha otro día: que hay un aviso va arriba, y el aviso en el detalle', async () => {
     await run('fc', '-m', '1000', '--cs', '--cuit', OTHER_CUIT, '--ir-ri', '--emitir');
     await connect(YES);
     await schedule(
@@ -453,18 +536,16 @@ describe('que no salga dos veces', () => {
       { ...SALE, ivaReceptor: 'responsable-inscripto', numeroDocumento: Number(OTHER_CUIT), tipoDocumento: 'cuit' },
     );
 
-    expect(shownMessages()[0]).toMatch(
-      /^Número de documento: 30-70996581-2\nAviso: Ya le hiciste una factura C .*\nSale solo: /m,
-    );
+    expect(shownHeads()[0]?.[1]).toMatch(/^Hay 1 aviso · Para PRUEBA SA \(CUIT 30-70996581-2\) · no sale solo/);
+    expect(shownMessages()[0]).toMatch(/^Aviso: Ya le hiciste una factura C /m);
   });
 
-  it('el certificado que vence antes de ese día: el aviso también va antes de si sale solo', async () => {
+  it('el certificado que vence antes de ese día: también se ve arriba que hay un aviso', async () => {
     await connect(YES);
     await schedule({ programar: '03/01/2028' });
 
-    expect(shownMessages()[0]).toMatch(
-      /^Receptor: Consumidor final\nAviso: El certificado de .* vence el .*\nSale solo: /m,
-    );
+    expect(shownHeads()[0]?.[1]).toMatch(/^Hay 1 aviso · Para Consumidor final · no sale solo/);
+    expect(shownMessages()[0]).toMatch(/^Aviso: El certificado de .* vence el /m);
   });
 
   it('con un cliente guardado, el cuadro muestra la descripción y la condición de venta habituales que se guardan', async () => {
@@ -501,11 +582,27 @@ describe('que no salga dos veces', () => {
 
     expect(shownForms()[1]).toEqual({
       accept: 'Sí, es otra venta',
-      message: expect.stringMatching(
-        /^Ya hay una venta igual programada para el 20\/11\/2026\. ¿Es otra venta\? ¿Emitimos la factura C en testing\?\n/,
-      ),
+      message: expect.stringContaining('\nAviso: Hay una venta igual programada para el 20/11/2026 ('),
     });
+    expect(shownHeads()[1]).toEqual([
+      'Ya hay una venta igual programada para el 20/11/2026. ¿Es otra venta? ¿Emitimos en testing la factura C por $ 1.000?',
+      'Esta, en testing por $ 1.000 · Para Consumidor final · punto de venta 3 · Servicios',
+      'Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
+    ]);
     expect(emissions()).toEqual([]);
+  });
+
+  it('programar para hoy una que ya se emitió hoy: el resumen empieza por esa', async () => {
+    await run(...SALE_ARGS, '--emitir');
+    await connect(NO);
+    await schedule({ programar: '18/11/2026' });
+
+    expect(shownForms()[0]?.accept).toBe('Sí, es otra venta');
+    expect(shownHeads()[0]).toEqual([
+      '¿Es otra venta? ¿Programamos en testing la factura C por $ 1.000 para el 18/11/2026?',
+      expect.stringMatching(/^Ya emitiste una igual, N° 00003-\d{8}\. Aceptá solo si es otra venta\.$/),
+      'Fecha 18/11/2026 · Para Consumidor final · no sale solo: hay que activarlo · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
+    ]);
   });
 
   it('seguirla como pendiente: no está emitida, y no es para emitirla', async () => {
@@ -530,6 +627,129 @@ describe('que no salga dos veces', () => {
   });
 });
 
+it('en dólares todos los meses, con una igual ya programada: a 100 columnas se ven el receptor, el día y que se repite', async () => {
+  arcaLedger().quote({ 20261117: 1450, 20261118: 1455 });
+  await connect(YES);
+
+  const program = () => monthly({ programar: '29/12/2026' }, { ...SALE, codigoMoneda: 'DOL', montoTotal: 12 });
+
+  await program();
+  await program();
+
+  expect(
+    shownHeads()[1]
+      ?.slice(1)
+      .map((line) => line.slice(0, 100)),
+  ).toEqual([
+    'Esta, en testing por 12 USD · Para Consumidor final · no sale solo: hay que activarlo · punto de ven',
+    'Todos los meses desde el 29/12/2026, hasta que lo canceles · con la cotización oficial de cada mes ·',
+  ]);
+});
+
+it('ya emitida hoy y con otra igual programada: el tercer renglón dice el día y que se repite', async () => {
+  await connect(YES);
+  await schedule();
+  await run(...SALE_ARGS, '--emitir');
+  await monthly({ programar: '18/11/2026' }, SALE);
+
+  expect(shownHeads()[1]?.[1]).toMatch(/^Ya emitiste una igual, N° /);
+  expect(shownHeads()[1]?.[2]).toMatch(
+    /^Esta, en testing por \$ 1\.000 · Todos los meses desde el 18\/11\/2026, hasta que lo canceles · Para Consumidor final · no sale solo/,
+  );
+});
+
+describe('en Claude Code, que muestra tres renglones: sin casilla', () => {
+  it('aceptar programa, y con una igual ya programada lo dice la pregunta', async () => {
+    await connect(ACCEPT, 'auto', { name: CLAUDE_CODE });
+
+    expect((await monthly()).data).toMatchObject({ programada: 'si' });
+    expect((await monthly()).data).toMatchObject({ programada: 'si' });
+    expect(shownForms().map(({ accept }) => accept)).toEqual([undefined, undefined]);
+    expect(shownHeads()[1]?.[0]).toMatch(/^Ya hay una venta igual programada para el 31\/01\/2027\. ¿Es otra venta\? /);
+    expect(emissions()).toEqual([]);
+  });
+
+  it('rechazar no programa, y aceptar cancela', async () => {
+    const { id } = await programada(SALE_ARGS);
+    const replies = [NO, ACCEPT];
+
+    await connect(() => replies.shift()!(), 'auto', { name: CLAUDE_CODE });
+
+    expect((await monthly()).data).toMatchObject({ programada: 'no' });
+    expect(rows()).toHaveLength(1);
+    expect((await cancel(String(id))).data).toMatchObject({ cancelada: 'si' });
+    expect(shownForms()[1]?.accept).toBeUndefined();
+  });
+});
+
+describe('en un programa sin cuadros: la ventana de ARCLI', () => {
+  const windows = () => vi.mocked(askInWindow).mock.calls.map(([question]) => question);
+
+  it('una serie: el mismo texto y el mismo botón, y con el sí queda sin emitir', async () => {
+    vi.mocked(askInWindow).mockResolvedValue('si');
+    await connect(undefined);
+
+    expect((await monthly()).data).toMatchObject({ emitido: 'no', programada: 'si' });
+    expect(windows()[0]?.accept).toBe('Sí, programarla todos los meses');
+    expect(windows()[0]?.text.split('\n').slice(0, 5)).toEqual([
+      '¿Programamos en testing la factura C por $ 1.000 para todos los meses, desde el 31/01/2027?',
+      'Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · período 01/01/2027 al 31/01/2027 · vence 10/02/2027',
+      '',
+      'Ahora: no se emite nada',
+    ]);
+    expect(rows()).toHaveLength(1);
+    expect(emissions()).toEqual([]);
+
+    // Ya hay una igual: el botón pregunta lo mismo que la casilla, y sin el sí queda una.
+    vi.mocked(askInWindow).mockResolvedValue('no');
+    expect((await monthly()).data).toMatchObject({ emitido: 'no', motivo: 'rechazado', programada: 'no' });
+    expect(windows()[1]?.accept).toBe('Sí, es otra venta');
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('con más de lo que entra, manda al comando, que lo muestra y pregunta', async () => {
+    vi.mocked(askInWindow).mockResolvedValue('no');
+    await connect(undefined);
+
+    const { data } = await schedule(
+      {},
+      {
+        concepto: 'productos',
+        items: Array.from({ length: 60 }, (_, index) => ({
+          cantidad: 1,
+          descripcion: `Remera ${index + 1}`,
+          precioUnitario: 100,
+        })),
+        tipoDocumento: 'consumidor-final',
+      },
+    );
+
+    expect(windows()[0]?.text).toMatch(
+      /Hay más datos que no entran acá \(\d+\)\. Para verlos, no confirmes y corré en la terminal/,
+    );
+    expect(data.comando).toMatch(/^arcli fc .* --programar 20\/11\/2026$/);
+    expect(rows()).toEqual([]);
+  });
+
+  it.each([
+    ['si', 'si', 'descartado'],
+    ['no', 'no', 'programado'],
+  ] as const)('cancelar, con `%s`', async (reply, cancelada, estado) => {
+    const { id } = await programada(SALE_ARGS);
+
+    vi.mocked(askInWindow).mockResolvedValue(reply);
+    await connect(undefined);
+
+    expect((await cancel(String(id))).data).toMatchObject({ cancelada });
+    expect(windows()[0]?.accept).toBe('Sí, cancelarla');
+    expect(windows()[0]?.text).toMatch(
+      /^¿Cancelamos en testing la factura C por \$ 1\.000 que sale el 20\/11\/2026\?\nPara Consumidor final · punto de venta 3\nNo se va a emitir\./,
+    );
+    expect(rows().map((row) => row.estado)).toEqual([estado]);
+  });
+});
+
 describe('que salgan solas lo decide la persona', () => {
   it('si ya lo activó, lo dice y no pide nada', async () => {
     await run('programadas', 'activar', '--confirmar');
@@ -537,7 +757,7 @@ describe('que salgan solas lo decide la persona', () => {
 
     const { data } = await schedule();
 
-    expect(shownMessages()[0]).toContain('\nSale solo: sí, con la computadora prendida\n');
+    expect(shownHeads()[0]?.[1]).toBe('Para Consumidor final · sale solo · punto de venta 3 · Servicios');
     expect(shownMessages()[0]).toContain('- Sale solo ese día, desde las 8');
     expect(data).toMatchObject({ programada: 'si', salenSolas: true });
     expect(data).not.toHaveProperty('comando');
@@ -692,14 +912,16 @@ describe.each(ERAS)('cancelar (%s)', (era) => {
       {
         accept: 'Sí, cancelarla',
         message: [
-          '¿Cancelamos la factura C que sale el 31/01/2027 en testing?',
+          '¿Cancelamos en testing la factura C por $ 1.000 que sale el 31/01/2027?',
+          'Para Acme SA (30-70996581-2) · punto de venta 3',
+          'Se repite todos los meses: si lo cancelás, no sale ninguno más. Los que ya salieron no cambian.',
           '',
-          'Importe total: $ 1.000',
-          'Receptor: Acme SA (30-70996581-2)',
           'Entorno: testing. Es de prueba, sin validez fiscal',
           'Comprobante: Factura C',
           'Sale el: 31/01/2027',
           'Punto de venta: 3',
+          'Receptor: Acme SA (30-70996581-2)',
+          'Importe total: $ 1.000',
           '',
           '- Se repite todos los meses: si lo cancelás, no sale ninguno más. Los que ya salieron no cambian.',
           '- No se va a emitir. Si después lo querés, hay que volver a cargarlo.',
@@ -739,6 +961,11 @@ describe('cancelar', () => {
     expect((await cancel(String(id))).data).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
     expect(shownForms()).toEqual([]);
     expect((await cancel(String(id), { emisor: 'estudio' })).data).toMatchObject({ cancelada: 'si' });
+    expect(shownHeads()[0]).toEqual([
+      '¿Cancelamos en testing con estudio (30-70996581-2) la factura C por $ 1.000 que sale el 20/11/2026?',
+      'Para Consumidor final · punto de venta 3',
+      'No se va a emitir. Si después lo querés, hay que volver a cargarlo.',
+    ]);
     expect(shownMessages()[0]).toContain('Emisor: estudio (30-70996581-2)');
   });
 

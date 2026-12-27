@@ -166,6 +166,8 @@ export interface ScheduleQuestionJson {
   /** Cuándo sale, `dd/mm/aaaa`. */
   readonly dia: string;
   readonly notas: readonly string[];
+  /** Tiene ítems guardados: van con el precio del día en que sale, y el total puede cambiar. */
+  readonly preciosDelDia: boolean;
   readonly salenSolas: boolean;
   /** Qué se aprueba, si se repite. */
   readonly seRepite: string | null;
@@ -189,6 +191,7 @@ export const serializeScheduleQuestion = (
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
     aloneText(pending, runsAlone),
   ],
+  preciosDelDia: hasPricesOfTheDay(pending),
   salenSolas: runsAlone,
 });
 

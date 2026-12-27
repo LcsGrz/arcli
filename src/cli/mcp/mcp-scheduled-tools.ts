@@ -5,14 +5,16 @@ import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatVoucherWithArticle, voucherPronoun } from '../../modules/catalog/voucher-names';
 import { namedVoucherKind } from '../../modules/catalog/voucher-types';
 import { shortId } from '../../modules/pending/pending-commands';
+import { joinParts } from '../../modules/pending/pendings.presenter';
 import { cancelNotes, type ScheduledJson } from '../../modules/pending/scheduled.presenter';
-import { formatCancelScheduledQuestion } from '../emission-texts';
+import { formatShortQuestion } from '../emission-texts';
 
 import { receiverText, totalText } from './mcp-pending-tools';
 import { activateNote, scheduledFields } from './mcp-schedule';
+import { identityText } from './mcp-summary';
 import { defineConfirmedTool, defineTool, environment, ownJson, row } from './mcp-tool';
-import { ENVIRONMENT_TEXT } from './mcp-voucher-tools';
 import { clientsChoice, fields, listOf, pendingId, text, texts } from './shown-fields';
+import { ENVIRONMENT_TEXT } from './shown-voucher';
 
 /*
  * Ver y cancelar los programados: `arcli programadas` y `programadas cancelar`. Emitirlos (`correr`) y que salgan solos
@@ -55,12 +57,17 @@ interface ScheduledDetail extends ScheduledJson {
   readonly datos: { readonly receptorNombre?: string } | null;
 }
 
-/** Con el nombre, si se sabe. */
-function namedReceiverText(scheduled: ScheduledDetail): string | undefined {
+/** Con el nombre, si se sabe. `named`: cómo se juntan. */
+function namedReceiverText(
+  scheduled: ScheduledDetail,
+  named = (name: string, document: string) => `${name} (${document})`,
+): string | undefined {
   const document = receiverText(scheduled);
   const name = scheduled.datos?.receptorNombre;
 
-  return name && scheduled.receptor !== null && name !== document ? `${name} (${document})` : (name ?? document);
+  return name && document && scheduled.receptor !== null && name !== document
+    ? named(name, document)
+    : (name ?? document);
 }
 
 const cancelled = scheduledFields
@@ -100,25 +107,34 @@ export const cancelScheduled = defineConfirmedTool({
 
     const kind = namedVoucherKind(tipoArca);
     const day = formatArgentineDate(programadaPara);
+    const notes = cancelNotes(repetir !== null);
+    const receiver = namedReceiverText(scheduled, identityText);
 
     return {
       accept: `Sí, cancelar${voucherPronoun(kind)}`,
       command: ['programadas', 'cancelar', shortId({ id }), `--${entorno}`],
-      notes: cancelNotes(repetir !== null),
-      question: formatCancelScheduledQuestion(`${formatVoucherWithArticle(kind)} que sale el ${day}`, entorno),
+      notes,
+      question: formatShortQuestion('Cancelamos', entorno, {
+        amount: totalText(scheduled),
+        subject: formatVoucherWithArticle(kind),
+        when: `que sale el ${day}`,
+      }),
       rows: [
-        ...row('Importe total', totalText(scheduled)),
-        ...row('Receptor', namedReceiverText(scheduled)),
         ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
         ...row('Comprobante', kind.displayName),
         ...row('Sale el', day),
         ...row('Punto de venta', String(puntoVenta)),
+        ...row('Receptor', namedReceiverText(scheduled)),
+        ...row('Importe total', totalText(scheduled)),
       ],
       save: {
         args: ['programadas', 'cancelar', id, '--confirmar', ...on],
         environment: entorno,
         shown: cancelled,
       },
+      // En la terminal muestra cuál es y pregunta.
+      seeAll: 'comando',
+      summary: [joinParts([receiver && `Para ${receiver}`, `punto de venta ${puntoVenta}`]), ...notes.slice(0, 1)],
       undone: { cancelada: 'no', entorno },
     };
   },

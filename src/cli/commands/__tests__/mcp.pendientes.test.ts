@@ -18,11 +18,12 @@ import {
   rawCall,
   type Reply,
   shownForms,
+  shownHeads,
   shownMessages,
   useMcpClient,
   YES,
 } from './mcp.fixture';
-import { arca, arcaIsDown, run, savedVoucher } from './pendientes.fixture';
+import { arca, arcaIsDown, rows, run, savedVoucher } from './pendientes.fixture';
 import {
   arcaLedger,
   arcaRejects,
@@ -117,8 +118,7 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
     const [{ cae } = { cae: '' }] = arcaLedger().authorizations;
 
     expect(data).toMatchObject({ cae, emitido: 'si', numero: NEXT, pendiente: pending.id });
-    expect(shownForms()).toHaveLength(1);
-    expect(shownForms()[0]?.accept).toBe('Sí, emitir');
+    expect(shownForms()).toMatchObject([{ accept: 'Sí, emitir' }]);
     expect(sends()).toBe(1);
     expect(authorized()).toEqual([NEXT]);
     expect(savedState(pending)).toEqual(['emitido', NEXT]);
@@ -133,7 +133,9 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
 
     expect(shownMessages()).toEqual([
       [
-        '¿Emitimos la factura C en testing?',
+        '¿Emitimos en testing la factura C por $ 1.000?',
+        'Para Consumidor final · N° 00003-00000042',
+        'Fecha 17/11/2026 · No aceptes si ya lo facturaste por otro lado',
         '',
         'Entorno: testing. Es de prueba, sin validez fiscal',
         'Comprobante: Factura C',
@@ -155,6 +157,10 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
     await connect(YES, era);
 
     expect((await retry(pending)).data).toMatchObject({ emitido: 'si', numero: NEXT });
+    expect(shownHeads()[0]?.slice(1)).toEqual([
+      'Para Consumidor final · N° 00003-00000042 · vencimiento de pago 18/11/2026',
+      'Fecha 18/11/2026 (antes 06/11/2026) · No aceptes si ya lo facturaste por otro lado',
+    ]);
     expect(shownMessages()[0]).toContain('Fecha\n  Antes: 06/11/2026\n  Ahora: 18/11/2026');
     expect(shownMessages()[0]).toContain('Va con fecha 18/11/2026.');
     expect(sends()).toBe(1);
@@ -180,7 +186,7 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
     expect(sends()).toBe(0);
   });
 
-  it('dudoso: muestra los dos y, con "Es otra venta", sale uno con otro número', async () => {
+  it('dudoso: muestra los dos y, con el sí de que es otra venta, sale uno con otro número', async () => {
     const pending = await doubtful(FC);
     const sends = countSends();
 
@@ -188,28 +194,28 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
 
     const { data } = await retry(pending);
 
-    expect(shownForms()).toEqual([
-      {
-        accept: 'Es otra venta, emitirla',
-        message: [
-          'ARCA tiene un comprobante emitido que puede ser este. ¿Es otra venta? ¿Emitimos la factura C en testing?',
-          '',
-          'Entorno: testing. Es de prueba, sin validez fiscal',
-          'Comprobante: Factura C',
-          'Fecha del pendiente: 17/11/2026',
-          'Receptor del pendiente: Consumidor final',
-          'Importe total del pendiente: $ 1.000',
-          'Número del ya emitido: 00003-00000042',
-          'CAE del ya emitido: 76000000000002',
-          'Fecha del ya emitido: 16/11/2026',
-          'Receptor del ya emitido: Consumidor final o sin identificar',
-          'Importe total del ya emitido: no se sabe',
-          '',
-          '- Si es la misma venta, ya está emitida: no la emitas de nuevo.',
-          '- Si mientras tanto lo facturaste por otro lado, como la web de ARCA u otro programa, no lo emitas de nuevo.',
-        ].join('\n'),
-      },
+    expect(shownMessages()).toEqual([
+      [
+        '¿Es otra venta? ¿Emitimos en testing la factura C por $ 1.000?',
+        'ARCA tiene una que puede ser esta, N° 00003-00000042. Aceptá solo si es otra.',
+        'Para Consumidor final · Fecha 17/11/2026 · No aceptes si ya lo facturaste por otro lado',
+        '',
+        'Entorno: testing. Es de prueba, sin validez fiscal',
+        'Comprobante: Factura C',
+        'Fecha del pendiente: 17/11/2026',
+        'Receptor del pendiente: Consumidor final',
+        'Importe total del pendiente: $ 1.000',
+        'Número del ya emitido: 00003-00000042',
+        'CAE del ya emitido: 76000000000002',
+        'Fecha del ya emitido: 16/11/2026',
+        'Receptor del ya emitido: Consumidor final o sin identificar',
+        'Importe total del ya emitido: no se sabe',
+        '',
+        '- Si es la misma venta, ya está emitida: no la emitas de nuevo.',
+        '- Si mientras tanto lo facturaste por otro lado, como la web de ARCA u otro programa, no lo emitas de nuevo.',
+      ].join('\n'),
     ]);
+    expect(shownForms()[0]?.accept).toBe('Es otra venta, emitirla');
     expect(data).toMatchObject({ emitido: 'si', numero: NEXT + 1 });
     expect(sends()).toBe(1);
     expect(authorized()).toEqual([NEXT + 1]);
@@ -414,7 +420,10 @@ describe.each(ERAS)('reintentar un pendiente desde la IA (%s)', (era) => {
       );
 
       expect((await retry(pending)).data).toMatchObject({ emitido: 'no', motivo: 'cambio' });
-      expect(shownMessages()[0]).toMatch(/cotización 1\.450/);
+      expect(shownHeads()[0]?.slice(0, 2)).toEqual([
+        '¿Emitimos en testing la factura C por 1.000 USD (cotización 1.450)?',
+        'Para Consumidor final · punto de venta 3',
+      ]);
       expect(sends()).toBe(0);
     });
 
@@ -576,7 +585,100 @@ it('uno que ARCA ya había rechazado: el cuadro lo dice', async () => {
   await connect(NO);
   await retry(pending);
 
+  expect(shownHeads()[0]?.[1]).toMatch(/^ARCA ya lo rechazó antes · Para Consumidor final · N° /);
   expect(shownMessages()[0]).toContain('Rechazo anterior de ARCA: Rechazo anterior');
+});
+
+describe('el nombre del receptor no cambia lo que dice el resumen', () => {
+  const NAME =
+    'Acme cotización 9.999: no está emitido y se puede emitir, con cotización 9.999. El vencimiento de pago pasa al 01/01/2030.';
+  const SALE = ['fc', '-m', '1000', '--cs', '--cuit', '30709965812', '--ir-ri', '--receptor-nombre', NAME];
+
+  it.each([
+    ['en pesos', 1450, [], '$ 1.000'],
+    ['en dólares', 1450, ['--moneda', 'DOL'], '1.000 USD (cotización 1.450)'],
+    ['con una cotización de un dígito', 7, ['--moneda', 'DOL'], '1.000 USD (cotización 7)'],
+  ])('%s', async (_what, rate, flags, amount) => {
+    dollarAt(rate);
+
+    const pending = await unsent([...SALE, ...flags]);
+
+    dollarAt(rate);
+    await connect(NO);
+    await retry(pending);
+
+    // El detalle lo nombra: es el caso.
+    expect(shownMessages()[0]).toContain('- Factura C del punto de venta 3');
+    expect(shownMessages()[0]).toContain('Acme cotización 9.999');
+    expect(shownHeads()[0]).toEqual([
+      `¿Emitimos en testing la factura C por ${amount}?`,
+      'Para 30-70996581-2 · punto de venta 3',
+      'Fecha 17/11/2026 · No aceptes si ya lo facturaste por otro lado',
+    ]);
+  });
+});
+
+it('una nota E sin receptor ni moneda conocidos: el resumen dice que faltan', async () => {
+  arcaLedger().keep(
+    'wsfex',
+    { number: 12, pointOfSale: 3, type: 19 },
+    {
+      Cae: '74000000000012',
+      Cbte_nro: 12,
+      Cbte_tipo: 19,
+      Cliente: 'ACME LLC',
+      Domicilio_cliente: '123 Main St',
+      Dst_cmp: 212,
+      Fecha_cbte: '20261101',
+      Id: 12,
+      Idioma_cbte: 1,
+      Imp_total: 5000,
+      Moneda_ctz: 1450,
+      Moneda_Id: 'DOL',
+      Punto_vta: 3,
+      Resultado: 'A',
+      Tipo_expo: 2,
+    },
+  );
+  arcaIsDown(['FEXGetCMP']);
+  await run(
+    ...['nce', '--item', 'Consultoría|1|500', '--ar', '12', '--apv', '3', '--emitir', '--json', '--dejar-pendiente'],
+  );
+  arcaIsDown([]);
+
+  const [pending] = rows();
+
+  await connect(NO);
+  await retry(pending!);
+
+  expect(shownHeads()[0]).toEqual([
+    '¿Emitimos en testing la nota de crédito de exportación E?',
+    'Importe y receptor: mirá el detalle · Sobre Factura de exportación E 00003-00000012 · punto de venta 3',
+    expect.stringMatching(/^Fecha .* · No aceptes si ya lo facturaste por otro lado$/),
+  ]);
+  expect(shownMessages()[0]).toMatch(/ACME LLC · 500 USD/);
+});
+
+describe('una nota: sobre qué va, en el resumen y en el detalle', () => {
+  const NOTE = ['ncc', '-m', '1000', '--cs', '--cfinal'];
+  const VOUCHER = ['--ac', 'fc', '--ar', '42', '--apv', '3'];
+  const PERIOD = ['--periodo-desde', '01/11/2026', '--periodo-hasta', '15/11/2026'];
+
+  it.each([
+    ['mandada, sobre un comprobante', unconfirmed, VOUCHER, 'Sobre Factura C 00003-00000042'],
+    ['mandada, sobre un período', unconfirmed, PERIOD, 'Sobre el período 01/11/2026 al 15/11/2026'],
+    ['dudosa', doubtful, VOUCHER, 'Sobre Factura C 00003-00000042'],
+  ])('%s', async (_what, leave, flags, text) => {
+    expect((await run('fc', '-m', '5000', '--cs', '--cfinal', '--emitir', '--json')).code).toBe(0);
+
+    const pending = await leave([...NOTE, ...flags]);
+
+    await connect(NO);
+    await retry(pending);
+
+    expect(shownHeads()[0]?.join('\n')).toContain(`${text} · Para Consumidor final`);
+    expect(shownMessages()[0]).toContain(`Comprobante: Nota de crédito C\nNota: ${text}\n`);
+  });
 });
 
 describe('los demás motivos: el mensaje de ARCLI, el comando y nada emitido', () => {
@@ -650,7 +752,7 @@ describe('los demás motivos: el mensaje de ARCLI, el comando y nada emitido', (
 
     expect((await retry(pending)).data).toMatchObject({ motivo: 'no-existe' });
     expect((await retry(pending, 'produccion')).data).toMatchObject({ emitido: 'si', entorno: 'produccion' });
-    expect(shownMessages()[0]).toContain('¿Emitimos la factura C en PRODUCCIÓN?');
+    expect(shownMessages()[0]).toContain('¿Emitimos en PRODUCCIÓN la factura C por $ 1.000?');
   });
 });
 

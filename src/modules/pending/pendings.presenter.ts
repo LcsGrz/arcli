@@ -19,6 +19,7 @@ import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
+import { pendingAssociated } from './pending-associated';
 import { cancelScheduledCommand, discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
 import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending-discard';
 import type { IssuedSave, NumberSeen } from './pending-lookup';
@@ -258,6 +259,7 @@ export function serializePendings(
       total: pending.totalCentavos === undefined ? null : fromCents(pending.totalCentavos),
       moneda: orNull(pending.moneda),
       creadoEl: pending.creadoEl,
+      ...pendingAssociated(pending),
       hallazgo: pending.hallazgo
         ? {
             numero: pending.hallazgo.numero,

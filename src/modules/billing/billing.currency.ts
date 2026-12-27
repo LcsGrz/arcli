@@ -92,11 +92,17 @@ export interface MonthlyRate {
   readonly referenceDay?: string;
 }
 
+/** Como empieza `monthlyRateNotice` antes de aprobarlo. */
+const REFERENCE_RATE_START = 'La cotización de la vista previa (';
+
 /** El aviso de `MonthlyRate`, igual en A, B y C y en la E, en lugar de los que dicen como escribir otra. */
 export const monthlyRateNotice = ({ referenceDay }: MonthlyRate, rate: number): string =>
   referenceDay
-    ? `La cotización de la vista previa (${formatExchangeRate(rate)}) es la de hoy, de referencia: cada mes va la oficial de ARCA de ese momento.`
+    ? `${REFERENCE_RATE_START}${formatExchangeRate(rate)}) es la de hoy, de referencia: cada mes va la oficial de ARCA de ese momento.`
     : `La cotización es la oficial de ARCA de este mes (${formatExchangeRate(rate)}).`;
+
+/** Si `notice` es ese: la cotizacion es de referencia. */
+export const isReferenceRateNotice = (notice: string): boolean => notice.startsWith(REFERENCE_RATE_START);
 
 /** Los avisos de de donde salio la cotizacion cuando no la indico el usuario. */
 export function exchangeRateWarnings(

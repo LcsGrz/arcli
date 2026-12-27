@@ -16,7 +16,7 @@ const home = mkdtempSync(join(tmpdir(), 'arcli-e2e-home-'));
 
 useTemporaryHome(home);
 delete process.env.ARCLI_CONFIG_DIR;
-// Ninguno instala la tarea ni muestra una notificación en la computadora de quien corre los tests.
+// Ninguno instala la tarea, muestra una notificación ni abre una ventana en la computadora de quien corre los tests.
 process.env[NO_SYSTEM_VARIABLE] = '1';
 
 afterAll(() => {

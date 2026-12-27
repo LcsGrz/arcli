@@ -14,10 +14,10 @@ import type { ScriptResult } from '../../services/process/run-node-script';
 import { issuerEnvironment, withProcessIssuer } from '../config-service';
 import { CLI_VERSION } from '../version';
 
-import { commandAnswer, commandData, CommandFailure, errorAnswer, type McpAnswer } from './mcp-answer';
+import { answer, commandAnswer, commandData, CommandFailure, errorAnswer, type McpAnswer } from './mcp-answer';
 import { type Confirm, createConfirmation } from './mcp-confirmation';
 import { inChosenIssuer, ISSUER_INSTRUCTIONS, listIssuers, withConfirmedIssuer, withIssuerField } from './mcp-issuers';
-import type { ArcliCall, McpTool, McpToolLevel } from './mcp-tool';
+import type { ArcliCall, McpTool, McpToolLevel, ReadArcli } from './mcp-tool';
 import { MCP_TOOLS } from './mcp-tools';
 
 /** Corre `arcli` con esos argumentos y esas variables, que dicen con qué CUIT. */
@@ -34,7 +34,7 @@ type RunCommand = (args: readonly string[], signal: AbortSignal) => Promise<Scri
 const INSTRUCTIONS = [
   'ARCLI consulta y arma comprobantes de ARCA (ex AFIP) de la persona que usa esta computadora.',
   'Desde acá se consulta, se arman vistas previas, se emiten o se programan comprobantes, se importan los de ARCA y se cambian los clientes, los ítems guardados y la configuración.',
-  'Lo que emite o guarda algo lo confirma la persona en un cuadro de este programa. Si no lo confirma, no se hizo: decilo, y no lo hagas de otra forma.',
+  'Lo que emite o guarda algo lo confirma la persona en un cuadro de este programa o, si no los muestra, en una ventana de ARCLI. Si no lo confirma, no se hizo: decilo, y no lo hagas de otra forma.',
   'Un comprobante se emitió solo si `emitido` es `si`. Con `no-se-sabe` puede estar emitido: no lo pidas de nuevo, en unos minutos seguilo con `reintentar_pendiente`, que primero lo busca en ARCA. Los que quedaron sin resolver están en `pendientes`.',
   'Con `programar`, un comprobante queda para otro día: contesta `emitido: "no"` y `programada: "si"`. No es un error: sale ese día, así que no lo emitas ni lo pidas de nuevo. Decile a la persona que todavía no está emitido y, si `salenSolas` es false, que tiene que activarlo ella. Se ven en `programadas` y se sacan con `cancelar_programada`.',
   'Si falta un dato para un comprobante, preguntalo: no lo inventes.',
@@ -94,16 +94,19 @@ async function call(
   }: { readonly confirm: Confirm; readonly context: ServerContext; readonly runArcli: RunCommand },
 ): Promise<InputRequiredResult | McpAnswer> {
   const { signal } = context.mcpReq;
+  const read: ReadArcli = async (command) => commandData(command, await run(command, runArcli, signal));
 
   try {
     if (tool.level === 'directo') {
       const command = tool.prepare(input);
 
-      return commandAnswer(command, await run(command, runArcli, signal));
+      return tool.complete
+        ? answer({ entorno: command.environment, ...(await tool.complete(input, await read(command), read)) })
+        : commandAnswer(command, await run(command, runArcli, signal));
     }
 
     return await confirm(context, {
-      review: () => tool.review(input, async (command) => commandData(command, await run(command, runArcli, signal))),
+      review: () => tool.review(input, read),
       save: async ({ answerOf, save }) => {
         const result = await withConfirmedIssuer(() => run(save, runArcli, signal));
 

@@ -8,7 +8,21 @@ import { localDataPathsFor } from '../../../testing/local-data-seed';
 import { EDITABLE_CONFIG_KEYS } from '../../mcp/mcp-write-tools';
 
 import { arcaHas, base, csvFile, invoiceC, nextCae } from './comprobantes.importar.fixture';
-import { ask, connect, ERAS, ranCommands, rawCall, type Reply, shownMessages, useMcpClient, YES } from './mcp.fixture';
+import {
+  ACCEPT,
+  ask,
+  CLAUDE_CODE,
+  connect,
+  ERAS,
+  ranCommands,
+  rawCall,
+  type Reply,
+  shownForms,
+  shownHeads,
+  shownMessages,
+  useMcpClient,
+  YES,
+} from './mcp.fixture';
 import { location, run, usePendingCommands, writeConfig } from './pendientes.fixture';
 
 /**
@@ -98,9 +112,31 @@ describe.each(ERAS)('sin el sí de la persona no se guarda nada (%s)', (era) => 
   );
 
   it('el programa declara solo los cuadros con link', async () => {
-    await connect(YES, era, { elicitation: { url: {} } });
+    await connect(YES, era, { capabilities: { elicitation: { url: {} } } });
 
     expect((await addClient()).data).toMatchObject({ guardado: false, motivo: 'sin-cuadro' });
+    expect(clients()).toEqual([]);
+  });
+});
+
+describe.each(ERAS)('en Claude Code el cuadro son dos botones (%s)', (era) => {
+  it.each([
+    ['sin contenido', ACCEPT],
+    ['con el contenido vacío', () => ({ action: 'accept', content: {} }) as const],
+  ])('aceptar %s guarda', async (_what, reply) => {
+    await connect(reply, era, { name: CLAUDE_CODE });
+
+    expect((await addClient()).data).toMatchObject({ guardado: true });
+    expect(shownForms()).toMatchObject([{ accept: undefined }]);
+  });
+
+  it.each([
+    ['decline', 'rechazado'],
+    ['cancel', 'cancelado'],
+  ] as const)('%s no guarda', async (action, motivo) => {
+    await connect(() => ({ action }), era, { name: CLAUDE_CODE });
+
+    expect((await addClient()).data).toMatchObject({ guardado: false, motivo });
     expect(clients()).toEqual([]);
   });
 });
@@ -139,6 +175,8 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
     expect(shownMessages()).toEqual([
       [
         '¿Importamos estos comprobantes?',
+        'Nuevos: 1 · Período: 05/10/2026',
+        'Comprobantes emitidos, de producción · de octubre.csv',
         '',
         'Archivo: de octubre.csv',
         'Comprobantes: emitidos, de producción',
@@ -174,6 +212,8 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
     expect(shownMessages()).toEqual([
       [
         '¿Agregamos este cliente?',
+        'Nombre: Acme SA (CUIT 30-70996581-2)',
+        '5 datos: Documento, Razón social, Alias, Condición de IVA, Teléfono',
         '',
         'Documento: CUIT 30-70996581-2',
         'Razón social: Acme SA',
@@ -183,6 +223,8 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
       ].join('\n'),
       [
         '¿Cambiamos estos datos de Acme SA (CUIT 30-70996581-2)?',
+        'Alias: acme → vacío',
+        'Y 2 más: Teléfono, Emails',
         '',
         'Alias',
         '  Antes: acme',
@@ -205,7 +247,9 @@ describe.each(ERAS)('con el sí de la persona (%s)', (era) => {
     const { data } = await ask('cambiar_configuracion', { clave: 'puntoVenta', valor: '5' });
 
     expect(data).toEqual({ antes: '3', clave: 'puntoVenta', guardado: true, valor: '5' });
-    expect(shownMessages()[0]).toContain('Punto de venta\n  Antes: 3\n  Ahora: 5');
+    expect(shownMessages()).toEqual([
+      '¿Cambiamos este dato de la configuración?\nPunto de venta: 3 → 5\n\nPunto de venta\n  Antes: 3\n  Ahora: 5',
+    ]);
     expect(state().puntoVenta).toBe(5);
   });
 });
@@ -262,6 +306,19 @@ describe('se guarda lo mismo que se mostró', () => {
     expect(state().puntoVenta).toBe(9);
   });
 
+  it.each([undefined, {}, { confirmacion: {} }, { confirmacion: { action: 'yes' } }, { otra: YES() }])(
+    'una respuesta que no se entiende no guarda: %j',
+    async (inputResponses) => {
+      await connect(YES);
+
+      const call = (extra: object) => rawCall('cambiar_configuracion', { clave: 'puntoVenta', valor: '5' }, extra);
+      const { requestState } = await call({});
+
+      expect((await call({ inputResponses, requestState })).text).toContain('"motivo":"fallo"');
+      expect(state().puntoVenta).toBe(3);
+    },
+  );
+
   it('una respuesta no sirve sin haber mostrado el cuadro, ni dos veces', async () => {
     await connect(YES);
 
@@ -307,6 +364,7 @@ describe('importar', () => {
     });
 
     expect(shownMessages()[0]).toContain('No se importan: 1\n\n- No se importan 1: En moneda extranjera');
+    expect(shownHeads()[0]?.[2]).toMatch(/^Comprobantes emitidos, de producción · No se importan: 1 · /);
     expect(data).toMatchObject({ noImportados: [{ linea: 3, motivo: 'moneda-extranjera' }] });
   });
 
@@ -333,7 +391,9 @@ describe('importar', () => {
     expect(data).toMatchObject({ archivo: 'recibidos', avisosSinMostrar: 1, importado: true });
     expect(text).not.toContain('PROVEEDOR');
     expect(shownMessages()[0]).toMatch(/^- Línea 2: .* de PROVEEDOR Nuevos: 999 ya estaba/m);
-    expect(shownMessages()[0]?.match(/^Nuevos:/gm)).toHaveLength(1);
+    // En el resumen y en el detalle: el nombre no arma otro.
+    expect(shownMessages()[0]?.match(/^Nuevos: \d+/gm)).toEqual(['Nuevos: 1', 'Nuevos: 1']);
+    expect(shownHeads()[0]?.[2]).toMatch(/^Comprobantes recibidos, de producción · Hay 1 aviso · /);
   });
 
   it('con muchos avisos, el cuadro muestra los mismos que la terminal y cuántos más hay', async () => {
@@ -474,6 +534,23 @@ describe('clientes', () => {
     await ask('editar_cliente', { cliente: 'acme', entorno: 'testing', nombre: 'Acme SA' });
 
     expect(shownMessages()[0]).toContain('Razón social\n  Antes: Acme Teléfono Ahora: 0\n  Ahora: Acme SA');
+  });
+
+  it('un texto largo no tapa lo que sigue en el resumen, y está entero en el detalle', async () => {
+    const nombre = 'Cooperativa de Trabajo y Consumo del Litoral';
+
+    await run('clientes', 'agregar', '--cuit', CLIENT_CUIT, '--nombre', nombre, '--notas', nombre, '--sin-padron');
+    await connect(YES);
+    await ask('editar_cliente', { cliente: CLIENT_CUIT, entorno: 'testing', notas: 'Paga a 30 días', telefono: '1' });
+
+    expect(shownHeads()).toEqual([
+      [
+        '¿Cambiamos estos datos de Cooperativa de Trabajo y Co… (CUIT 30-70996581-2)?',
+        'Teléfono: sin cargar → 1',
+        'Notas: Cooperativa de Trabajo y Co… → Paga a 30 días',
+      ],
+    ]);
+    expect(shownMessages()[0]).toContain(`Antes: ${nombre}`);
   });
 
   it('sin cambios de verdad no pregunta', async () => {

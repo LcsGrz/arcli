@@ -8,8 +8,8 @@ import { isTestRun } from '../../lib/test-run';
 export const NO_SYSTEM_VARIABLE = 'ARCLI_SIN_SISTEMA';
 
 /**
- * Lo que cambia la computadora de quien usa ARCLI, o le muestra algo fuera de la terminal (la tarea y las notificaciones),
- * pasa por acá: desde un test, corta.
+ * Lo que cambia la computadora de quien usa ARCLI, o le muestra algo fuera de la terminal (la tarea, las notificaciones y la
+ * ventana para confirmar), pasa por acá: desde un test, corta.
  */
 export function assertSystemAllowed(what: string): void {
   if (isTestRun() || process.env[NO_SYSTEM_VARIABLE] === '1') {

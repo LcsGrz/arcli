@@ -11,6 +11,7 @@ import {
   ranCommands,
   type Reply,
   shownForms,
+  shownHeads,
   shownMessages,
   useMcpClient,
   YES,
@@ -150,7 +151,9 @@ describe.each(ERAS)('guardar (%s)', (era) => {
     expect(data).toMatchObject({ alias: 'yerba', guardado: true, moneda: 'PES', precio: 4500.5, unidad: 'kg' });
     expect(shownMessages()).toEqual([
       [
-        '¿Guardamos este ítem?',
+        '¿Guardamos este ítem a $ 4.500,50 por kg?',
+        'Descripción: Yerba suelta',
+        'Alias: yerba · Código: YER-1',
         '',
         'Descripción: Yerba suelta',
         'Precio: $ 4.500,50',
@@ -182,6 +185,7 @@ describe.each(ERAS)('guardar (%s)', (era) => {
         ?.split('\n')
         .filter((line) => line.startsWith('- ')),
     ).toEqual(note ? [`- ${note}`] : []);
+    expect(shownHeads()[0]?.[2]).toBe(note ?? '');
     expect(await saved()).toHaveLength(names.length + 1);
   });
 
@@ -195,6 +199,8 @@ describe.each(ERAS)('guardar (%s)', (era) => {
     expect(shownMessages()).toEqual([
       [
         '¿Cambiamos estos datos de Remera lisa (remera)?',
+        'Precio: $ 15.000 → 12 USD',
+        'Y 2 más: Moneda, Alias',
         '',
         'Precio',
         '  Antes: $ 15.000',
@@ -223,7 +229,9 @@ describe.each(ERAS)('guardar (%s)', (era) => {
     ]);
     expect(shownMessages()).toEqual([
       [
-        '¿Aumentamos 8,3% estos precios?',
+        '¿Aumentamos 8,3% el precio de 2 ítems, redondeado a $ 100?',
+        'Remera lisa (remera): $ 15.000 → $ 16.200',
+        'No cambia 1 ítem de otra moneda (1 en USD).',
         '',
         'Remera lisa (remera)',
         '  Antes: $ 15.000',
@@ -233,9 +241,27 @@ describe.each(ERAS)('guardar (%s)', (era) => {
         '  Ahora: $ 4.900 por kg',
         '',
         '- No cambia 1 ítem de otra moneda (1 en USD).',
+        '- Cada precio va al múltiplo de $ 100 más cercano.',
       ].join('\n'),
     ]);
     expect(await prices()).toEqual({ ...PRICES, 'Remera lisa': 16_200, 'Yerba suelta': 4900 });
+  });
+
+  it('cambiar precios de muchos: el primero y cuántos más', async () => {
+    for (const [name, price] of [
+      ['Agenda', '100'],
+      ['Birome', '200'],
+      ['Cuaderno', '300'],
+    ] as const) {
+      await run('items', 'agregar', name, '--precio', price);
+    }
+
+    await connect(NO, era);
+    await ask('cambiar_precios', { porcentaje: 50, sentido: 'reducir' });
+
+    expect(shownHeads()).toEqual([
+      ['¿Reducimos 50% el precio de 3 ítems?', 'Agenda: $ 100 → $ 50', 'Y 2 más: Birome, Cuaderno'],
+    ]);
   });
 
   it.each([
