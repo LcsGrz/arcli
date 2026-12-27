@@ -1,11 +1,10 @@
-import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { withFilePath } from '../../lib/files/file-error';
-import { isStandaloneProgram } from '../../lib/standalone-program';
+import { powerShellArguments } from '../../lib/shell/powershell';
 
 import {
   buildLinuxDesktopEntry,
@@ -14,7 +13,6 @@ import {
   buildPosixLauncher,
   buildWindowsLauncher,
   buildWindowsShortcutScript,
-  encodePowerShell,
   LINUX_ENTRY_MARKER,
   MAC_BUNDLE_ID,
   SHORTCUT_NAME,
@@ -53,26 +51,17 @@ export interface DesktopShortcutResult {
   readonly usesInstalledArcli: boolean;
 }
 
-function runCommand(command: string, args: readonly string[]): { status: number | null; stdout: string } {
-  const { status, stdout } = spawnSync(command, args, { encoding: 'utf8' });
-
-  return { status, stdout: stdout ?? '' };
-}
-
 /** @param configPath ruta del archivo de configuracion: el lanzador y el icono quedan junto a el. */
-export function currentDesktopShortcutEnvironment(configPath: string): DesktopShortcutEnvironment {
-  const isProgram = isStandaloneProgram();
-  const cliPath = realpathSync((isProgram ? process.execPath : process.argv[1]) ?? '');
-
+export function currentDesktopShortcutEnvironment(
+  configPath: string,
+  installed: Pick<DesktopShortcutEnvironment, 'cliPath' | 'nodePath' | 'run'>,
+): DesktopShortcutEnvironment {
   return {
-    // Desde el codigo fuente, Node corre el .ts con un cargador (tsx) que el lanzador no tiene: fallaria al abrir.
-    cliPath: cliPath.endsWith('.ts') ? undefined : cliPath,
+    ...installed,
     commandInterpreter: process.env.ComSpec ?? 'cmd.exe',
     home: process.env.HOME ?? process.env.USERPROFILE ?? '',
     iconsFolder: ICONS_FOLDER,
-    nodePath: isProgram ? undefined : process.execPath,
     platform: process.platform,
-    run: runCommand,
     supportFolder: join(dirname(configPath), 'acceso-directo'),
   };
 }
@@ -81,12 +70,7 @@ function runPowerShell(
   script: string,
   environment: DesktopShortcutEnvironment,
 ): { status: number | null; stdout: string } {
-  return environment.run('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-EncodedCommand',
-    encodePowerShell(script),
-  ]);
+  return environment.run('powershell.exe', powerShellArguments(script));
 }
 
 /**

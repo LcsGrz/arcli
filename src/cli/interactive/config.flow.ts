@@ -46,6 +46,8 @@ import { inspectProductionCredentials } from '../../modules/interactive/producti
 import { BACK, type Back, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { hasOldPdfPlugin, readOldPdfPlugin, removeOldPdfPlugin } from '../../services/pdf/old-pdf-plugin';
+import { installedArcli } from '../../services/process/installed-arcli';
+import { runCommand } from '../../services/process/run-command';
 import {
   attentionNoticesPanel,
   attentionPanel,
@@ -549,7 +551,9 @@ type ConfigOption =
 
 /** Un error aca (por ejemplo, si no hay escritorio) lo muestra el menu de Configuracion, que sigue. */
 function runDesktopShortcut(): void {
-  const environment = withInitializedConfig(() => currentDesktopShortcutEnvironment(configFilePath(dataDirectory())));
+  const environment = withInitializedConfig(() =>
+    currentDesktopShortcutEnvironment(configFilePath(dataDirectory()), { ...installedArcli(), run: runCommand }),
+  );
 
   writeTerminalOutput(formatDesktopShortcutAsText(createDesktopShortcut(undefined, environment)));
 }

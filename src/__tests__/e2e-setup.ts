@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, vi } from 'vitest';
 
+import { NO_SYSTEM_VARIABLE } from '../services/process/system-guard';
 import { type Launch, withProgram } from '../testing/arcli-program';
 
 import { assertUsualDirectoryUnused, useTemporaryHome } from './config-isolation';
@@ -15,6 +16,8 @@ const home = mkdtempSync(join(tmpdir(), 'arcli-e2e-home-'));
 
 useTemporaryHome(home);
 delete process.env.ARCLI_CONFIG_DIR;
+// Ninguno instala la tarea ni muestra una notificación en la computadora de quien corre los tests.
+process.env[NO_SYSTEM_VARIABLE] = '1';
 
 afterAll(() => {
   try {

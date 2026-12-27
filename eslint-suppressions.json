@@ -82,11 +82,6 @@
       "count": 2
     }
   },
-  "src/cli/data-directory.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/cli/import-vouchers-output.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 4
