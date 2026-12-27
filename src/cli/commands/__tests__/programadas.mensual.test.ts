@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ScheduledData } from '../../../modules/pending/pending-store';
+import { readTag } from '../../../testing/arca-soap';
 import { type PendingRow, readPendingRows } from '../../../testing/pending-database';
 
 import { arca, arcaIsDown, EXPIRED, location, queue, rows, run, seen, writeConfig } from './pendientes.fixture';
@@ -52,6 +53,10 @@ const NUMBER_QUERIES = ['FECompUltimoAutorizado', 'FEXGetLast_CMP'];
 const CLIENT = ['--cuit', '30712345671', '--iva-receptor', 'responsable-inscripto'] as const;
 /** Una Factura C a un CUIT: con el receptor identificado, una venta igual frena. */
 const TO_CLIENT = ['fc', '-m', '1000', '--cs', ...CLIENT] as const;
+/** `FE` sin su moneda ni su cotización: va en dólares. */
+const FE_WITHOUT_CURRENCY = FE.filter(
+  (_, index) => ![FE[index], FE[index - 1]].some((flag) => flag === '--moneda' || flag === '--cotizacion-moneda'),
+);
 const ENERO = ['--sd', '1/1/2027', '--sh', '31/1/2027', '--vto', '10/2/2027'] as const;
 
 /** El mediodía de `dd/mm/aaaa`. */
@@ -68,14 +73,10 @@ const mensual = async (args: readonly string[], date: string, ...more: readonly 
   return jsonOf(result);
 };
 /** Las cuatro fechas con que ARCA recibió cada una: comprobante, servicio desde y hasta, y vencimiento. */
-const sentDates = (all = rows()) =>
-  all
-    .filter(({ estado }) => estado === 'emitido')
-    .map(({ solicitud }) => {
-      const sent = solicitud as unknown as Readonly<Record<string, unknown>>;
-
-      return [sent.CbteFch, sent.FchServDesde, sent.FchServHasta, sent.FchVtoPago];
-    });
+const sentDates = () =>
+  emissions().map(({ body }) =>
+    ['CbteFch', 'FchServDesde', 'FchServHasta', 'FchVtoPago'].map((tag) => readTag(body, tag)),
+  );
 /** Cada fila, con el día en que tenía que salir. */
 const months = (all: readonly PendingRow[] = rows()) =>
   all.map(({ contexto, estado, motivo }) => [
@@ -83,6 +84,14 @@ const months = (all: readonly PendingRow[] = rows()) =>
     motivo ? `${estado} (${motivo})` : estado,
   ]);
 const waiting = async () => (await lista()).filter(({ estado }) => estado === 'programado');
+/** Lo que se dice de una serie que sigue: cuándo es el próximo, y el comando exacto que la corta. */
+const goesOn = async (date: string) => {
+  const [next] = await waiting();
+
+  return new RegExp(
+    `Se sigue repitiendo todos los meses: el próximo es del ${date}.*arcli programadas cancelar ${String(next!.id).slice(0, 8)}`,
+  );
+};
 
 describe('las fechas de cada mes', () => {
   it.each([
@@ -157,7 +166,10 @@ describe('las fechas de cada mes', () => {
   });
 
   it('una E de servicios: la fecha de pago también', async () => {
-    await mensual([...FE, '--tipo-expo', '2', '--fecha-pago', '10/2/2027'], '31/1/2027');
+    await mensual(
+      [...FE_WITHOUT_CURRENCY, '--moneda', 'PES', '--tipo-expo', '2', '--fecha-pago', '10/2/2027'],
+      '31/1/2027',
+    );
 
     for (const date of ['31/1/2027', '28/2/2027']) {
       el(date);
@@ -498,8 +510,69 @@ describe('sale lo que se aprobó', () => {
 
     const result = await run('pendientes', 'reintentar', pending.id, '--emitir', '--testing', '--json');
 
-    expect(result.stdout).toContain('ya no quedaría igual a lo que viste');
+    expect(result.stdout).toMatch(
+      /ya no quedaría igual a lo que viste al programarlo: cancelá la serie y programala de/,
+    );
     expect(authorized()).toEqual([NEXT]);
+  });
+});
+
+describe('un mes que falla no corta la serie, y se dice', () => {
+  it('ARCA rechaza enero, se descarta, y en cada paso se lee que sigue', async () => {
+    const { id } = await mensual([...FC, ...ENERO], '31/1/2027');
+    const reintentar = () => run('pendientes', 'reintentar', id as string, '--emitir', '--testing');
+
+    el('31/1/2027');
+    arcaRejects(10_048);
+
+    const { json } = await correr();
+    const says = await goesOn('28/02/2027');
+
+    expect((json.resultados as readonly Json[])[0]!.mensaje).toMatch(says);
+    expect(seen(await reintentar())).toMatch(says);
+    arca().respond(() => undefined);
+
+    vi.setSystemTime(Date.now() + EXPIRED);
+
+    const questions = person({ emit: true });
+    const discarded = await run('pendientes', 'descartar', id as string, '--testing');
+
+    expect(questions[0]!.shown.replace(/[│┃\s]+/g, ' ')).toMatch(says);
+    expect(seen(discarded)).toMatch(says);
+    // Sigue: en febrero sale, y no hay que cargarla otra vez.
+    el('28/2/2027');
+    expect((await correr()).json).toMatchObject({ emitidos: 1 });
+  });
+
+  it('cancelada la serie, descartar el que falló no nombra otro; uno que no se repite, tampoco', async () => {
+    const { id } = await mensual([...FC, ...ENERO], '31/1/2027');
+    const { id: once } = jsonOf(await programar(FC, '31/1/2027', '--json'));
+
+    el('31/1/2027');
+    arcaRejects(10_048);
+    await correr();
+    await run('programadas', 'cancelar', (await waiting())[0]!.id as string, '--confirmar');
+    arca().respond(() => undefined);
+    vi.setSystemTime(Date.now() + EXPIRED);
+
+    for (const pending of [id, once]) {
+      const discarded = await run('pendientes', 'descartar', pending as string, '--confirmar', '--testing');
+
+      expect(discarded.code).toBe(0);
+      expect(seen(discarded)).not.toMatch(/repit/);
+    }
+  });
+
+  it('con meses perdidos y el de hoy emitido, el próximo es el que quedó programado', async () => {
+    await mensual([...FC, ...ENERO], '31/1/2027');
+    el('31/3/2027');
+
+    const { json } = await correr();
+    const says = await goesOn('30/04/2027');
+    const failed = (json.resultados as readonly Json[]).filter(({ resultado }) => resultado === 'sin-emitir');
+
+    expect(failed).toHaveLength(2);
+    failed.forEach(({ mensaje }) => expect(mensaje).toMatch(says));
   });
 });
 
@@ -538,8 +611,20 @@ describe('cancelar y sacar el CUIT', () => {
     const result = await run('programadas', 'cancelar', id as string, '--confirmar');
 
     expect(result.code).toBe(1);
-    expect(seen(result)).toMatch(/cortar la serie.*el que sigue.*arcli programadas/);
+    expect(seen(result)).toMatch(await goesOn('28/02/2027'));
     expect(await waiting()).toHaveLength(1);
+  });
+
+  it('cancelar dos veces: la segunda no manda a cancelar otro, porque no hay', async () => {
+    const { id } = await mensual([...FC, ...ENERO], '31/1/2027');
+    const cancelar = () => run('programadas', 'cancelar', id as string, '--confirmar');
+
+    expect((await cancelar()).code).toBe(0);
+
+    const again = seen(await cancelar());
+
+    expect(again).toMatch(/ya estaba cancelado/);
+    expect(again).not.toMatch(/sigue repitiendo|cancelá el que sigue/);
   });
 
   it('eliminar el CUIT: conservando los datos avisa, y con los datos no deja', async () => {
@@ -551,7 +636,7 @@ describe('cancelar y sacar el CUIT', () => {
     expect(withData.code).toBe(1);
     expect(seen(withData)).toMatch(/pendiente o programado.*no se borró nada/);
     expect(seen(await run('emisores', 'eliminar', OTHER_CUIT, '--conservar-datos'))).toMatch(
-      /un comprobante programado, que no va a salir/,
+      /un comprobante programado que se repite todos los meses, que no va a salir/,
     );
   });
 
@@ -611,6 +696,24 @@ describe('lo que se ve', () => {
     expect(await waiting()).toHaveLength(1);
   });
 
+  it.each([
+    ['31/1/2027', true],
+    ['28/1/2027', true],
+    ['27/1/2027', false],
+  ])('del %s: avisa que un mes puede salir el último día, sin margen: %s', async (date, warns) => {
+    const questions = person({ emit: true });
+
+    await run(...FC, '--programar', date, '--repetir', 'mensual', '--testing');
+    expect(/último día del mes.*apagada/.test(questions[0]!.shown.replace(/[│┃\s]+/g, ' '))).toBe(warns);
+  });
+
+  it('una sola el último día del mes, también', async () => {
+    const questions = person({ emit: true });
+
+    await run(...FC, '--programar', '30/11/2026', '--testing');
+    expect(questions[0]!.shown.replace(/[│┃\s]+/g, ' ')).toMatch(/último día del mes.*apagada/);
+  });
+
   it('--json suma `repetir`, `serie` y `proximas`, y la lista dice cuáles se repiten', async () => {
     const saved = await mensual([...FC, ...ENERO], '31/1/2027');
 
@@ -636,7 +739,27 @@ describe('lo que se ve', () => {
   });
 });
 
+const FOREIGN = /`--repetir` todavía no va en moneda extranjera: la cotización quedaría fija.*mes a mes/;
+
+it('un ítem guardado en dólares: tampoco se repite', async () => {
+  await run('items', 'agregar', 'Abono', '--precio', '10', '--alias', 'abono', '--moneda', 'DOL');
+
+  const args = ['fc', '--item', '@abono|1', '--cs', '--cfinal', '--moneda', 'DOL', '--cm', '1400'];
+
+  expect(seen(await programar(args, '31/1/2027', '--repetir', 'mensual'))).toMatch(FOREIGN);
+  expect(rows()).toEqual([]);
+});
+
+const IN_DOLLARS = ['--programar', '31/1/2027', '--repetir', 'mensual', '--moneda', 'DOL'] as const;
+
 it.each([
+  [[...FC, ...IN_DOLLARS, '--cotizacion-moneda', '1400'], FOREIGN],
+  // Antes que pedir la cotización: escribirla no alcanza.
+  [[...FC, ...IN_DOLLARS], FOREIGN],
+  [[...FC, ...IN_DOLLARS, '--misma-moneda'], FOREIGN],
+  [[...FE_WITHOUT_CURRENCY, ...IN_DOLLARS, '--cotizacion-moneda', '1400'], FOREIGN],
+  // Sin moneda, una E va en dólares.
+  [[...FE_WITHOUT_CURRENCY, ...IN_DOLLARS.slice(0, 4)], FOREIGN],
   [[...FC, '--repetir', 'mensual'], /`--repetir` va con `--programar`/],
   [[...FC, '--programar', '31/1/2027', '--repetir', 'semanal'], /"semanal".*`mensual`/],
   [[...FC, '--revisar', '--repetir', 'mensual'], /`--repetir` va con `--programar`/],

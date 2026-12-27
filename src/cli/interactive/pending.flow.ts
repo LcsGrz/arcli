@@ -4,7 +4,7 @@ import { asQuery } from '../../lib/errors/query-error';
 import { BACK } from '../../modules/interactive/wizard';
 import { discardCommand, retryCommand } from '../../modules/pending/pending-commands';
 import { discardPending, needsArca } from '../../modules/pending/pending-discard';
-import { leftForReviewNotice } from '../../modules/pending/pending-retry.presenter';
+import { leftForReviewNotice, withFollowing } from '../../modules/pending/pending-retry.presenter';
 import type { RetryResult } from '../../modules/pending/pending-retry.types';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import { isDoubtful } from '../../modules/pending/pending-transitions';
@@ -121,7 +121,10 @@ async function emitPendings(
 
     if (shown.length > 0) {
       writeRetryReport(
-        shown.map((result) => ({ kind: 'reintentado', result })),
+        await withFollowing(
+          shown.map((result) => ({ kind: 'reintentado', result })),
+          scope.pendings.store,
+        ),
         environment,
         { notices: isCancelled ? [] : leftForReviewNotice(left, environment, 'asistente'), surface: 'asistente' },
       );

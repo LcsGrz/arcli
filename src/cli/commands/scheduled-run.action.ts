@@ -10,6 +10,7 @@ import {
   retryLocalSaves,
   retryNotShownNotices,
   type RetryReport,
+  withFollowing,
 } from '../../modules/pending/pending-retry.presenter';
 import type { RetryResult } from '../../modules/pending/pending-retry.types';
 import { notEmitted } from '../../modules/pending/pending-retry-results';
@@ -344,12 +345,27 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
     }
   };
 
+  /** Al final: el que sigue pudo salir en esta misma vuelta, y ya es otro. */
+  const report = async (found: readonly ScheduledRun[]) => {
+    const runs = await Promise.all(
+      found.map(async (run) => {
+        const scope = scopes.find(
+          ({ environment, issuer }) => environment === run.environment && issuer.cuit === run.issuer.cuit,
+        );
+
+        return scope ? { ...run, reports: await withFollowing(run.reports, scope.pendings.store) } : run;
+      }),
+    );
+
+    await task?.done(runs, withOwnIssuer);
+    await deliver(runs, next, json);
+  };
+
   const { offline, online } = task ? await splitByConnection(groups) : { offline: [], online: groups };
   const notSent = [...earlier, ...late, ...withoutConnection(offline)];
 
   if (online.length === 0) {
-    await task?.done(notSent, withOwnIssuer);
-    await deliver(notSent, next, json);
+    await report(notSent);
 
     if (late.length > 0) {
       await finish(false);
@@ -389,10 +405,9 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
     progress.show('Emitiendo los comprobantes programados en ARCA...');
     await guardEmission<ScheduledRun>({ json, onCut: progress.stop }, emitAll, async ({ results }) => {
       progress.stop();
-      await task?.done(results, withOwnIssuer);
 
       try {
-        await deliver(results, next, json);
+        await report(results);
       } finally {
         await finish(results.some(({ reports }) => resultsOf(reports).some(({ kind }) => kind !== 'sin-emitir')));
       }

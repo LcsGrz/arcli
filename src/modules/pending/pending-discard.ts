@@ -7,6 +7,7 @@ import { createPendingRecorder, type PendingSaveReport, type PendingSending } fr
 import type { PendingOutcome, PendingStore, StoredPending } from './pending-store';
 import { sendingTimeLeft } from './pending-times';
 import { isClosed, isDoubtful } from './pending-transitions';
+import { followingOf } from './scheduled-series';
 
 /*
  * `arcli pendientes descartar`: sacar de la cola uno que ya se resolvió. Antes consulta su número en ARCA: si está
@@ -28,6 +29,8 @@ type NotDiscardedReason =
 
 export type DiscardResult =
   | {
+      /** Se repite todos los meses: el que sigue programado. */
+      readonly following?: StoredPending;
       readonly kind: 'descartado';
       /** Lo que había en su número, si se consultó. */
       readonly seen?: NumberSeen;
@@ -96,6 +99,8 @@ export async function findRequestedPendings(
 export const needsArca = (pending: StoredPending) => !isClosed(pending) && pending.solicitud !== undefined;
 
 export interface DiscardQuestion {
+  /** Ver `DiscardResult`. */
+  readonly following?: StoredPending;
   readonly pending: StoredPending;
   /** Sin esto, no había número que consultar. */
   readonly seen?: NumberSeen;
@@ -201,7 +206,8 @@ async function decide(
     return notDiscarded('dudoso', { seen });
   }
 
-  const answer = ask ? await ask({ pending, seen }) : 'yes';
+  const following = await followingOf(pending, store);
+  const answer = ask ? await ask({ following, pending, seen }) : 'yes';
 
   if (answer !== 'yes') {
     return notDiscarded('cancelado', { seen, stopped: answer === 'stop' });
@@ -210,7 +216,7 @@ async function decide(
   const { estado, hallazgo, motivo } = pending;
   const outcome = await store.record(pending, { hecho: 'descartado', visto: { estado, hallazgo, motivo } });
 
-  return outcome.kind === 'done' ? { kind: 'descartado', seen } : changedByOther(outcome);
+  return outcome.kind === 'done' ? { following, kind: 'descartado', seen } : changedByOther(outcome);
 }
 
 /** Otro ARCLI lo cambió entre que se leyó y se registró: vale lo que haya quedado. */

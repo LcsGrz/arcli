@@ -63,6 +63,12 @@ function createRules(scope: VoucherScope): string {
     );
   }
 
+  if (!scope.isNote) {
+    rules.push(
+      'Con --programar y --repetir mensual sale todos los meses, con las fechas de cada uno, hasta que lo canceles. No va en moneda extranjera: la cotización quedaría fija.',
+    );
+  }
+
   if (scope.isNote) {
     rules.push(
       scope.isElectronicCredit

@@ -817,7 +817,7 @@ extranjera, con `--cotizacion-moneda`.
 `{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, repetir, serie, proximas, creadoEl, error, vistaPrevia, avisos}`
 `emisor` es `{alias, cuit, razonSocial}` y acá está siempre, también con un solo CUIT.
 
-- **`--repetir mensual`** (con `--programar`; no en notas) lo repite todos los meses, igual salvo la fecha, el período y el vencimiento, hasta
+- **`--repetir mensual`** (con `--programar`; no en notas ni en moneda extranjera) lo repite todos los meses, igual salvo la fecha, el período y el vencimiento, hasta
   cancelarlo: decíselo a la persona, con las fechas de `proximas` (`{fecha, servicioDesde, servicioHasta, vencimientoPago}`), antes de su sí.
   `repetir` es `"mensual"` o `null`, y `serie`, un id que no cambia de un mes a otro. Cancelar el programado corta todos los que siguen.
 - `arcli programadas`: `{programadas: [...], salenSolas, avisos}`, de todos los CUIT y entornos. `ver <id>` suma `datos` y `avisos`.

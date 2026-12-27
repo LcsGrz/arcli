@@ -186,7 +186,7 @@ export function describeLostPendings(recovered?: LocalDataRecovery): LocalSaveNo
       : '';
 
   return {
-    text: `La base de comprobantes pendientes de esta computadora ${problem} y se empezó una nueva, vacía${setAside}. Si tenías alguno sin confirmar, revisalo en ARCA con \`arcli ultimos\` antes de repetirlo.`,
+    text: `La base de comprobantes pendientes de esta computadora ${problem} y se empezó una nueva, vacía${setAside}. Si tenías alguno sin confirmar, revisalo en ARCA con \`arcli ultimos\` antes de repetirlo. Si tenías programados, también los de todos los meses, ya no van a salir: programalos de nuevo.`,
   };
 }
 

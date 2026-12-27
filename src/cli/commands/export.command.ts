@@ -226,7 +226,7 @@ export async function executeExportCommand(
       asksToSchedule({ emit: plan.input.emit, isBatch: false, modeSource: plan.modeSource }, runtime.outputJson);
 
     if (schedule) {
-      assertSchedulableExport(plan.input);
+      assertSchedulableExport(plan.input, schedule.repeats);
     }
 
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;

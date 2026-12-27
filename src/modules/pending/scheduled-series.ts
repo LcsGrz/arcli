@@ -7,7 +7,7 @@ import { defined } from '../../lib/objects/defined';
 import { isoDate } from '../vouchers/voucher-record.values';
 
 import type { SaleRequest } from './pending-request';
-import type { ScheduledData, ScheduledDates, ScheduledSeries, StoredPending } from './pending-store';
+import type { PendingStore, ScheduledData, ScheduledDates, ScheduledSeries, StoredPending } from './pending-store';
 
 /*
  * Los programados que se repiten todos los meses. Cada mes es una fila de la cola, y hay una sola a futuro por serie: la
@@ -57,11 +57,27 @@ export const upcomingDates = ({ serie }: ScheduledData): readonly ScheduledDates
   serie ? Array.from({ length: DATES_SHOWN }, (_, index) => datesInSeries(serie, serie.mes + index + 1)) : [];
 
 /** Dos meses de la misma serie: nunca son la misma venta. */
-export const isSameSeries = (a: StoredPending, b: StoredPending): boolean => {
+export const isSameSeries = (a: Pick<StoredPending, 'contexto'>, b: Pick<StoredPending, 'contexto'>): boolean => {
   const serie = a.contexto?.programada?.serie;
 
   return serie !== undefined && serie.id === b.contexto?.programada?.serie?.id;
 };
+
+/** El que sigue programado en la serie de `pending`, si se repite y no se canceló. Si no se puede leer, no se dice. */
+export async function followingOf(
+  pending: StoredPending,
+  store: Pick<PendingStore, 'listScheduled'>,
+): Promise<StoredPending | undefined> {
+  if (!pending.contexto?.programada?.serie) {
+    return undefined;
+  }
+
+  const scheduled = await store.listScheduled().catch(() => []);
+
+  return scheduled.find(
+    (other) => other.estado === 'programado' && other.id !== pending.id && isSameSeries(other, pending),
+  );
+}
 
 /** La entrada con esas fechas escritas, con las claves de `--cargar` de su servicio. */
 export function withDates<T extends NonNullable<StoredPending['entrada']>>(

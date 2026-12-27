@@ -14,7 +14,7 @@ import { pendingErrorOf } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
-import { needsOfficialExchangeRate } from './billing.currency';
+import { isForeignCurrency, needsOfficialExchangeRate } from './billing.currency';
 import { resolveBillingDateRange } from './billing.date-range';
 import { parseBillingDateInput } from './billing.dates';
 import { usedDescription } from './billing.items';
@@ -175,12 +175,14 @@ function withFixedDates(
 }
 
 /** Antes de consultar ARCA: lo que no se puede programar (`assertSchedulable`). */
-export const assertSchedulableBilling = (input: BillingCommandInput): void =>
+export const assertSchedulableBilling = (input: BillingCommandInput, repeats: boolean): void =>
   assertSchedulable({
     date: input.billingDate,
     email: input.email,
+    isForeign: input.sameCurrency || isForeignCurrency(input),
     officialRate: input.sameCurrency || needsOfficialExchangeRate(input),
     pdf: input.pdf,
+    repeats,
     saveClient: input.saveClient,
   });
 

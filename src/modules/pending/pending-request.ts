@@ -91,14 +91,17 @@ export const typeToSend = ({ tipo }: Pick<StoredPending, 'tipo'>, request: SaleR
 const NUMBER_FIELDS = new Set(['CbteDesde', 'CbteHasta', 'Cbte_nro', 'Id']);
 
 function fingerprint(request: SaleRequest, ignored: ReadonlySet<string> = NUMBER_FIELDS): string {
-  const content = Object.entries(request)
-    .filter(([key]) => !ignored.has(key))
-    .sort(([a], [b]) => (a < b ? -1 : 1));
-
-  return hashOf(content);
+  return hashOf(Object.fromEntries(Object.entries(request).filter(([key]) => !ignored.has(key))));
 }
 
-const hashOf = (content: unknown): string => createHash('sha256').update(JSON.stringify(content)).digest('hex');
+/** Las claves ordenadas en cada nivel: la de uno programado la compara, meses después, otra versión de ARCLI. */
+const hashOf = (content: unknown): string =>
+  createHash('sha256').update(JSON.stringify(content, sortedKeys)).digest('hex');
+
+const sortedKeys = (_key: string, value: unknown): unknown =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : value;
 
 /** Lo que puede cambiar entre que se programa y sale: el número, la fecha y el vencimiento, que no puede quedar antes. */
 const FIELDS_OF_THE_DAY = [...NUMBER_FIELDS, 'CbteFch', 'FchVtoPago', 'Fecha_cbte', 'Fecha_pago'];

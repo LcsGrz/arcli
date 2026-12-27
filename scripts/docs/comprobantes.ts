@@ -395,7 +395,13 @@ export const OPTIONS = {
   repetir: {
     ej: '--programar 26/12 --repetir mensual',
     name: 'Todos los meses',
-    rows: [['', '--repetir <cada-cuánto>', 'Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual`']],
+    rows: [
+      [
+        '',
+        '--repetir <cada-cuánto>',
+        'Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual`. Solo en pesos',
+      ],
+    ],
     text: 'Con `--programar`: [cómo funciona](../cli-reference.md#todos-los-meses).',
   },
   entorno: {

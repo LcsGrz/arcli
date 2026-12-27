@@ -14,6 +14,7 @@ import {
   retryNotShownNotices,
   type RetryReport,
   serializeRetry,
+  withFollowing,
 } from '../../modules/pending/pending-retry.presenter';
 import type { RetryItem, RetryResult } from '../../modules/pending/pending-retry.types';
 import type { StoredPending } from '../../modules/pending/pending-store';
@@ -116,7 +117,7 @@ export async function retryPendingsCommand(
 
   async function deliver(results: readonly RetryResult[], certificateNotices: readonly string[] = []): Promise<void> {
     const byId = new Map(results.map((result) => [result.pending.id, result]));
-    const reports = selection.requested.map((requested): RetryReport => {
+    const found = selection.requested.map((requested): RetryReport => {
       if (!('pending' in requested)) {
         return { kind: 'id-desconocido', requested };
       }
@@ -129,6 +130,8 @@ export async function retryPendingsCommand(
         ? { item, kind: 'falta-emitir' }
         : { kind: 'reintentado', result: json ? withSaveWarnings(result) : result };
     });
+    const reports = await withFollowing(found, context.pendings.store);
+
     if (json) {
       writeCommandOutput(json, {
         json: () =>

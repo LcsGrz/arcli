@@ -302,6 +302,31 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       ]);
     });
 
+    it('el emitido se vacía a los 30 días aunque la serie siga; con otra venta igual abierta, no', async () => {
+      const { advance, apply, store } = setup();
+      const issue = async ({ id }: StoredPending, event = EVENTS.emitido) => {
+        const numero = 'numero' in event ? event.numero : undefined;
+
+        await store.take((await store.find(id))!, billingRequest({ CbteDesde: numero, CbteHasta: numero }));
+        await apply((await store.find(id))!, event);
+      };
+      const closed = async (id: string) => (await store.find(id))!.vaciadoEl !== undefined;
+      const first = await store.create(repeating());
+
+      await apply(first, EVENTS.toca);
+      await issue(first);
+      advance(31 * DAY);
+      await store.emptyClosed();
+      await expect(closed(first.id)).resolves.toBe(true);
+
+      const other = await store.create({ ...repeating(), contexto: { descripcion: 'Abono' } });
+
+      await issue(other, { cae: '76000000000005', fuente: 'respuesta', hecho: 'emitido', numero: 45 });
+      advance(31 * DAY);
+      await store.emptyClosed();
+      await expect(closed(other.id)).resolves.toBe(false);
+    });
+
     it('cancelado no deja ninguno', async () => {
       const { apply, store } = setup();
 

@@ -34,7 +34,7 @@ import type {
   RetryItem,
   RetryResult,
 } from './pending-retry.types';
-import type { StoredPending } from './pending-store';
+import type { PendingStore, StoredPending } from './pending-store';
 import { alreadyIssuedNotice } from './pending-verification';
 import {
   causeText,
@@ -55,6 +55,8 @@ import {
   unsavedClientNotice,
   voucherLabel,
 } from './pendings.presenter';
+import { followingOf } from './scheduled-series';
+import { seriesGoesOnText } from './scheduled-series.presenter';
 
 /*
  * Cómo se ve el reintento de los pendientes: la pregunta de la fecha, la confirmación y lo que pasó con cada uno, en
@@ -72,7 +74,25 @@ export type RetryReport =
       readonly kind: 'falta-emitir';
     }
   | { readonly kind: 'id-desconocido'; readonly requested: UnknownId }
-  | { readonly kind: 'reintentado'; readonly result: RetryResult };
+  | {
+      /** No salió y se repite todos los meses: el que sigue programado (`withFollowing`). */
+      readonly following?: StoredPending;
+      readonly kind: 'reintentado';
+      readonly result: RetryResult;
+    };
+
+/** Suma, a cada uno que no salió, el que sigue en su serie: hay que decir que se sigue repitiendo. */
+export const withFollowing = (
+  reports: readonly RetryReport[],
+  store: Pick<PendingStore, 'listScheduled'>,
+): Promise<readonly RetryReport[]> =>
+  Promise.all(
+    reports.map(async (report) =>
+      report.kind === 'reintentado' && report.result.kind === 'sin-emitir'
+        ? { ...report, following: await followingOf(report.result.pending, store) }
+        : report,
+    ),
+  );
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 const voucherCount = (count: number) => `${count} ${plural(count, 'comprobante', 'comprobantes')}`;
@@ -293,7 +313,7 @@ export function retryMessage(report: RetryReport, environment: ArcliEnvironment,
       const { result } = report;
 
       if (result.kind === 'sin-emitir') {
-        return notEmittedText(result, environment, surface);
+        return [notEmittedText(result, environment, surface), ...seriesGoesOnText(report.following)].join(' ');
       }
 
       const cae = result.cae ? ` (CAE ${result.cae})` : '';

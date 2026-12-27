@@ -347,7 +347,7 @@ export async function executeBillingCommand(
       schedule && asksToSchedule({ ...plan, emit: plan.inputs.every(({ emit }) => emit) }, runtime.outputJson);
 
     if (schedule) {
-      plan.inputs.forEach(assertSchedulableBilling);
+      plan.inputs.forEach((input) => assertSchedulableBilling(input, schedule.repeats));
     }
 
     const willAsk = willAskToEmit(plan.modeSource, runtime.outputJson);

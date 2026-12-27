@@ -6,4 +6,4 @@ export const SCHEDULE_FLAG_DESCRIPTION =
 /** `--repetir`, con `--programar`, en todo lo que emite menos las notas. */
 export const REPEAT_FLAG = '--repetir';
 export const REPEAT_FLAG_DESCRIPTION =
-  'con --programar, que salga todos los meses hasta que lo canceles, con el período y el vencimiento de cada mes; el único valor es mensual';
+  'con --programar, que salga todos los meses hasta que lo canceles, con el período y el vencimiento de cada mes; el único valor es mensual. No va en moneda extranjera';

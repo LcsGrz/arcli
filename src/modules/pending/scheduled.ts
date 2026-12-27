@@ -103,7 +103,9 @@ export function assertAsScheduled(
   });
 
   if (fingerprint !== huella || (serie && !hasDatesOf(serie, request, movedDueDate))) {
-    throw new InputValidationError('ya no quedaría igual a lo que viste al programarlo');
+    throw new InputValidationError(
+      `ya no quedaría igual a lo que viste al programarlo${serie ? ': cancelá la serie y programala de nuevo' : ''}`,
+    );
   }
 }
 
@@ -121,10 +123,13 @@ function hasDatesOf(serie: ScheduledSeries, request: SaleRequest, movedDueDate: 
 interface Unschedulable {
   readonly date?: string;
   readonly email?: unknown;
+  readonly isForeign: boolean;
   /** Lleva la cotización que dé ARCA ese día. */
   readonly officialRate: boolean;
   readonly number?: number;
   readonly pdf?: boolean;
+  /** Todos los meses. */
+  readonly repeats: boolean;
   readonly saveClient?: unknown;
 }
 
@@ -132,7 +137,16 @@ interface Unschedulable {
  * Lo que ese día no saldría como se escribió: se rechaza al programar. La cotización de ARCA cambia todos los días, así que
  * el total en pesos no sería el que se aprobó.
  */
-export function assertSchedulable({ date, email, number, officialRate, pdf, saveClient }: Unschedulable): void {
+export function assertSchedulable({
+  date,
+  email,
+  isForeign,
+  number,
+  officialRate,
+  pdf,
+  repeats,
+  saveClient,
+}: Unschedulable): void {
   if (date) {
     throw new InputValidationError(
       '`--programar` no va con `--fecha`: el comprobante lleva la fecha del día en que sale.',
@@ -166,6 +180,15 @@ export function assertSchedulable({ date, email, number, officialRate, pdf, save
       '`--programar` no va con `--guardar-cliente`: el receptor se guarda cuando sale el comprobante.',
       undefined,
       'Guardalo ahora con `arcli clientes agregar`, o sacá `--guardar-cliente`.',
+    );
+  }
+
+  // La cotización de un mes no sirve para otro. En una E de servicios, ARCA pide la del día hábil anterior (2053, WSFEX).
+  if (repeats && isForeign) {
+    throw new InputValidationError(
+      '`--repetir` todavía no va en moneda extranjera: la cotización quedaría fija todos los meses.',
+      undefined,
+      'Programalo mes a mes, sin `--repetir`, con la cotización de cada uno. Si el comprobante es en pesos, pasá `--moneda PES`.',
     );
   }
 

@@ -1774,7 +1774,7 @@ Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--em
 
 ### Todos los meses
 
-`--repetir mensual`, junto con `--programar`, lo repite todos los meses hasta que lo canceles: un abono, un alquiler, una cuota. Va en facturas, recibos, FCE y exportación. No va en notas de crédito o débito, y por ahora `mensual` es el único valor.
+`--repetir mensual`, junto con `--programar`, lo repite todos los meses hasta que lo canceles: un abono, un alquiler, una cuota. Va en facturas, recibos, FCE y exportación. No va en notas de crédito o débito, ni por ahora en moneda extranjera: la cotización quedaría fija, así que se programa mes a mes. `mensual` es el único valor.
 
 ```bash
 arcli fc --monto 15000 --cs --dni 12345678 --ir-cf --programar 31/01/2027 --sd mes-actual --sh mes-actual --vto +10 --repetir mensual
@@ -1790,9 +1790,10 @@ arcli fc --monto 15000 --cs --dni 12345678 --ir-cf --programar 31/01/2027 --sd m
 | 30/04/2027 | 01/04/2027 a 30/04/2027 | 10/05/2027 |
 
 - **Las fechas se cuentan desde el primero.** Si un mes no tiene ese día, va el último: el 31 pasa a 28 de febrero y vuelve a 31 en marzo. Un período de meses enteros sigue siendo de meses enteros.
+- **El último día del mes no tiene margen.** Los 3 días para emitir tarde no pasan de mes: si sale el 28, 29, 30 o 31 y la computadora está apagada ese día, puede no emitirse y quedar en los pendientes. Para tener margen, programalo hasta el 25.
 - **Lo demás no cambia:** receptor, importe, ítems y textos quedan como los aprobaste. Si la descripción nombra el mes ("Abono enero"), va a decir enero siempre: ponela sin el mes. Para cambiar el importe, cancelalo y programalo de nuevo.
 - **Hay uno solo programado por vez:** cuando le toca a uno, queda programado el del mes que viene. En `arcli programadas` ves ese, y cuándo es el siguiente.
-- **Si uno no sale,** queda en los pendientes con el motivo, y el del mes que viene sale igual.
+- **Si uno no sale,** queda en los pendientes con el motivo, y el del mes que viene sale igual. Descartarlo no corta la serie: si lo cargás de nuevo con `--repetir`, cancelá antes la que sigue, o vas a tener dos.
 - **Si la computadora estuvo apagada varios meses,** los que se perdieron quedan en los pendientes, uno por mes, y no se emite ninguno atrasado sin preguntarte.
 - **Para cortarlo,** `arcli programadas cancelar <id>`: no sale ninguno más, y los que ya salieron no cambian. El id es el del que sigue, y cambia cada mes.
 

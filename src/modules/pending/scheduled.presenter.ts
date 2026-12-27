@@ -38,6 +38,7 @@ import { isDoubtful } from './pending-transitions';
 import { orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
 import { upcomingDates } from './scheduled-series';
+import { seriesGoesOnText } from './scheduled-series.presenter';
 
 /* Cómo se ven los comprobantes programados y lo que pasó al emitirlos, en texto y en el `--json`. */
 
@@ -103,6 +104,28 @@ const repetitionLines = (pending: Pick<StoredPending, 'contexto' | 'servicio'>):
       ]
     : [];
 
+/** Del 28 en adelante, algún mes sale el último día: ese no tiene los 3 días para atrasarse. */
+const FIRST_DAY_WITHOUT_MARGIN = 28;
+
+/** Si un día sin margen se pierde, no se emite: se dice antes de confirmar. */
+function noMarginLines(pending: Pick<StoredPending, 'contexto'>): string[] {
+  const day = dayOf(pending);
+
+  if (serieOf(pending)) {
+    return Number(day.slice(8)) >= FIRST_DAY_WITHOUT_MARGIN
+      ? [
+          'El mes que salga el último día del mes no tiene margen: con la computadora apagada ese día, no se emite y queda en los pendientes.',
+        ]
+      : [];
+  }
+
+  return lastDayToRun(day) === isoDateToArcaDate(day)
+    ? [
+        'Es el último día del mes y no tiene margen: con la computadora apagada ese día, no se emite y queda en los pendientes.',
+      ]
+    : [];
+}
+
 /** En la lista y al verlo: cuándo es el que sigue a este. */
 function nextText(pending: StoredPending): string | undefined {
   const [next] = upcomingOf(pending);
@@ -123,6 +146,7 @@ export const formatScheduleQuestionAsText = (
   attentionPanel('Programar', [
     `Sale con fecha ${formatArgentineDate(dayOf(pending))}, con los datos de arriba y sin volver a preguntarte.`,
     ...repetitionLines(pending),
+    ...noMarginLines(pending),
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
     ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
   ]);
@@ -408,8 +432,11 @@ export const unknownScheduledError = (
     [...notices, 'Mirá los que hay con `arcli programadas`.'].join(' '),
   );
 
-/** Cancelar uno que ya no espera su día. */
-export function notCancellableError({ environment, pending }: ScheduledIn): InputValidationError {
+/** Cancelar uno que ya no espera su día. `following`: el que sigue programado, si se repite. */
+export function notCancellableError(
+  { environment, pending }: ScheduledIn,
+  following: StoredPending | undefined,
+): InputValidationError {
   const { cae, estado } = pending;
   const closed =
     estado === 'emitido'
@@ -418,9 +445,6 @@ export function notCancellableError({ environment, pending }: ScheduledIn): Inpu
         ? 'ya estaba cancelado'
         : undefined;
   const isSending = estado === 'enviando';
-  const next = serieOf(pending)
-    ? 'Para cortar la serie, cancelá el que sigue: está en `arcli programadas`.'
-    : undefined;
 
   return new InputValidationError(
     `${voucherLabel(pending)}: ${closed ?? (isSending ? 'se está enviando a ARCA' : 'ya pasó su día y está en los pendientes')}. No se canceló nada.`,
@@ -431,7 +455,7 @@ export function notCancellableError({ environment, pending }: ScheduledIn): Inpu
         : isSending
           ? 'En unos minutos mirá cómo quedó con `arcli programadas`.'
           : `Mirá cómo quedó con ${listCommand(environment)}.`,
-      next,
+      ...seriesGoesOnText(following),
     ]
       .filter(Boolean)
       .join(' ') || undefined,
