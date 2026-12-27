@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-file';
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { createDiscardPendingsHelp, createPendingsHelp, createRetryPendingsHelp } from '../pending-help';
@@ -9,15 +10,22 @@ import type { RetryPendingsOptions } from './pending-retry.action';
 export function registerPendingsCommand(program: Command): void {
   const pendingsCommand = registerJsonOption(
     registerEnvironmentOptions(
-      program
-        .command('pendientes')
-        .description('los comprobantes que quedaron sin confirmar o sin enviar: verlos, reintentarlos o descartarlos'),
+      registerExportOptions(
+        program
+          .command('pendientes')
+          .description(
+            'los comprobantes que quedaron sin confirmar o sin enviar: verlos, reintentarlos o descartarlos',
+          ),
+      ),
     ),
   )
     .addHelpText('after', createPendingsHelp())
-    .action(async (_options: unknown, command: Command) => (await import('./pending.action')).listPendings(command));
+    .action(async (options: ExportOptions, command: Command) =>
+      (await import('./pending.action')).listPendings(options, command),
+    );
 
   configureSpanishHelp(pendingsCommand);
+  rejectExportInSubcommands(pendingsCommand);
 
   const discardCommand = registerJsonOption(
     registerEnvironmentOptions(

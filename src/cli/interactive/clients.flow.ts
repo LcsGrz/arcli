@@ -1,6 +1,7 @@
 import { removeClient, showClient } from '../../modules/clients/client-actions';
 import { clientCommandRef, clientDisplayName } from '../../modules/clients/client-rules';
 import type { StoredClient } from '../../modules/clients/client-store';
+import { clientsFile } from '../../modules/clients/clients.export';
 import { formatClientAsText, formatClientRemovedText } from '../../modules/clients/clients.presenter';
 import { isForeignClient } from '../../modules/clients/saved-client';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
@@ -12,6 +13,7 @@ import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { confirmChange } from '../confirm-below';
 import { CANCELLED_NOTICE } from '../emission-texts';
+import { formatExportedList } from '../export-file';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import type { GlobalCliOptions } from '../types';
 
@@ -29,6 +31,7 @@ import {
   writeClientWarnings,
 } from './clients-shared';
 import { runExportFlow } from './export.flow';
+import { exportFileFlow } from './export-file.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
@@ -44,6 +47,8 @@ import type { ClientPreset } from './steps/client-add';
  * Lo que el asistente arma se puede hacer con el comando: cada dato que pregunta es un flag de `clientes agregar` o
  * `clientes editar`.
  */
+
+const NO_CLIENTS = 'Todavía no guardaste clientes.';
 
 /** Lo que hace `withReadableBase` en este menú si la base no se puede leer. */
 const UNREADABLE = { otherwise: 'seguir', then: 'no se pueden ver ni guardar clientes' } as const;
@@ -212,7 +217,7 @@ async function searchClients(context: ClientsContext): Promise<ClientsOutcome> {
   const outcome = await browseSavedList<StoredClient, ClientsOutcome>({
     add: () => addClientFlow(context, (client) => editSavedClient(context, client)),
     addLabel: 'un cliente',
-    emptyNotice: 'Todavía no guardaste clientes.',
+    emptyNotice: NO_CLIENTS,
     help: SAVED_CLIENTS_HELP,
     keyOf: (client) => client.id,
     load: () => context.clients.store.list(),
@@ -280,7 +285,26 @@ export function saveQueriedClient(context: ClientsContext, preset: ClientPreset)
   );
 }
 
-type ClientsOption = 'agregar' | 'buscar' | 'desde-comprobantes';
+type ClientsOption = 'agregar' | 'buscar' | 'desde-comprobantes' | 'exportar';
+
+/** "Exportar tus clientes", como `arcli clientes --exportar`. */
+async function exportClients({ clients: { store }, runtime }: ClientsContext): Promise<ClientsOutcome> {
+  const clients = await store.list();
+
+  if (clients.length === 0) {
+    writeTerminalOutput(noticePanel(NO_CLIENTS, 'muted'));
+  } else {
+    await exportFileFlow({
+      command: 'arcli clientes',
+      config: runtime.config,
+      content: clientsFile(clients),
+      name: 'clientes',
+      text: (file) => formatExportedList(file, clients.length, ['cliente', 'clientes']),
+    });
+  }
+
+  return 'seguir';
+}
 
 /** Lo que abre cada opción del menú. */
 function runClientsOption(context: ClientsContext, option: ClientsOption): Promise<ClientsOutcome> {
@@ -291,11 +315,13 @@ function runClientsOption(context: ClientsContext, option: ClientsOption): Promi
       return addClientFlow(context, (client) => editSavedClient(context, client));
     case 'desde-comprobantes':
       return addClientsFromVouchersFlow(context);
+    case 'exportar':
+      return exportClients(context);
   }
 }
 
 /**
- * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir) y agregar, como `arcli clientes`, y agregar
+ * "Clientes": buscar (y desde la ficha, ver, editar, eliminar y emitir), agregar y exportar, como `arcli clientes`, y agregar
  * desde los receptores de tus comprobantes. Un error se muestra y vuelve a este menú; Ctrl+C vuelve al principal.
  */
 export async function runClientsMenu(
@@ -327,6 +353,14 @@ export async function runClientsMenu(
           value: 'desde-comprobantes',
         },
         'clientes-desde-comprobantes',
+      ),
+      markIfNew(
+        {
+          description: 'A un archivo para Excel o para otro programa',
+          name: 'Exportar tus clientes',
+          value: 'exportar',
+        },
+        'exportar-listas',
       ),
     ],
     async (option) =>

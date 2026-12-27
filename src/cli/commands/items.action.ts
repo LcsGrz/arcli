@@ -14,6 +14,7 @@ import {
 } from '../../modules/items/item-prices';
 import { findItem, searchItems } from '../../modules/items/item-rules';
 import type { ItemStore, StoredItem } from '../../modules/items/item-store';
+import { itemsFile } from '../../modules/items/items.export';
 import {
   formatItemAsText,
   formatItemListAsText,
@@ -31,9 +32,11 @@ import {
 import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
 import { confirmUnless } from '../confirm-below';
+import { type ExportOptions, exportWriter, formatExportedList, leftoverNotices } from '../export-file';
 import { LOCAL_DATA_WARNINGS, writeClientWarnings } from '../interactive/clients-shared';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { type LocalSaved, openLocalItems } from '../local-clients';
+import { writeLocalDataNoticesAfterJson } from '../local-records';
 import { resolveOutputJson } from '../output-json';
 
 import { type OptionValues, pickString } from './option-values';
@@ -87,14 +90,18 @@ const readItemInput = (options: OptionValues): ItemInput => ({
   unidad: pickString(options.unidad),
 });
 
-export async function listItems(text: string | undefined, command: Command): Promise<void> {
+export async function listItems(text: string | undefined, options: ExportOptions, command: Command): Promise<void> {
+  const exporting = exportWriter(options);
   const { items, json } = createContext(command);
   const found = searchItems(await items.store.list(), text);
+  const file = exporting(itemsFile(found));
 
   writeCommandOutput(json, {
     json: () => serializeItemList(found),
-    text: () => formatItemListAsText(found, text),
+    text: () =>
+      file ? formatExportedList(file.path, found.length, ['ítem', 'ítems']) : formatItemListAsText(found, text),
   });
+  await writeLocalDataNoticesAfterJson(leftoverNotices(file?.leftovers));
 }
 
 export async function viewItem(ref: string, command: Command): Promise<void> {

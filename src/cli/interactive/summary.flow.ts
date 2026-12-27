@@ -1,4 +1,5 @@
 import { buildSummaryCommand } from '../../modules/billed-summary/billed-summary.command-line';
+import { summaryFile } from '../../modules/billed-summary/billed-summary.export';
 import type { BilledSummary } from '../../modules/billed-summary/billed-summary.types';
 import { resolveCuit } from '../../modules/config/arca-profile';
 import { isEquivalentCommandShown } from '../../modules/config/config.schemas';
@@ -8,13 +9,14 @@ import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT } from '../local-records';
-import { formatSummaryAsText, summaryHeadline } from '../summary-output';
+import { formatExportedSummary, formatSummaryAsText, summaryHeadline } from '../summary-output';
 import { askImportConfirmation, openSummaryPorts, readSummary, type SummaryPorts } from '../summary-run';
 
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
 import { copyCommandKey } from './copy-command-key';
 import { equivalentCommandPanel } from './equivalent-command-panel';
+import { exportFileFlow } from './export-file.flow';
 import { runImportVouchersFlow } from './import-vouchers.flow';
 import { BACK_CHOICE, chooseOne } from './prompts';
 import type { InteractiveSession } from './session';
@@ -73,11 +75,11 @@ async function showSummary(
   return { anterior, command, summary };
 }
 
-type Action = 'importar' | 'periodo';
+type Action = 'exportar' | 'importar' | 'periodo';
 
 /**
  * "Cuánto te queda del tope del monotributo", como `arcli resumen`: las mismas preguntas y el mismo texto. Después se
- * puede ver el otro período y, si falta algo que se trae del archivo de ARCA, importarlo y volver a calcular.
+ * puede exportar, ver el otro período y, si falta algo que se trae del archivo de ARCA, importarlo y volver a calcular.
  */
 export async function runSummaryQuery(session: InteractiveSession): Promise<void> {
   const { runtime } = session;
@@ -103,6 +105,7 @@ export async function runSummaryQuery(session: InteractiveSession): Promise<void
       [
         ...(importable ? [actionChoice('check', 'Importar de ARCA', 'importar' as const)] : []),
         actionChoice('edit', anterior ? 'Ver el período en curso' : 'Ver el período anterior', 'periodo' as const),
+        actionChoice('check', 'Exportar', 'exportar' as const),
       ],
       last,
       {
@@ -128,6 +131,17 @@ export async function runSummaryQuery(session: InteractiveSession): Promise<void
         if (next !== BACK) {
           shown = next;
         }
+      } else if (action === 'exportar') {
+        const exported = await exportFileFlow({
+          command,
+          config: runtime.config,
+          content: summaryFile(summary, { cuit, environment: runtime.environment }),
+          name: 'resumen',
+          range: summary.periodo,
+          text: formatExportedSummary,
+        });
+
+        shown = { anterior, command: exported ?? command, summary };
       } else if (await runImportVouchersFlow(session, 'Volver al resumen')) {
         // Con lo importado, el resumen de antes ya no vale: volver desde las preguntas vuelve a Consultas.
         shown = await showSummary(session, cuit, ports, anterior);

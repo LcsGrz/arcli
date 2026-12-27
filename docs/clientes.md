@@ -11,6 +11,7 @@ arcli clientes acme               # buscar por nombre, alias, documento o email
 arcli clientes ver acme           # la ficha y sus últimos comprobantes
 arcli clientes editar acme --email compras@example.com
 arcli clientes eliminar acme
+arcli clientes --exportar clientes.csv   # para abrirlos en Excel
 ```
 
 ## Agregar
@@ -139,6 +140,8 @@ Al facturar (A, B, C, FCE, recibos y notas por período), **Cliente guardado** a
 El comando equivalente usa `--cliente` y solo lo que cambiaste a mano (también un valor habitual que cambiaste, como `--moneda ARS` si el cliente factura en dólares): `arcli fa -m 1210 --cs --cliente acme --ir responsable-monotributo …`. Pegado en otra computadora hace falta la misma agenda. Lo emitido queda vinculado y anota el último uso, como con el flag. Si cambiás el receptor por otro CUIT, ya no es ese cliente: el comando vuelve a los datos escritos; lo mismo con uno sin documento al que le cargás el DNI del consumidor final (`--cliente` y `--dni` son dos receptores). En la E, otro domicilio, país, CUIT del país o ID impositivo sigue siendo el cliente, con esos flags sumados (otro país descarta su CUIT del país y su ID, que se vuelven a preguntar); vaciar un dato guardado, en cambio, lo desvincula, porque `--cliente` no lo puede vaciar. Si su país guardado no está en la tabla de ARCA, lo avisa y lo preguntás. En Consultas, "Datos de un CUIT" ofrece **Guardarlo como cliente** con lo que trajo el padrón o, si ya está, **Ver el cliente**.
 
 Después de emitir a un receptor escrito a mano, el asistente ofrece guardarlo (ver [Guardar el receptor al facturar](#guardar-el-receptor-al-facturar)).
+
+**Exportar tus clientes** los guarda en un CSV o un JSON, como `arcli clientes --exportar` ([qué lleva](input-output.md#el-archivo-de---exportar)).
 
 Si la agenda no se puede leer, el asistente lo avisa una vez, con cómo volver a una copia, y seguís cargando el receptor a mano. El menú Clientes no pide el certificado: lo pide recién al emitir o al consultar el padrón.
 

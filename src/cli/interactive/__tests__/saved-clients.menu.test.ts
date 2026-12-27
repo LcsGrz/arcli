@@ -1,4 +1,7 @@
 import { Separator } from '@inquirer/core';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ConfigurationError } from '../../../lib/errors/app-error';
@@ -6,6 +9,7 @@ import { arcliConfigSchema, type ArcliEnvironment } from '../../../modules/confi
 import { BACK } from '../../../modules/interactive/wizard';
 import type { Taxpayer } from '../../../modules/padron/padron';
 import { NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { removeFolder } from '../../../testing/remove-folder';
 import { noticePanel, stripAnsi } from '../../../ui';
 import { touchClientAt } from '../../__tests__/clients-seed.fixture';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -350,6 +354,37 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.mocked(runInvoiceFlow).mockClear();
   getTaxpayer.mockReset();
+});
+
+describe('Exportar tus clientes', () => {
+  it('los guarda en la carpeta que se elige y muestra el comando', async () => {
+    await seedClients(ACME);
+
+    const folder = mkdtempSync(join(tmpdir(), 'arcli-clientes-'));
+
+    onTestFinished(() => removeFolder(folder));
+
+    const text = await walk([
+      [MAIN, 'Clientes'],
+      [CLIENTS_MENU, 'Exportar tus clientes'],
+      [/^¿En qué formato/, 'CSV'],
+      [/^¿En qué carpeta/, folder],
+      [CLIENTS_MENU, BACK],
+      SALIR,
+    ]);
+    const [name = ''] = readdirSync(folder);
+
+    expect(name).toMatch(/^clientes-\d{4}-\d\d-\d\d\.csv$/);
+    expect(readFileSync(join(folder, name), 'utf8')).toContain('ACME S.A.;');
+    expect(text).toContain('Se exportó 1 cliente');
+    expect(text).toContain('arcli clientes --exportar');
+  });
+
+  it('sin clientes, lo dice y no pregunta nada más', async () => {
+    const text = await walk([[MAIN, 'Clientes'], [CLIENTS_MENU, 'Exportar tus clientes'], [CLIENTS_MENU, BACK], SALIR]);
+
+    expect(text).toContain('Todavía no guardaste clientes');
+  });
 });
 
 // Revisión de #367 (4): la agenda funciona sin certificado; el certificado se pide al emitir o al consultar el padrón.

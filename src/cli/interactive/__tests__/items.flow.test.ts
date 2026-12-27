@@ -1,8 +1,12 @@
 import { Separator } from '@inquirer/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { BACK } from '../../../modules/interactive/wizard';
 import type { ItemData, StoredItem } from '../../../modules/items/item-store';
+import { removeFolder } from '../../../testing/remove-folder';
 import { stripAnsi } from '../../../ui';
 import { openLocalItems } from '../../local-clients';
 import { promptCancellation } from '../../prompt-cancellation';
@@ -119,6 +123,40 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('Exportar tus ítems', () => {
+  const EXPORT = [MENU, 'Exportar tus ítems'] as const;
+  const FORMAT = [/^¿En qué formato/, 'CSV'] as const;
+  const FOLDER = /^¿En qué carpeta/;
+
+  it('los guarda en la carpeta que se elige, y no pisa el archivo sin preguntar', async () => {
+    await seed(REMERA, CONSULTA);
+
+    const folder = mkdtempSync(join(tmpdir(), 'arcli-items-'));
+
+    onTestFinished(() => removeFolder(folder));
+
+    const text = await walk([EXPORT, FORMAT, [FOLDER, folder], OUT]);
+    const [name = ''] = readdirSync(folder);
+    const file = join(folder, name);
+
+    expect(name).toMatch(/^items-\d{4}-\d\d-\d\d\.csv$/);
+    expect(readFileSync(file, 'utf8')).toContain('Remera lisa;15000,00;PES;unidad;remera');
+    expect(text).toContain('Se exportaron 2 ítems');
+    expect(text).toContain('arcli items --exportar');
+
+    writeFileSync(file, 'no me pises');
+    await walk([EXPORT, FORMAT, [FOLDER, folder], [/^¿Lo reemplazamos/, 'No'], OUT]);
+    expect(readFileSync(file, 'utf8')).toBe('no me pises');
+
+    expect(await walk([EXPORT, FORMAT, [FOLDER, folder], [/^¿Lo reemplazamos/, 'Sí'], OUT])).toContain('--reemplazar');
+    expect(readFileSync(file, 'utf8')).toContain('Remera lisa');
+  });
+
+  it('sin ítems, lo dice y no pregunta nada más', async () => {
+    expect(await walk([EXPORT, OUT])).toContain('Todavía no guardaste ítems');
+  });
+});
 
 describe('Agregar un ítem', () => {
   it('guarda lo respondido; Enter en unidad y moneda deja unidad y pesos', async () => {

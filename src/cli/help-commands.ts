@@ -376,6 +376,7 @@ export function createSummaryHelp(): string {
         'arcli resumen --anterior',
         'arcli resumen --todo-importado',
         'arcli resumen --todo-importado --json',
+        'arcli resumen --exportar resumen.csv',
       ]),
     ),
     '',

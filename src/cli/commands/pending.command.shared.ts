@@ -72,6 +72,8 @@ export async function readPendings<T>(
   return found;
 }
 
+export const PENDINGS_NOUN = ['comprobante pendiente', 'comprobantes pendientes'] as const;
+
 export function writePendingNotices(notices: readonly string[]): void {
   if (notices.length > 0) {
     writeTerminalError(() => attentionNoticesPanel('Avisos', notices));

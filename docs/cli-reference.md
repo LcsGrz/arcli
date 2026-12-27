@@ -1065,6 +1065,23 @@ arcli comprobantes --recibidos --periodo 11/2026
 - **Recibidos:** con `--recibidos`, los que importaste con el [CSV de Recibidos](#importar-comprobantes-de-arca), con su emisor. Van aparte: sin el flag no aparecen, y nunca suman en lo emitido ni en el Libro IVA. No se controla la numeración: dice siempre que son los importados y hasta qué fecha llega el último. El total va en pesos, también el de los hechos en moneda extranjera, como los trae el archivo. `--pv` y `--cliente` filtran los emitidos: con `--recibidos` son `INPUT_VALIDATION_ERROR`. Uno que ARCLI no emite va con su código de ARCA en lugar del atajo, con el nombre debajo de la lista. Se importan en producción, así que en testing la lista sale vacía.
 - El JSON y las columnas del CSV están en [Entrada y salida](input-output.md#comprobantes-de-un-período-comprobantes).
 
+## Exportar una lista
+
+`--exportar <archivo>` guarda lo que muestra el comando en un `.csv`, que se abre en Excel, o en un `.json`, según cómo termina el nombre. Vale en `comprobantes`, `clientes`, `items`, `pendientes` y `resumen`, con sus filtros:
+
+```bash
+arcli clientes --exportar clientes.csv
+arcli items remera --exportar remeras.csv
+arcli pendientes --produccion --exportar pendientes.csv
+arcli resumen --exportar resumen.json --reemplazar
+```
+
+- **Si el archivo ya existe** es `FILE_REPLACE_CONFIRMATION` y no se toca. `--reemplazar` lo pisa; sin `--exportar` es un error.
+- **El archivo** se escribe entero o nada, con permiso solo para tu usuario, porque tiene datos de tus clientes. Si la lista está vacía se crea igual y lo dice.
+- **Va con la lista:** en un subcomando (`clientes ver`, `items agregar`, `pendientes reintentar`…) es `INPUT_VALIDATION_ERROR`.
+- Clientes e ítems no se pueden volver a importar desde el archivo. Para pasarlos a otro CUIT, `arcli emisores agregar --copiar-de`.
+- Qué lleva cada uno: [Entrada y salida](input-output.md#el-archivo-de---exportar). En el asistente, la opción **Exportar** está donde se ve cada lista.
+
 ## Importar comprobantes de ARCA
 
 `arcli comprobantes importar <archivo>` guarda en esta computadora los comprobantes de un CSV de Mis Comprobantes: el de emitidos, con lo que hiciste en la web de ARCA, o el de recibidos, con lo que te hicieron otros. Paso a paso: [Consultas](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca).
@@ -1256,6 +1273,8 @@ arcli resumen --todo-importado --json
 | ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--anterior`                          | ninguno | Los 12 meses que cerraron con el último semestre, enteros, en lugar de los que están en curso                                                                                                                                                                            |
 | `--todo-importado`                    | ninguno | Afirma que ya está guardado todo lo que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) en el último año y en el período, sin que te lo pregunte. Lo que la importación dejó afuera no cuenta como guardado |
+| `--exportar <archivo>`                | ninguno | Además de mostrarlo, escribirlo en un `.csv` o un `.json` ([qué lleva](input-output.md#el-archivo-de---exportar))                                                                                                                                                        |
+| `--reemplazar`                        | ninguno | Pisar el archivo de `--exportar` si ya existe                                                                                                                                                                                                                            |
 | `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                                                                                                           |
 
 **Qué consulta.** Lee la base de esta computadora, sin escribirla, y le pide a ARCA la lista de puntos de venta de web service y la de exportación, el último número de cada comprobante C (factura, notas, recibo y FCE) y de cada E (factura y notas) en los suyos, y el de cada tipo y punto de venta guardado, también A y B. Si el certificado no está autorizado para `wsfex` y no hay ninguna E guardada, o todas son importadas, sigue sin la exportación. Tu categoría sale del padrón, y queda guardada para el [aviso al emitir](consultas.md#cuánto-te-queda-del-tope-del-monotributo); el tope, de la tabla de [`arcli monotributo`](#categorías-del-monotributo); con `monotributo.tope` en la [config](configuration.md), de ahí.
@@ -1436,13 +1455,14 @@ En todas:
 
 Una agenda de clientes en esta computadora (`datos/<CUIT>/clientes.db`, una para los dos entornos). No consulta ARCA, salvo el padrón al agregar. Usan el CUIT de la config; sin CUIT, `CONFIGURATION_ERROR`. Guía: [Clientes](clientes.md).
 
-| Comando                                                  | Descripción                                                                                                                            |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `arcli clientes [texto]`                                 | La lista: primero los usados, después por razón social. El texto filtra por razón social, nombre de fantasía, alias, documento o email |
-| `arcli clientes ver <cliente> [--testing\|--produccion]` | La ficha y sus últimos 5 comprobantes guardados en esta computadora, del entorno, buscando por su documento                            |
-| `arcli clientes agregar [flags]`                         | Guarda un cliente y muestra la ficha. Hace falta la razón social o el documento                                                        |
-| `arcli clientes editar <cliente> [flags] [--sin-<dato>]` | Cambia solo lo que se pasa                                                                                                             |
-| `arcli clientes eliminar <cliente> [--confirmar]`        | Pregunta y, si se confirma, vacía sus datos y deja de aparecer. Lo emitido no cambia                                                   |
+| Comando                                                      | Descripción                                                                                                                            |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli clientes [texto]`                                     | La lista: primero los usados, después por razón social. El texto filtra por razón social, nombre de fantasía, alias, documento o email |
+| `arcli clientes [texto] --exportar <archivo> [--reemplazar]` | La lista, en un `.csv` o un `.json` ([Exportar](#exportar-una-lista))                                                                  |
+| `arcli clientes ver <cliente> [--testing\|--produccion]`     | La ficha y sus últimos 5 comprobantes guardados en esta computadora, del entorno, buscando por su documento                            |
+| `arcli clientes agregar [flags]`                             | Guarda un cliente y muestra la ficha. Hace falta la razón social o el documento                                                        |
+| `arcli clientes editar <cliente> [flags] [--sin-<dato>]`     | Cambia solo lo que se pasa                                                                                                             |
+| `arcli clientes eliminar <cliente> [--confirmar]`            | Pregunta y, si se confirma, vacía sus datos y deja de aparecer. Lo emitido no cambia                                                   |
 
 `<cliente>` es su alias, su documento (con o sin guiones) o su id. Si no está, `CLIENT_NOT_FOUND`, con hasta 3 parecidos en la sugerencia.
 
@@ -1503,6 +1523,7 @@ Lo que se vende siempre, guardado en esta computadora con su precio, en la misma
 | Comando                                                       | Descripción                                                                          |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `arcli items [texto]`                                         | La lista. El texto filtra por descripción, alias o código                            |
+| `arcli items [texto] --exportar <archivo> [--reemplazar]`     | La lista, en un `.csv` o un `.json` ([Exportar](#exportar-una-lista))                |
 | `arcli items ver <item>`                                      | La ficha                                                                             |
 | `arcli items agregar <descripcion> --precio <numero> [flags]` | Guarda un ítem y muestra la ficha                                                    |
 | `arcli items editar <item> [flags] [--sin-<dato>]`            | Cambia solo lo que se pasa                                                           |
@@ -1602,6 +1623,7 @@ Los comprobantes que se enviaron a ARCA sin una respuesta clara (se cortó inter
 | Comando                                                                                                        | Descripción                                                                                           |
 | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `arcli pendientes [--testing\|--produccion]`                                                                   | La lista, del más viejo al más nuevo: id, comprobante, receptor, fecha, total y qué pasó con cada uno |
+| `arcli pendientes [--testing\|--produccion] --exportar <archivo> [--reemplazar]`                               | La lista, en un `.csv` o un `.json` ([Exportar](#exportar-una-lista))                                 |
 | `arcli pendientes reintentar [id...] [--testing\|--produccion] [--emitir] [--fecha <fecha>] [--es-otra-venta]` | Consulta cada uno en ARCA y emite los que no están emitidos, con una sola confirmación                |
 | `arcli pendientes descartar <id...> [--testing\|--produccion] [--confirmar]`                                   | Consulta cada uno en ARCA y, si no está emitido, lo saca de la lista                                  |
 

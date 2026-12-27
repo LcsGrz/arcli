@@ -344,6 +344,12 @@ function habitualRows(client: StoredClient, bankAccounts: readonly BankAccount[]
   return [...HABITUAL_KEYS.abc.map((key) => row(abc, key)), ...HABITUAL_KEYS.e.map((key) => row(e, key, true))];
 }
 
+/** `Concepto: Servicios`: los valores habituales que tiene, para una sola celda. */
+export const habitualTexts = (client: StoredClient): string[] =>
+  habitualRows(client, undefined)
+    .filter(hasValue)
+    .map(([label, value]) => `${label}: ${value}`);
+
 /**
  * La ficha por partes (decidido el 4/12 en la galería de la 2.7): Identificación, Exterior (país con su nombre, CUIT
  * del país e ID impositivo), Contacto y Valores habituales, y al final el último uso. Una fila sin valor no va, y tampoco la que repite el

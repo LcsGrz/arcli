@@ -11,11 +11,12 @@ arcli items editar remera --precio 16500
 arcli items aumentar 10 --redondear 100
 arcli items reducir 5 remera
 arcli items eliminar remera
+arcli items --exportar items.csv  # para abrirlos en Excel
 ```
 
 ## En el asistente
 
-Corré `arcli` y elegí **Ítems**: buscar (y desde la ficha, editar o eliminar), agregar y aumentar o reducir precios, con las mismas reglas que los comandos ([cómo se usa](modo-interactivo.md#ítems)).
+Corré `arcli` y elegí **Ítems**: buscar (y desde la ficha, editar o eliminar), agregar, aumentar o reducir precios y exportar, con las mismas reglas que los comandos ([cómo se usa](modo-interactivo.md#ítems)).
 
 Al cargar un comprobante con ítems (en A, B y C, con Tab en "Monto total:"; en la `E`, siempre), si tenés guardados en la moneda del comprobante, el asistente te los muestra: elegís uno y ponés solo la cantidad. Uno que escribís lo guardás desde el editor, con G en su fila ([cómo se usa](modo-interactivo.md#ítems-guardados-al-facturar)).
 

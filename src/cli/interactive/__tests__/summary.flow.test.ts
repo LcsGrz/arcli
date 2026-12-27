@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FileMonotributoStore } from '../../../services/files/monotributo-file-store';
@@ -13,6 +14,7 @@ import {
   writeConfig,
 } from '../../commands/__tests__/pendientes.fixture';
 import { arcaSays, DOWN, ENTER, save, saveAll, seedCategoriesTable } from '../../commands/__tests__/resumen.fixture';
+import { askDestinationFolder } from '../destination-folder';
 import { runImportVouchersFlow } from '../import-vouchers.flow';
 import { createInteractiveSession } from '../session';
 import { runSummaryQuery } from '../summary.flow';
@@ -30,6 +32,7 @@ vi.mock('../list-select', async (original) =>
   (await import('./keyed-list-select')).keyedListSelect(await original(), terminal),
 );
 
+vi.mock('../destination-folder', () => ({ askDestinationFolder: vi.fn() }));
 vi.mock('../import-vouchers.flow', () => ({ runImportVouchersFlow: vi.fn() }));
 
 usePendingCommands();
@@ -100,7 +103,7 @@ describe('completo', () => {
     expect(shown).toContain('Te quedan');
     expect(shown).toContain('Función experimental.');
     expect(shown).toContain('arcli resumen --todo-importado --produccion');
-    expect(nextActions()[0]).toContain('[Ver el período anterior]');
+    expect(nextActions()[0]).toContain('[Ver el período anterior | Exportar]');
   });
 
   it('guarda la categoría del padrón, como el comando', async () => {
@@ -150,7 +153,7 @@ describe('incompleto', () => {
     expect(shown).toContain('arcli comprobantes importar emitidos.csv --produccion');
     expect(shown).toContain('arcli resumen --produccion');
     expect(shown).not.toContain('--todo-importado');
-    expect(nextActions()[0]).toContain('[Importar de ARCA | Ver el período anterior]');
+    expect(nextActions()[0]).toContain('[Importar de ARCA | Ver el período anterior | Exportar]');
     expect(runImportVouchersFlow).toHaveBeenCalledWith(expect.anything(), 'Volver al resumen');
     expect(questions()).toHaveLength(4);
   });
@@ -164,7 +167,7 @@ describe('incompleto', () => {
 
     expect(shown).toContain('arcli comprobantes importar emitidos.csv --produccion');
     expect(shown).toContain('del 3 al 43');
-    expect(nextActions()[0]).toContain('[Importar de ARCA | Ver el período anterior]');
+    expect(nextActions()[0]).toContain('[Importar de ARCA | Ver el período anterior | Exportar]');
   });
 
   it('Esc en la pregunta, después de importar, vuelve a Consultas sin el resumen viejo', async () => {
@@ -249,7 +252,30 @@ describe('período anterior', () => {
 
     expect(questions()[2]).toContain('del 01/07/2025 al');
     expect(shown).toContain('arcli resumen --anterior --todo-importado --produccion');
-    expect(nextActions()[1]).toContain('[Ver el período en curso]');
+    expect(nextActions()[1]).toContain('[Ver el período en curso | Exportar]');
+  });
+});
+
+describe('exportar', () => {
+  it('escribe lo mismo que el comando, lo muestra y vuelve a "¿Y ahora?"', async () => {
+    await saveAll();
+
+    const folder = join(location().dataDirectory, 'salida');
+
+    mkdirSync(folder);
+    vi.mocked(askDestinationFolder).mockResolvedValue(folder);
+
+    const shown = await assistant([ALL_HERE, `${DOWN}${ENTER}`, ENTER, LEAVE]);
+    const [name = ''] = readdirSync(folder);
+    const file = join(folder, name);
+    const written = readFileSync(file, 'utf8');
+
+    expect(name).toBe('resumen-2026-01-01-a-2026-11-18.csv');
+    expect(shown).toContain('--exportar');
+    expect(nextActions()).toHaveLength(2);
+
+    await run('resumen', '--todo-importado', '--produccion', '--exportar', file, '--reemplazar');
+    expect(readFileSync(file, 'utf8')).toBe(written);
   });
 });
 

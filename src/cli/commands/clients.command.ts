@@ -8,6 +8,7 @@ import {
   createClientsHelp,
   createClientsRemoveHelp,
 } from '../clients-help';
+import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-file';
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 
@@ -18,17 +19,20 @@ const CLIENT_ARGUMENT = 'el cliente: su alias, su documento (con o sin guiones) 
 
 export function registerClientsCommand(program: Command): void {
   const clientsCommand = registerJsonOption(
-    program
-      .command('clientes')
-      .argument('[texto]', 'buscar por razón social, nombre de fantasía, alias, documento o email')
-      .description('la agenda de clientes de esta computadora: listar, ver, agregar, editar y eliminar'),
+    registerExportOptions(
+      program
+        .command('clientes')
+        .argument('[texto]', 'buscar por razón social, nombre de fantasía, alias, documento o email')
+        .description('la agenda de clientes de esta computadora: listar, ver, agregar, editar, eliminar y exportar'),
+    ),
   )
     .addHelpText('after', createClientsHelp())
-    .action(async (text: string | undefined, _options: unknown, command: Command) =>
-      (await import('./clients.action')).listClients(text, command),
+    .action(async (text: string | undefined, options: ExportOptions, command: Command) =>
+      (await import('./clients.action')).listClients(text, options, command),
     );
 
   configureSpanishHelp(clientsCommand);
+  rejectExportInSubcommands(clientsCommand);
 
   const viewCommand = registerJsonOption(
     registerEnvironmentOptions(

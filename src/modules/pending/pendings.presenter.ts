@@ -74,7 +74,7 @@ export function voucherLabel(pending: StoredPending, seen?: NumberSeen): string 
 }
 
 /** `undefined`: todavía no se sabe. */
-function receiverLabel({ contexto, receptor, servicio, solicitud }: StoredPending): string | undefined {
+export function receiverLabel({ contexto, receptor, servicio, solicitud }: StoredPending): string | undefined {
   if (contexto?.receptorNombre) {
     return contexto.receptorNombre;
   }
@@ -133,7 +133,7 @@ export const rejectionText = ({ error }: Pick<StoredPending, 'error'>) =>
   error ? ` (${error.texto.replace(/\.$/, '')})` : '';
 
 /** Qué pasó con uno de la lista y qué quiere decir. */
-function statusText(pending: StoredPending): string {
+export function statusText(pending: StoredPending): string {
   const { enviadoEl, error, estado, hallazgo, motivo } = pending;
   const repetition = repetitionText(pending);
 
