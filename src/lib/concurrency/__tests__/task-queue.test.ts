@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { at } from '../../../testing/indices';
@@ -53,6 +54,26 @@ describe('createTaskQueue', () => {
     at(tasks, 2).resolve('c');
     expect(await Promise.all(results)).toEqual(['a', 'b', 'c', 'd']);
     expect(started()).toEqual([1, 1, 1, 1]);
+  });
+
+  it('cada una corre en el contexto de quien la agregó, no en el de la que le hizo lugar', async () => {
+    const queue = createTaskQueue(1);
+    const context = new AsyncLocalStorage<string>();
+    const first = held<string | undefined>();
+    const read = async () => {
+      await settle();
+
+      return context.getStore();
+    };
+    const results = [
+      context.run('a', () => queue.add(first.task)),
+      context.run('b', () => queue.add(read)),
+      queue.add(read),
+      context.run('c', () => queue.add(read)),
+    ];
+
+    first.resolve('a');
+    expect(await Promise.all(results)).toEqual(['a', 'b', undefined, 'c']);
   });
 
   it('una que falla, también sin llegar a ser promesa, rechaza solo la suya y deja su lugar', async () => {

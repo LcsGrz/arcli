@@ -17,11 +17,12 @@ const CLOSING_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 export function serveMcp(): void {
   const script = process.argv[1] ?? '';
 
+  // Deja elegido el CUIT en uso: vale para lo que no elija otro, hasta que se cierre.
   issuerEnvironment();
 
   const connection = serveStdio(() =>
-    createMcpServer(async (args, signal) =>
-      forwardDebug(await runNodeScript(script, withDebugFlag(args), signal, issuerEnvironment())),
+    createMcpServer(async (args, signal, environment) =>
+      forwardDebug(await runNodeScript(script, withDebugFlag(args), signal, environment)),
     ),
   );
 

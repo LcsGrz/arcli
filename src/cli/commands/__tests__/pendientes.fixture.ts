@@ -25,6 +25,7 @@ import { type PendingRow, readPendingRows } from '../../../testing/pending-datab
 import { removeFolder } from '../../../testing/remove-folder';
 import { findSavedByCae } from '../../../testing/voucher-record-stores';
 import { stripAnsi } from '../../../ui';
+import { withOwnIssuer } from '../../config-service';
 import { reportCliError, shouldPrintErrorAsJson } from '../../error-output';
 import { confirm } from '../../interactive/prompts';
 import { finishCut } from '../../interruption';
@@ -255,7 +256,7 @@ export interface Run {
   readonly stdout: string;
 }
 
-/** El comando entero, como `index.ts`. */
+/** El comando entero, como `index.ts`. Con su propio CUIT, como en su proceso: no cambia el de quien lo lanza. */
 export async function run(...args: readonly string[]): Promise<Run> {
   const written = { stderr: '', stdout: '' };
   const spies = (['stdout', 'stderr'] as const).map((name) =>
@@ -270,7 +271,7 @@ export async function run(...args: readonly string[]): Promise<Run> {
   process.exitCode = 0;
 
   try {
-    await createProgram().parseAsync(argv);
+    await withOwnIssuer(undefined, () => createProgram().parseAsync(argv));
   } catch (error) {
     process.exitCode = reportCliError(error, shouldPrintErrorAsJson(argv));
   } finally {

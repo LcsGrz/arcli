@@ -1457,6 +1457,7 @@ Las que guardan le muestran antes a la persona, en un cuadro del programa de IA,
 En todas:
 
 - **`entorno` es obligatorio** (`testing` o `produccion`) y vuelve en cada respuesta, salvo en `importar_comprobantes`, que es siempre producción, y en `cambiar_configuracion`, que vale para los dos.
+- **`emisor`**, opcional y solo si tenés más de un CUIT al abrirse: el alias o el CUIT propio con el que trabaja ese pedido, como [`--emisor`](configuration.md#varios-cuit). No es el del cliente ni cambia cuál está en uso. Sin él va el que estaba en uso al abrirse. Uno que no está configurado es `INPUT_VALIDATION_ERROR`, con los que hay. La herramienta `emisores` (`arcli emisores`) los lista: `alias`, `cuit`, `razonSocial` y `enUso`, el que va sin `emisor`. Con un solo CUIT no están ni el campo ni la herramienta. Usar otro por defecto, agregarlo o eliminarlo se hace en la terminal.
 - **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes` y `pendientes` no dicen de quién es cada uno, salvo con `conDatosDeClientes: true`.
 - **Un error** trae `codigo`, `error` y `sugerencia`, como en [`--json`](input-output.md#formato-de-errores), sin rutas de archivos ni números de cuenta.
 - **`comprobante` no acepta** `emitir`, `pdf`, `guardarCliente`, `anulacion` ni los datos de la cuenta bancaria. Por eso no están la FCE ni sus notas; la Factura E tampoco.

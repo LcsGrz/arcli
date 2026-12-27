@@ -117,9 +117,9 @@ export function createCertificate(): { readonly cert: string; readonly key: stri
   return { cert: forge.pki.certificateToPem(cert), key: pair.privateKey };
 }
 
-/** El ticket que da WSAA: un XML adentro de otro. */
-function loginAnswer(): string {
-  const ticket = `<loginTicketResponse version="1.0"><header><source>wsaa</source><destination>arcli-test</destination><uniqueId>1</uniqueId><generationTime>2026-01-01T00:00:00.000-03:00</generationTime><expirationTime>${new Date(Date.now() + DAY_MS).toISOString()}</expirationTime></header><credentials><token>token</token><sign>firma</sign></credentials></loginTicketResponse>`;
+/** El ticket que da WSAA: un XML adentro de otro. Con `token` se sabe después con qué ticket se pidió algo. */
+export function loginAnswer(token = 'token'): string {
+  const ticket = `<loginTicketResponse version="1.0"><header><source>wsaa</source><destination>arcli-test</destination><uniqueId>1</uniqueId><generationTime>2026-01-01T00:00:00.000-03:00</generationTime><expirationTime>${new Date(Date.now() + DAY_MS).toISOString()}</expirationTime></header><credentials><token>${token}</token><sign>firma</sign></credentials></loginTicketResponse>`;
 
   return `<loginCmsReturn>${escapeMarkup(ticket)}</loginCmsReturn>`;
 }
@@ -173,7 +173,7 @@ const ANSWERS = new Map<string, (xml: string, emitted: number) => string>(
       '<consultarMontoObligadoRecepcionReturn><obligado>N</obligado><montoDesde>3958316</montoDesde></consultarMontoObligadoRecepcionReturn>',
     getPersona_v2: () =>
       '<personaReturn><datosGenerales><estadoClave>ACTIVO</estadoClave><razonSocial>PRUEBA SA</razonSocial></datosGenerales></personaReturn>',
-    loginCms: loginAnswer,
+    loginCms: () => loginAnswer(),
   }),
 );
 
