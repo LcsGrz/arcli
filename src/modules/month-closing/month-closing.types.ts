@@ -84,6 +84,8 @@ export interface ClosingPendings {
   readonly cantidad: number;
   /** No se pudieron leer, y por qué. */
   readonly error?: string;
+  /** Los programados para ese mes que siguen esperando: ya no salen solos con esa fecha. */
+  readonly programados: number;
 }
 
 /** Lo que dejó `arcli cierre` de un mes. */

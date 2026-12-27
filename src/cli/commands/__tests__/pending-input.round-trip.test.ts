@@ -96,6 +96,27 @@ describe('cada familia', () => {
   });
 });
 
+describe('sin alícuota escrita ni en la config', () => {
+  const config = { ...CONFIG, alicuotaPorDefecto: undefined };
+
+  it.each<[VoucherShortcut, string | undefined]>([
+    ['fa', '21'],
+    ['fb', '21'],
+    ['ncb', '21'],
+    ['rb', '21'],
+    ['fc', undefined],
+    ['ncc', undefined],
+    ['rc', undefined],
+  ])('%s: queda la que se usó, %s', async (shortcut, rate) => {
+    const kind = VOUCHER_KIND_MAP[shortcut];
+    const args = argsForKind(kind, CLIENT_CUIT).slice(1);
+    const issued = kind.letter === 'a' ? { documentNumber: CLIENT_CUIT, documentTypeCode: 80 } : {};
+    const entrada = await expectRoundTrip(billing(shortcut, issued), args, config);
+
+    expect((entrada as { readonly alicuotaIva?: string }).alicuotaIva).toBe(rate);
+  });
+});
+
 describe('con más datos', () => {
   const TO_COMPANY = ['--cuit', String(CLIENT_CUIT), '--ir-ri'];
 

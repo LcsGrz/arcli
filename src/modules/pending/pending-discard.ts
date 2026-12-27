@@ -23,6 +23,7 @@ type NotDiscardedReason =
   | 'en-viaje'
   | 'no-existe'
   | 'otro-arcli-lo-cambio'
+  | 'programado'
   | 'ya-descartado';
 
 export type DiscardResult =
@@ -130,6 +131,11 @@ export async function discardPending(pending: StoredPending, options: DiscardOpt
 
   if (pending.estado === 'descartado') {
     return notDiscarded('ya-descartado');
+  }
+
+  // Se cancela con `arcli programadas cancelar`.
+  if (pending.estado === 'programado') {
+    return notDiscarded('programado');
   }
 
   try {

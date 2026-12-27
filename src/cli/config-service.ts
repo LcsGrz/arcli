@@ -1,9 +1,16 @@
 import { join } from 'node:path';
 
-import { setRunIssuer } from '../lib/identity/run-issuer';
-import type { ArcliConfig } from '../modules/config/config.schemas';
+import { ConfigurationError } from '../lib/errors/app-error';
+import { type NamedIssuer, setRunIssuer } from '../lib/identity/run-issuer';
+import { type ArcliConfig, MISSING_CUIT_MESSAGE } from '../modules/config/config.schemas';
 import { ConfigService } from '../modules/config/config.service';
-import { IssuerConfigStore, type IssuerSelection } from '../modules/config/issuer-config-store';
+import {
+  businessName,
+  IssuerConfigStore,
+  type IssuerSelection,
+  readRootConfig,
+} from '../modules/config/issuer-config-store';
+import { configuredIssuers, findIssuer } from '../modules/config/issuers';
 import { useIssuer } from '../modules/config/use-issuer';
 import { openConfigFiles } from '../services/files/config-files';
 import { nodeLocalFiles } from '../services/files/local-files';
@@ -12,7 +19,7 @@ import { dataDirectory } from './data-directory';
 
 /**
  * El CUIT de esta corrida: se elige al abrir la config por primera vez y no cambia, aunque otro ARCLI use otro. Solo lo
- * cambia `switchIssuer`.
+ * cambian `switchIssuer` y `continueWithIssuer`.
  */
 let selection: IssuerSelection = {};
 
@@ -42,9 +49,21 @@ export function switchIssuer(cuit: string): boolean {
     useIssuer(openConfigFiles(dataDirectory()), cuit);
   }
 
-  selection = { requested: cuit };
+  moveTo(cuit);
 
   return chosenForThisRun;
+}
+
+/**
+ * La única forma de seguir la corrida con otro CUIT. Si ya se leyó la lista, queda anotado cuál es: si después la lista
+ * no está, `IssuerConfigStore` frena en vez de usar el de la raíz.
+ */
+function moveTo(cuit: string): void {
+  const { cuit: previous, hasOthers, listed } = selection;
+
+  selection = listed
+    ? { cuit, hasOthers: hasOthers === true || cuit !== previous, listed, requested: cuit }
+    : { requested: cuit };
 }
 
 const openStore = (): IssuerConfigStore => new IssuerConfigStore(openConfigFiles(dataDirectory()), selection);
@@ -88,6 +107,40 @@ export function readIssuerConfigIfPossible(cuit: string): ArcliConfig | undefine
     return openIssuerConfig(cuit).getConfig();
   } catch {
     return undefined;
+  }
+}
+
+/** Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. */
+export function issuersOfRun(): readonly NamedIssuer[] {
+  const files = openConfigFiles(dataDirectory());
+  const configured = configuredIssuers(readRootConfig(files), files.root.path);
+
+  if (!configured) {
+    throw new ConfigurationError(MISSING_CUIT_MESSAGE);
+  }
+
+  const { requested } = selection;
+
+  const issuers = requested === undefined ? configured.issuers : [findIssuer(configured.issuers, requested)];
+
+  return issuers.map((issuer) => {
+    try {
+      return { ...issuer, name: businessName(new IssuerConfigStore(files, { requested: issuer.cuit }).read()) };
+    } catch {
+      // Como está guardada, aunque no sirva para emitir; si no se puede leer, alcanza con el CUIT.
+      return issuer;
+    }
+  });
+}
+
+/** Sigue con otro de `issuersOfRun`, como con su `--emisor`: también los comandos de los textos. */
+export function continueWithIssuer(cuit: string): void {
+  moveTo(cuit);
+
+  try {
+    openStore().read();
+  } catch {
+    // Si su config está rota lo dice quien la necesite: para mirar sus pendientes no hace falta.
   }
 }
 

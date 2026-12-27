@@ -5,18 +5,31 @@ import { expected } from '../../lib/objects/expected';
 import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { discriminatesIva, getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
+import { type BillingIvaRate, DEFAULT_IVA_RATE } from '../catalog/voucher-values';
 import { type ArcliConfig, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
-import type { NewPending } from '../pending/pending-store';
+import type { NewPending, SentPending } from '../pending/pending-store';
+import { assertSchedulable, scheduledFrom } from '../pending/scheduled';
 import { pendingErrorOf } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
+import { needsOfficialExchangeRate } from './billing.currency';
 import { resolveBillingDateRange } from './billing.date-range';
 import { parseBillingDateInput } from './billing.dates';
 import { usedDescription } from './billing.items';
 import type { BillingJsonInput } from './billing.json-input';
 import type { BillingCommandInput } from './billing.schemas';
-import type { VoucherRequest } from './voucher-request';
+import type { UnnumberedVoucherRequest, VoucherRequest } from './voucher-request';
+
+/** La alícuota única con la que sale, también si es la general sin escribirla: después la config puede tener otra. */
+function usedIvaRate({ ivaRate, ivaRateAmounts, shortcut }: BillingCommandInput): BillingIvaRate | undefined {
+  const voucherKind = getVoucherKindByShortcut(shortcut);
+
+  return (
+    ivaRate ?? (voucherKind && discriminatesIva(voucherKind.letter) && !ivaRateAmounts ? DEFAULT_IVA_RATE : undefined)
+  );
+}
 
 /** Todas las claves de `--cargar`: una nueva no compila hasta decidir qué se guarda de ella. */
 type EveryKey = { readonly [K in keyof Required<BillingJsonInput>]: BillingJsonInput[K] };
@@ -40,7 +53,7 @@ function billingJsonInputFrom(
 
   return defined<EveryKey>({
     aliasCbu: input.cbuAlias,
-    alicuotaIva: input.ivaRate,
+    alicuotaIva: usedIvaRate(input),
     alicuotas: input.ivaRateAmounts?.map(({ amount, rate }) => ({ monto: amount, tasa: rate })),
     anulacion: input.cancellation || undefined,
     asunto: undefined,
@@ -118,7 +131,7 @@ export function pendingFromBilling(options: {
   readonly lote?: PendingBatch;
   /** Lo que se manda, con su número. */
   readonly request: VoucherRequest;
-}): NewPending {
+}): SentPending {
   const { config, input, lote, request } = options;
 
   return {
@@ -159,6 +172,32 @@ function withFixedDates(
     serviceEndDate: fix(input.serviceEndDate),
     serviceStartDate: fix(input.serviceStartDate),
   };
+}
+
+/** Antes de consultar ARCA: lo que no se puede programar (`assertSchedulable`). */
+export const assertSchedulableBilling = (input: BillingCommandInput): void =>
+  assertSchedulable({
+    date: input.billingDate,
+    email: input.email,
+    officialRate: input.sameCurrency || needsOfficialExchangeRate(input),
+    pdf: input.pdf,
+    saveClient: input.saveClient,
+  });
+
+/** El programado, desde su vista previa del día en que sale (`today`, yyyymmdd). */
+export function scheduledFromBilling(options: {
+  readonly config: PendingConfig;
+  readonly input: BillingCommandInput;
+  readonly request: UnnumberedVoucherRequest;
+  readonly today: string;
+  readonly voucherKind: VoucherKindDefinition;
+}): NewPending {
+  const { config, request, today, voucherKind } = options;
+  const input = withFixedDates(options.input, voucherKind, today);
+  // El número se pide al emitir, y el programado no lo guarda.
+  const sent = pendingFromBilling({ config, input, request: { ...request, CbteDesde: 1, CbteHasta: 1 } });
+
+  return scheduledFrom(sent, input.items);
 }
 
 /**
