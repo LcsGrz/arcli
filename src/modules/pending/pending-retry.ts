@@ -7,7 +7,7 @@ import { createLocalRecorder } from '../vouchers/voucher-record-saving';
 import { type IssuedSave, type Look, lookUp, saveIssued } from './pending-lookup';
 import { createPendingRecorder, type PendingSending } from './pending-recorder';
 import { isUncertain, sameSalesOf } from './pending-repetition';
-import { saleKeyOf, type SaleRequest, typeToSend } from './pending-request';
+import { hasNoReceiver, saleKeyOf, type SaleRequest, typeToSend } from './pending-request';
 import type { RetriedVoucher, RetryItem, RetryOptions, RetryResult } from './pending-retry.types';
 import {
   type Candidate,
@@ -201,6 +201,10 @@ export async function retryPendings(
    * saberlo, no se manda.
    */
   async function leftIfRepeated(pending: StoredPending, request: SaleRequest): Promise<RetryResult | undefined> {
+    if (options.isScheduledRun && hasNoReceiver(request)) {
+      return undefined;
+    }
+
     const alike = await store.findAlike([saleKeyOf(request)]);
     const same = sameSalesOf(
       pending,

@@ -8,10 +8,18 @@ export const CANCELLED = 'Cancelado.';
 /** Ctrl+C en una pregunta antes de emitir. Con algo ya emitido no se puede usar. */
 export const CANCELLED_NOTICE = `${CANCELLED} ${NOTHING_EMITTED_NOTICE}`;
 
-/** La pregunta antes de emitir, igual con flags y en el modo interactivo: siempre dice en que entorno se emite y, con mas de un CUIT, con cual. */
-export function formatEmissionQuestion(subject: string, environment: 'produccion' | 'testing'): string {
+/** Dónde y, con más de un CUIT, con cuál. */
+function whereText(environment: 'produccion' | 'testing'): string {
   const issuer = shownIssuer();
   const where = environment === 'produccion' ? 'PRODUCCIÓN' : 'testing';
 
-  return `¿Emitimos ${subject} en ${where}${issuer ? ` con ${issuerLabel(issuer)}` : ''}?`;
+  return `en ${where}${issuer ? ` con ${issuerLabel(issuer)}` : ''}`;
 }
+
+/** La pregunta antes de emitir, igual con flags y en el modo interactivo: siempre dice en que entorno se emite y, con mas de un CUIT, con cual. */
+export const formatEmissionQuestion = (subject: string, environment: 'produccion' | 'testing'): string =>
+  `¿Emitimos ${subject} ${whereText(environment)}?`;
+
+/** La misma, con `--programar`: lo que se aprueba sale ese día sin volver a preguntar. */
+export const formatScheduleQuestion = (environment: 'produccion' | 'testing'): string =>
+  `¿Lo programamos ${whereText(environment)}?`;

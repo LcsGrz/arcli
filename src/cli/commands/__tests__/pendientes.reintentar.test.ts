@@ -2,6 +2,7 @@ import { existsSync, readdirSync, truncateSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
+import { InputValidationError } from '../../../lib/errors/app-error';
 import type { NotRetriedReason, RetryResult } from '../../../modules/pending/pending-retry.types';
 import type { StoredPending } from '../../../modules/pending/pending-store';
 import { pendingDatabaseFile } from '../../../testing/pending-database';
@@ -788,6 +789,22 @@ describe('lo que no hace al reintentar', () => {
   });
 });
 
+describe('la config cambia mientras espera', () => {
+  it('A sin enviar, sin alícuota escrita: sale con el 21 % que se vio', async () => {
+    const pending = await unsent(['fa', '-m', '1210', '--cs', '--cuit', '20123456786', '--ir-ri']);
+
+    writeConfig({ alicuotaPorDefecto: '10.5' });
+
+    const { json } = await retryJson(...EMIT);
+
+    expect(outcomesOf(json)).toEqual(['emitido']);
+    expect(savedState(pending)[0]).toBe('emitido');
+    // 21 %: Id 5, neto 1000 e IVA 210.
+    expect(JSON.stringify(emissions().at(-1))).toMatch(/AlicIva.{0,20}Id\W+5\W/);
+    expect(JSON.stringify(emissions().at(-1))).toContain('210');
+  });
+});
+
 describe('algo falla antes de mandarlo', () => {
   it.each(SERVICES)('$name: ARCA no contesta la consulta: sigue pendiente y no se manda', async ({ args }) => {
     const pending = await unconfirmed(args);
@@ -830,6 +847,7 @@ describe('cada motivo tiene su valor en el --json y su texto en la terminal', ()
       { readonly error?: StoredPending['error']; readonly extra?: Partial<NotEmitted>; readonly says: RegExp }
     >
   > = {
+    'a-destiempo': { extra: { cause: new InputValidationError('pasaron más de 3 días') }, says: /más de 3 días/ },
     'arca-no-contesta': { says: /ARCA/ },
     'base-no-disponible': { extra: { failure: 'disk-full' }, says: /base|disco|esta computadora/i },
     cancelado: { says: /pendiente|no se (emitió|mandó|envió)/i },
@@ -837,9 +855,11 @@ describe('cada motivo tiene su valor en el --json y su texto en la terminal', ()
     dudoso: { says: /puede (ser|estar)|revis|dud/i },
     'entrada-invalida': { extra: { cause: new Error('x') }, says: /dato|cargad|válid|control/i },
     fecha: { extra: { accepted: { from: '2026-11-08', to: '2026-11-28' } }, says: /08\/11\/2026.*28\/11\/2026/ },
+    'item-guardado': { extra: { cause: new InputValidationError('el ítem ya no está') }, says: /ítem ya no está/ },
     'numero-tomado': { says: /número/i },
     'otro-arcli-lo-emite': { says: /otro ARCLI/i },
     'otro-sin-confirmar': { says: /anterior|otro comprobante|otro pendiente|antes/i },
+    programado: { says: /todavía no salió/ },
     rechazado: { error: { codigo: '10048', texto: 'No corresponde' }, says: /rechaz.*(10048|No corresponde)/i },
     // Nunca que no se emitió: no se sabe.
     'sin-confirmar': { says: /puede (estar|haberse)|no se sabe|sin confirmar/i },

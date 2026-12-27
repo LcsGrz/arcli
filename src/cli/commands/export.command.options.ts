@@ -11,6 +11,7 @@ import { amountOption, countryCuitOption, cuitOption, integerOption, pathOption,
 import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { EXPORT_REVIEW_FLAG_DESCRIPTION, REVIEW_FLAG } from './review-flag';
+import { SCHEDULE_FLAG, SCHEDULE_FLAG_DESCRIPTION } from './schedule-flag.texts';
 
 function exportTypeOption(value: string): ExportType {
   const parsed = parseStrictInteger(value);
@@ -202,6 +203,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   { description: EXPORT_REVIEW_FLAG_DESCRIPTION, flags: REVIEW_FLAG },
   { description: 'emitir realmente en ARCA', flags: '--emitir' },
   { description: LEAVE_PENDING_FLAG_DESCRIPTION, flags: LEAVE_PENDING_FLAG },
+  { description: SCHEDULE_FLAG_DESCRIPTION, flags: `${SCHEDULE_FLAG} <fecha>` },
 ];
 
 function optionsFor(kind: ExportVoucherKind): readonly ExportOptionDefinition[] {

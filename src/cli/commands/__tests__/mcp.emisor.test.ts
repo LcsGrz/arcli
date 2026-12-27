@@ -338,6 +338,35 @@ describe('cada herramienta trabaja con el CUIT pedido', () => {
   });
 });
 
+it.each(
+  ERAS.flatMap((era) => [
+    { emisor: 'estudio', era, left: ANA },
+    { emisor: undefined, era, left: ESTUDIO },
+  ]),
+)(
+  'si la lista de CUIT desaparece con el cuadro abierto, no emite con el que quedó (emisor $emisor, $era)',
+  async ({ emisor, era, left }) => {
+    await twoIssuers();
+
+    // Como al volver a una copia de antes de separar la config, con todo para emitir.
+    const file = join(location().dataDirectory, 'datos', left, 'config.json');
+
+    await connect(() => {
+      writeFileSync(join(location().dataDirectory, 'config.json'), readFileSync(file));
+
+      return YES();
+    }, era);
+
+    const { data, isError } = await emit(1000, emisor);
+
+    expect(shownMessages()).toHaveLength(1);
+    expect(isError, JSON.stringify(data)).toBe(true);
+    expect(data).not.toHaveProperty('cae');
+    expect(received()).toEqual([]);
+    expect(ranCommands().filter((args) => args.includes('--emitir'))).toEqual([]);
+  },
+);
+
 it('si no se sabe si salió, dice con cuál seguirlo, y la lista de pendientes también', async () => {
   await twoIssuers();
   await connect(YES);

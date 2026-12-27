@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { addIssuer, checkNewIssuer } from '../../modules/config/add-issuer';
-import { type ArcliConfig, MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
+import { type ArcliConfig, type ArcliEnvironment, MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
 import { setIssuerAlias } from '../../modules/config/issuer-alias';
 import { type ConfigFiles, readRootConfig } from '../../modules/config/issuer-config-store';
 import {
@@ -32,6 +32,7 @@ import {
   formatUsedIssuerAsText,
   type IssuerDetail,
   keptPendingsNotice,
+  keptScheduledNotice,
   type ListedIssuer,
   serializeAddedIssuer,
   serializeIssuerAlias,
@@ -64,6 +65,7 @@ import { askTextStep, chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { copyLocalClients } from '../local-clients';
 import { openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
+import { openLocalPendings } from '../local-records';
 import { resolveOutputJson } from '../output-json';
 
 /*
@@ -166,10 +168,22 @@ export function listIssuers(command: Command): void {
   });
 }
 
+/** Los que todavía esperan su día. Una base que no se puede leer no frena sacarlo: sus datos quedan. */
+const countScheduled = (cuit: string, environment: ArcliEnvironment): Promise<number> =>
+  openLocalPendings({ cuit: Number(cuit), environment })
+    .store.listScheduled()
+    .then(
+      (scheduled) => scheduled.filter(({ estado }) => estado === 'programado').length,
+      () => 0,
+    );
+
 async function savedDataOf(cuit: string, scan: IssuerFilesScan, json: boolean): Promise<IssuerSavedData> {
   const localData = openLocalData({ cuit }, { quiet: json });
 
-  return summarizeSavedData(await withLocalDataWaiting(localData, () => readLocalData(localData)), scan);
+  return summarizeSavedData(await withLocalDataWaiting(localData, () => readLocalData(localData)), scan, {
+    produccion: await countScheduled(cuit, 'produccion'),
+    testing: await countScheduled(cuit, 'testing'),
+  });
 }
 
 async function detailOf(context: IssuersContext, issuer: Issuer): Promise<IssuerDetail> {
@@ -391,10 +405,17 @@ export async function removeIssuerCommand(
   }
 
   if (!removesData) {
-    const { pendientes } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
+    const { pendientes, programadas } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
 
     removeIssuer(files, issuer.cuit);
-    writeRemoved(json, { issuer, left: [], notices: keptPendingsNotice(issuer.cuit, pendientes) });
+    writeRemoved(json, {
+      issuer,
+      left: [],
+      notices: [
+        ...keptPendingsNotice(issuer.cuit, pendientes),
+        ...keptScheduledNotice(issuer.cuit, (programadas.produccion ?? 0) + (programadas.testing ?? 0)),
+      ],
+    });
 
     return;
   }
@@ -413,7 +434,7 @@ export async function removeIssuerCommand(
 
   // Se avisa antes de preguntar. La comprobación que vale, con las bases tomadas, la hace `removeIssuerAndData`.
   for (const environment of ['produccion', 'testing'] as const) {
-    const open = data.pendientes[environment];
+    const open = (data.pendientes[environment] ?? 0) + (data.programadas[environment] ?? 0);
 
     if (open) {
       throw new OpenPendingsError({ cuit: issuer.cuit, environment, listed, open });

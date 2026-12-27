@@ -13,6 +13,9 @@ export interface RunIssuer {
   readonly name?: string;
 }
 
+/** Un CUIT con lo que se muestra de él. */
+export type NamedIssuer = Pick<RunIssuer, 'alias' | 'cuit' | 'name'>;
+
 let read: () => RunIssuer | undefined = () => undefined;
 
 /** Quién lo sabe. Se llama al mostrar, porque se sabe recién al leer la config. */
@@ -31,17 +34,28 @@ export function shownIssuer(): RunIssuer | undefined {
 }
 
 /** `estudio (30-70996581-2)`; sin alias, con la razón social; sin ninguno, el CUIT solo. */
-export function issuerLabel({ alias, cuit, name }: Pick<RunIssuer, 'alias' | 'cuit' | 'name'>): string {
+export function issuerLabel({ alias, cuit, name }: NamedIssuer): string {
   const known = alias ?? name;
 
   return known === undefined ? formatCuit(cuit) : `${known} (${formatCuit(cuit)})`;
 }
 
-/** El `emisor` de un `--json`: la clave está solo con más de un CUIT. */
-export function issuerJson(): {
-  readonly emisor?: { readonly alias: string | null; readonly cuit: string; readonly razonSocial: string | null };
-} {
+interface IssuerJson {
+  readonly alias: string | null;
+  readonly cuit: string;
+  readonly razonSocial: string | null;
+}
+
+/** El `emisor` de un `--json`, con la misma forma en todos. */
+export const serializeRunIssuer = ({ alias, cuit, name }: NamedIssuer): IssuerJson => ({
+  alias: alias ?? null,
+  cuit,
+  razonSocial: name ?? null,
+});
+
+/** El de lo que usa un solo CUIT: la clave está solo si hay más de uno. */
+export function issuerJson(): { readonly emisor?: IssuerJson } {
   const issuer = shownIssuer();
 
-  return issuer ? { emisor: { alias: issuer.alias ?? null, cuit: issuer.cuit, razonSocial: issuer.name ?? null } } : {};
+  return issuer ? { emisor: serializeRunIssuer(issuer) } : {};
 }

@@ -1,12 +1,13 @@
 import { formatArcaDateAsArgentineDate, parseArgentineDateInputAsArcaDate } from '../../lib/dates/arca-date';
 import { isArcaDown } from '../../lib/errors/connection-error';
 import { defined } from '../../lib/objects/defined';
-import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import { savedPriceNotLeft } from '../items/saved-items';
-import type { NewPending } from '../pending/pending-store';
+import type { NewPending, SentPending } from '../pending/pending-store';
+import { assertSchedulable, scheduledFrom } from '../pending/scheduled';
 import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, optionalCents } from '../vouchers/voucher-record.values';
@@ -109,7 +110,7 @@ export const withSavedItems = (
   });
 
 /** El pendiente de una E o una de sus notas que se está por mandar. */
-export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedExportVoucher): NewPending {
+export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedExportVoucher): SentPending {
   const { display, payload, voucherKind } = resolved;
 
   return {
@@ -142,6 +143,41 @@ export interface UnsentExport {
   readonly unsent: readonly UnsentVoucher[];
 }
 
+/** La entrada con las fechas completas, como se leen en `now`: la del comprobante siempre; las demás, si se escribieron. */
+function withFixedDates(input: ExportVoucherInput, now: Date): ExportVoucherInput {
+  const { associatedVoucher } = input;
+  const fix = (value: string | undefined) =>
+    value?.trim() ? formatArcaDateAsArgentineDate(parseArgentineDateInputAsArcaDate(value, now)) : undefined;
+
+  return {
+    ...input,
+    associatedVoucher: associatedVoucher && { ...associatedVoucher, date: fix(associatedVoucher.date) },
+    paymentDate: fix(input.paymentDate),
+    voucherDate: formatArcaDateAsArgentineDate(resolveExportVoucherDate(input.voucherDate, now)),
+  };
+}
+
+/** Como `assertSchedulableBilling`. Sin moneda va en dólares, o en la de su asociado, que todavía no se leyó. */
+export const assertSchedulableExport = (input: ExportVoucherInput): void =>
+  assertSchedulable({
+    date: input.voucherDate,
+    email: input.email,
+    number: input.voucherNumber ?? input.requestId,
+    officialRate:
+      input.sameCurrency === true ||
+      (input.exchangeRate === undefined &&
+        resolveBillingCurrencyCode(input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE) !== ARCA_LOCAL_CURRENCY_CODE),
+    pdf: input.pdf,
+    saveClient: input.saveClient,
+  });
+
+/** El programado, desde lo que se resolvió para el día en que sale (`now`). */
+export function scheduledFromExport(input: ExportVoucherInput, resolved: ResolvedExportVoucher, now: Date): NewPending {
+  const sent = pendingFromExport(withFixedDates(input, now), resolved);
+
+  return scheduledFrom(sent, input.items);
+}
+
 const NOTHING_UNSENT: UnsentExport = { unsent: [] };
 
 /**
@@ -172,18 +208,7 @@ export function unsentAfterExportPreview(options: {
     const voucherKind = given.voucherKind ?? EXPORT_VOUCHER_KIND;
     const voucherDate = resolveExportVoucherDate(given.voucherDate, now);
     const adjusts = isExportNote(voucherKind) && exportNoteHasAssociated(given, voucherKind);
-    const fix = (value: string | undefined) =>
-      value?.trim() ? formatArcaDateAsArgentineDate(parseArgentineDateInputAsArcaDate(value, now)) : undefined;
-    const input: ExportVoucherInput = {
-      ...given,
-      amount: options.input.amount,
-      associatedVoucher: given.associatedVoucher && {
-        ...given.associatedVoucher,
-        date: fix(given.associatedVoucher.date),
-      },
-      paymentDate: fix(given.paymentDate),
-      voucherDate: formatArcaDateAsArgentineDate(voucherDate),
-    };
+    const input: ExportVoucherInput = { ...withFixedDates(given, now), amount: options.input.amount };
     // Sin moneda, la nota lleva la de su asociado: si no se pudo leer, no se sabe.
     const currency =
       given.currencyCode ?? associated?.currencyCode ?? (adjusts ? undefined : DEFAULT_EXPORT_CURRENCY_CODE);

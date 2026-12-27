@@ -40,8 +40,9 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 
 - `--testing` y `--produccion`
 - `--emitir` y `--previsualizar`
-- `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf`, `--email`, `--guardar-cliente` y `--dejar-pendiente`, que solo sirven al emitir
+- `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf`, `--email`, `--guardar-cliente`, `--dejar-pendiente` y `--programar`, que solo sirven al emitir
 - `--dejar-pendiente` con `--previsualizar`, o sin nada que pida emitir
+- `--programar` con `--previsualizar`, `--dejar-pendiente`, `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--misma-moneda`, `--numero`, `--id-solicitud`, un lote, una fecha que ya pasó o, en moneda extranjera, sin `--cotizacion-moneda`
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
 - `--iva-receptor` o `--ir` y cualquier `--ir-*`
 - un alias y su flag largo con valores distintos (`--pv 3 --punto-venta 4`, `--ir cf --iva-receptor ri`); con el mismo valor, valen, aunque esté escrito de otra forma (`usd` y `USD`, `hoy` y la fecha de hoy)
@@ -470,6 +471,15 @@ Si ya hiciste uno igual hace pocos días, la vista previa lo avisa: "Ya le hicis
 - **En un lote,** además, si dos del mismo archivo son iguales, avisa en el segundo.
 - **No avisa** con un consumidor final sin identificar, con notas de crédito o débito, si el anterior ya está anulado del todo por notas de crédito guardadas, ni al reintentar un pendiente.
 - **Usa lo guardado en esta computadora,** del mismo CUIT y entorno, sin preguntarle a ARCA. Lo que emitiste en otro lado y no importaste no aparece. De uno importado no se sabe el período, y no se compara. Si la base no se puede leer, no dice nada.
+
+### Una venta igual a una programada
+
+Al emitir, o al programar, una venta igual a una que espera su día, la vista previa y `avisos` lo dicen: "Hay una venta igual programada para el 26/12/2026 (1a2b3c4d): si es la misma, cancelala con `arcli programadas cancelar 1a2b3c4d`." Propia: solo avisa, sin otra pregunta.
+
+- **Igual** es el mismo CUIT y entorno, tipo, punto de venta, receptor, total y moneda, sin importar la fecha. Si la programada lleva ítems guardados, se compara con el total del día en que la programaste.
+- **Si la emitís igual y la programada tiene el receptor identificado,** cuando le toque no sale: queda en los pendientes para que decidas si es la misma.
+- **Si es a consumidor final sin documento,** la programada sale ese día con `arcli programadas correr`: un precio fijo repetido es lo normal.
+- **Si pasó su día y no salió,** también avisa: si no se emitió, con el comando para descartarla; si puede estar emitida, con el que la revisa. Al reintentarla, una igual ya emitida la frena siempre, también a consumidor final, para que decidas si es la misma.
 
 ### Clientes (`arcli clientes`)
 
