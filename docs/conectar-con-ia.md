@@ -77,7 +77,7 @@ La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la
 
 ## Emitir un comprobante
 
-Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro dice cuántos son. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo. Después, tu programa de IA te muestra un cuadro como este:
+Pedíselo con tus palabras: "Haceme una Factura C de $ 15.000 por servicios a consumidor final, en producción". Si falta un dato, te lo pregunta. También podés dictarle lo que vendiste ("2 remeras a $ 15.000 y el envío a $ 3.500"): los ítems salen en el PDF, el total es su suma y el cuadro dice cuántos son. Si lo tenés entre tus [ítems guardados](items.md), alcanza con nombrarlo ("2 remeras"): el precio sale solo. Después ves un cuadro como este, en tu programa de IA o en una [ventana de ARCLI](#si-tu-programa-de-ia-no-muestra-el-cuadro):
 
 ```text
 ¿Emitimos en PRODUCCIÓN la factura C por $ 15.000?
@@ -112,6 +112,19 @@ El cuadro es un resumen. Para ver todo, pedíselo antes de emitir ("mostrame el 
 - **Si ARCA no llega a contestar**, puede estar emitido o no. Claude no emite otro: [sigue ese](#seguir-un-comprobante-pendiente), que primero se busca en ARCA.
 - **Si cerrás el programa mientras se emite**, el comprobante no se pierde: queda guardado en ARCLI o entre los [pendientes](cli-reference.md#comprobantes-pendientes).
 
+### Si tu programa de IA no muestra el cuadro
+
+Algunos programas no muestran cuadros de ARCLI, como el chat de Claude Desktop. Ahí **ARCLI abre su propia ventana**, con el mismo texto y dos botones: **No** y **Sí, emitir**. En Windows los botones son **Cancelar** y **Aceptar**. La contestás vos: Claude no la ve ni puede apretarla.
+
+- **No** (en Windows, **Cancelar**) es la opción por defecto. Si la cerrás, no contestás en 10 minutos o cerrás el programa de IA, no se emite nada.
+- Algunos programas de IA esperan menos: si cancelan el pedido, la ventana se cierra. Pedíselo de nuevo.
+- Si no entra todo, la ventana te dice cuántos datos faltan y dónde verlos. No confirmes: los de un comprobante están en la vista previa que te muestra Claude; los de un cambio de precios, en la terminal, con el comando que te pasa, que los muestra y te pregunta antes de guardar.
+- En Linux hace falta tener `zenity` y que el programa de IA le pase a ARCLI la variable `DISPLAY` o `WAYLAND_DISPLAY`.
+
+Vale también para lo que se guarda, como un cliente o un cambio en la configuración. Si la ventana no se puede abrir, por ejemplo porque entraste por SSH, no se hace nada y Claude te pasa el comando.
+
+### Si no lo confirmás
+
 Si no lo confirmás, no se emite, y Claude te pasa el comando por si lo querés correr vos. En la terminal ves la vista previa y te pregunta, salvo que hayas configurado `emitir true`: ahí emite sin preguntar.
 
 ## Seguir un comprobante pendiente
@@ -140,7 +153,7 @@ Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no
 
 Antes de guardar, tu programa de IA te muestra un cuadro con lo que va a cambiar: en un archivo, cuántos comprobantes son nuevos, de qué período y cuántos quedan afuera; en un cliente, un ítem o la configuración, el primer dato que cambia, con el de antes y el nuevo, y cuáles son los otros; al cambiar precios, cuántos ítems, el porcentaje, el redondeo y el primero. Debajo va cada cambio, que en Claude Code no se ve: ahí, pedile antes que te los muestre en el chat. Para guardarlo, en Claude Code aceptá; en los demás, marcá **Sí, lo confirmo** y aceptá.
 
-**Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro o si tu programa no sabe mostrarlo. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. Si el archivo, el cliente o un precio cambió mientras lo mirabas, tampoco se guarda y hay que pedirlo de nuevo. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
+**Si no lo confirmás, no se guarda nada.** Tampoco si cerrás el cuadro o la [ventana de ARCLI](#si-tu-programa-de-ia-no-muestra-el-cuadro), o si no se puede mostrar ninguno de los dos. En esos casos Claude te pasa el comando, por si lo querés correr vos en la terminal. Si el archivo, el cliente o un precio cambió mientras lo mirabas, tampoco se guarda y hay que pedirlo de nuevo. En Windows, pegalo en PowerShell y no en `cmd`, que lee distinto las comillas.
 
 Si el cuadro falla, algunos programas cortan el pedido: tampoco se guarda ni se emite nada, pero Claude no recibe el comando.
 
@@ -157,8 +170,8 @@ Lo que ARCLI contesta queda en la conversación, así que **llega a la empresa d
 - **Nunca salen** tu certificado, tu clave, los tickets de ARCA, en qué carpetas están ni tus cuentas bancarias.
 - **De tus ítems guardados** van la descripción, el precio, la unidad, el alias y el código.
 - **En las listas y los totales** van fechas, números e importes, sin decir de quién es cada comprobante. Si querés los nombres y documentos de tus clientes, pedíselos.
-- **Si preguntás por un comprobante o un CUIT puntual**, sí van el nombre, el documento y el domicilio que tenga.
-- **Lo que muestra el cuadro para confirmar** lo ves vos. A Claude le llega el resultado: de lo que emitiste, el CAE, el número y los importes, con el documento de tu cliente; de un pendiente que seguiste, también puede ir su nombre; del cliente o del ítem que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
+- **Si preguntás por un comprobante o un CUIT puntual, o pedís una vista previa**, sí van el nombre, el documento y el domicilio que tenga.
+- **Lo que muestra el cuadro o la ventana para confirmar** lo ves vos. A Claude le llega el resultado: de lo que emitiste, el CAE, el número y los importes, con el documento de tu cliente; de un pendiente que seguiste, también puede ir su nombre; del cliente o del ítem que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
 - Lo que vos escribís en el chat, como el nombre de un cliente, también le llega.
 
 ARCLI no le manda nada por su cuenta: contesta solo cuando Claude le pregunta.
@@ -173,6 +186,7 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 - **Importar, clientes, ítems y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
 - **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Aceptar y rechazar, también conversando con Claude Code.
 - **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
+- **La ventana de ARCLI:** con un programa de prueba y la ventana simulada. Todavía no la probamos de verdad en ningún sistema.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Todavía sin probar.
 

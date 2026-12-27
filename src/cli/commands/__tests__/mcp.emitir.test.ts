@@ -922,6 +922,72 @@ describe('el comando para correrlo a mano', () => {
   });
 });
 
+describe('la vista previa trae los datos ya escritos', () => {
+  const SAVED = { alias: 'acme', cuit: CLIENT_CUIT, nombre: 'Acme SA' };
+
+  it.each([
+    ['a consumidor final', { ...SALE, condicionVenta: 'A 30 días', descripcion: 'Clases de noviembre' }, 'fc'],
+    [
+      'a un cliente guardado, con ítems',
+      { cliente: 'acme', concepto: 'productos', items: [{ cantidad: 2, descripcion: 'Remera', precioUnitario: 150 }] },
+      'fc',
+    ],
+    [
+      'una A con IVA',
+      {
+        concepto: 'productos',
+        ivaReceptor: 'responsable-inscripto',
+        montoTotal: 1210,
+        numeroDocumento: Number(CLIENT_CUIT),
+        receptorNombre: 'Acme SA',
+        tipoDocumento: 'cuit',
+      },
+      'fa',
+    ],
+    ['una nota', { ...SALE, periodoAsociado: { desde: '01/11/2026', hasta: '15/11/2026' } }, 'ncc'],
+  ])('%s: los mismos que el cuadro', async (_what, comprobante, tipo) => {
+    await run(
+      'clientes',
+      'agregar',
+      '--alias',
+      SAVED.alias,
+      '--cuit',
+      SAVED.cuit,
+      '--nombre',
+      SAVED.nombre,
+      '--iva-receptor',
+      'consumidor-final',
+      '--sin-padron',
+    );
+    await connect(() => ({ action: 'decline' }));
+
+    const { data } = await ask('previsualizar_comprobante', { comprobante, entorno: 'testing', tipo });
+
+    await emit(comprobante, tipo);
+
+    const datos = data.datos as Array<{ dato: string; valor: string }>;
+    const [, detail] = shownMessages()[0]!.split('\n\n');
+
+    expect(datos.map(({ dato, valor }) => `${dato}: ${valor}`)).toEqual(
+      detail!.split('\n').filter((line) => !line.startsWith('Aviso: ')),
+    );
+    expect(data).toMatchObject({ comando: expect.any(String), solicitud: { PtoVta: 3 } });
+    expect(datos.find(({ dato }) => dato === 'Importe IVA')?.valor).toBe(tipo === 'fa' ? '$ 210' : undefined);
+  });
+
+  it('dice si ya hay una igual ese día', async () => {
+    await run(...SALE_ARGS, '--emitir', '--json');
+    await connect(undefined);
+
+    const { data } = await ask('previsualizar_comprobante', { comprobante: SALE, entorno: 'testing', tipo: 'fc' });
+
+    expect(data.datos).toContainEqual({
+      dato: 'Ya emitida, con esta fecha',
+      valor: `Factura C 00003-00000042 (CAE ${caeOf()})`,
+    });
+  });
+});
+
 async function previewOf(comprobante: object, tipo: string) {
   const { data } = await ask('previsualizar_comprobante', { comprobante, entorno: 'testing', tipo });
 

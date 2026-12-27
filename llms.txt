@@ -755,7 +755,7 @@ en producción. Con `--json` o sin terminal guarda solo si está `--confirmar`; 
 
 Los que se enviaron y no se sabe si se emitieron, y los que se dejaron sin mandar. No va a ARCA.
 
-`{entorno, pendientes: [{id, estado: "sin-confirmar"|"a-revisar"|"sin-enviar", motivo: "dudoso"|"rechazado"|null, tipoArca, puntoVenta, numero, idSolicitud, fecha, receptor, total, moneda, creadoEl, hallazgo: {numero, cae, fecha, receptor, total, moneda}|null, error: {codigo, texto}|null}], avisos}`
+`{entorno, pendientes: [{id, estado: "sin-confirmar"|"a-revisar"|"sin-enviar", motivo: "dudoso"|"rechazado"|null, tipoArca, puntoVenta, numero, idSolicitud, fecha, receptor, total, moneda, creadoEl, comprobantesAsociados: [{atajo, numero, puntoVenta, tipoArca}], periodoAsociado: {desde, hasta}|null, hallazgo: {numero, cae, fecha, receptor, total, moneda}|null, error: {codigo, texto}|null}], avisos}`
 
 Los del otro entorno, solo como aviso. Un `id` se puede acortar a su principio.
 
@@ -903,12 +903,12 @@ corras a mano: queda esperando. Si tenés terminal, los comandos con `--json` da
 
 De consulta, todas con `entorno` obligatorio: `resumen`, `comprobantes`, `consultar_comprobante`, `consultar_cuit`,
 `categorias_monotributo`, `estado_arca`, `items` (`texto` opcional), `pendientes` y `previsualizar_comprobante` (A, B y C, sin FCE; `comprobante` lleva las claves de
-`--cargar`). `previsualizar_comprobante` suma `comando`, para la terminal de la persona: si pide el detalle, mostrale todos los datos y ese
-comando, sin correrlo. Contestan con el JSON del comando, solo con los campos permitidos: sin rutas, cuentas bancarias ni, en
+`--cargar`). `previsualizar_comprobante` suma `datos` (`[{dato, valor}]`), lo mismo que ve la persona al confirmar, y `comando`, para su terminal: si
+pide el detalle, mostrale `datos` como una lista, un renglón por dato, los `avisos` y ese comando, sin correrlo. Contestan con el JSON del comando, solo con los campos permitidos: sin rutas, cuentas bancarias ni, en
 `comprobantes` y `pendientes`, de quién es cada uno (salvo `conDatosDeClientes: true`). Un error trae `codigo`, `error` y `sugerencia`.
 
 Emite `emitir_comprobante` (`entorno`, `tipo` y `comprobante`, como `previsualizar_comprobante`), de a uno y solo si la persona confirma la
-vista previa en un cuadro del programa de IA. Contesta `emitido`: `"si"` (con `cae` y `numero`), `"no"` (con `motivo` y `comando` si no se
+vista previa en un cuadro del programa de IA o, si no los muestra, en una ventana de ARCLI. Contesta `emitido`: `"si"` (con `cae` y `numero`), `"no"` (con `motivo` y `comando` si no se
 confirmó) o `"no-se-sabe"`: puede estar emitido, no lo pidas de nuevo; seguilo
 con `reintentar_pendiente` y el id de `pendiente`.
 
@@ -917,7 +917,7 @@ confirma en el cuadro, donde también contesta si va con fecha de hoy o si es ot
 `pendiente`, `mensaje` y, si no se emitió, `motivo` y `comando`. Con `no-se-sabe` por `sin-confirmar` o `arca-no-contesta`, pedilo de
 nuevo en unos minutos; en los demás casos, pasale `comando` a la persona.
 
-Guardan, y antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA: `importar_comprobantes` (`archivo`, la ruta
+Guardan, y antes la persona ve qué cambia y lo confirma en ese cuadro o ventana: `importar_comprobantes` (`archivo`, la ruta
 completa del CSV), `agregar_cliente`, `editar_cliente`, `agregar_item` (`descripcion`, `precio` y, si hacen falta, `alias`, `unidad`,
 `moneda`, `codigo`), `editar_item` (`item`, los datos que cambian y `vaciar`), `cambiar_precios` (`sentido`: `aumentar` o `reducir`,
 `porcentaje` y, si hacen falta, `items` o `moneda`, y `redondear`; todos o ninguno) y `cambiar_configuracion` (`clave`, `valor`; solo las claves de una lista: ni

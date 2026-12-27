@@ -1299,7 +1299,9 @@ Las que consultan contestan directo:
 | `pendientes`                | `arcli pendientes`             | `conDatosDeClientes`                                                                                                                                                                                              |
 | `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C, `items` incluida, con ítems escritos o [guardados](items.md#facturar-con-ítems-guardados) |
 
-Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo acepta, en testing y en producción. En Claude Code se acepta o se rechaza; en los demás programas hay que marcar además el sí, porque algunos aceptan solos un cuadro sin nada para marcar. Sus tres primeros renglones alcanzan para decidir (algunos programas muestran solo esos):
+`previsualizar_comprobante` suma `datos`, una lista de `{dato, valor}` con lo mismo que ve la persona al confirmar.
+
+Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo acepta, en testing y en producción. Si el programa no muestra cuadros, ARCLI abre [su propia ventana](conectar-con-ia.md#si-tu-programa-de-ia-no-muestra-el-cuadro), que se contesta igual. En Claude Code se acepta o se rechaza; en los demás programas hay que marcar además el sí, porque algunos aceptan solos un cuadro sin nada para marcar. Sus tres primeros renglones alcanzan para decidir (algunos programas muestran solo esos):
 
 | Herramienta            | Comando                                     | Datos                                                                                      |
 | ---------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -1325,7 +1327,7 @@ La respuesta dice `emitido`:
 
 Un dudoso con la fecha vencida se termina en la terminal, con el `comando`. No recibe `--fecha` ni `--es-otra-venta`: los contesta la persona en el cuadro. Las respuestas llevan `pendiente` (el id), `mensaje` y, si no se emitió, `motivo` y `comando`. `emitido` es `no` solo si nunca se mandó, si ARCA lo rechazó o si su número lo ocupó otro: uno que se mandó hace poco todavía puede llegar, y es `no-se-sabe`.
 
-Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo acepta:
+Las que guardan le muestran antes a la persona, en ese cuadro o ventana, qué cambia, y guardan solo si lo acepta:
 
 | Herramienta             | Comando                            | Datos                                                                                                                                                                                                                  |
 | ----------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1338,7 +1340,7 @@ Las que guardan le muestran antes a la persona, en un cuadro del programa de IA,
 | `cambiar_configuracion` | `arcli config establecer`          | `clave` y `valor`                                                                                                                                                                                                      |
 
 - **Claves que se pueden cambiar:** `alicuota`, `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente`, `concepto`, `condicionVenta`, `emisor.condicionIva`, `emisor.domicilio`, `emisor.facturaA`, `emisor.iibb`, `emisor.inicioActividades`, `emisor.razonSocial`, `exportacion.actividad`, `filasPorLista`, `ivaReceptor`, `moneda`, `monotributo.tope`, `pdf` y `puntoVenta`. Ninguna otra.
-- **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado`, `cancelado` (cerró el cuadro), `sin-cuadro` (el programa no lo muestra), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente, el ítem o la config cambiaron mientras se confirmaba; sin `comando`).
+- **Si no se guardó**, la respuesta trae `guardado: false`, `mensaje`, `comando` (para que la persona lo corra en su terminal; en Windows, en PowerShell) y `motivo`: `rechazado` (dijo que no, o cerró la ventana de ARCLI), `cancelado` (cerró el cuadro del programa, venció el tiempo o se cortó el pedido), `sin-cuadro` (el programa no lo muestra y tampoco se pudo abrir la ventana), `fallo` (con la revisión 2026-07-28 del protocolo el programa corta el pedido y no llega respuesta) o `cambio` (el archivo, el cliente, el ítem o la config cambiaron mientras se confirmaba; sin `comando`).
 - **Los precios** se guardan todos o ninguno, y tienen que ser los que mostró el cuadro: si uno cambia justo antes de guardar, sale `ITEM_CHANGED`.
 - **Los clientes y los ítems** no se eliminan desde la IA.
 - **Los avisos de un archivo de recibidos** nombran a otros: van en el cuadro, y en la respuesta va solo cuántos son (`avisosSinMostrar`).

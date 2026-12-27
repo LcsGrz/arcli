@@ -244,6 +244,7 @@ const changePrices = defineConfirmedTool({
       rows,
       // Con la huella de lo que se mostró: si un precio cambia antes de guardar, no se guarda ninguno.
       save: { args: ['items', SAVE_SEEN_PRICES_COMMAND, fingerprint, ...request, '--json'], shown: pricesResult },
+      seeAll: 'comando',
       summary: changeSummary(rows, otherCurrencies),
       version: fingerprint,
     };

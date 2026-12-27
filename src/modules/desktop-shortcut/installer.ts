@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { withFilePath } from '../../lib/files/file-error';
+import { powerShellArguments } from '../../lib/shell/powershell';
 import { isStandaloneProgram } from '../../lib/standalone-program';
 
 import {
@@ -14,7 +15,6 @@ import {
   buildPosixLauncher,
   buildWindowsLauncher,
   buildWindowsShortcutScript,
-  encodePowerShell,
   LINUX_ENTRY_MARKER,
   MAC_BUNDLE_ID,
   SHORTCUT_NAME,
@@ -81,12 +81,7 @@ function runPowerShell(
   script: string,
   environment: DesktopShortcutEnvironment,
 ): { status: number | null; stdout: string } {
-  return environment.run('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-EncodedCommand',
-    encodePowerShell(script),
-  ]);
+  return environment.run('powershell.exe', powerShellArguments(script));
 }
 
 /**

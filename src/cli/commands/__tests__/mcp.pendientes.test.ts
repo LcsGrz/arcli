@@ -653,10 +653,32 @@ it('una nota E sin receptor ni moneda conocidos: el resumen dice que faltan', as
 
   expect(shownHeads()[0]).toEqual([
     '¿Emitimos en testing la nota de crédito de exportación E?',
-    'Importe y receptor: mirá el detalle · punto de venta 3',
+    'Importe y receptor: mirá el detalle · Sobre Factura de exportación E 00003-00000012 · punto de venta 3',
     expect.stringMatching(/^Fecha .* · No aceptes si ya lo facturaste por otro lado$/),
   ]);
   expect(shownMessages()[0]).toMatch(/ACME LLC · 500 USD/);
+});
+
+describe('una nota: sobre qué va, en el resumen y en el detalle', () => {
+  const NOTE = ['ncc', '-m', '1000', '--cs', '--cfinal'];
+  const VOUCHER = ['--ac', 'fc', '--ar', '42', '--apv', '3'];
+  const PERIOD = ['--periodo-desde', '01/11/2026', '--periodo-hasta', '15/11/2026'];
+
+  it.each([
+    ['mandada, sobre un comprobante', unconfirmed, VOUCHER, 'Sobre Factura C 00003-00000042'],
+    ['mandada, sobre un período', unconfirmed, PERIOD, 'Sobre el período 01/11/2026 al 15/11/2026'],
+    ['dudosa', doubtful, VOUCHER, 'Sobre Factura C 00003-00000042'],
+  ])('%s', async (_what, leave, flags, text) => {
+    expect((await run('fc', '-m', '5000', '--cs', '--cfinal', '--emitir', '--json')).code).toBe(0);
+
+    const pending = await leave([...NOTE, ...flags]);
+
+    await connect(NO);
+    await retry(pending);
+
+    expect(shownHeads()[0]?.join('\n')).toContain(`${text} · Para Consumidor final`);
+    expect(shownMessages()[0]).toContain(`Comprobante: Nota de crédito C\nNota: ${text}\n`);
+  });
 });
 
 describe('los demás motivos: el mensaje de ARCLI, el comando y nada emitido', () => {

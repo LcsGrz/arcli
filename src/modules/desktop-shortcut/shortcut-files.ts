@@ -1,3 +1,4 @@
+import { quotePowerShell } from '../../lib/shell/powershell';
 import { escapeMarkup } from '../../lib/text/escape-markup';
 
 /**
@@ -158,10 +159,6 @@ ${LINUX_ENTRY_MARKER}
 `;
 }
 
-function quotePowerShell(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
 export interface WindowsShortcutOptions {
   readonly commandInterpreter: string;
   readonly iconPath: string;
@@ -189,8 +186,3 @@ export const WINDOWS_DESKTOP_SCRIPT = [
   '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
   "[Environment]::GetFolderPath('Desktop')",
 ].join('\n');
-
-/** `-EncodedCommand` espera UTF-16 en base64: evita pelear con las comillas de cada shell. */
-export function encodePowerShell(script: string): string {
-  return Buffer.from(script, 'utf16le').toString('base64');
-}

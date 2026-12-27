@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, vi } from 'vitest';
 
+import { NO_SYSTEM_VARIABLE } from '../services/process/system-guard';
+
 import { assertConfigIsolated, assertUsualDirectoryUnused, useTemporaryHome } from './config-isolation';
 import { JOURNAL_ON_DISK_MARK, withoutDiskFlush } from './sqlite-without-disk-flush';
 
@@ -16,6 +18,8 @@ useTemporaryHome(home);
 // thread `os.homedir()` no ve el `process.env` del worker. ARCLI_CONFIG_DIR la lee `dataDirectory()` en cada
 // llamada, de donde salen la config y los cachés (TEST-14).
 process.env.ARCLI_CONFIG_DIR = join(home, 'arcli');
+// La ventana para confirmar: tampoco en el `arcli` que lance un test (system-guard.ts).
+process.env[NO_SYSTEM_VARIABLE] = '1';
 // Sin la variable (un test que la vacia), la carpeta de siempre no se resuelve: falla.
 vi.mock('env-paths', () => ({
   default: () => {
