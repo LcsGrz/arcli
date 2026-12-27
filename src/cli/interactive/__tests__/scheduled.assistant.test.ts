@@ -213,10 +213,13 @@ describe('programar al final de una factura', () => {
     capture(`repite-${columns}`);
     await choose(/^Todos los meses$/);
     await asked();
+    capture(`email-${columns}`);
+    await choose(/^✕ No$/);
+    await asked();
     capture(`confirmar-${columns}`);
     expect(shownText().replaceAll(/\s+/g, ' ')).toContain('¿Lo programamos');
 
-    await press(ESCAPE, ESCAPE, ESCAPE);
+    await press(ESCAPE, ESCAPE, ESCAPE, ESCAPE);
     await asked();
     expect(shownText().replaceAll(/\s+/g, ' ')).toContain('¿Emitimos');
     // La del día programado se mostró en el medio: la de hoy vuelve igual que estaba.
@@ -228,6 +231,7 @@ describe('programar al final de una factura', () => {
     await press(...'+5', ENTER);
     await asked();
     await choose(/^Solo una vez$/);
+    await choose(/^✕ No$/);
     await choose(/Sí, programarlo/);
     await until(() => expect(seenText()).toContain('Quedó programado'));
     await asked();
@@ -262,7 +266,7 @@ describe('programar al final de una factura', () => {
     await choose(/programar para otro día/);
     await asked();
     await press(...'+5', ENTER);
-    await choose(/^Solo una vez$/, /Sí, programarlo/);
+    await choose(/^Solo una vez$/, /^✕ No$/, /Sí, programarlo/);
     await asked();
     vi.spyOn(system, 'write').mockImplementation(() => {
       throw new Error('disco lleno');

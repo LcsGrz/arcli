@@ -176,14 +176,6 @@ export function assertSchedulable({
     );
   }
 
-  if (email && !namesOptions) {
-    throw new InputValidationError(
-      'Desde acá todavía no se puede programar con el email.',
-      undefined,
-      'Sacá el email con "No, editar datos" y, cuando salga, mandalo con `arcli email enviar`. También podés programarlo con el comando, con `--programar` y `--email`.',
-    );
-  }
-
   // El email lleva su PDF.
   if (pdf && !email) {
     throw new InputValidationError(

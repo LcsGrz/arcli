@@ -52,7 +52,8 @@ import { offerPdf } from './pdf.flow';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { writeSavedClientUseNotices } from './saved-clients';
 import { itemsUseStore } from './saved-items';
-import type { ClosingSchedule } from './schedule.flow';
+import { type ClosingSchedule, withEmail } from './schedule.flow';
+import { billingRecipient } from './send-email';
 
 export interface InteractiveSession {
   readonly arca: ArcaClient;
@@ -283,10 +284,17 @@ function billingSchedule(
 
       assertSchedulableBilling(expected(inputs[0], 'la entrada a programar'), repeats, false);
     },
-    prepare: async (day, repeats) => {
+    recipient: async () => {
+      const input = expected((await planAt(systemClock)).inputs[0], 'la entrada a programar');
+
+      return { client: billingRecipient(input), written: input.email };
+    },
+    prepare: async (day, repeats, to) => {
       const clock = clockOfDay(day);
       const monthlyRate = monthlyRateFor(repeats, systemClock.now());
-      const previewed = await previewSingle(session, await planAt(clock), clock, undefined, monthlyRate);
+      const plan = await planAt(clock);
+      const inputs = plan.inputs.map((input) => withEmail(input, to));
+      const previewed = await previewSingle(session, { ...plan, inputs }, clock, undefined, monthlyRate);
 
       return { pending: scheduledBillingPending(previewed, { config, day, repeats }), previewed };
     },

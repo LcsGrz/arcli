@@ -108,6 +108,7 @@ import { offerSavingClient } from './save-client.flow';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
 import { type AssistantItems, assistantItems, itemsUseStore } from './saved-items';
+import { withEmail } from './schedule.flow';
 import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
@@ -667,7 +668,16 @@ export async function emitExportVoucher(
       schedule: {
         runtime,
         assert: (repeats) => assertSchedulableExport(input, repeats, false),
-        prepare: async (day, repeats) => {
+        recipient: () =>
+          Promise.resolve({
+            client: {
+              clientId: input.savedClient?.id,
+              savedClientId: source && (() => savedClientIdOf(runtime, source)),
+            },
+            written: input.email,
+          }),
+        prepare: async (day, repeats, to) => {
+          const scheduled = withEmail(input, to);
           const clock = clockOfDay(day);
           const previewed = await waitForArca('Consultando WSFEX...', () =>
             previewExport({
@@ -675,7 +685,7 @@ export async function emitExportVoucher(
               clock,
               countsTableDeadlines: false,
               gateway,
-              input,
+              input: scheduled,
               monthlyRate: monthlyRateFor(repeats, systemClock.now()),
               savedWarnings: savedWarningsFor(runtime),
               namesOptions: false,
@@ -684,7 +694,7 @@ export async function emitExportVoucher(
           );
 
           return {
-            pending: scheduledFromExport(input, previewed.resolved, { now: clock.now(), repeats }),
+            pending: scheduledFromExport(scheduled, previewed.resolved, { now: clock.now(), repeats }),
             previewed,
           };
         },

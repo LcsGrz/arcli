@@ -1,7 +1,6 @@
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { DEFAULT_PDF_DESCRIPTION } from '../../modules/billing/pdf-description';
-import { documentTypeCode } from '../../modules/catalog/arca-codes';
 import {
   resolveSaleCondition,
   SALE_CONDITION_KEYS,
@@ -26,6 +25,7 @@ import { offerEmittedEmail } from './email-offer';
 import type { WrittenReceiver } from './emission-closing';
 import { validateConfigValue } from './issuer';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
+import { billingRecipient } from './send-email';
 import { PDF_DESCRIPTION_HINT, SKIP_HINT } from './text-hints';
 
 /**
@@ -185,12 +185,7 @@ export async function offerPdf(
       // Con "email" en el archivo ya salió (`attachPdfs`): no se vuelve a preguntar.
       if (!input.email) {
         await offerEmittedEmail({
-          client: {
-            clientId: input.savedClient?.id,
-            document: input.documentNumber
-              ? { number: input.documentNumber, typeCode: documentTypeCode(input.documentType) }
-              : undefined,
-          },
+          client: billingRecipient(input),
           config,
           delivery,
           environment: result.environment,

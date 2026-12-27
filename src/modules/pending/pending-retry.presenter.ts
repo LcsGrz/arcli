@@ -521,14 +521,20 @@ export function retryVoucherNotices(reports: readonly RetryReport[]): string[] {
  * Lo que se había pedido con el comprobante y reintentarlo no hace: guardar el cliente y mandar el email, salvo que recién
  * se haya mandado. El que cerró otro ARCLI no lo dice: lo hizo o lo avisó él.
  */
-export const retryLeftUndoneNotices = (reports: readonly RetryReport[], environment: ArcliEnvironment): string[] =>
+export const retryLeftUndoneNotices = (
+  reports: readonly RetryReport[],
+  environment: ArcliEnvironment,
+  surface: Surface = 'comando',
+): string[] =>
   reports.flatMap((report) =>
     report.kind === 'reintentado' &&
     report.result.kind !== 'sin-emitir' &&
     (report.result.voucher || (report.result.kind === 'ya-emitido' && report.result.notShown))
       ? [
           ...unsavedClientNotice(report.result.pending),
-          ...(report.result.voucher?.result.email ? [] : unsentEmailNotice(report.result.pending, environment)),
+          ...(report.result.voucher?.result.email
+            ? []
+            : unsentEmailNotice(report.result.pending, environment, surface)),
         ]
       : [],
   );

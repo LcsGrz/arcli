@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { emailFailure } from '../../../modules/email/email.errors';
 import type { StoredPending } from '../../../modules/pending/pending-store';
+import { unsentEmailNotice } from '../../../modules/pending/pendings.presenter';
 import { smtpSender } from '../../../services/email/smtp-sender';
 import { notify } from '../../../services/process/notifier';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
@@ -414,6 +415,12 @@ describe('sin confirmar', () => {
     expect(json.yaEmitidos).toBe(1);
     expect(json.avisos.join(' ')).toContain(`arcli email enviar fc ${NEXT}`);
     expect(send).not.toHaveBeenCalled();
+
+    // En el asistente, la opción del menú y no un comando.
+    const [inAssistant] = unsentEmailNotice(rows()[0] as unknown as StoredPending, 'testing', 'asistente');
+
+    expect(inAssistant).toContain('"Mis comprobantes", con "Mandar por email"');
+    expect(inAssistant).not.toContain('arcli');
   });
 
   it('un pendiente sin email no lo nombra', async () => {

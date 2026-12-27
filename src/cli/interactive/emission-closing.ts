@@ -522,10 +522,10 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
         format: (other) => closing.format(other.preview, { previewShown: false }),
         schedule: {
           ...scheduling,
-          prepare: (day, repeats) => {
+          prepare: (...args) => {
             shownAnother = true;
 
-            return scheduling.prepare(day, repeats);
+            return scheduling.prepare(...args);
           },
         },
         voucherKind: previewed.preview.voucherKind,

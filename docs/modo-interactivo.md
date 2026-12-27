@@ -301,11 +301,12 @@ En "¿Emitimos…?", **No, programar para otro día** hace lo mismo que [`--prog
 
 1. **¿Qué día sale?** Como las demás fechas: `hoy`, `mañana`, `+5`, `26/12`. Tiene que ser hoy o un día posterior.
 2. **¿Se repite?** "Solo una vez" o "Todos los meses" (`--repetir mensual`). En las notas no se pregunta. En moneda extranjera, repetir va con la cotización oficial de ARCA de cada mes (la de la vista previa es de referencia), así que no admite una escrita; una sola vez, en cambio, la necesita.
-3. La vista previa de ese día, el comando equivalente con `--programar`, el aviso con las próximas fechas si se repite, y **¿Lo programamos…?**, que arranca en "No". Con "No" se vuelve a "¿Emitimos…?".
+3. **¿Se lo mandamos por email cuando salga?**, con **No** marcado. Con **Sí** pide la dirección, como [después de emitir](#email): en producción arranca escrita la de la ficha del cliente y en testing, la tuya. Si el email no está configurado o faltan tus datos para el PDF, ofrece completarlos ahí; si no los completás, vuelve a la pregunta sin perder lo cargado. No ofrece un borrador, porque ese día no hay nadie para enviarlo.
+4. La vista previa de ese día, el comando equivalente con `--programar` (y `--email`, si va), el aviso con las próximas fechas si se repite, y **¿Lo programamos…?**, que arranca en "No". Con "No" se vuelve a "¿Emitimos…?".
 
 `Esc` vuelve un paso, y desde la fecha, a "¿Emitimos…?" con la factura como estaba. La primera vez, después de guardarlo pregunta si querés que salga solo, como el comando.
 
-Lo que no se puede programar (una fecha ya elegida, el PDF o el email, la cotización sin escribir, un archivo con varios comprobantes) se dice ahí, con qué cambiar, y vuelve a "¿Emitimos…?". Para que se mande por email cuando salga, programalo con el comando y [`--email`](email.md#uno-programado).
+Lo que no se puede programar (una fecha ya elegida, el PDF sin email, la cotización sin escribir, un archivo con varios comprobantes) se dice ahí, con qué cambiar, y vuelve a "¿Emitimos…?". Si **Cargar un archivo** trae `"email"`, la pregunta arranca en **Sí** con esas direcciones escritas; con **No** se programa sin email y no muestra el comando equivalente, porque ninguno diría lo mismo.
 
 **Programados**, en el menú principal, tiene los de todos tus CUIT y entornos, también después de **Cambiar de CUIT** (si abriste ARCLI con `--emisor`, los del que esté en uso). Elegís uno para verlo entero y **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`.
 
