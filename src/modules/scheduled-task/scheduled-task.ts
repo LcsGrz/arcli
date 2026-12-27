@@ -2,6 +2,7 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
 import { fieldsOf } from '../../lib/objects/fields-of';
 
+import { linuxTask } from './linux-task';
 import { macTask } from './mac-task';
 import type { PlatformTask, TaskCommand, TaskOwner } from './platform-task';
 import { windowsTask } from './windows-task';
@@ -72,7 +73,12 @@ function parseSaved(content: string | undefined): SavedTask {
 }
 
 function platformTask(owner: TaskOwner): PlatformTask {
-  return owner.system.platform === 'win32' ? windowsTask(owner) : macTask(owner);
+  if (owner.system.platform === 'darwin') {
+    return macTask(owner);
+  }
+
+  // En lo demás, systemd; donde no está, explica que no se puede.
+  return owner.system.platform === 'win32' ? windowsTask(owner) : linuxTask(owner);
 }
 
 const taskError = (what: string, cause: unknown) =>
