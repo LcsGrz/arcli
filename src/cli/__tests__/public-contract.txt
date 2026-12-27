@@ -88,6 +88,7 @@ comando arcli email estado
 comando arcli email probar
 comando arcli emisores
 comando arcli emisores agregar
+comando arcli emisores alias
 comando arcli emisores eliminar
 comando arcli emisores usar
 comando arcli emisores ver
@@ -365,7 +366,10 @@ flag arcli email probar --email
 flag arcli email probar --json
 flag arcli emisores --json
 flag arcli emisores agregar --alias
+flag arcli emisores agregar --copiar-de
 flag arcli emisores agregar --json
+flag arcli emisores alias --json
+flag arcli emisores alias --sin-alias
 flag arcli emisores eliminar --con-datos
 flag arcli emisores eliminar --conservar-datos
 flag arcli emisores eliminar --json

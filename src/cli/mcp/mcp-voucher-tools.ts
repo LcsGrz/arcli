@@ -122,8 +122,12 @@ export const sentRequest = fields(
   PeriodoAsoc: fields('FchDesde', 'FchHasta').optional(),
 });
 
+/** Con cuál se factura; solo está con más de un CUIT. */
+export const issuerFields = fields('alias', 'cuit', 'razonSocial').optional();
+
 const preview = fields('atajo', 'comprobante', 'estado', 'previsualizacion', 'puntoVenta', 'tipoArca').extend({
   avisos: texts,
+  emisor: issuerFields,
   solicitud: sentRequest,
   sugerencias: texts,
 });
@@ -138,6 +142,7 @@ export const issuedVoucher = fields(
 ).extend({
   avisos: texts,
   cae: z.string().nullable(),
+  emisor: issuerFields,
   errores: listOf(fields('codigo').extend({ mensaje: text })),
   estado: z.string(),
   guardadoLocal: fields('guardado').nullable().optional(),

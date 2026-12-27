@@ -20,6 +20,7 @@ export {
 /** @internal Lo usan los tests: el CLI arma las opciones en src/cli/local-data.ts. */
 export type { ClientBackupsOptions } from './backups';
 export type { ClientsDatabaseOptions } from './clients-database-access';
+export { type ClientsCopy, copyClientsAndItems } from './copy-clients';
 export {
   describeClientDatabase,
   describePendingDatabase,

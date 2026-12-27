@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
-import { formatCuit } from '../../lib/identity/format-cuit';
+import { issuerLabel } from '../../lib/identity/run-issuer';
 import { normalizeClientAlias, parseClientRef } from '../clients/client-rules';
 
 import type { StoredConfig } from './config-store';
@@ -56,10 +56,6 @@ export function configuredIssuers(root: StoredConfig, rootPath: string): SavedIs
   return saved ?? (only?.ok ? { inUse: only.value, issuers: [{ cuit: only.value }] } : undefined);
 }
 
-/** `estudio (30-70996581-2)`, o el CUIT solo. */
-export const issuerLabel = ({ alias, cuit }: Issuer): string =>
-  alias === undefined ? formatCuit(cuit) : `${alias} (${formatCuit(cuit)})`;
-
 /** El alias como se guarda: con las reglas del de un cliente. */
 export function parseIssuerAlias(raw: string): string {
   const alias = normalizeClientAlias(raw, 'un CUIT');
@@ -73,6 +69,12 @@ export function parseIssuerAlias(raw: string): string {
   }
 
   return alias.value;
+}
+
+export function assertFreeAlias(others: readonly Issuer[], alias: string): void {
+  if (others.some((issuer) => issuer.alias === alias)) {
+    throw new InputValidationError(`El alias "${alias}" ya lo tiene otro CUIT.`, undefined, 'Usá otro alias.');
+  }
 }
 
 /** `--emisor`, `ARCLI_EMISOR` o el argumento de `arcli emisores` (`source` vacío) con uno que no está. */

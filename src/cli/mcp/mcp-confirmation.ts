@@ -14,6 +14,7 @@ import { z } from 'zod';
 
 import { createTaskQueue } from '../../lib/concurrency/task-queue';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { issuerLabel, runIssuer, shownIssuer } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 
 import { answer, type McpAnswer, personTerminal } from './mcp-answer';
@@ -74,9 +75,13 @@ function shortLine(text: string): string {
 
 /** El texto del cuadro. */
 function changeMessage({ notes = [], question, rows }: ReviewedChange): string {
+  const issuer = shownIssuer();
+
   return [
     shortLine(question),
     '',
+    // Con más de un CUIT, arriba de todo: al lado del entorno.
+    ...(issuer ? [`Emisor: ${shortLine(issuerLabel(issuer))}`] : []),
     ...rows.flatMap(({ ahora, antes, dato }) =>
       antes === undefined
         ? [`${plainLine(dato)}: ${plainLine(ahora)}`]
@@ -89,7 +94,8 @@ function changeMessage({ notes = [], question, rows }: ReviewedChange): string {
 function shownOf(change: ReviewedChange): Shown {
   const { attachment, args, file } = change.save;
   const { notes, question, rows, version } = change;
-  const seen = JSON.stringify([question, rows, notes, args, file, version]);
+  // Con el CUIT, también si hay uno solo: un sí dado para uno no vale para otro.
+  const seen = JSON.stringify([runIssuer()?.cuit, question, rows, notes, args, file, version]);
 
   return {
     command: formatShellCommand(['arcli', ...change.command], process.platform),

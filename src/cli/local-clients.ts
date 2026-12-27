@@ -9,14 +9,20 @@ import { resolveCuit } from '../modules/config/arca-profile';
 import { type BankAccount, listBankAccounts } from '../modules/config/bank-accounts';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
 import type { ItemStore, StoredItem } from '../modules/items/item-store';
-import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
+import { toClientsCopyError, toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
 import {
   describeBackupFailure,
   type LocalSaveNotice,
   restoredTablesText,
 } from '../modules/local-data/local-save.presenter';
-import { type ClientsDatabaseOptions, openSqliteClientStore, openSqliteItemStore } from '../services/data';
+import {
+  type ClientsCopy,
+  type ClientsDatabaseOptions,
+  copyClientsAndItems,
+  openSqliteClientStore,
+  openSqliteItemStore,
+} from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 
 import { dataDirectory } from './data-directory';
@@ -219,6 +225,31 @@ export const openLocalItems = (
   config: Pick<ArcliConfig, 'copias' | 'cuit'>,
   options: OpenLocalClientsOptions = {},
 ): LocalSaved<ItemStore> => openLocalSaved(openSqliteItemStore, guardItems, config, options);
+
+/** `arcli emisores agregar --copiar-de`: los clientes y los ítems de un CUIT a otro. */
+export async function copyLocalClients(from: string, to: string, quiet: boolean): Promise<ClientsCopy> {
+  let spinner: Ora | null = null;
+  let isRead = false;
+  const optionsOf = (cuit: string): ClientsDatabaseOptions => ({
+    clock: systemClock,
+    cuit,
+    dataDirectory: dataDirectory(),
+    onWaiting: () => {
+      spinner ??= quiet ? null : startSpinner(LOCAL_RECORDS_BUSY_TEXT);
+    },
+    version: CLI_VERSION,
+  });
+
+  try {
+    return await copyClientsAndItems(optionsOf(from), optionsOf(to), () => {
+      isRead = true;
+    });
+  } catch (error) {
+    throw toClientsCopyError(error, isRead ? { cuit: to, isNew: true } : { cuit: from, isNew: false });
+  } finally {
+    (spinner as Ora | null)?.stop();
+  }
+}
 
 /**
  * Después de eliminar cuentas de la config: los avisos de los clientes guardados que las tenían como cuenta habitual

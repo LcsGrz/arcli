@@ -4,6 +4,7 @@ import type { BillingExecutionResult } from '../../modules/billing/billing.types
 import type { BatchPosition } from '../../modules/billing/voucher-text';
 import { describeSavedClientUse, hasSavedClientProblem } from '../../modules/clients/client-warnings.presenter';
 import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
+import { emissionBanner } from '../../modules/emission/emission-banner';
 import {
   attentionNoticesPanel,
   type BatchOutcome,
@@ -11,7 +12,6 @@ import {
   codeSpans,
   colorize,
   sheetPanel,
-  testingBanner,
   type UiTextColor,
   writeTerminalOutput,
 } from '../../ui';
@@ -212,7 +212,7 @@ export function formatBatchResultSummary(
 }
 
 /**
- * Escribe el resultado de un lote: el banner de testing (si la vista previa no lo mostró) y el resumen arriba; después,
+ * Escribe el resultado de un lote: el banner de testing (si la vista previa no lo mostró), con qué CUIT y el resumen arriba; después,
  * la vista del resultado (que se borra al cerrarse: queda el resumen, repetido si algún recuadro fue más alto que la
  * terminal) o cada comprobante seguido. Con una señal (ya
  * llegó, o llega en el eco antes de abrir la vista) no se abre nada: sale todo seguido.
@@ -231,7 +231,7 @@ export async function writeBatchResult(
     excluded: options.excluded,
     rows: options.rows,
   });
-  const top = [...(options.banner && options.environment === 'testing' ? [testingBanner()] : []), summary];
+  const top = [...emissionBanner(options.environment, { testing: options.banner }), summary];
   const panels = items.map(({ panel }) => panel);
 
   // Tras una señal (aunque no haya cortado nada) no se abre: quedaría esperando una tecla de quien quiso cortar.

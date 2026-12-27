@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { setCommandIssuer } from '../lib/shell/issuer-flag';
+import { setRunIssuer } from '../lib/identity/run-issuer';
 import { ConfigService } from '../modules/config/config.service';
 import { IssuerConfigStore, type IssuerSelection } from '../modules/config/issuer-config-store';
 import { openConfigFiles } from '../services/files/config-files';
@@ -11,8 +11,12 @@ import { dataDirectory } from './data-directory';
 /** El CUIT de esta corrida: se elige al abrir la config por primera vez y no cambia, aunque otro ARCLI use otro. */
 let selection: IssuerSelection = {};
 
-// Los comandos para copiar dicen el CUIT de esta corrida, no el que esté en uso al pegarlos.
-setCommandIssuer(() => (selection.hasOthers ? selection.cuit : undefined));
+// Lo que se muestra (y los comandos para copiar) dice el CUIT de esta corrida, no el que esté en uso después.
+setRunIssuer(() => {
+  const { alias, cuit, hasOthers = false, name } = selection;
+
+  return cuit === undefined ? undefined : { alias, cuit, hasOthers, name };
+});
 
 /** Al empezar cada comando: `requested` es `--emisor` o `ARCLI_EMISOR`; sin él, el CUIT en uso. */
 export function selectIssuer(requested: string | undefined): void {
