@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 
 import type { PriceDirection } from '../../modules/items/item-prices';
-import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-file';
+import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-options';
 import { registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { createItemPricesHelp, createItemsAddHelp, createItemsEditHelp, createItemsHelp } from '../items-help';

@@ -32,7 +32,8 @@ import {
 import { writeCommandOutput } from '../command-output';
 import { withConfigService } from '../config-service';
 import { confirmUnless } from '../confirm-below';
-import { type ExportOptions, exportWriter, formatExportedList, leftoverNotices } from '../export-file';
+import { exportWriter, formatExportedList, leftoverNotices } from '../export-file';
+import type { ExportOptions } from '../export-options';
 import { LOCAL_DATA_WARNINGS, writeClientWarnings } from '../interactive/clients-shared';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { type LocalSaved, openLocalItems } from '../local-clients';

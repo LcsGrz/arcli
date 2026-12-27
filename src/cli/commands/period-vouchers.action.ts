@@ -17,7 +17,8 @@ import { resolveQueryableVoucher, resolveQueryPointOfSale } from '../../modules/
 import { systemClock } from '../../services/time/system-clock';
 import { writeQueryOutput } from '../arca-query';
 import { loadLocalRuntime } from '../arca-runtime';
-import { type ExportOptions, exportWriter, leftoverNotices } from '../export-file';
+import { exportWriter, leftoverNotices } from '../export-file';
+import type { ExportOptions } from '../export-options';
 import { getGlobalOptions } from '../global-options';
 import { savedClientsAccess } from '../local-clients';
 import { writeLocalDataNoticesAfterJson } from '../local-records';

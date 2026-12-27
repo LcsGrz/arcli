@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 
 import { OUTSIDE_SOURCES } from '../../modules/billed-summary/billed-summary.sources';
-import { registerExportOptions } from '../export-file';
+import { registerExportOptions } from '../export-options';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createSummaryHelp } from '../help';
 

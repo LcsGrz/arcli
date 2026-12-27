@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 
-import { registerExportOptions } from '../export-file';
+import { registerExportOptions } from '../export-options';
 import { registerQueryOptions } from '../global-options';
 import { configureSpanishHelp, createPeriodVouchersHelp } from '../help';
 import { integerOption } from '../option-parsers';

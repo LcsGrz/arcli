@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 
-import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-file';
+import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-options';
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import { createDiscardPendingsHelp, createPendingsHelp, createRetryPendingsHelp } from '../pending-help';

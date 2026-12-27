@@ -8,7 +8,7 @@ import {
   createClientsHelp,
   createClientsRemoveHelp,
 } from '../clients-help';
-import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-file';
+import { type ExportOptions, registerExportOptions, rejectExportInSubcommands } from '../export-options';
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 
