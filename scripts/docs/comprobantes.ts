@@ -392,6 +392,18 @@ export const OPTIONS = {
     ],
     text: 'Sin ninguno, muestra la vista previa y pregunta antes de emitir.',
   },
+  repetir: {
+    ej: '--programar 26/12 --repetir mensual',
+    name: 'Todos los meses',
+    rows: [
+      [
+        '',
+        '--repetir <cada-cuánto>',
+        'Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual`. En moneda extranjera, con la cotización oficial de cada mes',
+      ],
+    ],
+    text: 'Con `--programar`: [cómo funciona](../cli-reference.md#todos-los-meses).',
+  },
   entorno: {
     ej: '--produccion',
     name: 'Entorno',
@@ -448,9 +460,10 @@ const BASE_OPT: readonly OptionKey[] = ['pv', 'fecha', 'servicio', 'moneda', 'pd
 const EXPO_OPT: readonly OptionKey[] = ['pv', 'fecha', 'numeracion'];
 const RUN: readonly OptionKey[] = ['modo', 'entorno', 'pdf', 'email', 'salida'];
 
-/** Las opciones de "Al ejecutar". La planilla de `--cargar` es solo de las facturas A, B y C. */
+/** Las opciones de "Al ejecutar". La planilla de `--cargar` es solo de las facturas A, B y C, y las notas no se repiten. */
 export const runOptions = ({ atajo }: Pick<VoucherPage, 'atajo'>): readonly OptionKey[] => [
   ...RUN,
+  ...(/^n[cd]/.test(atajo) ? [] : (['repetir'] as const)),
   ['fa', 'fb', 'fc'].some((shortcut) => atajo === shortcut) ? 'cargarPlanilla' : 'cargar',
 ];
 

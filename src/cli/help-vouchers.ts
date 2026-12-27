@@ -39,7 +39,7 @@ const FAMILY_LABELS: Record<VoucherFamily, string> = {
 const CORE_RULES = [
   'Usá --emitir o --previsualizar, no los dos.',
   'Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf, --email, --guardar-cliente, --dejar-pendiente ni --programar.',
-  'Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. No va con --fecha, --email, --exportar-pdf, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita.',
+  'Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. No va con --fecha, --email, --exportar-pdf, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita, salvo con --repetir.',
   'Con --email el PDF se genera siempre: no va con --sin-pdf. Se manda solo si ARCA dio el CAE, desde la cuenta de arcli email configurar.',
   'Una sola identidad del receptor: --cuit, --cuil, --dni, --pasaporte o --consumidor-final.',
   'Un solo IVA receptor: --iva-receptor o un flag --ir-*.',
@@ -60,6 +60,12 @@ function createRules(scope: VoucherScope): string {
   if (withIva) {
     rules.push(
       'IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional. Con --item va una sola alícuota, sin --exento ni --nogravado.',
+    );
+  }
+
+  if (!scope.isNote) {
+    rules.push(
+      'Con --programar y --repetir mensual sale todos los meses, con las fechas de cada uno, hasta que lo canceles. En moneda extranjera cada mes va la cotización oficial de ARCA: no va con --cotizacion-moneda.',
     );
   }
 

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
+import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { haveSameShortcut } from '../catalog/voucher-kind-map';
 import type { ExportVoucherPayload } from '../export/export.types';
 import { isoDate, toCents, withoutCredentials } from '../vouchers/voucher-record.values';
@@ -91,17 +92,24 @@ export const typeToSend = ({ tipo }: Pick<StoredPending, 'tipo'>, request: SaleR
 const NUMBER_FIELDS = new Set(['CbteDesde', 'CbteHasta', 'Cbte_nro', 'Id']);
 
 function fingerprint(request: SaleRequest, ignored: ReadonlySet<string> = NUMBER_FIELDS): string {
-  const content = Object.entries(request)
-    .filter(([key]) => !ignored.has(key))
-    .sort(([a], [b]) => (a < b ? -1 : 1));
-
-  return hashOf(content);
+  return hashOf(Object.fromEntries(Object.entries(request).filter(([key]) => !ignored.has(key))));
 }
 
-const hashOf = (content: unknown): string => createHash('sha256').update(JSON.stringify(content)).digest('hex');
+/** Las claves ordenadas en cada nivel: la de uno programado la compara, meses después, otra versión de ARCLI. */
+const hashOf = (content: unknown): string =>
+  createHash('sha256').update(JSON.stringify(content, sortedKeys)).digest('hex');
+
+const sortedKeys = (_key: string, value: unknown): unknown =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    : value;
 
 /** Lo que puede cambiar entre que se programa y sale: el número, la fecha y el vencimiento, que no puede quedar antes. */
 const FIELDS_OF_THE_DAY = [...NUMBER_FIELDS, 'CbteFch', 'FchVtoPago', 'Fecha_cbte', 'Fecha_pago'];
+/** Y el período, en uno que se repite: se controla aparte, por la cuenta de los meses (`assertAsScheduled`). */
+const PERIOD_FIELDS = ['FchServDesde', 'FchServHasta'];
+/** Y la cotización, si es en moneda extranjera: cada mes va la oficial. La moneda no cambia. */
+const RATE_FIELDS = ['MonCotiz', 'Moneda_ctz'];
 /** Y los importes, con el precio de un ítem guardado. */
 const AMOUNT_FIELDS = [
   ...['ImpIVA', 'ImpNeto', 'ImpOpEx', 'ImpTotConc', 'ImpTotal', 'ImpTrib', 'Iva'],
@@ -112,10 +120,22 @@ const AMOUNT_FIELDS = [
  * La huella de lo que se mostró al programarlo: si ese día da otra, no es lo que se aprobó. Con precios del día cambian los
  * importes, pero no las alícuotas.
  */
-export const scheduledFingerprint = (request: SaleRequest, hasPricesOfTheDay: boolean): string =>
-  hasPricesOfTheDay
-    ? hashOf([fingerprint(request, new Set([...FIELDS_OF_THE_DAY, ...AMOUNT_FIELDS])), ivaRateIdsOf(request)])
-    : fingerprint(request, new Set(FIELDS_OF_THE_DAY));
+export function scheduledFingerprint(
+  request: SaleRequest,
+  { hasPricesOfTheDay, repeats }: { readonly hasPricesOfTheDay: boolean; readonly repeats: boolean },
+): string {
+  const ignored = [
+    ...FIELDS_OF_THE_DAY,
+    ...(repeats ? [...PERIOD_FIELDS, ...(isForeignRequest(request) ? RATE_FIELDS : [])] : []),
+  ];
+
+  return hasPricesOfTheDay
+    ? hashOf([fingerprint(request, new Set([...ignored, ...AMOUNT_FIELDS])), ivaRateIdsOf(request)])
+    : fingerprint(request, new Set(ignored));
+}
+
+const isForeignRequest = (request: SaleRequest): boolean =>
+  ('CbteTipo' in request ? request.MonId : request.Moneda_Id) !== ARCA_LOCAL_CURRENCY_CODE;
 
 const ivaRateIdsOf = (request: SaleRequest): readonly number[] =>
   'CbteTipo' in request ? (request.Iva ?? []).map(({ Id }) => Id).sort((a, b) => a - b) : [];

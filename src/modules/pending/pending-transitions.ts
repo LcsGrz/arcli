@@ -14,6 +14,7 @@ import type {
   StoredPending,
 } from './pending-store';
 import { cleanEvent, cleanNewPending } from './pending-texts';
+import { isSameSeries } from './scheduled-series';
 
 /**
  * Las transiciones de la cola, en un solo lugar y puras: cada implementación de `PendingStore` lee el pendiente, pregunta
@@ -340,7 +341,16 @@ export function decideTake(
 /** Lo que se mira de cada uno para saber si se vacía. */
 export type EmptyCandidate = Pick<
   StoredPending,
-  'cerradoEl' | 'estado' | 'id' | 'moneda' | 'numero' | 'puntoVenta' | 'tipo' | 'totalCentavos' | 'vaciadoEl'
+  | 'cerradoEl'
+  | 'contexto'
+  | 'estado'
+  | 'id'
+  | 'moneda'
+  | 'numero'
+  | 'puntoVenta'
+  | 'tipo'
+  | 'totalCentavos'
+  | 'vaciadoEl'
 >;
 
 /** La clave de su venta (`saleKeyText`), si se sabe: una nota E sin enviar pudo quedar sin su total. */
@@ -370,7 +380,10 @@ export function idsToEmpty(all: readonly EmptyCandidate[], now: Date): readonly 
   const isOpen = (pending: EmptyCandidate) => !isClosed(pending);
   const open = new Set(all.filter((pending) => isOpen(pending) && pending.numero !== undefined).map(voucher));
   // Uno abierto puede ser la misma venta que un emitido: antes de reintentarlo se comparan sus solicitudes.
-  const openSales = new Set(all.filter(isOpen).flatMap(storedKeyOf));
+  const openSales = Map.groupBy(all.filter(isOpen), (pending) => storedKeyOf(pending).join());
+  // El que sigue en su serie no es la misma venta: si contara, los de una serie viva no se vaciarían nunca.
+  const mayBeOpen = (pending: EmptyCandidate) =>
+    storedKeyOf(pending).some((key) => openSales.get(key)?.some((other) => !isSameSeries(other, pending)));
   // De una nota E sin enviar puede no saberse el total: puede ser cualquiera de su tipo y punto de venta.
   const series = ({ puntoVenta, tipo }: EmptyCandidate) => `${tipo}/${puntoVenta}`;
   const openUnknown = new Set(
@@ -384,10 +397,7 @@ export function idsToEmpty(all: readonly EmptyCandidate[], now: Date): readonly 
         pending.cerradoEl !== undefined &&
         now.getTime() - Date.parse(pending.cerradoEl) >= EMPTY_AFTER_MS &&
         !open.has(voucher(pending)) &&
-        !(
-          pending.estado === 'emitido' &&
-          (openUnknown.has(series(pending)) || storedKeyOf(pending).some((key) => openSales.has(key)))
-        ),
+        !(pending.estado === 'emitido' && (openUnknown.has(series(pending)) || mayBeOpen(pending))),
     )
     .map(({ id }) => id);
 }

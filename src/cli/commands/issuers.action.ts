@@ -54,6 +54,7 @@ import {
 } from '../../modules/config/remove-issuer';
 import { useIssuer } from '../../modules/config/use-issuer';
 import { BACK } from '../../modules/interactive/wizard';
+import type { StoredPending } from '../../modules/pending/pending-store';
 import { openConfigFiles } from '../../services/files/config-files';
 import { cuitsWithFolders, openIssuerFolders } from '../../services/files/issuer-folders';
 import { systemClock } from '../../services/time/system-clock';
@@ -169,20 +170,20 @@ export function listIssuers(command: Command): void {
 }
 
 /** Los que todavía esperan su día. Una base que no se puede leer no frena sacarlo: sus datos quedan. */
-const countScheduled = (cuit: string, environment: ArcliEnvironment): Promise<number> =>
+const listWaiting = (cuit: string, environment: ArcliEnvironment): Promise<readonly StoredPending[]> =>
   openLocalPendings({ cuit: Number(cuit), environment })
     .store.listScheduled()
     .then(
-      (scheduled) => scheduled.filter(({ estado }) => estado === 'programado').length,
-      () => 0,
+      (scheduled) => scheduled.filter(({ estado }) => estado === 'programado'),
+      () => [],
     );
 
 async function savedDataOf(cuit: string, scan: IssuerFilesScan, json: boolean): Promise<IssuerSavedData> {
   const localData = openLocalData({ cuit }, { quiet: json });
 
   return summarizeSavedData(await withLocalDataWaiting(localData, () => readLocalData(localData)), scan, {
-    produccion: await countScheduled(cuit, 'produccion'),
-    testing: await countScheduled(cuit, 'testing'),
+    produccion: (await listWaiting(cuit, 'produccion')).length,
+    testing: (await listWaiting(cuit, 'testing')).length,
   });
 }
 
@@ -405,7 +406,9 @@ export async function removeIssuerCommand(
   }
 
   if (!removesData) {
-    const { pendientes, programadas } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
+    const { pendientes } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
+    const waiting = [...(await listWaiting(issuer.cuit, 'produccion')), ...(await listWaiting(issuer.cuit, 'testing'))];
+    const repeating = waiting.filter(({ contexto }) => contexto?.programada?.serie);
 
     removeIssuer(files, issuer.cuit);
     writeRemoved(json, {
@@ -413,7 +416,7 @@ export async function removeIssuerCommand(
       left: [],
       notices: [
         ...keptPendingsNotice(issuer.cuit, pendientes),
-        ...keptScheduledNotice(issuer.cuit, (programadas.produccion ?? 0) + (programadas.testing ?? 0)),
+        ...keptScheduledNotice(issuer.cuit, waiting.length, repeating.length),
       ],
     });
 

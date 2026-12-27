@@ -148,7 +148,7 @@ const OPTIONS = classify({
     --contacto --copiar-de --cuenta --cv --descripcion --domicilio --domicilio-cliente --email --emisor --estado --forma-pago
     --guardar-cliente --id-impositivo --incoterm --incoterms-desc --ir --item --iva-receptor --mda --moneda --nombre
     --nombre-fantasia --notas --obs-comerciales --observaciones --pais-destino --pasaporte --permiso --qr
-    --receptor-domicilio --receptor-nombre --telefono --tipo-expo --transferencia --unidad`,
+    --repetir --receptor-domicilio --receptor-nombre --telefono --tipo-expo --transferencia --unidad`,
   ruta: '--cargar --carpeta --exportar',
 });
 

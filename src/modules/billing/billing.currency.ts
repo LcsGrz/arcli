@@ -86,6 +86,18 @@ export function officialExchangeRateWarning(options: {
   return `Sin \`--cm\` se usa la cotización oficial de ARCA para ${options.code} (${formatExchangeRate(options.rate)})${options.detail ?? ''}. Para usar otra, \`--cotizacion-moneda\`.`;
 }
 
+/** La cotizacion de uno que se repite todos los meses (`--repetir`): siempre la oficial de cuando sale cada uno. */
+export interface MonthlyRate {
+  /** Al programarlo, hoy (`yyyymmdd`): la de la vista previa es la de este dia. Sin el, es la que se manda. */
+  readonly referenceDay?: string;
+}
+
+/** El aviso de `MonthlyRate`, igual en A, B y C y en la E, en lugar de los que dicen como escribir otra. */
+export const monthlyRateNotice = ({ referenceDay }: MonthlyRate, rate: number): string =>
+  referenceDay
+    ? `La cotización de la vista previa (${formatExchangeRate(rate)}) es la de hoy, de referencia: cada mes va la oficial de ARCA de ese momento.`
+    : `La cotización es la oficial de ARCA de este mes (${formatExchangeRate(rate)}).`;
+
 /** Los avisos de de donde salio la cotizacion cuando no la indico el usuario. */
 export function exchangeRateWarnings(
   input: Pick<BillingCommandInput, 'currencyCode' | 'exchangeRate' | 'exchangeRateSource'>,

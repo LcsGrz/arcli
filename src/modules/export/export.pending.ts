@@ -158,24 +158,32 @@ function withFixedDates(input: ExportVoucherInput, now: Date): ExportVoucherInpu
 }
 
 /** Como `assertSchedulableBilling`. Sin moneda va en dólares, o en la de su asociado, que todavía no se leyó. */
-export const assertSchedulableExport = (input: ExportVoucherInput): void =>
+export function assertSchedulableExport(input: ExportVoucherInput, repeats: boolean): void {
+  const isForeign =
+    input.sameCurrency === true ||
+    resolveBillingCurrencyCode(input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE) !== ARCA_LOCAL_CURRENCY_CODE;
+
   assertSchedulable({
     date: input.voucherDate,
     email: input.email,
     number: input.voucherNumber ?? input.requestId,
-    officialRate:
-      input.sameCurrency === true ||
-      (input.exchangeRate === undefined &&
-        resolveBillingCurrencyCode(input.currencyCode ?? DEFAULT_EXPORT_CURRENCY_CODE) !== ARCA_LOCAL_CURRENCY_CODE),
+    officialRate: input.sameCurrency === true || (input.exchangeRate === undefined && isForeign),
     pdf: input.pdf,
+    repeats,
     saveClient: input.saveClient,
+    writtenRate: input.exchangeRate !== undefined && isForeign,
   });
+}
 
-/** El programado, desde lo que se resolvió para el día en que sale (`now`). */
-export function scheduledFromExport(input: ExportVoucherInput, resolved: ResolvedExportVoucher, now: Date): NewPending {
+/** El programado, desde lo que se resolvió para el día en que sale (`now`). Con `repeats`, todos los meses. */
+export function scheduledFromExport(
+  input: ExportVoucherInput,
+  resolved: ResolvedExportVoucher,
+  { now, repeats }: { readonly now: Date; readonly repeats: boolean },
+): NewPending {
   const sent = pendingFromExport(withFixedDates(input, now), resolved);
 
-  return scheduledFrom(sent, input.items);
+  return scheduledFrom(sent, { items: input.items, repeats });
 }
 
 const NOTHING_UNSENT: UnsentExport = { unsent: [] };

@@ -14,6 +14,7 @@ import {
 } from './billing.associated-lookup';
 import type { BatchItemError } from './billing.batch';
 import { type BatchPlan, prepareBatch, settleBatch } from './billing.batch-run';
+import type { MonthlyRate } from './billing.currency';
 import {
   type BillingPreparationGateways,
   prepareBillingInput,
@@ -49,6 +50,8 @@ export interface PreviewBillingOptions {
   readonly gateways: BillingPreviewGateways;
   /** Los avisos de quien llama que dependen de cada entrada, como los del email. */
   readonly inputWarnings?: (input: BillingCommandInput) => readonly string[];
+  /** Si se repite todos los meses. */
+  readonly monthlyRate?: MonthlyRate;
   /** Los avisos que salen de lo guardado en esta computadora (`findSavedWarnings`). */
   readonly savedWarnings?: SavedWarnings;
   /** Si los avisos nombran los flags o la clave del JSON que los arreglan: el asistente pasa `false`. */
@@ -80,6 +83,7 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
   return async (written: BillingCommandInput, index: number) => {
     const input = withVoucherType(written, runtime.config);
     const entry = await prepareBillingInput(service, input, gateways, runtime, {
+      monthlyRate: options.monthlyRate,
       namesOptions: options.namesOptions,
     });
     const checked = await checkAssociatedInArca({

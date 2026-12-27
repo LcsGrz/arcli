@@ -10,6 +10,7 @@ import {
   retryLocalSaves,
   retryNotShownNotices,
   type RetryReport,
+  withFollowing,
 } from '../../modules/pending/pending-retry.presenter';
 import type { RetryResult } from '../../modules/pending/pending-retry.types';
 import { notEmitted } from '../../modules/pending/pending-retry-results';
@@ -72,20 +73,24 @@ interface DueGroup {
 const reportsOf = (results: readonly RetryResult[]): RetryReport[] =>
   results.map((result) => ({ kind: 'reintentado', result }));
 
-/** Los que tocan hoy, los de antes sin resolver y cuándo es el próximo. Los que no se pueden leer no frenan a los demás. */
+/**
+ * Los que tocan hoy, los de antes sin resolver y cuándo es el próximo. Los que no se pueden leer no frenan a los demás.
+ * Los que pasaron su último día quedan en la cola, para que los decida la persona: va aparte y primero, porque no se
+ * mandan y no hacen falta el certificado ni la conexión, y si faltan no pueden dejarlos esperando para siempre.
+ */
 async function findDue(command: Command) {
   const groups: DueGroup[] = [];
-  const late: DueGroup[] = [];
+  const late: ScheduledRun[] = [];
   const next: string[] = [];
   const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
   const earlier: ScheduledRun[] = [...failed];
 
-  for (const { found: scheduled, scope } of read) {
+  for (const { found, scope } of read) {
+    const left = leftBefore(found);
+    const { results, scheduled } = await leaveLate(found, scope);
     const now = systemClock.now();
     const due = dueScheduled(scheduled, now);
     const onTime = aboutToRun(scheduled, now);
-    const tooLate = due.filter((pending) => !onTime.includes(pending));
-    const left = leftBefore(scheduled);
 
     next.push(
       ...scheduled.flatMap((pending) =>
@@ -98,8 +103,8 @@ async function findDue(command: Command) {
         .filter((group) => group.due.length > 0),
     );
 
-    if (tooLate.length > 0) {
-      late.push({ due: tooLate, scope });
+    if (results.length > 0) {
+      late.push({ ...scope, notices: [], reports: reportsOf(results) });
     }
 
     if (left.length > 0) {
@@ -111,23 +116,38 @@ async function findDue(command: Command) {
 }
 
 /**
- * Los que pasaron su último día quedan en la cola, para que los decida la persona. Va aparte y primero: no se mandan, así
- * que no hacen falta el certificado ni la conexión, y si faltan no pueden dejarlos esperando para siempre.
+ * Deja en la cola los que pasaron su último día. Uno que se repite deja programado el del mes que sigue, que también puede
+ * haber pasado: se vuelve a mirar hasta que no quede ninguno. `scheduled` son los que hay al terminar.
  */
-async function leaveLate({ due, scope }: DueGroup): Promise<ScheduledRun> {
+async function leaveLate(
+  found: readonly StoredPending[],
+  { pendings: { store } }: OpenScope,
+): Promise<{ readonly results: readonly RetryResult[]; readonly scheduled: readonly StoredPending[] }> {
   const results: RetryResult[] = [];
+  const tried = new Set<string>();
 
-  for (const pending of due) {
-    const prepared = await prepareScheduled(pending, {
-      items: [],
-      now: systemClock.now(),
-      store: scope.pendings.store,
-    });
+  for (let scheduled = found; ;) {
+    const now = systemClock.now();
+    const onTime = aboutToRun(scheduled, now);
+    // Uno que no se pudo cambiar no se prueba de nuevo.
+    const tooLate = dueScheduled(scheduled, now).filter(
+      (pending) => !onTime.includes(pending) && !tried.has(pending.id),
+    );
 
-    results.push(...('result' in prepared ? [prepared.result] : []));
+    if (tooLate.length === 0) {
+      return { results, scheduled };
+    }
+
+    for (const pending of tooLate) {
+      const prepared = await prepareScheduled(pending, { items: [], now, store });
+
+      tried.add(pending.id);
+      results.push(...('result' in prepared ? [prepared.result] : []));
+    }
+
+    // Si no se puede releer, el que sigue se ve en la próxima vuelta.
+    scheduled = await store.listScheduled().catch(() => scheduled);
   }
-
-  return { ...scope, notices: [], reports: reportsOf(results) };
 }
 
 /** Lo que hace falta para emitirlos. Si algo falta (el certificado vencido, los ítems), falla antes de sacar ninguno. */
@@ -325,20 +345,29 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
     }
   };
 
-  const left: ScheduledRun[] = [];
+  /** Al final: el que sigue pudo salir en esta misma vuelta, y ya es otro. */
+  const report = async (found: readonly ScheduledRun[]) => {
+    const runs = await Promise.all(
+      found.map(async (run) => {
+        const scope = scopes.find(
+          ({ environment, issuer }) => environment === run.environment && issuer.cuit === run.issuer.cuit,
+        );
 
-  for (const group of late) {
-    left.push(await leaveLate(group));
-  }
+        return scope ? { ...run, reports: await withFollowing(run.reports, scope.pendings.store) } : run;
+      }),
+    );
+
+    await task?.done(runs, withOwnIssuer);
+    await deliver(runs, next, json);
+  };
 
   const { offline, online } = task ? await splitByConnection(groups) : { offline: [], online: groups };
-  const notSent = [...earlier, ...left, ...withoutConnection(offline)];
+  const notSent = [...earlier, ...late, ...withoutConnection(offline)];
 
   if (online.length === 0) {
-    await task?.done(notSent, withOwnIssuer);
-    await deliver(notSent, next, json);
+    await report(notSent);
 
-    if (left.length > 0) {
+    if (late.length > 0) {
       await finish(false);
     }
 
@@ -376,10 +405,9 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
     progress.show('Emitiendo los comprobantes programados en ARCA...');
     await guardEmission<ScheduledRun>({ json, onCut: progress.stop }, emitAll, async ({ results }) => {
       progress.stop();
-      await task?.done(results, withOwnIssuer);
 
       try {
-        await deliver(results, next, json);
+        await report(results);
       } finally {
         await finish(results.some(({ reports }) => resultsOf(reports).some(({ kind }) => kind !== 'sin-emitir')));
       }

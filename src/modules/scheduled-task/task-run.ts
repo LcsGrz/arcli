@@ -20,6 +20,7 @@ import {
   UNREAD_SCHEDULED,
   unresolvedText,
 } from '../pending/scheduled.presenter';
+import { seriesGoesOnText } from '../pending/scheduled-series.presenter';
 
 /*
  * Lo que se dice de una vuelta de la tarea: la notificación y el registro. Ninguno lleva al receptor: la notificación se
@@ -121,7 +122,11 @@ export function reportTaskRun(
   }
 
   const results = runs.flatMap(({ environment, issuer, reports }) =>
-    resultsOf(reports).map((result) => ({ result, scope: { environment, issuer } })),
+    reports.flatMap((report) =>
+      report.kind === 'reintentado'
+        ? [{ following: report.following, result: report.result, scope: { environment, issuer } }]
+        : [],
+    ),
   );
   const issued = results
     .filter(({ result }) => isIssued(result))
@@ -190,8 +195,10 @@ export function reportTaskRun(
     log: [
       ...issued,
       ...notices.flatMap(({ all }) => all),
-      ...notIssued.map(({ result }, index) =>
-        result.kind === 'sin-emitir' ? `${notIssuedTexts[index]} Motivo: ${result.reason}.` : '',
+      ...notIssued.map(({ following, result }, index) =>
+        result.kind === 'sin-emitir'
+          ? [`${notIssuedTexts[index]} Motivo: ${result.reason}.`, ...seriesGoesOnText(following)].join(' ')
+          : '',
       ),
       ...(saysFailed ? fallas : []),
       ...(saysLeft ? left.map((pending) => `${shortLabel(pending)}: sin resolver.`) : []),

@@ -33,10 +33,12 @@ import {
 } from './pending-commands';
 import { hasRejection, isAllIssued, resultsOf, type RetryReport, serializeRetry } from './pending-retry.presenter';
 import type { RetryResult } from './pending-retry.types';
-import type { StoredPending } from './pending-store';
+import type { ScheduledDates, StoredPending } from './pending-store';
 import { isDoubtful } from './pending-transitions';
 import { orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
+import { upcomingDates } from './scheduled-series';
+import { monthlyRateLines, seriesGoesOnText } from './scheduled-series.presenter';
 
 /* Cómo se ven los comprobantes programados y lo que pasó al emitirlos, en texto y en el `--json`. */
 
@@ -69,15 +71,83 @@ function aloneText(pending: Pick<StoredPending, 'contexto'>, runsAlone: boolean)
   return `No sale solo: corré ${RUN_SCHEDULED_COMMAND} ese día${last === isoDateToArcaDate(day) ? '' : ` o, a más tardar, el ${formatArcaDateAsArgentineDate(last)}`}. Para que salga solo: ${ACTIVATE_COMMAND}.`;
 }
 
+const serieOf = ({ contexto }: Pick<StoredPending, 'contexto'>) => contexto?.programada?.serie;
+/** Las fechas de los que siguen, si se repite. */
+const upcomingOf = ({ contexto }: Pick<StoredPending, 'contexto'>): readonly ScheduledDates[] =>
+  contexto?.programada ? upcomingDates(contexto.programada) : [];
+
+const REPEATS_TEXT = 'Se repite todos los meses';
+const NO_MORE_TEXT = 'no sale ninguno más';
+
+/** `28/02/2027, período 01/02/2027 al 28/02/2027, vence el 10/03/2027`. */
+function datesText(
+  { fecha, servicioDesde, servicioHasta, vencimientoPago }: ScheduledDates,
+  servicio: StoredPending['servicio'],
+): string {
+  return [
+    formatArgentineDate(fecha),
+    ...(servicioDesde && servicioHasta
+      ? [`período ${formatArgentineDate(servicioDesde)} al ${formatArgentineDate(servicioHasta)}`]
+      : []),
+    ...(vencimientoPago
+      ? [`${servicio === 'wsfex' ? 'se paga' : 'vence'} el ${formatArgentineDate(vencimientoPago)}`]
+      : []),
+  ].join(', ');
+}
+
+/** Antes de confirmar: qué días sale y con qué fechas, para que se apruebe eso. */
+const repetitionLines = (pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>): string[] =>
+  serieOf(pending)
+    ? [
+        `${REPEATS_TEXT}, igual salvo las fechas${monthlyRateLines(pending).length > 0 ? ' y la cotización' : ''}, hasta que lo canceles. Los que siguen:`,
+        ...upcomingOf(pending).map((dates) => `${uiSymbol('bullet')} ${datesText(dates, pending.servicio)}`),
+      ]
+    : [];
+
+/** Del 28 en adelante, algún mes sale el último día: ese no tiene los 3 días para atrasarse. */
+const FIRST_DAY_WITHOUT_MARGIN = 28;
+
+/** Si un día sin margen se pierde, no se emite: se dice antes de confirmar. */
+function noMarginLines(pending: Pick<StoredPending, 'contexto'>): string[] {
+  const day = dayOf(pending);
+
+  if (serieOf(pending)) {
+    return Number(day.slice(8)) >= FIRST_DAY_WITHOUT_MARGIN
+      ? [
+          'El mes que salga el último día del mes no tiene margen: con la computadora apagada ese día, no se emite y queda en los pendientes.',
+        ]
+      : [];
+  }
+
+  return lastDayToRun(day) === isoDateToArcaDate(day)
+    ? [
+        'Es el último día del mes y no tiene margen: con la computadora apagada ese día, no se emite y queda en los pendientes.',
+      ]
+    : [];
+}
+
+/** En la lista y al verlo: cuándo es el que sigue a este. */
+function nextText(pending: StoredPending): string | undefined {
+  const [next] = upcomingOf(pending);
+
+  return next && `${REPEATS_TEXT}: el que sigue, el ${formatArgentineDate(next.fecha)}.`;
+}
+
 const PRICES_OF_THE_DAY_TEXT = 'El precio de los ítems guardados es el de ese día: el total puede cambiar.';
 
 /** El aviso de `--programar --json`, que nunca crea la tarea. */
 export const notAloneNotice = ({ pending }: ScheduledIn): string => aloneText(pending, false);
 
 /** Lo que se muestra debajo de la vista previa, antes de preguntar. Sin `runsAlone`, se pregunta después. */
-export const formatScheduleQuestionAsText = (pending: Pick<StoredPending, 'contexto'>, runsAlone?: boolean): string =>
+export const formatScheduleQuestionAsText = (
+  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
+  runsAlone?: boolean,
+): string =>
   attentionPanel('Programar', [
     `Sale con fecha ${formatArgentineDate(dayOf(pending))}, con los datos de arriba y sin volver a preguntarte.`,
+    ...repetitionLines(pending),
+    ...monthlyRateLines(pending),
+    ...noMarginLines(pending),
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
     ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
   ]);
@@ -88,7 +158,11 @@ export const formatScheduledAsSavedText = (
   runsAlone?: boolean,
 ): string =>
   noticePanel(
-    `Quedó programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}), con ${issuerLabel(issuer)} en ${formatEnvironmentLabel(environment)}. ${runsAlone === undefined ? '' : `${aloneText(pending, runsAlone)} `}Para sacarlo: ${cancelScheduledCommand(shortId(pending))}.`,
+    `Quedó programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}), con ${issuerLabel(issuer)} en ${formatEnvironmentLabel(environment)}. ${[
+      ...(serieOf(pending) ? [`${REPEATS_TEXT}.`] : []),
+      ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
+      `Para ${serieOf(pending) ? 'que no se repita más' : 'sacarlo'}: ${cancelScheduledCommand(shortId(pending))}.`,
+    ].join(' ')}`,
     'success',
   );
 
@@ -106,7 +180,14 @@ function stateText(pending: StoredPending): string {
     case 'enviando':
       return 'Se está enviando a ARCA.';
     case 'programado':
-      return hasPricesOfTheDay(pending) ? `Programado. ${PRICES_OF_THE_DAY_TEXT}` : 'Programado.';
+      return [
+        'Programado.',
+        nextText(pending),
+        ...monthlyRateLines(pending),
+        hasPricesOfTheDay(pending) ? PRICES_OF_THE_DAY_TEXT : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ');
     case 'a-revisar':
     case 'sin-confirmar':
     case 'sin-enviar':
@@ -125,7 +206,7 @@ export function formatScheduledAsText(
   const indent = '  ';
   const width = panelContentWidth('wide') - indent.length;
   const blocks = pendings.map((pending) => {
-    const isPlain = pending.estado === 'programado' && !hasPricesOfTheDay(pending);
+    const isPlain = pending.estado === 'programado' && !hasPricesOfTheDay(pending) && !serieOf(pending);
     const details = [saleWithoutDate(pending), ...(isPlain ? [] : [stateText(pending)])];
 
     return [
@@ -193,11 +274,15 @@ export const formatCancelQuestionAsText = ({ pending }: ScheduledIn): string =>
     bold(shortLabel(pending)),
     saleLine({ ...pending, fecha: dayOf(pending) }),
     '',
+    ...(serieOf(pending) ? [`${REPEATS_TEXT}: si lo cancelás, ${NO_MORE_TEXT}. Los que ya salieron no cambian.`] : []),
     'No se va a emitir. Si después lo querés, hay que volver a cargarlo.',
   ]);
 
 export const formatCancelledAsText = ({ pending }: ScheduledIn): string =>
-  noticePanel(`Se canceló: ${voucherLabel(pending)}. No se va a emitir.`, 'success');
+  noticePanel(
+    `Se canceló: ${voucherLabel(pending)}. No se va a emitir${serieOf(pending) ? `, y ${NO_MORE_TEXT}` : ''}.`,
+    'success',
+  );
 
 /** El `--json` de uno: todas las claves siempre, y lo que no hay, en `null`. */
 export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn): Record<string, unknown> => ({
@@ -214,6 +299,14 @@ export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn
   total: pending.totalCentavos === undefined ? null : fromCents(pending.totalCentavos),
   moneda: orNull(pending.moneda),
   preciosDelDia: hasPricesOfTheDay(pending),
+  repetir: serieOf(pending) ? 'mensual' : null,
+  serie: orNull(serieOf(pending)?.id),
+  proximas: (pending.estado === 'programado' ? upcomingOf(pending) : []).map((dates) => ({
+    fecha: dates.fecha,
+    servicioDesde: orNull(dates.servicioDesde),
+    servicioHasta: orNull(dates.servicioHasta),
+    vencimientoPago: orNull(dates.vencimientoPago),
+  })),
   creadoEl: pending.creadoEl,
   error: pending.error ? { codigo: orNull(pending.error.codigo), texto: pending.error.texto } : null,
 });
@@ -345,8 +438,11 @@ export const unknownScheduledError = (
     [...notices, 'Mirá los que hay con `arcli programadas`.'].join(' '),
   );
 
-/** Cancelar uno que ya no espera su día. */
-export function notCancellableError({ environment, pending }: ScheduledIn): InputValidationError {
+/** Cancelar uno que ya no espera su día. `following`: el que sigue programado, si se repite. */
+export function notCancellableError(
+  { environment, pending }: ScheduledIn,
+  following: StoredPending | undefined,
+): InputValidationError {
   const { cae, estado } = pending;
   const closed =
     estado === 'emitido'
@@ -359,11 +455,16 @@ export function notCancellableError({ environment, pending }: ScheduledIn): Inpu
   return new InputValidationError(
     `${voucherLabel(pending)}: ${closed ?? (isSending ? 'se está enviando a ARCA' : 'ya pasó su día y está en los pendientes')}. No se canceló nada.`,
     undefined,
-    closed
-      ? undefined
-      : isSending
-        ? 'En unos minutos mirá cómo quedó con `arcli programadas`.'
-        : `Mirá cómo quedó con ${listCommand(environment)}.`,
+    [
+      closed
+        ? undefined
+        : isSending
+          ? 'En unos minutos mirá cómo quedó con `arcli programadas`.'
+          : `Mirá cómo quedó con ${listCommand(environment)}.`,
+      ...seriesGoesOnText(following),
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined,
   );
 }
 
@@ -380,7 +481,7 @@ export function scheduledAlikeNotice(pending: StoredPending, environment: ArcliE
   const day = formatArgentineDate(dayOf(pending));
 
   if (pending.estado === 'programado') {
-    return `Hay una venta igual programada para el ${day} (${id}): si es la misma, cancelala con ${cancelScheduledCommand(id)}.`;
+    return `Hay una venta igual programada para el ${day} (${id}): si es la misma, cancelala con ${cancelScheduledCommand(id)}${serieOf(pending) ? `; como se repite todos los meses, no sale ninguna más` : ''}.`;
   }
 
   const mayBeIssued = pending.estado === 'sin-confirmar' || isDoubtful(pending);

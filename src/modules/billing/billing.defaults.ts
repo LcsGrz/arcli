@@ -70,10 +70,17 @@ export function billingVoucherDefaults(config: BillingVoucherConfig) {
   } satisfies BillingDefaults;
 }
 
-/** Los defaults de la config que completan lo que no viene por flags ni por JSON. */
-export function billingDefaultsFromConfig(config: ArcliConfig): BillingDefaults {
+/**
+ * Los defaults de la config que completan lo que no viene por flags ni por JSON. Con `repeats` (`--repetir`), sin la
+ * cotizacion: cada mes va la oficial.
+ */
+export function billingDefaultsFromConfig(
+  config: ArcliConfig,
+  { repeats = false }: { readonly repeats?: boolean } = {},
+): BillingDefaults {
   return {
     ...billingVoucherDefaults(config),
+    ...(repeats ? { defaultExchangeRate: undefined } : {}),
     defaultConcept: config.conceptoPorDefecto,
     defaultEmit: config.output.emitirPorDefecto,
     defaultIvaCondition: config.ivaReceptorPorDefecto,

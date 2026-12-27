@@ -20,7 +20,7 @@ import type { VoucherScope } from '../voucher-scope';
 import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
-import { SCHEDULE_FLAG, SCHEDULE_FLAG_DESCRIPTION } from './schedule-flag.texts';
+import { REPEAT_FLAG, REPEAT_FLAG_DESCRIPTION, SCHEDULE_FLAG, SCHEDULE_FLAG_DESCRIPTION } from './schedule-flag.texts';
 
 /**
  * `--iva-receptor`, `--ir` y los `--ir-*`: los de la emisión y los de `arcli clientes`. Se leen con
@@ -188,7 +188,8 @@ export function registerBillingOptions(command: Command): void {
     .option(REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION)
     .addOption(new Option('--emitir', 'emitir realmente en ARCA'))
     .option(LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION)
-    .option(`${SCHEDULE_FLAG} <fecha>`, SCHEDULE_FLAG_DESCRIPTION);
+    .option(`${SCHEDULE_FLAG} <fecha>`, SCHEDULE_FLAG_DESCRIPTION)
+    .option(`${REPEAT_FLAG} <cada-cuánto>`, REPEAT_FLAG_DESCRIPTION);
 }
 
 export function registerBillingCommandOptions(command: Command): void {
@@ -230,6 +231,7 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>>
   '--cuenta': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--transferencia': (scope) => scope.isElectronicCredit && !scope.isNote,
   '--anulacion': (scope) => scope.isElectronicCredit && scope.isNote,
+  [REPEAT_FLAG]: (scope) => !scope.isNote,
   // Las notas FCE siempre van sobre un asociado, que trae el receptor.
   '--cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),
   '--guardar-cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),

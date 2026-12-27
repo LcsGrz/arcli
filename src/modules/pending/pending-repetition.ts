@@ -2,6 +2,7 @@ import { isEqualSale, type SaleRequest } from './pending-request';
 import type { StoredPending } from './pending-store';
 import { sendingTimeLeft } from './pending-times';
 import { isDoubtful, isRepeated, oldestFirst } from './pending-transitions';
+import { isSameSeries } from './scheduled-series';
 
 /*
  * Qué pendientes pueden ser la misma venta cargada dos veces. `alike` son siempre los de `PendingStore.findAlike`: el
@@ -15,7 +16,7 @@ const wasSentBy = ({ enviadoAntes, enviadoEl }: StoredPending, at: string): bool
 /**
  * Si dos iguales pueden ser la misma venta: la segunda se cargó con la primera todavía abierta, así que quien la cargó no
  * sabía si había salido. No, si las dos se dejaron pendientes y la primera todavía no se había mandado, porque ahí sí se
- * sabe, ni si son de un lote. Vale para los dos lados: cualquiera de las dos puede salir primero.
+ * sabe, ni si son de un lote o dos meses de uno que se repite. Vale para los dos lados: cualquiera de las dos puede salir primero.
  */
 function mayBeSame(a: StoredPending, b: StoredPending): boolean {
   const [older, newer] = oldestFirst(a, b) <= 0 ? [a, b] : [b, a];
@@ -24,6 +25,7 @@ function mayBeSame(a: StoredPending, b: StoredPending): boolean {
     a.id !== b.id &&
     (a.origen === 'emision' || b.origen === 'emision' || wasSentBy(older, newer.creadoEl)) &&
     (a.lote === undefined || a.lote.id !== b.lote?.id) &&
+    !isSameSeries(a, b) &&
     (older.cerradoEl === undefined || older.cerradoEl >= newer.creadoEl)
   );
 }

@@ -14,7 +14,7 @@ import { pendingErrorOf } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
-import { needsOfficialExchangeRate } from './billing.currency';
+import { isForeignCurrency, needsOfficialExchangeRate } from './billing.currency';
 import { resolveBillingDateRange } from './billing.date-range';
 import { parseBillingDateInput } from './billing.dates';
 import { usedDescription } from './billing.items';
@@ -175,29 +175,33 @@ function withFixedDates(
 }
 
 /** Antes de consultar ARCA: lo que no se puede programar (`assertSchedulable`). */
-export const assertSchedulableBilling = (input: BillingCommandInput): void =>
+export const assertSchedulableBilling = (input: BillingCommandInput, repeats: boolean): void =>
   assertSchedulable({
     date: input.billingDate,
     email: input.email,
     officialRate: input.sameCurrency || needsOfficialExchangeRate(input),
     pdf: input.pdf,
+    repeats,
     saveClient: input.saveClient,
+    writtenRate: input.exchangeRate !== undefined && isForeignCurrency(input),
   });
 
 /** El programado, desde su vista previa del día en que sale (`today`, yyyymmdd). */
 export function scheduledFromBilling(options: {
   readonly config: PendingConfig;
   readonly input: BillingCommandInput;
+  /** Todos los meses. */
+  readonly repeats: boolean;
   readonly request: UnnumberedVoucherRequest;
   readonly today: string;
   readonly voucherKind: VoucherKindDefinition;
 }): NewPending {
-  const { config, request, today, voucherKind } = options;
+  const { config, repeats, request, today, voucherKind } = options;
   const input = withFixedDates(options.input, voucherKind, today);
   // El número se pide al emitir, y el programado no lo guarda.
   const sent = pendingFromBilling({ config, input, request: { ...request, CbteDesde: 1, CbteHasta: 1 } });
 
-  return scheduledFrom(sent, input.items);
+  return scheduledFrom(sent, { items: input.items, repeats });
 }
 
 /**

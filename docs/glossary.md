@@ -106,7 +106,7 @@ Uno que quedó guardado en tu computadora porque no terminó de emitirse. Puede 
 
 ### Comprobante programado
 
-Uno que aprobaste con `--programar` para que salga otro día. Está guardado en tu computadora y todavía no existe para ARCA. Sale solo con `arcli programadas activar`. Ver [Comprobantes programados](cli-reference.md#comprobantes-programados).
+Uno que aprobaste con `--programar` para que salga otro día. Está guardado en tu computadora y todavía no existe para ARCA. Sale solo con `arcli programadas activar`, y con `--repetir mensual` se repite todos los meses. Ver [Comprobantes programados](cli-reference.md#comprobantes-programados).
 
 ### Alícuota
 

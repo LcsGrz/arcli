@@ -45,6 +45,7 @@ necesitan el certificado configurado.
 | Validar sin emitir | `--revisar` (un lote) o `--previsualizar` |
 | Ver los sin confirmar o dejados para después, emitirlos o descartarlos | `arcli pendientes`, `pendientes reintentar`, `pendientes descartar` |
 | Dejar un comprobante aprobado para otro día | `arcli <atajo> … --programar <fecha> --emitir` |
+| Que se repita todos los meses | `arcli <atajo> … --programar <fecha> --repetir mensual --emitir` |
 | Ver, cancelar o emitir los programados | `arcli programadas`, `programadas ver`, `programadas cancelar`, `programadas correr` |
 | Que los programados salgan solos, o dejar de hacerlo | `arcli programadas activar --confirmar`, `programadas desactivar` |
 | Ver uno emitido, o saber si existe | `arcli consultar <atajo> <numero>` |
@@ -811,11 +812,16 @@ emitido: pasó a `a-revisar`, mostráselo a la persona antes de repetirlo), `otr
 `--programar` (`hoy`, `+5`, `26`, `26/12`, `26/12/2026`) deja el comprobante aprobado para ese día y no emite. Con `--json` hace falta
 `--emitir`, con el sí de la persona sobre la vista previa. **Sin `programadas activar` no sale solo:** ese día, o
 hasta 3 días después en el mismo mes, hay que correr `arcli programadas correr`, y `avisos` lo dice. No va con `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente` ni un lote; en moneda
-extranjera, con `--cotizacion-moneda`.
+extranjera, con `--cotizacion-moneda`, salvo con `--repetir`.
 
-`{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, creadoEl, error, vistaPrevia, avisos}`
+`{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, repetir, serie, proximas, creadoEl, error, vistaPrevia, avisos}`
 `emisor` es `{alias, cuit, razonSocial}` y acá está siempre, también con un solo CUIT.
 
+- **`--repetir mensual`** (con `--programar`; no en notas) lo repite todos los meses, igual salvo la fecha, el período y el vencimiento, hasta
+  cancelarlo: decíselo a la persona, con las fechas de `proximas` (`{fecha, servicioDesde, servicioHasta, vencimientoPago}`), antes de su sí.
+  En moneda extranjera se aprueba el `total` en `moneda`; cada mes va la cotización oficial de ARCA, no va con `--cotizacion-moneda`, y la de
+  `vistaPrevia` es la de hoy, de referencia: no le digas a la persona un total fijo en pesos.
+  `repetir` es `"mensual"` o `null`, y `serie`, un id que no cambia de un mes a otro. Cancelar el programado corta todos los que siguen.
 - `arcli programadas`: `{programadas: [...], salenSolas, avisos}`, de todos los CUIT y entornos. `ver <id>` suma `datos` y `avisos`.
 - `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
 - **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.

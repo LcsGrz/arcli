@@ -15,6 +15,7 @@ import {
   serializeScheduled,
   unknownScheduledError,
 } from '../../modules/pending/scheduled.presenter';
+import { followingOf } from '../../modules/pending/scheduled-series';
 import { runsAlone } from '../../modules/scheduled-task/scheduled-task';
 import { aloneText, lastRunNotices, taskNotices } from '../../modules/scheduled-task/scheduled-task.presenter';
 import { readTaskMemory } from '../../services/files/task-run-files';
@@ -135,9 +136,11 @@ export async function cancelScheduled(id: string, confirmed: boolean, command: C
   const json = resolveOutputJson(command);
   const { notices, scheduled } = await findScheduled(command, id);
   const { pending, pendings } = scheduled;
+  const notCancellable = async (now: StoredPending) =>
+    notCancellableError({ ...scheduled, pending: now }, await followingOf(now, pendings.store));
 
   if (pending.estado !== 'programado') {
-    throw notCancellableError(scheduled);
+    throw await notCancellable(pending);
   }
 
   await confirmUnless(
@@ -156,9 +159,7 @@ export async function cancelScheduled(id: string, confirmed: boolean, command: C
   );
 
   if (outcome.kind !== 'done') {
-    throw outcome.kind === 'not-found'
-      ? unknownScheduledError(id, false)
-      : notCancellableError({ ...scheduled, pending: outcome.pending });
+    throw outcome.kind === 'not-found' ? unknownScheduledError(id, false) : await notCancellable(outcome.pending);
   }
 
   const cancelled = { ...scheduled, pending: outcome.pending };

@@ -27,6 +27,7 @@ import { CUT_BEFORE_SENDING } from './pending-texts';
 import { waitText } from './pending-times';
 import { isRepeated } from './pending-transitions';
 import { UNIDENTIFIED_RECEIVER_NOTICE } from './pending-verification';
+import { seriesGoesOnText } from './scheduled-series.presenter';
 
 /*
  * Cómo se ven los comprobantes pendientes: la lista y lo que pasó al descartar cada uno, en texto y en el `--json`. Lo
@@ -304,12 +305,13 @@ function seenText(pending: StoredPending, seen: NumberSeen | undefined): string 
 }
 
 /** Lo que se muestra arriba de la pregunta. */
-export function formatDiscardQuestionAsText({ pending, seen }: DiscardQuestion): string {
+export function formatDiscardQuestionAsText({ following, pending, seen }: DiscardQuestion): string {
   return attentionPanel('Descartar un pendiente', [
     bold(pending.numero === undefined ? unnumberedLabel(pending) : numberedLabel(pending, pending.numero)),
     saleLine(pending),
     '',
     seenText(pending, seen),
+    ...seriesGoesOnText(following),
     '',
     colorize('Si lo descartás sale de la lista. En ARCA no cambia nada.', 'muted'),
   ]);
@@ -403,8 +405,10 @@ function discardMessage(report: DiscardReport, surface: Surface = 'comando'): st
   const label = voucherLabel(requested.pending);
 
   if (result.kind === 'descartado') {
+    const goesOn = seriesGoesOnText(result.following);
+
     if (!result.seen || result.seen.kind === 'libre') {
-      return `${label}: se descartó, ya no figura entre los pendientes.`;
+      return [`${label}: se descartó, ya no figura entre los pendientes.`, ...goesOn].join(' ');
     }
 
     const number = sentNumber(requested.pending);
@@ -413,7 +417,10 @@ function discardMessage(report: DiscardReport, surface: Surface = 'comando'): st
         ? `El número ${number} es de otro comprobante, que sigue emitido.`
         : `El comprobante ${number} que tiene ARCA sigue emitido.`;
 
-    return `${saleLabel(requested.pending)}: la venta pendiente se descartó, ya no figura en la lista. ${inArca}`;
+    return [
+      `${saleLabel(requested.pending)}: la venta pendiente se descartó, ya no figura en la lista. ${inArca}`,
+      ...goesOn,
+    ].join(' ');
   }
 
   const cae = result.cae ? ` (CAE ${result.cae})` : '';

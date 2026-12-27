@@ -417,12 +417,16 @@ export function keptPendingsNotice(cuit: string, { produccion, testing }: Issuer
   ];
 }
 
-/** Los programados de un CUIT que se saca: sin él configurado, `arcli programadas correr` no los emite. */
-export function keptScheduledNotice(cuit: string, count: number): string[] {
+/** Los programados de un CUIT que se saca: sin él configurado, `arcli programadas correr` no los emite. `repeating`: los de todos los meses. */
+export function keptScheduledNotice(cuit: string, count: number, repeating: number): string[] {
   return count === 0
     ? []
     : [
-        `Ese CUIT tiene ${count === 1 ? 'un comprobante programado, que no va' : `${count} comprobantes programados, que no van`} a salir. Para que ${count === 1 ? 'salga' : 'salgan'}, volvé a agregarlo con \`arcli emisores agregar ${cuit}\`.`,
+        `Ese CUIT tiene ${
+          count === 1
+            ? `un comprobante programado${repeating > 0 ? ' que se repite todos los meses' : ''}, que no va`
+            : `${count} comprobantes programados${repeating > 0 ? ` (${repeating} de todos los meses)` : ''}, que no van`
+        } a salir. Para que ${count === 1 ? 'salga' : 'salgan'}, volvé a agregarlo con \`arcli emisores agregar ${cuit}\`.`,
       ];
 }
 

@@ -14,6 +14,7 @@ import {
   oldestFirst,
   scheduledOf,
 } from '../modules/pending/pending-transitions';
+import { nextInSeries } from '../modules/pending/scheduled-series';
 
 /**
  * La cola de pendientes en memoria, para los tests que la usan sin SQLite. Cumple el mismo contrato que el adaptador
@@ -29,7 +30,14 @@ export function memoryPendingStore(clock: Clock): PendingStore {
   };
   const saveIfDone = (outcome: PendingOutcome) => {
     if (outcome.kind === 'done') {
+      const stored = rows.get(outcome.pending.id)!;
+      const next = nextInSeries(stored, outcome.pending, clock.now());
+
       save(outcome.pending);
+
+      if (next && !rows.has(next.id)) {
+        save(next);
+      }
     }
 
     return structuredClone(outcome);

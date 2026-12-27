@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 
 import { toBatchItemError } from '../../modules/billing/billing.batch';
 import { buildVoucherReview, isEnvironmentError, type VoucherReview } from '../../modules/billing/voucher-review';
-import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind, isExportNote } from '../../modules/catalog/export-kinds';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import { emitExport, previewExport } from '../../modules/export/export.emission';
@@ -194,10 +194,10 @@ export async function executeExportCommand(
     // Antes de leer nada: con un flag de emisión es un error de entrada.
     const reviewing = readReviewFlag(command);
     const leavesPending = readLeavePendingFlag(command);
-    const schedule = readScheduleFlag(command);
+    const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
+    const schedule = readScheduleFlag(command, isExportNote(voucherKind));
     const clock = schedule?.clock ?? systemClock;
     const runtime = dependencies.resolveRuntime(globalOptions, { service: 'wsfex' });
-    const voucherKind = options.voucherKind ?? EXPORT_VOUCHER_KIND;
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o
     // con un ítem guardado.
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
@@ -226,7 +226,7 @@ export async function executeExportCommand(
       asksToSchedule({ emit: plan.input.emit, isBatch: false, modeSource: plan.modeSource }, runtime.outputJson);
 
     if (schedule) {
-      assertSchedulableExport(plan.input);
+      assertSchedulableExport(plan.input, schedule.repeats);
     }
 
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
@@ -257,6 +257,7 @@ export async function executeExportCommand(
       ],
       gateway,
       input: plan.input,
+      monthlyRate: schedule?.monthlyRate,
       savedWarnings: savedWarningsFor(runtime),
       onRead: (soFar) => {
         read = soFar;
@@ -287,10 +288,10 @@ export async function executeExportCommand(
     spinner?.stop();
     spinner = null;
 
-    if (schedulesAsking !== undefined) {
+    if (schedule && schedulesAsking !== undefined) {
       await scheduleVoucher({
         asks: schedulesAsking,
-        pending: scheduledFromExport(plan.input, resolved, clock.now()),
+        pending: scheduledFromExport(plan.input, resolved, { now: clock.now(), repeats: schedule.repeats }),
         preview: {
           json: () => serializeExportResult(preview, { raw: useRaw }),
           text: () => formatExportResultAsText(preview, { environment: runtime.environment, raw: useRaw }),

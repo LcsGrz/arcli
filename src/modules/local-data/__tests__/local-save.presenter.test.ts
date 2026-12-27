@@ -208,6 +208,7 @@ describe('la cola de pendientes', () => {
     [undefined, /no estaba y se empezó una nueva, vacía\. Si tenías/],
   ])('se perdió la cola (%j): lo dice y manda a revisar en ARCA', (recovered, text) => {
     expect(describeLostPendings(recovered).text).toMatch(text);
+    expect(describeLostPendings(recovered).text).toMatch(/programados.*todos los meses.*programalos de nuevo/);
   });
 });
 

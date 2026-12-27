@@ -68,6 +68,25 @@ interface PendingFinding extends PendingFindingInput {
   readonly otras?: readonly string[];
 }
 
+/** Las fechas de un comprobante que se corren con el mes, `YYYY-MM-DD`. */
+export interface ScheduledDates {
+  readonly fecha: string;
+  readonly servicioDesde?: string;
+  readonly servicioHasta?: string;
+  /** En la E, la fecha de pago. */
+  readonly vencimientoPago?: string;
+}
+
+/** De uno que se repite todos los meses (`scheduled-series.ts`): cada mes es una fila. */
+export interface ScheduledSeries {
+  /** El mismo en todos los meses. */
+  readonly id: string;
+  /** Cuántos meses después del primero es este: 0 es el primero. */
+  readonly mes: number;
+  /** Las fechas del primero: las de cada mes se cuentan desde acá, y no desde las del anterior. */
+  readonly primero: ScheduledDates;
+}
+
 /** Lo que se aprobó al programarlo (`scheduled.ts`). */
 export interface ScheduledData {
   /** De la solicitud que se mostró, sin lo que puede cambiar hasta ese día (`scheduledFingerprint`). */
@@ -76,6 +95,8 @@ export interface ScheduledData {
   readonly para: string;
   /** El id del ítem guardado de cada renglón que lleva su precio, que se vuelve a leer ese día; los demás, `null`. */
   readonly preciosDelDia?: ReadonlyArray<string | null>;
+  /** Si se repite. */
+  readonly serie?: ScheduledSeries;
   /** Con qué se reconoce una venta igual (`saleFingerprint`), para avisar al emitir o programar otra. */
   readonly venta: string;
 }
@@ -226,9 +247,13 @@ export type PendingEvent =
   /**
    * Llegó el día de uno `programado`: pasa a `sin-enviar`, con `fecha` y, si lleva precios del día, con la entrada y el
    * total de hoy. De dos ARCLI que lo sacan a la vez, a uno le da `not-allowed`.
+   * Si se repite, en ese mismo cambio queda programado el del mes que viene.
    */
   | ({ readonly hecho: 'toca' } & Pick<StoredPending, 'entrada' | 'totalCentavos'> & { readonly fecha: string })
-  /** Uno programado no salió ese día, y por qué: queda `sin-enviar`, para que decida la persona. */
+  /**
+   * Uno programado no salió ese día, y por qué: queda `sin-enviar`, para que decida la persona. Si todavía estaba
+   * `programado` y se repite, también queda programado el del mes que viene.
+   */
   | { readonly hecho: 'no-salio'; readonly error: PendingError }
   /** La persona dijo que lo dudoso es otra venta: pierde el número. */
   | { readonly hecho: 'es-otra-venta' }

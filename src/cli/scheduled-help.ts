@@ -14,10 +14,16 @@ export const createScheduledHelp = (): string =>
     'Para qué sirve',
     [
       'Ver los comprobantes que aprobaste con --programar y todavía no salieron. No consulta ARCA.',
+      'Los de --repetir mensual están una vez, con el que sigue: al salir uno queda programado el del mes que viene.',
       'Con arcli programadas activar salen solos. Sin eso, ese día se emiten con arcli programadas correr.',
       SCOPE,
     ],
-    ['arcli fc --monto 15000 --cs --cfinal --programar 26/12', 'arcli programadas', 'arcli programadas activar'],
+    [
+      'arcli fc --monto 15000 --cs --cfinal --programar 26/12',
+      'arcli fc --monto 15000 --cs --cfinal --programar 26/12 --repetir mensual',
+      'arcli programadas',
+      'arcli programadas activar',
+    ],
   );
 
 export const createViewScheduledHelp = (): string =>
@@ -33,6 +39,7 @@ export const createCancelScheduledHelp = (): string =>
     [
       'Lo muestra y pregunta antes. Sin terminal o con --json, hace falta --confirmar.',
       'Para cambiarle algo, cancelalo y programalo de nuevo.',
+      'Si se repite todos los meses, no sale ninguno más.',
       'Uno que ya pasó su día está en los pendientes: se resuelve con arcli pendientes.',
     ],
     ['arcli programadas cancelar 1a2b3c4d', 'arcli programadas cancelar 1a2b3c4d --confirmar --json'],

@@ -481,6 +481,22 @@ describe('la vuelta de la tarea', () => {
     expect(authorized()).toEqual([NEXT]);
   });
 
+  it('si falla uno que se repite, el registro dice que sigue y cómo cortarlo', async () => {
+    await activar('--confirmar');
+    await programada(FC, '20/11/2026', '--repetir', 'mensual');
+    on(20);
+    arcaRejects(10_048);
+    await laTarea();
+
+    const next = rows().find(({ estado }) => estado === 'programado')!;
+
+    expect(log()).toMatch(
+      new RegExp(
+        `Motivo: rechazado\\. Se sigue repitiendo todos los meses: el próximo es del 20/12/2026.*programadas cancelar ${next.id.slice(0, 8)}`,
+      ),
+    );
+  });
+
   it('si lo corre la persona no hay notificación ni registro', async () => {
     await programada(FC);
     on(20);
