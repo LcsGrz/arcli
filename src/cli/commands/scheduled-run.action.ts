@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 
+import { AppError } from '../../lib/errors/app-error';
 import { issuerFlagReplacer } from '../../lib/shell/issuer-flag';
 import type { EmissionInterruption } from '../../modules/emission/emission-interruption';
 import type { EmissionOutcome } from '../../modules/emission/emission-outcome';
@@ -33,6 +34,7 @@ import {
   type ScheduledRun,
   serializeScheduledRuns,
 } from '../../modules/pending/scheduled.presenter';
+import { waitForConnection } from '../../services/process/connection';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
@@ -42,6 +44,7 @@ import { openLocalItems } from '../local-clients';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNoticesAfterJson } from '../local-records';
 import { resolveOutputJson } from '../output-json';
 import { createProgress } from '../progress';
+import { openTaskRun, type TaskRun } from '../scheduled-task-run';
 
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
 import { writePendingNotices } from './pending.command.shared';
@@ -237,6 +240,29 @@ async function deliver(runs: readonly ScheduledRun[], next: string | undefined, 
 }
 
 export async function runScheduled(command: Command): Promise<void> {
+  const task = openTaskRun();
+
+  try {
+    await runDue(command, task);
+  } catch (error) {
+    await task?.failed(error);
+    throw error;
+  }
+}
+
+/** Sin conexión no se toca ninguno: siguen programados, y la tarea vuelve a probar en una hora. */
+const withoutConnection = (groups: readonly DueGroup[]): ScheduledRun[] =>
+  groups.map(({ due, scope }) => ({
+    ...scope,
+    failure: {
+      count: due.length,
+      error: new AppError('No hay conexión con ARCA.', { code: 'ARCA_UNAVAILABLE' }),
+    },
+    notices: [],
+    reports: [],
+  }));
+
+async function runDue(command: Command, task: TaskRun | undefined): Promise<void> {
   const json = resolveOutputJson(command);
   const { earlier, groups, next, scopes } = await findDue(command);
   const finish = async (hasSent: boolean) => {
@@ -249,8 +275,13 @@ export async function runScheduled(command: Command): Promise<void> {
     }
   };
 
-  if (groups.length === 0) {
-    await deliver(earlier, next, json);
+  const isOffline = task !== undefined && groups.length > 0 && !(await waitForConnection());
+
+  if (groups.length === 0 || isOffline) {
+    const runs = [...earlier, ...(isOffline ? withoutConnection(groups) : [])];
+
+    await task?.done(runs);
+    await deliver(runs, next, json);
 
     return;
   }
@@ -286,6 +317,7 @@ export async function runScheduled(command: Command): Promise<void> {
     progress.show('Emitiendo los comprobantes programados en ARCA...');
     await guardEmission<ScheduledRun>({ json, onCut: progress.stop }, emitAll, async ({ results }) => {
       progress.stop();
+      await task?.done(results);
 
       try {
         await deliver(results, next, json);

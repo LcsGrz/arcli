@@ -34,7 +34,8 @@ net.Socket.prototype.connect = function (...args) {
     ? connect.call(this, { host: '127.0.0.1', port: ${port} }, done)
     : block(options?.host + ':' + options?.port);
 };
-dns.lookup = (host) => block('dns ' + host);
+dns.lookup = (host, ...args) =>
+  ${JSON.stringify(ARCA_HOSTS)}.includes(host) ? args.at(-1)(null, '127.0.0.1', 4) : block('dns ' + host);
 https.globalAgent.options.ca = ${JSON.stringify(cert)};
 syncBuiltinESMExports();
 `,

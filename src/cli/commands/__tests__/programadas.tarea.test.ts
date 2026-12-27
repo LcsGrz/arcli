@@ -1,16 +1,27 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { waitForConnection } from '../../../services/process/connection';
 import { installedArcli } from '../../../services/process/installed-arcli';
+import { notify } from '../../../services/process/notifier';
 import { openTaskSystem } from '../../../services/process/task-system';
 import { createFakeTaskSystem, type FakeTaskSystem } from '../../../testing/fake-task-system';
 import { confirm } from '../../interactive/prompts';
 
-import { answering, location, run, seen } from './pendientes.fixture';
-import { CTRL_C, FC, useRetryCommand } from './pendientes.reintentar.fixture';
-import { jsonOf, programada, states } from './programadas.fixture';
+import { answering, arca, arcaIsDown, location, rows, run, seen, writeConfig } from './pendientes.fixture';
+import {
+  arcaRejects,
+  authorized,
+  CTRL_C,
+  emissions,
+  FC,
+  FE,
+  NEXT,
+  useRetryCommand,
+} from './pendientes.reintentar.fixture';
+import { correr, jsonOf, on, programada, states } from './programadas.fixture';
 
 /**
  * La tarea del sistema que emite los programados, con el programa entero y el sistema operativo en memoria: no se instala
@@ -30,6 +41,8 @@ vi.mock('../../spinner', async (original) => ({
 }));
 vi.mock('../../../services/process/installed-arcli', () => ({ installedArcli: vi.fn() }));
 vi.mock('../../../services/process/task-system', () => ({ openTaskSystem: vi.fn() }));
+vi.mock('../../../services/process/notifier', () => ({ notify: vi.fn() }));
+vi.mock('../../../services/process/connection', () => ({ waitForConnection: vi.fn() }));
 
 const ARCLI = { cliPath: '/opt/arcli/dist/cli/index.js', nodePath: '/opt/node' };
 
@@ -42,13 +55,27 @@ beforeEach(() => {
   Object.values(ARCLI).forEach((path) => system.programs.add(path));
   vi.mocked(openTaskSystem).mockReturnValue(system);
   vi.mocked(installedArcli).mockReturnValue(ARCLI);
+  vi.mocked(waitForConnection).mockReset().mockResolvedValue(true);
+  vi.mocked(notify).mockReset().mockResolvedValue(true);
 });
 
 const plist = () => [...system.files.entries()].find(([path]) => path.endsWith('.plist'))?.[1];
 const questions = () => vi.mocked(confirm).mock.calls.map(([question]) => question);
 const activar = (...args: readonly string[]) => run('programadas', 'activar', ...args);
 const lista = async () => jsonOf(await run('programadas', '--json'));
+/** Como lo corre el sistema: sin terminal y con las variables de la tarea. */
+const laTarea = async () => {
+  vi.stubEnv('ARCLI_TAREA', '1');
+
+  try {
+    return await run('programadas', 'correr');
+  } finally {
+    vi.stubEnv('ARCLI_TAREA', undefined);
+  }
+};
+const notified = () => vi.mocked(notify).mock.calls.map(([, text]) => text.replaceAll('\u00a0', ' '));
 const logPath = () => join(location().dataDirectory, 'programadas', 'registro.log');
+const log = () => (existsSync(logPath()) ? readFileSync(logPath(), 'utf8').replaceAll('\u00a0', ' ') : '');
 
 describe('programar en una terminal', () => {
   const programarEnTerminal = (...args: readonly string[]) =>
@@ -244,6 +271,142 @@ describe('activar y desactivar', () => {
       codigo: 'SCHEDULED_TASK_ERROR',
       sugerencia: expect.stringContaining('crontab -e') as string,
     });
+  });
+});
+
+describe('la vuelta de la tarea', () => {
+  it('sale el día que toca, una sola vez y sin nadie, y avisa sin decir a quién', async () => {
+    await programada(FC);
+    await activar('--confirmar');
+
+    // El día antes, nada: ni se conecta ni avisa.
+    on(19);
+    expect((await laTarea()).code).toBe(0);
+    expect(arca().requests).toEqual([]);
+    expect(waitForConnection).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
+    expect(log()).toBe('');
+
+    on(20);
+    expect((await laTarea()).code).toBe(0);
+    expect((await laTarea()).code).toBe(0);
+    expect(authorized()).toEqual([NEXT]);
+    expect(notified()).toEqual([expect.stringMatching(/^Se emitió Factura C 0*3-\d+ por \$ 1\.000 \(testing\)\.$/)]);
+    expect(log()).toMatch(/^20\/11\/2026 12:00 Se emitió Factura C .*\n$/);
+    expect(seen(await run('programadas'))).toMatch(/Salen solos ese día.*última vez el 20\/11\/2026 12:00/);
+
+    if (process.platform !== 'win32') {
+      expect(statSync(logPath()).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it('dos a la vez, la tarea y la persona: sale una', async () => {
+    await programada(FC);
+    on(20);
+    vi.stubEnv('ARCLI_TAREA', '1');
+
+    const { runScheduled } = await import('../scheduled-run.action');
+    const { createProgram } = await import('../../program');
+    const command = () =>
+      createProgram()
+        .commands.find((entry) => entry.name() === 'programadas')!
+        .commands.find((entry) => entry.name() === 'correr')!;
+    const [one, other] = [command(), command()];
+    const spies = [process.stdout, process.stderr].map((stream) => vi.spyOn(stream, 'write').mockReturnValue(true));
+
+    await Promise.all([runScheduled(one), runScheduled(other)]);
+    spies.forEach((spy) => spy.mockRestore());
+
+    expect(authorized()).toEqual([NEXT]);
+  });
+
+  it('si lo corre la persona no hay notificación ni registro', async () => {
+    await programada(FC);
+    on(20);
+    await correr();
+
+    expect(authorized()).toEqual([NEXT]);
+    expect(notify).not.toHaveBeenCalled();
+    expect(existsSync(join(location().dataDirectory, 'programadas'))).toBe(false);
+  });
+
+  it('lo que no salió se avisa una vez por día, no cada hora', async () => {
+    await programada(FC);
+    on(20);
+    arcaRejects(10_048);
+
+    expect((await laTarea()).code).toBe(2);
+    expect(notified()).toEqual([expect.stringMatching(/no se emitió\.\nMiralo con arcli programadas\.$/)]);
+    expect(log()).toContain('Motivo: rechazado.');
+
+    await laTarea();
+    await laTarea();
+    expect(notified()).toHaveLength(1);
+
+    on(21);
+    await laTarea();
+    await laTarea();
+    expect(notified().slice(1)).toEqual([expect.stringMatching(/^1 programado de otro día sin resolver\./)]);
+  });
+
+  it('sin internet no se toca ninguno: siguen programados y salen cuando vuelve', async () => {
+    await programada(FC);
+    await programada(FE);
+    on(20);
+    vi.mocked(waitForConnection).mockResolvedValue(false);
+
+    // Programar una factura E consulta sus tablas: acá se cuentan solo los pedidos de la tarea.
+    const before = arca().requests.length;
+
+    expect((await laTarea()).code).toBe(1);
+    await laTarea();
+    expect(states()).toEqual(['programado', 'programado']);
+    expect(arca().requests).toHaveLength(before);
+    expect(notified()).toEqual([expect.stringMatching(/^2 programados todavía no salieron: se prueba cada hora\./)]);
+
+    vi.mocked(waitForConnection).mockResolvedValue(true);
+    expect((await laTarea()).code).toBe(0);
+    expect(authorized()).toHaveLength(2);
+    expect(notified()).toHaveLength(2);
+  });
+
+  it('con internet y ARCA caída, va a los pendientes como siempre', async () => {
+    await programada(FC);
+    on(20);
+    arcaIsDown(['FECompUltimoAutorizado', 'FECompConsultar', 'FECAESolicitar', 'FEDummy']);
+
+    await laTarea();
+    expect(states()).toEqual(['sin-enviar']);
+    expect(emissions()).toEqual([]);
+    expect(notified()).toEqual([expect.stringContaining('no se emitió')]);
+  });
+
+  it('que la notificación falle no cambia el resultado ni el código', async () => {
+    await programada(FC);
+    on(20);
+    vi.mocked(notify).mockRejectedValue(new Error('sin permiso'));
+
+    expect((await laTarea()).code).toBe(0);
+    expect(rows()[0]).toMatchObject({ estado: 'emitido' });
+  });
+
+  it('con json=true en la config, avisa igual antes del error', async () => {
+    writeConfig({ output: { jsonPorDefecto: true } });
+    await programada(FC);
+    on(20);
+    arcaRejects(10_048);
+
+    expect((await laTarea()).code).toBe(2);
+    expect(notified()).toHaveLength(1);
+  });
+
+  it('si falla entera, por ejemplo sin CUIT, avisa una vez por día', async () => {
+    on(20);
+    writeConfig({ cuit: undefined });
+
+    expect((await laTarea()).code).toBe(1);
+    await laTarea();
+    expect(notified()).toEqual([expect.stringContaining('No se pudieron emitir los comprobantes programados')]);
   });
 });
 
