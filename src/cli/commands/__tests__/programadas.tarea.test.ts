@@ -23,7 +23,7 @@ import {
   NEXT,
   useRetryCommand,
 } from './pendientes.reintentar.fixture';
-import { correr, jsonOf, on, programada, states } from './programadas.fixture';
+import { addOtherIssuer, correr, jsonOf, on, OTHER_CUIT, programada, states } from './programadas.fixture';
 
 /**
  * La tarea del sistema que emite los programados, con el programa entero y el sistema operativo en memoria: no se instala
@@ -569,6 +569,27 @@ describe('la vuelta de la tarea', () => {
 
     expect((await laTarea()).code).toBe(2);
     expect(notified()).toHaveLength(1);
+  });
+
+  it('con varios CUIT cuenta y emite los de todos, sea cual sea el que está en uso', async () => {
+    const { cuit } = location();
+
+    await addOtherIssuer();
+    await programada(FC, undefined, '--emisor', cuit);
+    await programada(FC, undefined, '--emisor', 'estudio');
+    await run('emisores', 'usar', 'estudio');
+    on(20);
+
+    expect(seen(await activar('--confirmar'))).toContain('Hay 2 que ya tocan');
+    expect((await laTarea()).code).toBe(0);
+
+    const sent = emissions().map((emission) => JSON.stringify(emission));
+
+    expect(sent).toHaveLength(2);
+    expect(sent.filter((emission) => emission.includes(cuit))).toHaveLength(1);
+    expect(sent.filter((emission) => emission.includes(OTHER_CUIT))).toHaveLength(1);
+    // Con cuál se emitió cada una se ve en la notificación.
+    expect(notified().join('\n')).toContain(' con estudio');
   });
 
   it('si falla entera, por ejemplo sin CUIT, avisa una vez por día', async () => {
