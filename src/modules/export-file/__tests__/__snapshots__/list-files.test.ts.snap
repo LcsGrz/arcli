@@ -1,0 +1,53 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`el CSV > clientes: el archivo entero 1`] = `
+""﻿Razón social;Nombre de fantasía;Alias;Tipo de documento;Documento;Condición de IVA;Domicilio;Emails;Teléfono;Contacto;Notas;País;CUIT del país;ID impositivo;Valores habituales;Último uso\\r\\n
+\\"ÑANDÚ & \\"\\"Hijos\\"\\" <SRL> 🦤\\nsegunda línea\\";\\"'=HYPERLINK(\\"\\"http://example.com\\"\\";\\"\\"x\\"\\")\\";nandu;CUIT;30712222227;Responsable inscripto;Av. Güemes 742;a@example.com, b@example.com;'+54 11 5555;'@ana;'-10 % de descuento;203;55000002126;'-US-1;Descripción: Abono;30/11/2026\\r\\n
+José;;;;;;;;;;;;;;;\\r\\n
+""
+`;
+
+exports[`el CSV > comprobantes: el archivo entero 1`] = `
+""﻿Fecha;Tipo;Letra;Punto de venta;Número;Documento;Receptor;Moneda;Cotización;Neto;No gravado;Exento;IVA;Tributos;Total;CAE\\r\\n
+01/03/2026;Nota de crédito A;A;99998;99999999;30712222227;\\"ÑANDÚ & \\"\\"Hijos\\"\\" <SRL> 🦤\\nsegunda línea\\";DOL;1450,5;-1000,00;0,00;-0,10;-210,00;-0,01;-1210,10;86123456789012\\r\\n
+01/11/2026;Factura de exportación E;E;2;1;US-000-TEST;\\"'=HYPERLINK(\\"\\"http://example.com\\"\\";\\"\\"x\\"\\")\\";;;;;;;;0,00;86000000000001\\r\\n
+01/11/2026;Factura C;C;2;1;;;;;;;;;;0,00;86000000000001\\r\\n
+""
+`;
+
+exports[`el CSV > items: el archivo entero 1`] = `
+""﻿Descripción;Precio;Moneda;Unidad;Alias;Código;Último uso\\r\\n
+Diseño;1234567,50;PES;hora;diseno;0012345678901234567;30/11/2026\\r\\n
+'+Bonificado;0,00;DOL;unidad;;;\\r\\n
+""
+`;
+
+exports[`el CSV > pendientes: el archivo entero 1`] = `
+""﻿Estado;Comprobante;Documento;Receptor;Moneda;Total;Fecha;Por qué no salió\\r\\n
+Sin enviar;Factura C del punto de venta 3 (12345678);30712222227;\\"'=HYPERLINK(\\"\\"http://example.com\\"\\";\\"\\"x\\"\\")\\";PES;1234,35;30/11/2026;ARCA no contestó y no se llegó a mandar, así que no está emitido.\\r\\n
+Sin enviar;Factura C del punto de venta 3 (12345678);;;;;;ARCA no contestó y no se llegó a mandar, así que no está emitido.\\r\\n
+""
+`;
+
+exports[`el CSV > recibidos: el archivo entero 1`] = `
+""﻿Fecha;Tipo;Letra;Punto de venta;Número;Documento;Emisor;Moneda;Cotización;Neto;No gravado;Exento;IVA;Tributos;Total;CAE;Moneda original\\r\\n
+01/03/2026;Factura A;A;99998;99999999;30711111111;PROVEEDOR SA;PES;1450,5;1000,00;0,00;0,10;210,00;0,01;1210,10;86123456789012;USD\\r\\n
+""
+`;
+
+exports[`el CSV > resumen: el archivo entero 1`] = `
+""﻿Dato;Valor\\r\\n
+Desde;01/01/2026\\r\\n
+Hasta;30/11/2026\\r\\n
+Entorno;producción\\r\\n
+Comprobantes;1234\\r\\n
+Total;30678651,93\\r\\n
+Categoría;D\\r\\n
+Tope;30628651,43\\r\\n
+Porcentaje usado;1.234,56\\r\\n
+Te pasaste por;50000,50\\r\\n
+Cierre del período;31/12/2026\\r\\n
+Aviso;Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.\\r\\n
+Aviso;La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.\\r\\n
+""
+`;
