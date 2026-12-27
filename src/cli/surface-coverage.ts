@@ -248,10 +248,7 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
     excepcion: 'docs/architecture.md: `arcli programadas correr` está solo en los comandos',
   },
   'programadas-desactivar': { en: SCHEDULED_SCREEN },
-  'programadas-editar': {
-    en: [],
-    excepcion: 'docs/modo-interactivo.md: Cambiar uno sin cancelarlo está solo en `arcli programadas editar`',
-  },
+  'programadas-editar': { en: SCHEDULED_SCREEN },
   'programadas-listar': { en: SCHEDULED_SCREEN },
   'programadas-ver': { en: SCHEDULED_SCREEN },
   'programar-comprobante': { en: EMISSION_SCREENS },

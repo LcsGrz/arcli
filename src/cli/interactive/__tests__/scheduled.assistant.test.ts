@@ -279,3 +279,27 @@ describe('programar al final de una factura', () => {
     await leave();
   });
 });
+
+describe('"Editar"', () => {
+  it.each([80, 40])('lista cada dato con su valor, a %i columnas', async (columns) => {
+    await programada(FC, '20/11/2026', '--repetir', 'mensual');
+    await openAssistant({ columns, rows: 60 });
+    await choose(/^Programados/);
+    await asked();
+    await choose(/20\/11\/2026/);
+    await asked();
+    capture(`acciones-${columns}`);
+    await choose(/Editar/);
+    await asked();
+    capture(`editar-${columns}`);
+
+    const shown = seenText().replaceAll(/\s+/g, ' ');
+
+    for (const row of ['Sale el', 'Se repite', 'Monto', 'Receptor', 'Email', 'Listo']) {
+      expect(shown).toContain(row);
+    }
+
+    expect(Math.max(...lines().map(visibleWidth))).toBeLessThanOrEqual(columns);
+    await leave();
+  });
+});

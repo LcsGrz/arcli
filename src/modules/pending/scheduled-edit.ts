@@ -5,6 +5,7 @@ import { resolveBillingDateRange } from '../billing/billing.date-range';
 import { defaultPaymentDueDate, shouldSendPaymentDueDate } from '../billing/billing.dates';
 import { type BillingFlags, resolveBillingInput } from '../billing/billing.input';
 import { type BillingJsonInput, parseBillingJsonInput } from '../billing/billing.json-input';
+import type { BillingCommandInput } from '../billing/billing.schemas';
 import { getExportVoucherKindByArcaType, isExportNote } from '../catalog/export-kinds';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { resolveExportType } from '../export/export.catalogs';
@@ -12,7 +13,9 @@ import { exportTypeTakesPaymentDate } from '../export/export.dates';
 import type { ExportFlags } from '../export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../export/export.json-input';
 import { withSavedItems } from '../export/export.pending';
+import { lineFromSaved } from '../interactive/saved-item-lines';
 import type { StoredItem } from '../items/item-store';
+import { voucherItemsOf } from '../items/saved-items';
 import type { VoucherItemInput } from '../vouchers/voucher-item';
 import { fromCents, isoDate } from '../vouchers/voucher-record.values';
 
@@ -206,6 +209,44 @@ export function relinkItems(
   });
 }
 
+/**
+ * Los ítems de lo programado como se escriben de nuevo, los guardados otra vez vinculados: con `--item "@…"` el que
+ * llevaba el precio de ese día lo sigue llevando.
+ */
+export function writtenScheduledItems(
+  pending: StoredPending,
+  stored: readonly StoredItem[],
+): VoucherItemInput[] | undefined {
+  const { contexto, entrada, servicio } = pending;
+  const { items } = servicio === 'wsfex' ? readExportJsonInput(entrada) : parseBillingJsonInput(entrada);
+
+  if (!items) {
+    return undefined;
+  }
+
+  const daily = contexto?.programada?.preciosDelDia;
+
+  return voucherItemsOf(items, stored).map((item, position) => {
+    const id = daily?.[position] ?? contexto?.itemsGuardados?.[position];
+    const saved = stored.find((candidate) => candidate.id === id);
+
+    if (!saved) {
+      return item;
+    }
+
+    const line = lineFromSaved(saved, stored);
+
+    // Con el precio de ese día, el de la lista; con uno escrito, el escrito, si sigue siendo ese ítem.
+    if (daily?.[position]) {
+      return { ...line, quantity: item.quantity };
+    }
+
+    return line.description === item.description && line.unit === item.unit
+      ? { ...item, savedItem: { commandRef: expected(line.savedItem, 'el ítem guardado').commandRef, id: saved.id } }
+      : item;
+  });
+}
+
 /** El que reemplaza a `before`: `after`, armado como uno nuevo, y si los dos se repiten, en la misma serie. */
 export function editedScheduled(before: StoredPending, after: QueuedPending): QueuedPending {
   const { contexto } = after;
@@ -220,6 +261,19 @@ export function editedScheduled(before: StoredPending, after: QueuedPending): Qu
     : after;
 }
 
+/** La entrada de A, B, C o FCE que da lo guardado, como se lee el día en que sale. */
+export function scheduledBillingInput(pending: Scheduled): BillingCommandInput {
+  const { shortcut } = expected(getVoucherKindByArcaType(pending.tipo), 'el tipo del programado');
+
+  return resolveBillingInput({
+    defaults: {},
+    file: parseBillingJsonInput(pending.entrada),
+    flags: { emitir: true },
+    now: arcaDateToInstant(isoDateToArcaDate(paraOf(pending))),
+    shortcut,
+  }).input;
+}
+
 /** Las fechas con que sale, también las que no se escribieron. */
 function effectiveDates(pending: Scheduled): ScheduledDates {
   const { entrada, servicio, tipo } = pending;
@@ -228,13 +282,7 @@ function effectiveDates(pending: Scheduled): ScheduledDates {
 
   if (servicio === 'wsfe') {
     const kind = expected(getVoucherKindByArcaType(tipo), 'el tipo del programado');
-    const { input } = resolveBillingInput({
-      defaults: {},
-      file: parseBillingJsonInput(entrada),
-      flags: { emitir: true },
-      now: arcaDateToInstant(day),
-      shortcut: kind.shortcut,
-    });
+    const input = scheduledBillingInput(pending);
     const { paymentDueDate, serviceEndDate, serviceStartDate } = resolveBillingDateRange(input, kind, day);
 
     return {

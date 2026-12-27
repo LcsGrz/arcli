@@ -55,7 +55,7 @@ interface ScheduleOptions<P> {
   readonly voucherKind: Parameters<typeof isNote>[0];
 }
 
-interface ScheduleState {
+export interface ScheduleState {
   /** `dd/mm/aaaa`. */
   readonly day?: string;
   readonly repeats?: boolean;
@@ -134,7 +134,10 @@ function validateDay(value: string): string | true {
 }
 
 /** "¿Se lo mandamos?" y a quién, con lo mismo que se pregunta al mandar uno recién emitido. */
-function emailSteps<P>({ recipient, runtime }: ClosingSchedule<P>): Array<WizardStep<ScheduleState>> {
+export function emailSteps({
+  recipient,
+  runtime,
+}: Pick<ClosingSchedule<unknown>, 'recipient' | 'runtime'>): Array<WizardStep<ScheduleState>> {
   return [
     {
       name: 'email',
@@ -170,29 +173,33 @@ function emailSteps<P>({ recipient, runtime }: ClosingSchedule<P>): Array<Wizard
   ];
 }
 
+/** "¿Qué día sale?": hoy o un día posterior. */
+export const dayStep = (): WizardStep<ScheduleState> =>
+  dateStep<ScheduleState>({
+    date: fieldLens('day'),
+    inputHelp: DAY_WORDS_TEXT,
+    message: `¿Qué día sale?`,
+    name: 'dia',
+    validate: () => validateDay,
+  });
+
+export const REPEAT_QUESTION = '¿Se repite?';
+
+export const REPEAT_CHOICES = [
+  { name: 'Solo una vez', value: false },
+  { name: 'Todos los meses', value: true },
+];
+
 function scheduleSteps<P>(schedule: ClosingSchedule<P>, repeatable: boolean): Array<WizardStep<ScheduleState>> {
   return [
-    dateStep<ScheduleState>({
-      date: fieldLens('day'),
-      inputHelp: DAY_WORDS_TEXT,
-      message: `¿Qué día sale?`,
-      name: 'dia',
-      validate: () => validateDay,
-    }),
+    dayStep(),
     {
       name: 'repite',
       run: async (_state, { previous }) => {
         let marked = previous?.repeats ?? false;
 
         for (;;) {
-          const repeats = await chooseStep(
-            '¿Se repite?',
-            [
-              { name: 'Solo una vez', value: false },
-              { name: 'Todos los meses', value: true },
-            ],
-            marked,
-          );
+          const repeats = await chooseStep(REPEAT_QUESTION, REPEAT_CHOICES, marked);
 
           if (repeats === BACK) {
             return BACK;
@@ -220,15 +227,18 @@ const DECLINED = 'no';
 
 type Answer = Back | typeof DECLINED;
 
-/** "Sí, programarlo" o "No", con el cursor en "No". Esc vuelve a la pregunta anterior. */
-function askToSchedule(command: (() => string) | undefined) {
-  return (panel: string, question: string): Promise<Answer | true> => {
+/** El panel y "Sí" o "No", con el cursor en "No". Esc vuelve a la pregunta anterior. */
+export function askToSave<N>(
+  command: (() => string) | undefined,
+  { no, noLabel, yesLabel }: { readonly no: N; readonly noLabel: string; readonly yesLabel: string },
+) {
+  return (panel: string, question: string): Promise<Back | N | true> => {
     writeTerminalRaw(`\n${panel}\n`);
 
-    return chooseOne<Answer | true>(
+    return chooseOne<Back | N | true>(
       question,
-      [actionChoice('check', SCHEDULE_YES_LABEL, true), actionChoice('cross', 'No', DECLINED)],
-      DECLINED,
+      [actionChoice('check', yesLabel, true), actionChoice('cross', noLabel, no)],
+      no,
       {
         compactTop: true,
         escapeLabel: 'volver',
@@ -280,7 +290,7 @@ export async function scheduleFromAssistant<P>(options: ScheduleOptions<P>): Pro
       try {
         const prepared = await schedule.prepare(date, repeats, to);
         const answer = await scheduleVoucher<Answer>({
-          ask: askToSchedule(command),
+          ask: askToSave<typeof DECLINED>(command, { no: DECLINED, noLabel: 'No', yesLabel: SCHEDULE_YES_LABEL }),
           asks: true,
           command: command?.(),
           onSaved: () => {

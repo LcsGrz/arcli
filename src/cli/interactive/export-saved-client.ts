@@ -93,7 +93,7 @@ export function savedDestination(state: ExportFlowState, answered: unknown): Exp
  */
 export async function askClientName(
   clients: AssistantClients,
-  tables: ExportTables,
+  tables: Pick<ExportTables, 'countries'>,
   previous: Partial<ExportFlowState> | undefined,
 ): Promise<typeof BACK | Partial<ExportFlowState>> {
   const foreign = (await clients.list()).filter(isForeignClient);
