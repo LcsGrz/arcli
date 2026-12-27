@@ -32,6 +32,7 @@ Ninguno emite nada.
 | `arcli comprobantes importar <archivo>` | Sumar lo que hiciste en la web de ARCA ([paso a paso](consultas.md#importar-lo-que-facturaste-en-la-web-de-arca))                |
 | `arcli comprobantes --recibidos`        | Los que te hicieron otros, importados de ARCA ([paso a paso](consultas.md#comprobantes-recibidos))                               |
 | `arcli libro-iva`                       | Los archivos de ventas del Libro IVA Digital de un mes ([cómo](consultas.md#libro-iva-digital))                                  |
+| `arcli cierre`                          | Lo de un mes en una carpeta: la lista, los PDF y el Libro IVA, y qué falta ([cómo](consultas.md#cierre-de-mes))                  |
 | `arcli ultimos <tipo>`                  | Los últimos emitidos de un tipo                                                                                                  |
 | `arcli consultar <tipo> <número>`       | El detalle de un comprobante emitido                                                                                             |
 | `arcli pdf generar <tipo> <número>`     | El PDF de uno ya emitido ([PDF](pdf.md#pdf-de-un-comprobante-ya-emitido))                                                        |

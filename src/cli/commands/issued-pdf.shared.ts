@@ -77,12 +77,16 @@ function preparePdf(
 
 /** El PDF de lo consultado, con sus avisos. Si no sale, lanza su error. */
 async function exportIssuedPdf({
+  asksIssuer,
   detail,
   local,
   records,
   typed,
   waiting,
-}: Omit<CommandLookup, 'countryNames'> & { readonly typed: BillingPdfInput }): Promise<IssuedPdf> {
+}: Omit<CommandLookup, 'countryNames'> & {
+  readonly asksIssuer: boolean;
+  readonly typed: BillingPdfInput;
+}): Promise<IssuedPdf> {
   if (detail.service === 'wsfe') {
     assertIssuedPdfSupported(detail.voucher);
   }
@@ -99,7 +103,7 @@ async function exportIssuedPdf({
   let { config } = prepared;
 
   // En una terminal se piden los datos del emisor que faltan; con Esc, el error de siempre.
-  if (!local.outputJson && isInteractiveTerminal()) {
+  if (asksIssuer && !local.outputJson && isInteractiveTerminal()) {
     waiting.stop();
     config = await completeIssuer(config, 'no generar el PDF');
   }
@@ -129,12 +133,16 @@ async function exportIssuedPdf({
   };
 }
 
-/** Busca un comprobante ya emitido, como `consultar`, y hace su PDF. No emite nada. */
+/**
+ * Busca un comprobante ya emitido, como `consultar`, y hace su PDF. No emite nada. Con `asksIssuer` en `false` no
+ * pregunta los datos del emisor que faltan: lo usa quien hace varios y ya los preguntó una vez.
+ */
 export async function generateIssuedPdf(
   shortcut: string,
   rawNumber: string,
   options: IssuedPdfOptions,
   self: Command,
+  { asksIssuer = true }: { readonly asksIssuer?: boolean } = {},
 ): Promise<IssuedPdf> {
   const voucher = resolveRequestedVoucher(shortcut);
   const number = parseQueriedNumber(rawNumber);
@@ -150,7 +158,7 @@ export async function generateIssuedPdf(
     voucher,
   });
 
-  return exportIssuedPdf({ detail, local, records, typed, waiting }).catch((error: unknown) => {
+  return exportIssuedPdf({ asksIssuer, detail, local, records, typed, waiting }).catch((error: unknown) => {
     throw withLocalLookupNotices(error, local, detail);
   });
 }

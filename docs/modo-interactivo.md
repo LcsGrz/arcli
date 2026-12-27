@@ -465,6 +465,8 @@ Pregunta **¿De qué mes es el libro?**, con los doce últimos meses cerrados y 
 - **Si el libro de ese mes ya está en la carpeta**, muestra la caja **REEMPLAZAR LIBRO** con la carpeta y pregunta si reemplazarlo, con **No, dejar el que está** marcado. **Sí, reemplazar** lo vuelve a escribir, como `--reemplazar`.
 - **Con la condición de monotributo o de sujeto exento** en `emisor.condicionIva`, se niega apenas lo elegís, con la misma explicación del comando, y seguís en Consultas.
 
+El cierre de mes está solo en los comandos, por ahora: [`arcli cierre`](consultas.md#cierre-de-mes) junta el libro con la lista y los PDF.
+
 ### Constatar un comprobante recibido
 
 Pregunta lo mismo que piden los flags de `arcli constatar` y muestra la misma ficha. Primero, **¿Tenés la URL del QR?**:

@@ -72,28 +72,30 @@ export function emailPreviewRow({
   return dryRun && email ? [['Email para', email.to.join(', ')]] : [];
 }
 
-const NOTHING_OPENED = 'Si no se abrió nada, escribí el email desde tu correo.';
+/** Lo que dice cualquier borrador abierto, con uno o con varios archivos. */
+export const draftOpenedText = (to: readonly string[], attached: boolean): string =>
+  `ARCLI abrió el borrador en ${attached ? 'Mail' : 'tu programa de correo'} para ${to.join(', ')}`;
+export const CHECK_AND_SEND = 'Falta enviarlo: revisalo y apretá enviar.';
+
+/** Con qué cierra: si el texto no entró y qué hacer si no se abrió nada. */
+export const draftClosing = (textLeftOut = false): string[] => [
+  ...(textLeftOut ? ['El texto era muy largo para abrirlo así: escribilo en el borrador.'] : []),
+  'Si no se abrió nada, escribí el email desde tu correo.',
+];
 
 /**
  * El borrador, que todavía no salió: qué falta hacer. No se puede saber si la ventana apareció, así que los dos caminos
  * dicen dónde está el PDF y qué hacer si no se abrió.
  */
 export function formatOpenedDraft({ attached, pdfPath, textLeftOut, to }: OpenedDraft): string {
-  const recipients = to.join(', ');
+  const opened = draftOpenedText(to, attached);
 
   return noticePanel(
     [
       ...(attached
-        ? [
-            `ARCLI abrió el borrador en Mail para ${recipients}, con el PDF adjunto. Falta enviarlo: revisalo y apretá enviar.`,
-            `El PDF está en ${pdfPath}`,
-          ]
-        : [
-            `ARCLI abrió el borrador en tu programa de correo para ${recipients}. Falta adjuntar el PDF a mano y enviarlo.`,
-            `Adjuntá este archivo: ${pdfPath}`,
-          ]),
-      ...(textLeftOut ? ['El texto era muy largo para abrirlo así: escribilo en el borrador.'] : []),
-      NOTHING_OPENED,
+        ? [`${opened}, con el PDF adjunto. ${CHECK_AND_SEND}`, `El PDF está en ${pdfPath}`]
+        : [`${opened}. Falta adjuntar el PDF a mano y enviarlo.`, `Adjuntá este archivo: ${pdfPath}`]),
+      ...draftClosing(textLeftOut),
     ].join('\n\n'),
     attached ? 'success' : 'warning',
   );

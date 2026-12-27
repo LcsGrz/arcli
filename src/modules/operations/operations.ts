@@ -32,6 +32,7 @@ export const OPERATIONS = [
   'consultar-monotributo',
   'consultar-resumen',
   'exportar-libro-iva',
+  'cerrar-mes',
   'estado-arca',
   'config-ver',
   'config-revisar',
