@@ -62,6 +62,7 @@ import { assertLeavePendingApplies, readLeavePendingFlag, willAskToEmit } from '
 import { readReviewFlag } from './review-flag';
 import { asksToSchedule, readScheduleFlag } from './schedule-flag';
 import { SCHEDULE_FLAG } from './schedule-flag.texts';
+import { configToEmail } from './scheduled-email';
 import { writeVoucherReview } from './voucher-review.output';
 
 /** Exit code cuando ARCA rechaza algun comprobante: la operacion corrio bien, pero no hay CAE. */
@@ -362,6 +363,9 @@ export async function executeBillingCommand(
       plan.inputs.forEach((input) => assertSchedulableBilling(input, schedule.repeats));
     }
 
+    const [first] = plan.inputs;
+    const emailConfig = schedule && first ? await configToEmail(runtime, first) : runtime.config;
+
     const willAsk = willAskToEmit(plan.modeSource, runtime.outputJson);
     const wasForEmission = (input: BillingCommandInput) => input.emit || willAsk;
 
@@ -382,7 +386,7 @@ export async function executeBillingCommand(
     };
     const gateways = dependencies.createGateways(runtime);
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
-    const emailWarnings = voucherEmailWarner(runtime.config);
+    const emailWarnings = voucherEmailWarner(emailConfig);
     // El aviso de la planilla ya salió en stderr: con `--json` va también en `avisos`.
     const fileWarnings = runtime.outputJson && plan.notice !== undefined ? [plan.notice] : [];
     const previewOptions = {

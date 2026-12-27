@@ -87,8 +87,17 @@ export interface ScheduledSeries {
   readonly primero: ScheduledDates;
 }
 
+/** A quién se manda uno programado cuando sale, ya controlado (`resolveVoucherEmail`). */
+export interface ScheduledEmail {
+  /** El propio, con variables; sin él, el de la config de ese día. */
+  readonly asunto?: string;
+  readonly para: readonly string[];
+}
+
 /** Lo que se aprobó al programarlo (`scheduled.ts`). */
 export interface ScheduledData {
+  /** Sale solo al emitirlo ese día (`sendScheduledEmails`), nunca al reintentarlo. */
+  readonly email?: ScheduledEmail;
   /** De la solicitud que se mostró, sin lo que puede cambiar hasta ese día (`scheduledFingerprint`). */
   readonly huella: string;
   /** Qué día sale, `YYYY-MM-DD`. */

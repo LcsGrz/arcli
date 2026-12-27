@@ -39,7 +39,7 @@ const FAMILY_LABELS: Record<VoucherFamily, string> = {
 const CORE_RULES = [
   'Usá --emitir o --previsualizar, no los dos.',
   'Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf, --email, --guardar-cliente, --dejar-pendiente ni --programar.',
-  'Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. No va con --fecha, --email, --exportar-pdf, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita, salvo con --repetir.',
+  'Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. Con --email, ese día se manda con su PDF. No va con --fecha, --exportar-pdf sin --email, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita, salvo con --repetir.',
   'Con --email el PDF se genera siempre: no va con --sin-pdf. Se manda solo si ARCA dio el CAE, desde la cuenta de arcli email configurar.',
   'Una sola identidad del receptor: --cuit, --cuil, --dni, --pasaporte o --consumidor-final.',
   'Un solo IVA receptor: --iva-receptor o un flag --ir-*.',

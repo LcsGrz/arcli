@@ -1,3 +1,4 @@
+import { billingCommandSchema } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import {
   formatRetryAsText,
@@ -66,6 +67,12 @@ const DOUBTFUL: StoredPending = {
 };
 
 const EMITTED: StoredPending = { ...UNCERTAIN, cae: FOUND.cae, estado: 'emitido' };
+const SOLD = billingCommandSchema.parse({
+  concept: 'servicios',
+  ivaCondition: 'consumidor-final',
+  shortcut: 'fc',
+  totalAmount: 1234.35,
+});
 const REJECTED: StoredPending = {
   ...UNCERTAIN,
   error: { codigo: '10016', texto: '10016 El número o la fecha del comprobante no es el próximo a autorizar.' },
@@ -81,7 +88,10 @@ const TASK: TaskStatus = {
 };
 const SCHEDULED: StoredPending = {
   ...UNCERTAIN,
-  contexto: { programada: { huella: '', para: '2026-11-28', venta: '' }, receptorNombre: 'Juana Prueba' },
+  contexto: {
+    programada: { email: { para: ['juana@example.com'] }, huella: '', para: '2026-11-28', venta: '' },
+    receptorNombre: 'Juana Prueba',
+  },
   entrada: { concepto: 'servicios', items: [{ cantidad: 1, descripcion: 'Abono mensual', precioUnitario: 1234.35 }] },
   estado: 'programado',
   fecha: '2026-11-28',
@@ -152,7 +162,12 @@ export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
       [
         {
           kind: 'reintentado',
-          result: { cae: FOUND.cae, kind: 'emitido', pending: EMITTED, voucher: { result: emitted, servicio: 'wsfe' } },
+          result: {
+            cae: FOUND.cae,
+            kind: 'emitido',
+            pending: EMITTED,
+            voucher: { input: SOLD, result: emitted, servicio: 'wsfe' },
+          },
         },
         {
           kind: 'reintentado',

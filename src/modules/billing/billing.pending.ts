@@ -41,7 +41,7 @@ type EveryKey = { readonly [K in keyof Required<BillingJsonInput>]: BillingJsonI
  * - `cliente` ni `cuenta`: van los datos que completaron, que con ellos serían dos receptores o dos cuentas;
  * - la cotización que dio ARCA: con otra fecha, se vuelve a consultar;
  * - el IVA receptor que falta (`missing`): el de la entrada es provisorio;
- * - `email` ni `asunto`: al reintentarlo no se manda ningún email;
+ * - `email` ni `asunto`: al reintentarlo no se manda ningún email (los de uno programado van en `contexto.programada`);
  * - `emitir` ni `previsualizar`: lo decide quien la vuelva a usar.
  */
 function billingJsonInputFrom(
@@ -202,7 +202,7 @@ export function scheduledFromBilling(options: {
   // El número se pide al emitir, y el programado no lo guarda.
   const sent = pendingFromBilling({ config, input, request: { ...request, CbteDesde: 1, CbteHasta: 1 } });
 
-  return scheduledFrom(sent, { items: input.items, repeats });
+  return scheduledFrom(sent, { email: input, items: input.items, repeats });
 }
 
 /**

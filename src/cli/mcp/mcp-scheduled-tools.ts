@@ -21,6 +21,11 @@ import { ENVIRONMENT_TEXT } from './shown-voucher';
  * (`activar`, `desactivar`) quedan para la persona. Programar uno, en mcp-schedule.ts.
  */
 
+const scheduledEmail = fields('asunto')
+  .extend({ para: z.array(z.string()) })
+  .nullable()
+  .optional();
+
 /** Sin `clients`, nada que diga de quién es cada uno. */
 const scheduledList = (clients: boolean) =>
   z
@@ -30,6 +35,7 @@ const scheduledList = (clients: boolean) =>
         scheduledFields.extend({
           ...fields('creadoEl', 'estado', ...(clients ? (['receptor'] as const) : [])).shape,
           error: fields('codigo').extend({ texto: text }).nullable().optional(),
+          ...(clients ? { email: scheduledEmail } : {}),
         }),
       ),
       salenSolas: z.boolean(),
@@ -46,7 +52,7 @@ export const listScheduled = defineTool({
     shown: scheduledList(conDatosDeClientes === true),
   }),
   description:
-    'Los comprobantes programados: los que van a salir otro día (`programadaPara`) y los que se repiten todos los meses (`repetir`; está el próximo, y en `proximas` los que siguen). Con `estado: "programado"` todavía no se emitieron y está bien: esperan su día, no los emitas. Con otro estado, ya pasó su día y no salió: está en `pendientes`. `salenSolas` dice si salen sin que la persona haga nada. No trae de quién es cada uno, salvo con `conDatosDeClientes`.',
+    'Los comprobantes programados: los que van a salir otro día (`programadaPara`) y los que se repiten todos los meses (`repetir`; está el próximo, y en `proximas` los que siguen). Con `estado: "programado"` todavía no se emitieron y está bien: esperan su día, no los emitas. Con otro estado, ya pasó su día y no salió: está en `pendientes`. `salenSolas` dice si salen sin que la persona haga nada. No trae de quién es cada uno ni a qué email se manda cuando sale, salvo con `conDatosDeClientes`.',
   input: clientsChoice,
   name: 'programadas',
   title: 'Comprobantes programados',

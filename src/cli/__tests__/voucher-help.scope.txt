@@ -1,7 +1,7 @@
 Reglas
 1. Usá --emitir o --previsualizar, no los dos.
 2. Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf, --email, --guardar-cliente, --dejar-pendiente ni --programar.
-3. Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. No va con --fecha, --email, --exportar-pdf, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita, salvo con --repetir.
+3. Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. Con --email, ese día se manda con su PDF. No va con --fecha, --exportar-pdf sin --email, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita, salvo con --repetir.
 4. Con --email el PDF se genera siempre: no va con --sin-pdf. Se manda solo si ARCA dio el CAE, desde la cuenta de arcli email configurar.
 5. Una sola identidad del receptor: --cuit, --cuil, --dni, --pasaporte o --consumidor-final.
 6. Un solo IVA receptor: --iva-receptor o un flag --ir-*.

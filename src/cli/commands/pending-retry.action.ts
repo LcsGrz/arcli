@@ -9,7 +9,7 @@ import {
   notDoubtfulError,
   notEmittedError,
   otherSaleIdError,
-  retryClientNotices,
+  retryLeftUndoneNotices,
   retryLocalSaves,
   retryNotShownNotices,
   type RetryReport,
@@ -139,7 +139,7 @@ export async function retryPendingsCommand(
             ...certificateNotices,
             ...selection.notices,
             ...retryNotShownNotices(reports, environment),
-            ...retryClientNotices(reports),
+            ...retryLeftUndoneNotices(reports, environment),
           ]),
         text: () => '',
       });

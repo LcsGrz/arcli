@@ -9,8 +9,9 @@ import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../
 import { serializeBillingResult } from '../billing/billing.serialize';
 import { commandTypeOf } from '../billing/billing.types.internal';
 import { formatArcaMessages, formatMoneyLabel } from '../catalog/labels';
-import { isCreditNoteType, voucherKindOfType } from '../catalog/voucher-types';
+import { isCreditNoteType } from '../catalog/voucher-types';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
+import { emailOutcomeLines } from '../email/email-outcome.presenter';
 import { issuerBanner } from '../emission/emission-banner';
 import { serializeExportResult } from '../export/export.serialize';
 import {
@@ -20,8 +21,6 @@ import {
   type LocalSaveSubject,
   reasonText,
 } from '../local-data/local-save.presenter';
-import { issuedVoucherCommand } from '../pdf/issued-command';
-import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { fromCents } from '../vouchers/voucher-record.values';
 
 import { discardCommand, listCommand, retryCommand, RUN_SCHEDULED_COMMAND, shortId } from './pending-commands';
@@ -41,6 +40,7 @@ import {
   checkArcaText,
   findingText,
   IN_ASSISTANT_PENDINGS,
+  issuedPendingCommand,
   joinParts,
   localSaveOfPending,
   MAY_BE_THIS,
@@ -53,6 +53,7 @@ import {
   type Surface,
   unknownIdText,
   unsavedClientNotice,
+  unsentEmailNotice,
   voucherLabel,
 } from './pendings.presenter';
 import { followingOf } from './scheduled-series';
@@ -329,16 +330,17 @@ const outcomeOf = (report: RetryReport): Outcome => (report.kind === 'reintentad
 const countOf = (reports: readonly RetryReport[], outcome: Outcome) =>
   reports.filter((report) => outcomeOf(report) === outcome).length;
 
-/** Con qué generar el PDF, que al reintentar no se genera. */
-function pdfCommand(
-  { numero, puntoVenta, tipo }: StoredPending,
-  voucher: RetriedVoucher | undefined,
-  environment: ArcliEnvironment,
-): string[] {
-  const shortcut =
-    voucher?.servicio === 'wsfe' ? commandTypeOf(voucher.result) : voucherKindOfType(tipo) && voucherCommandType(tipo);
-  const command =
-    shortcut && issuedVoucherCommand('pdf generar', { environment, number: numero, pointOfSale: puntoVenta, shortcut });
+/** Dónde quedó el PDF o, como al reintentar no se genera, con qué hacerlo. */
+function pdfLine(pending: StoredPending, voucher: RetriedVoucher | undefined, environment: ArcliEnvironment): string[] {
+  const pdf = voucher?.result.pdf;
+
+  if (pdf && 'path' in pdf) {
+    return [`PDF: ${pdf.path}`];
+  }
+
+  const command = issuedPendingCommand(pending, environment, 'pdf generar', {
+    voucherType: voucher?.servicio === 'wsfe' ? commandTypeOf(voucher.result) : undefined,
+  });
 
   return command ? [`PDF: \`${command}\``] : [];
 }
@@ -358,9 +360,12 @@ function block(report: RetryReport, environment: ArcliEnvironment, surface: Surf
       ...wrap(`${voucherLabel(pending)}${kind === 'ya-emitido' ? ' (ya estaba emitido)' : ''}`).map((line) =>
         bold(line),
       ),
-      ...[...saleLines(pending), ...(cae ? [`CAE ${cae}`] : []), ...pdfCommand(pending, voucher, environment)].flatMap(
-        wrap,
-      ),
+      ...[
+        ...saleLines(pending),
+        ...(cae ? [`CAE ${cae}`] : []),
+        ...pdfLine(pending, voucher, environment),
+        ...(voucher?.result.email ? emailOutcomeLines(voucher.result.email) : []),
+      ].flatMap(wrap),
     ]);
   }
 
@@ -512,13 +517,19 @@ export function retryVoucherNotices(reports: readonly RetryReport[]): string[] {
   });
 }
 
-/** El cliente que se había pedido guardar al emitir: reintentar no lo guarda. */
-export const retryClientNotices = (reports: readonly RetryReport[]): string[] =>
+/**
+ * Lo que se había pedido con el comprobante y reintentarlo no hace: guardar el cliente y mandar el email, salvo que recién
+ * se haya mandado. El que cerró otro ARCLI no lo dice: lo hizo o lo avisó él.
+ */
+export const retryLeftUndoneNotices = (reports: readonly RetryReport[], environment: ArcliEnvironment): string[] =>
   reports.flatMap((report) =>
     report.kind === 'reintentado' &&
     report.result.kind !== 'sin-emitir' &&
     (report.result.voucher || (report.result.kind === 'ya-emitido' && report.result.notShown))
-      ? unsavedClientNotice(report.result.pending)
+      ? [
+          ...unsavedClientNotice(report.result.pending),
+          ...(report.result.voucher?.result.email ? [] : unsentEmailNotice(report.result.pending, environment)),
+        ]
       : [],
   );
 

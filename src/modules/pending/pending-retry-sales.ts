@@ -276,7 +276,7 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
         },
       );
 
-      return { result, servicio: 'wsfe' };
+      return { input, result, servicio: 'wsfe' };
     },
     async lastDate() {
       const last = await gateways.history.getLastNumber(pending.puntoVenta, pending.tipo);
@@ -302,7 +302,7 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
               retried,
               scope: { isBatch: false, total: 1 },
             }),
-            (result) => ({ result, servicio: 'wsfe' }),
+            (result) => ({ input: item.input, result, servicio: 'wsfe' }),
           ),
         vencimiento,
       };
@@ -407,7 +407,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
         { cae, notice: alreadyIssuedNotice(unidentifiedReceiver), voucher: voucher as ExportIssuedVoucher },
       );
 
-      return { result: { ...result, savedClient: input.savedClient }, servicio: 'wsfex' };
+      return { input, result: { ...result, savedClient: input.savedClient }, servicio: 'wsfex' };
     },
     async lastDate() {
       const { puntoVenta: pointOfSale, tipo: arcaType } = pending;
@@ -449,7 +449,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
               resolved: { ...ready.resolved, payload },
               retried,
             }),
-            (result) => ({ result, servicio: 'wsfex' }),
+            (result) => ({ input: ready.input, result, servicio: 'wsfex' }),
           );
         },
         vencimiento,

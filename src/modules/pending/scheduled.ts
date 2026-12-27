@@ -11,6 +11,7 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import { isSameCurrency } from '../catalog/currency-codes';
 import { formatMoneyLabel } from '../catalog/labels';
+import type { VoucherEmailInput } from '../email/email-request';
 import type { StoredItem } from '../items/item-store';
 import { sumItems, type VoucherItemInput } from '../vouchers/voucher-item';
 import { type ItemJson, itemsFromJson } from '../vouchers/voucher-item.json-input';
@@ -58,7 +59,15 @@ const MAX_DAYS_LATE = 3;
  */
 export function scheduledFrom(
   sent: SentPending,
-  { items = [], repeats = false }: { readonly items?: readonly VoucherItemInput[]; readonly repeats?: boolean } = {},
+  {
+    email: { email, emailSubject } = {},
+    items = [],
+    repeats = false,
+  }: {
+    readonly email?: VoucherEmailInput;
+    readonly items?: readonly VoucherItemInput[];
+    readonly repeats?: boolean;
+  } = {},
 ): NewPending {
   const { contexto, entrada, solicitud, ...data } = sent;
   const { fecha, moneda, receptor = data.receptor, totalCentavos } = requestData(sent, solicitud);
@@ -71,6 +80,7 @@ export function scheduledFrom(
     contexto: {
       ...contexto,
       programada: {
+        ...(email ? { email: defined({ asunto: emailSubject, para: email }) } : {}),
         huella: scheduledFingerprint(solicitud, { hasPricesOfTheDay, repeats }),
         para: datesOf(solicitud).fecha,
         ...(hasPricesOfTheDay ? { preciosDelDia: prices } : {}),
@@ -166,15 +176,16 @@ export function assertSchedulable({
     );
   }
 
-  if (email) {
+  if (email && !namesOptions) {
     throw new InputValidationError(
-      namesOptions ? '`--programar` todavía no manda el email.' : 'Al programar todavía no se manda el email.',
+      'Desde acá todavía no se puede programar con el email.',
       undefined,
-      `${namesOptions ? 'Sacá `--email`' : 'Sacá el email con "No, editar datos"'} y, cuando salga, mandalo con \`arcli email enviar\`.`,
+      'Sacá el email con "No, editar datos" y, cuando salga, mandalo con `arcli email enviar`. También podés programarlo con el comando, con `--programar` y `--email`.',
     );
   }
 
-  if (pdf) {
+  // El email lleva su PDF.
+  if (pdf && !email) {
     throw new InputValidationError(
       namesOptions ? '`--programar` todavía no genera el PDF.' : 'Al programar todavía no se genera el PDF.',
       undefined,

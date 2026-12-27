@@ -184,7 +184,7 @@ export function scheduledFromExport(
 ): NewPending {
   const sent = pendingFromExport(withFixedDates(input, now), resolved);
 
-  return scheduledFrom(sent, { items: input.items, repeats });
+  return scheduledFrom(sent, { email: input, items: input.items, repeats });
 }
 
 const NOTHING_UNSENT: UnsentExport = { unsent: [] };

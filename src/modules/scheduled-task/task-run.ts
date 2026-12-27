@@ -6,11 +6,13 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { fieldsOf } from '../../lib/objects/fields-of';
 import { asSentence } from '../../lib/text/title-case';
 import type { ArcliEnvironment } from '../config/config.schemas';
+import type { EmailOutcome } from '../email/email.types';
+import { emailFailureText } from '../email/email-outcome.presenter';
 import { describeLocalSave, urgentLocalSaveNotices } from '../local-data/local-save.presenter';
 import { resultsOf, retryLocalSaves, retryMessage, retryVoucherNotices } from '../pending/pending-retry.presenter';
 import type { RetryResult } from '../pending/pending-retry.types';
 import type { StoredPending } from '../pending/pending-store';
-import { documentText, shortLabel, totalLabel } from '../pending/pendings.presenter';
+import { documentText, scheduledEmailCommandText, shortLabel, totalLabel } from '../pending/pendings.presenter';
 import {
   type BindRun,
   isLeft,
@@ -77,7 +79,8 @@ function named(texts: readonly string[]): string[] {
 /** El texto sin el receptor: los avisos de ARCA y del padrón pueden traer su documento o su nombre. */
 function withoutReceiver(text: string, { contexto, receptor, solicitud }: StoredPending): string {
   const { Cliente, DocNro } = fieldsOf(solicitud);
-  const said = [contexto?.receptorNombre, receptor, receptor && documentText(receptor), Cliente, DocNro]
+  const emails = contexto?.programada?.email?.para ?? [];
+  const said = [...emails, contexto?.receptorNombre, receptor, receptor && documentText(receptor), Cliente, DocNro]
     .map((value) => (typeof value === 'number' ? String(value) : value))
     // `DocNro` 0 es consumidor final.
     .filter((value): value is string => typeof value === 'string' && value.length > 1);
@@ -85,10 +88,34 @@ function withoutReceiver(text: string, { contexto, receptor, solicitud }: Stored
   return said.reduce((shown, value) => shown.replaceAll(value, 'el receptor'), text);
 }
 
+/** Para la notificación: corto, sin a quién ni el motivo, que están en el registro. */
+const shortEmailText = (sent: EmailOutcome['sent']): string =>
+  sent === null
+    ? 'el email puede haber salido: antes de mandarlo de nuevo con arcli email enviar, fijate si llegó.'
+    : `el email no ${sent ? 'les llegó a todos' : 'salió'}. Mandalo con arcli email enviar.`;
+
+/** El email de uno emitido que no salió, o no se sabe. */
+function emailNotices(result: RetryResult, environment: ArcliEnvironment) {
+  const email = result.kind === 'sin-emitir' ? undefined : result.voucher?.result.email;
+  const failure = email && emailFailureText(email);
+
+  if (!failure) {
+    return { long: [], short: [] };
+  }
+
+  const label = shortLabel(result.pending);
+
+  return {
+    long: [`${label}. ${failure} Si no le llegó, ${scheduledEmailCommandText(result.pending, environment)}`],
+    short: [`${label}: ${shortEmailText(email.sent)}`],
+  };
+}
+
 /** Lo que hay que mirar de un comprobante que ya está emitido: los mismos textos que se ven en la terminal. */
 function issuedNotices(result: RetryResult, environment: ArcliEnvironment) {
   const [save] = retryLocalSaves([result], environment);
   const label = shortLabel(result.pending);
+  const email = emailNotices(result, environment);
   const shown = (texts: readonly string[]) =>
     texts.map((text) => withoutReceiver(text, result.pending).replaceAll(/\s*\n\s*/g, ' '));
 
@@ -96,7 +123,9 @@ function issuedNotices(result: RetryResult, environment: ArcliEnvironment) {
     all: shown([
       ...retryVoucherNotices([{ kind: 'reintentado', result }]),
       ...(save ? describeLocalSave(save) : []).map((text) => `${label}. ${text}`),
+      ...email.long,
     ]),
+    email: email.short,
     urgent: shown((save ? urgentLocalSaveNotices(save) : []).map((text) => `${label}. ${text}`)),
   };
 }
@@ -137,6 +166,7 @@ export function reportTaskRun(
 
       return {
         all: [...run.notices, ...ofVouchers.flatMap(({ all }) => all)],
+        email: ofVouchers.flatMap(({ email }) => email),
         fallas: failureTexts(run),
         urgent: ofVouchers.flatMap(({ urgent }) => urgent),
       };
@@ -188,7 +218,13 @@ export function reportTaskRun(
       : []),
     ...(saysLeft ? [`${count(left.length, 'programado', 'programados')} sin resolver.`] : []),
   ];
-  const lines = [...wrong, ...(wrong.length > 0 ? [LOOK] : []), ...named(issued)];
+  // Después de `LOOK`: lo emitido no está en esa lista.
+  const lines = [
+    ...wrong,
+    ...(wrong.length > 0 ? [LOOK] : []),
+    ...named(notices.flatMap(({ email }) => email)),
+    ...named(issued),
+  ];
   const when = formatArgentineDateTime(now);
 
   return {

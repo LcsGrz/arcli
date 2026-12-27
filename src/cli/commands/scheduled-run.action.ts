@@ -6,7 +6,7 @@ import type { EmissionInterruption } from '../../modules/emission/emission-inter
 import type { EmissionOutcome } from '../../modules/emission/emission-outcome';
 import {
   resultsOf,
-  retryClientNotices,
+  retryLeftUndoneNotices,
   retryLocalSaves,
   retryNotShownNotices,
   type RetryReport,
@@ -60,6 +60,7 @@ import {
   writeRetryReport,
 } from './pending-retry.command.shared';
 import { type OpenScope, openScopes, readScopes } from './scheduled.command.shared';
+import { sendScheduledEmails, type SentRun } from './scheduled-email';
 
 /*
  * `arcli programadas correr`: emite los que tocan hoy, sin preguntar. Cada CUIT, entorno y servicio va por separado: si
@@ -165,7 +166,7 @@ async function prepare({ due, scope }: DueGroup) {
 async function emitGroup(
   group: DueGroup,
   { interruption, onWaiting }: { readonly interruption: EmissionInterruption; readonly onWaiting: () => void },
-): Promise<{ readonly error?: unknown; readonly run: ScheduledRun }> {
+): Promise<{ readonly error?: unknown; readonly run: SentRun }> {
   const { due, scope } = group;
   const { store } = scope.pendings;
   let ready: Awaited<ReturnType<typeof prepare>>;
@@ -213,6 +214,7 @@ async function emitGroup(
     ...('error' in sent ? { error: sent.error } : {}),
     run: {
       ...scope,
+      config: runtime.config,
       // El precio de hoy, solo de los que se mandaron o quedaron con él.
       notices: toSend.flatMap(({ notices, scheduled }) => (releasing.stillScheduled(scheduled.id) ? [] : notices)),
       reports: reportsOf(due.flatMap(({ id }) => results.get(id) ?? [])),
@@ -244,7 +246,7 @@ async function deliver(runs: readonly ScheduledRun[], next: string | undefined, 
           ...earlierNotices(run),
           ...run.notices,
           ...retryNotShownNotices(reports, run.environment),
-          ...retryClientNotices(reports),
+          ...retryLeftUndoneNotices(reports, run.environment),
           ...leftInQueueNotices(reports, run.environment),
         ],
         reports,
@@ -377,8 +379,8 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
 
   const progress = createProgress(json);
 
-  async function emitAll(interruption: EmissionInterruption): Promise<EmissionOutcome<ScheduledRun>> {
-    const runs: ScheduledRun[] = [...notSent];
+  async function emitAll(interruption: EmissionInterruption): Promise<EmissionOutcome<SentRun>> {
+    const runs: SentRun[] = [...notSent];
     let cut: { readonly error: unknown } | undefined;
 
     for (const group of online) {
@@ -404,11 +406,11 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
 
   try {
     progress.show('Emitiendo los comprobantes programados en ARCA...');
-    await guardEmission<ScheduledRun>({ json, onCut: progress.stop }, emitAll, async ({ results }) => {
+    await guardEmission<SentRun>({ json, onCut: progress.stop }, emitAll, async ({ results }, interruption) => {
       progress.stop();
 
       try {
-        await report(results);
+        await report(await sendScheduledEmails(results, interruption));
       } finally {
         await finish(results.some(({ reports }) => resultsOf(reports).some(({ kind }) => kind !== 'sin-emitir')));
       }

@@ -34,7 +34,7 @@ import {
 } from './pending-commands';
 import { hasRejection, isAllIssued, resultsOf, type RetryReport, serializeRetry } from './pending-retry.presenter';
 import type { RetryResult } from './pending-retry.types';
-import type { ScheduledDates, StoredPending } from './pending-store';
+import type { ScheduledDates, ScheduledEmail, StoredPending } from './pending-store';
 import { isDoubtful } from './pending-transitions';
 import { joinParts, orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
@@ -72,6 +72,7 @@ function aloneText(pending: Pick<StoredPending, 'contexto'>, runsAlone: boolean)
   return `No sale solo: corré ${RUN_SCHEDULED_COMMAND} ese día${last === isoDateToArcaDate(day) ? '' : ` o, a más tardar, el ${formatArcaDateAsArgentineDate(last)}`}. Para que salga solo: ${ACTIVATE_COMMAND}.`;
 }
 
+const emailOf = ({ contexto }: Pick<StoredPending, 'contexto'>) => contexto?.programada?.email;
 const serieOf = ({ contexto }: Pick<StoredPending, 'contexto'>) => contexto?.programada?.serie;
 /** Las fechas de los que siguen, si se repite. */
 const upcomingOf = ({ contexto }: Pick<StoredPending, 'contexto'>): readonly ScheduledDates[] =>
@@ -140,6 +141,15 @@ function nextText(pending: StoredPending): string | undefined {
 
 const PRICES_OF_THE_DAY_TEXT = 'El precio de los ítems guardados es el de ese día: el total puede cambiar.';
 
+/** Antes de confirmar: a quién le llega sin que nadie lo mire. */
+const emailLines = (pending: Pick<StoredPending, 'contexto'>): string[] => {
+  const email = emailOf(pending);
+
+  return email
+    ? [`${serieOf(pending) ? 'Cada uno' : 'Cuando salga'} se manda por email a ${email.para.join(', ')}, con su PDF.`]
+    : [];
+};
+
 /** El aviso de `--programar --json`, que nunca crea la tarea. */
 export const notAloneNotice = ({ pending }: ScheduledIn): string => aloneText(pending, false);
 
@@ -154,6 +164,7 @@ export const formatScheduleQuestionAsText = (
     ...monthlyRateLines(pending),
     ...noMarginLines(pending),
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
+    ...emailLines(pending),
     ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
   ]);
 
@@ -306,6 +317,8 @@ export function formatScheduledDetailAsText({ pending, ...scope }: ScheduledIn):
     ['Período', [text('servicioDesde'), text('servicioHasta')].filter(Boolean).join(' al ')],
     ['Vencimiento', text('vencimientoPago')],
     ['Total', totalLabel(pending)],
+    [pending.estado === 'programado' ? 'Email para' : 'Email pedido para', emailOf(pending)?.para.join(', ')],
+    ['Asunto', emailOf(pending)?.asunto],
     ['Estado', stateText(pending)],
     ['Id', pending.id],
   ];
@@ -354,6 +367,8 @@ export const formatCancelledAsText = ({ pending }: ScheduledIn): string =>
 export interface ScheduledJson {
   readonly cae: string | null;
   readonly creadoEl: string;
+  /** A quién se manda cuando sale; no dice si se mandó. */
+  readonly email: { readonly asunto: string | null; readonly para: readonly string[] } | null;
   readonly emisor: ReturnType<typeof serializeRunIssuer>;
   readonly entorno: ArcliEnvironment;
   readonly error: { readonly codigo: number | string | null; readonly texto: string } | null;
@@ -372,6 +387,9 @@ export interface ScheduledJson {
   readonly tipoArca: number;
   readonly total: number | null;
 }
+
+const serializeEmail = (email: ScheduledEmail | undefined): ScheduledJson['email'] =>
+  email ? { asunto: orNull(email.asunto), para: email.para } : null;
 
 /** El `--json` de uno: todas las claves siempre, y lo que no hay, en `null`. */
 export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn): ScheduledJson => ({
@@ -396,6 +414,7 @@ export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn
     servicioHasta: orNull(dates.servicioHasta),
     vencimientoPago: orNull(dates.vencimientoPago),
   })),
+  email: serializeEmail(emailOf(pending)),
   creadoEl: pending.creadoEl,
   error: pending.error ? { codigo: orNull(pending.error.codigo), texto: pending.error.texto } : null,
 });
@@ -453,10 +472,16 @@ export const isLeft = (result: RetryResult): boolean =>
   result.pending.estado !== 'descartado';
 
 /** Lo que no salió quedó en la cola: ahí se decide. */
-export const leftInQueueNotices = (reports: readonly RetryReport[], environment: ArcliEnvironment): string[] =>
-  resultsOf(reports).some(isLeft)
-    ? [`Lo que no salió no se vuelve a mandar solo: quedó en ${listCommand(environment)}.`]
-    : [];
+export function leftInQueueNotices(reports: readonly RetryReport[], environment: ArcliEnvironment): string[] {
+  const left = resultsOf(reports).filter(isLeft);
+
+  return [
+    ...(left.length > 0 ? [`Lo que no salió no se vuelve a mandar solo: quedó en ${listCommand(environment)}.`] : []),
+    ...(left.some(({ pending }) => emailOf(pending))
+      ? ['Cuando lo resuelvas, el email no sale solo: mandalo con `arcli email enviar`.']
+      : []),
+  ];
+}
 
 /** Sin nada para hoy, cuándo toca el próximo. */
 export const formatNothingDueAsText = (next: string | undefined): string =>

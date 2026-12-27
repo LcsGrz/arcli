@@ -41,14 +41,33 @@ export function serializeEmailOutcome(email: EmailOutcome | undefined): Record<s
   };
 }
 
+const failureTitle = (sent: EmailOutcome['sent']): string =>
+  sent === null ? 'El email puede haber salido' : sent ? 'Email enviado, pero no a todos' : 'Email no enviado';
+
+/** Por qué no salió, en un renglón; nada, si salió a todos. */
+export const emailFailureText = ({ error, sent }: EmailOutcome): string | undefined =>
+  error && `${failureTitle(sent)}. ${error.message}`;
+
+/** Lo mismo que `formatEmailOutcome` en renglones, para adentro de un recuadro con varios comprobantes. */
+export function emailOutcomeLines(email: EmailOutcome): string[] {
+  const { error, sent, to } = email;
+
+  if (error) {
+    return [
+      emailFailureText(email) ?? '',
+      ...(error.suggestion?.split('\n') ?? []),
+      ...(error.command ? [`${RETRY_LABEL} \`${error.command}\``] : []),
+    ];
+  }
+
+  return sent ? [`Email enviado a ${to.join(', ')}`] : [];
+}
+
 /** Sin mandar y sin error (la vista previa, un rechazado) no hay nada para contar. */
 function formatEmailOutcome({ error, sent, to }: EmailOutcome): string[] {
   if (error) {
-    const title =
-      sent === null ? 'El email puede haber salido' : sent ? 'Email enviado, pero no a todos' : 'Email no enviado';
-
     return [
-      errorPanel(title, error.message, [], error.suggestion),
+      errorPanel(failureTitle(sent), error.message, [], error.suggestion),
       ...(error.command ? [commandPanel(RETRY_LABEL, error.command)] : []),
     ];
   }
