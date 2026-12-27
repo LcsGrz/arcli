@@ -131,9 +131,9 @@ export async function withAndWithout(args: readonly string[]) {
 }
 
 /** El comprobante 12 que ajustan las notas: sin él, ARCA no puede decir su fecha. */
-export function keepAssociated(isElectronicCredit: boolean, letter: string): void {
-  arca().keep('FECAESolicitar', 12, {
-    CbteDesde: 12,
+export function keepAssociated(isElectronicCredit: boolean, letter: string, number = 12): void {
+  arca().keep('FECAESolicitar', number, {
+    CbteDesde: number,
     CbteFch: '20261105',
     CodAutorizacion: '75123456789000',
     Concepto: 2,
@@ -155,11 +155,11 @@ export function keepAssociated(isElectronicCredit: boolean, letter: string): voi
 /** La factura E 1 que ajustan sus notas. Salió con otra actividad que la de la config (620100). */
 export const ASSOCIATED_ACTIVITY = 620900;
 
-export function keepExportInvoice(): void {
-  arca().keep('FEXAuthorize', 1, {
-    Actividades: { Actividad: { Id: ASSOCIATED_ACTIVITY } },
+export function keepExportInvoice(number = 1, activity = ASSOCIATED_ACTIVITY): void {
+  arca().keep('FEXAuthorize', number, {
+    Actividades: { Actividad: { Id: activity } },
     Cae: '75123456789001',
-    Cbte_nro: 1,
+    Cbte_nro: number,
     Cbte_tipo: 19,
     Cliente: 'ACME LLC',
     Cuit_pais_cliente: 55000002126,

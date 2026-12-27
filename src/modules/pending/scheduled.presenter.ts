@@ -198,7 +198,7 @@ export const formatEditedAsText = ({ pending }: ScheduledIn): string =>
 
 export const formatNothingEditedAsText = ({ pending }: ScheduledIn): string =>
   noticePanel(
-    `No cambia nada: ya estaba así. Sigue programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}).`,
+    `No se cambió nada: el comprobante queda igual. Sigue programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}).`,
     'muted',
   );
 

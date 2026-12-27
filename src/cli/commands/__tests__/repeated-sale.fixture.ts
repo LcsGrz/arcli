@@ -47,8 +47,8 @@ const emissions = () => EMISSIONS.reduce((total, operation) => total + arca().co
 
 interface Family {
   readonly args: readonly string[];
-  /** Deja en ARCA el comprobante que ajusta, si es una nota. */
-  readonly keepAssociated: () => void;
+  /** Deja en ARCA el comprobante que ajusta, si es una nota. Otro número, en la E, va con otra actividad. */
+  readonly keepAssociated: (number?: number) => void;
   readonly name: string;
 }
 
@@ -56,12 +56,12 @@ interface Family {
 export const FAMILIES: readonly Family[] = [
   ...Object.values(VOUCHER_KIND_MAP).map((kind) => ({
     args: argsForKind(kind, Number(CLIENT_CUIT)),
-    keepAssociated: () => keepAssociated(kind.isElectronicCredit, kind.letter),
+    keepAssociated: (number?: number) => keepAssociated(kind.isElectronicCredit, kind.letter, number),
     name: kind.shortcut,
   })),
   ...EXPORT_VOUCHER_KINDS.map((kind) => ({
     args: [kind.shortcut, ...(isExportNote(kind) ? NCE : FE).slice(1)],
-    keepAssociated: keepExportInvoice,
+    keepAssociated: (number?: number) => keepExportInvoice(number, number === undefined ? undefined : 620_100),
     name: kind.shortcut,
   })),
 ];

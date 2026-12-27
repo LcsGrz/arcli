@@ -137,7 +137,7 @@ function readEdit(command: Command, pending: StoredPending): ScheduledEdit {
     throw new InputValidationError(
       `Falta qué cambiar. ${NOTHING_CHANGED}`,
       undefined,
-      'Pasá las opciones con el dato nuevo, como `--monto 18000`, `--programar 28/12` o `--email otra@ejemplo.com`. Todas: `arcli programadas editar --help`.',
+      'Pasá las opciones con el dato nuevo, como `--monto 18000`, `--programar 28/12` o `--email otra@ejemplo.com`. Todas: `arcli programadas editar --ayuda`.',
     );
   }
 
@@ -257,7 +257,8 @@ async function editScheduled(
       writeTerminalJson(output(pending, warnings));
     } else {
       writeTerminalOutput(formatNothingEditedAsText(scheduled));
-      writePendingNotices(notices);
+      // Uno puede decir por qué: una descripción no va si hay ítems.
+      writePendingNotices([...notices, ...warnings]);
     }
 
     return;

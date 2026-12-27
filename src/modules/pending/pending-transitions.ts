@@ -81,6 +81,9 @@ export function newPending(input: NewPending, id: string, now: Date): StoredPend
     : { ...base, estado: pending.contexto?.programada ? 'programado' : 'sin-enviar', intento: 0 };
 }
 
+const isSameScheduledSale = (a: Pick<StoredPending, 'contexto'>, b: Pick<StoredPending, 'contexto'>): boolean =>
+  a.contexto?.programada?.venta === b.contexto?.programada?.venta;
+
 /** El hallazgo nuevo, con las emitidas que la persona ya había dicho que son otra venta. */
 const withAnswers = ({ hallazgo }: StoredPending, found: NonNullable<StoredPending['hallazgo']>) =>
   defined({ ...found, otras: hallazgo?.otras });
@@ -243,7 +246,12 @@ function afterEvent(pending: StoredPending, event: Exclude<PendingEvent, Issued>
         : undefined;
     case 'editado':
       return state === 'programado'
-        ? { ...newPending(event.nuevo, pending.id, now), intento: pending.intento + 1 }
+        ? {
+            ...newPending(event.nuevo, pending.id, now),
+            // Una igual emitida mientras esperaba puede ser esta (`sameSalesOf`): editarla no lo borra, salvo que sea otra venta.
+            ...(isSameScheduledSale(pending, event.nuevo) ? { creadoEl: pending.creadoEl } : {}),
+            intento: pending.intento + 1,
+          }
         : undefined;
     case 'es-otra-venta':
       return state === 'a-revisar' && pending.motivo === 'dudoso'

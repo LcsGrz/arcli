@@ -30,47 +30,64 @@ export const datesOf = (request: SaleRequest): ScheduledDates =>
     : defined({ fecha: arcaDateToIsoDate(request.Fecha_cbte), vencimientoPago: isoDate(request.Fecha_pago) });
 
 /** Una serie nueva, desde lo que se mostró para el primer mes. */
-export const newSeries = (request: SaleRequest): ScheduledSeries => startSeries(datesOf(request));
+export const newSeries = (request: SaleRequest): ScheduledSeries => ({
+  id: randomUUID(),
+  mes: 0,
+  primero: datesOf(request),
+});
 
-const startSeries = (primero: ScheduledDates): ScheduledSeries => ({ id: randomUUID(), mes: 0, primero });
-
-/** Las fechas del mes `mes` de la serie, contadas desde el primero: 31/1, 28/2, 31/3. */
-export function datesInSeries({ primero }: ScheduledSeries, mes: number): ScheduledDates {
-  const { fecha, servicioDesde, servicioHasta, vencimientoPago } = primero;
-  const shift = (date: string) => arcaDateToIsoDate(addMonthsToArcaDate(isoDateToArcaDate(date), mes));
+/** Las fechas del mes `mes` de la serie, cada una contada desde la escrita y no desde la anterior: 31/1, 28/2, 31/3. */
+export function datesInSeries({ contadas = {}, primero }: ScheduledSeries, mes: number): ScheduledDates {
+  const { servicioDesde, servicioHasta } = primero;
+  const monthsFrom = (key: keyof ScheduledDates) => mes - (contadas[key] ?? 0);
+  const shift = (key: keyof ScheduledDates) =>
+    primero[key] && arcaDateToIsoDate(addMonthsToArcaDate(isoDateToArcaDate(primero[key]), monthsFrom(key)));
+  // Un período de un mes entero lo sigue siendo.
   const period =
     servicioDesde && servicioHasta
-      ? addMonthsToArcaPeriod({ from: isoDateToArcaDate(servicioDesde), to: isoDateToArcaDate(servicioHasta) }, mes)
+      ? addMonthsToArcaPeriod(
+          { from: isoDateToArcaDate(servicioDesde), to: isoDateToArcaDate(servicioHasta) },
+          monthsFrom('servicioHasta'),
+        )
       : undefined;
 
   return defined({
-    fecha: shift(fecha),
-    servicioDesde: isoDate(period?.from),
+    fecha: shift('fecha') ?? primero.fecha,
+    servicioDesde: shift('servicioDesde'),
     servicioHasta: isoDate(period?.to),
-    vencimientoPago: vencimientoPago && shift(vencimientoPago),
+    vencimientoPago: shift('vencimientoPago'),
   });
 }
 
 /** Las claves de `ScheduledDates`. */
 const DATE_KEYS = ['fecha', 'servicioDesde', 'servicioHasta', 'vencimientoPago'] as const;
 
-const isSameDates = (a: ScheduledDates, b: ScheduledDates) => DATE_KEYS.every((key) => a[key] === b[key]);
-
 /**
- * La serie de uno que se editó y ahora lleva `dates`. Las fechas que no cambiaron se siguen contando desde las del primero
- * (en febrero, una del 31 sigue siendo del 31), y las que cambiaron, desde la nueva. Si contadas así este mes no da
- * justo `dates` (un 30/3 en una serie que empezó en febrero), empieza otra serie desde este mes.
+ * La serie de uno que se editó y ahora lleva `dates`. Las que no cambiaron se siguen contando desde donde se contaban (en
+ * febrero, una del 31 sigue siendo del 31), y las que cambiaron, desde la nueva.
  */
 export function editedSeries(serie: ScheduledSeries, dates: ScheduledDates): ScheduledSeries {
   const current = datesInSeries(serie, serie.mes);
-  const moved = datesInSeries({ ...serie, primero: dates }, -serie.mes);
-  const primero = DATE_KEYS.reduce<ScheduledDates>(
-    (result, key) => defined({ ...result, [key]: dates[key] === current[key] ? serie.primero[key] : moved[key] }),
-    serie.primero,
-  );
-  const edited = { ...serie, primero };
+  const countedFromHere = (isCounted: (key: keyof ScheduledDates) => boolean): ScheduledSeries => {
+    const keys = DATE_KEYS.filter((key) => isCounted(key));
 
-  return isSameDates(datesInSeries(edited, serie.mes), dates) ? edited : startSeries(dates);
+    return {
+      ...serie,
+      contadas: { ...serie.contadas, ...Object.fromEntries(keys.map((key) => [key, serie.mes])) },
+      primero: DATE_KEYS.reduce<ScheduledDates>(
+        (primero, key) =>
+          defined({ ...primero, [key]: keys.includes(key) || !dates[key] ? dates[key] : serie.primero[key] }),
+        dates,
+      ),
+    };
+  };
+  const isChanged = (key: keyof ScheduledDates) => dates[key] !== current[key];
+  const edited = countedFromHere(isChanged);
+
+  // Con otro desde, el período puede dejar de ser de un mes entero (o pasar a serlo) y mover el hasta: se cuenta desde acá.
+  return datesInSeries(edited, serie.mes).servicioHasta === dates.servicioHasta
+    ? edited
+    : countedFromHere((key) => key === 'servicioHasta' || isChanged(key));
 }
 
 const DATES_SHOWN = 3;

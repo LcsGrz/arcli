@@ -77,6 +77,14 @@ const WHEN_ISSUED = ['CbteDesde', 'CbteHasta', 'Cbte_nro', 'Id'];
 const withoutNumber = (request: object) =>
   Object.fromEntries(Object.entries(request).filter(([key]) => !WHEN_ISSUED.includes(key)));
 
+const OTHER_ASSOCIATED = '13';
+/** Sin esos flags; el número es cuántos lugares ocupa cada uno. */
+const without = (args: readonly string[], ...flags: ReadonlyArray<readonly [string, number?]>) =>
+  flags.reduce<readonly string[]>(
+    (rest, [flag, places = 1]) => (rest.includes(flag) ? rest.toSpliced(rest.indexOf(flag), places) : rest),
+    args,
+  );
+
 describe('lo editado sale como programado de cero con ese dato', () => {
   const EDITS = FAMILIES.flatMap((family) => {
     const isExport = family.name.endsWith('e') && !family.name.startsWith('fc');
@@ -87,11 +95,42 @@ describe('lo editado sale como programado de cero con ese dato', () => {
       { ...family, edit: amount, scratch: [...family.args.toSpliced(from, 2), ...amount], what: 'el importe' },
       { ...family, edit: ['--programar', '+3'], scratch: family.args, what: 'el día' },
       { ...family, edit: ['--pv', '5'], scratch: [...family.args, '--pv', '5'], what: 'el punto de venta' },
+      ...(family.args.includes('--ar')
+        ? [
+            {
+              ...family,
+              edit: ['--ar', OTHER_ASSOCIATED],
+              scratch: family.args.with(family.args.indexOf('--ar') + 1, OTHER_ASSOCIATED),
+              what: 'el asociado',
+            },
+          ]
+        : []),
+      // Una nota con asociado va a su receptor.
+      ...(isExport || family.args.includes('--ar')
+        ? []
+        : [
+            {
+              ...family,
+              edit: ['--cliente', 'otra'],
+              // La cuenta de cobro de una FCE tampoco es la del anterior: va la de la config.
+              scratch: [
+                ...without(family.args, ['--cfinal'], ['--cuit', 2], ['--ir-se'], ['--ir-ri'], ['--cbu', 2]),
+                ...['--cliente', 'otra'],
+              ],
+              what: 'el cliente',
+            },
+          ]),
     ];
   });
 
   it.each(EDITS)('$name: $what', async ({ args, edit, keepAssociated, name, scratch, what }) => {
     keepAssociated();
+    keepAssociated(Number(OTHER_ASSOCIATED));
+    writeConfig({ ...readConfig(), cbu: '0170099220000067797370' });
+    await run(
+      ...['clientes', 'agregar', '--cuit', '30712345671', '--nombre', 'Otra', '--alias', 'otra'],
+      /b$/.test(name) ? '--ir-se' : '--ir-ri',
+    );
 
     // Sin moneda, una nota E toma la del asociado, que al programarla todavía no se leyó.
     const currency = name.endsWith('e') && !args.includes('--moneda') ? ['--moneda', 'PES'] : [];
@@ -258,6 +297,24 @@ describe('hasta el sí no se toca nada', () => {
     return result;
   };
 
+  it('una descripción en una con ítems no cambia nada, y dice por qué', async () => {
+    const { id } = await programada(['fc', '--cs', '--cfinal', '--item', 'Abono|1|1000']);
+
+    inTerminal();
+
+    const shown = seen(await editar(id, '--descripcion', 'Otra'));
+
+    expect(shown).toMatch(/No se cambió nada: el comprobante queda igual/);
+    expect(shown).toMatch(/`--descripcion` se usa solo cuando no hay "items"/);
+    expect(shown).not.toMatch(/ya estaba así/);
+  });
+
+  it('sin nada que cambiar, manda a la ayuda que existe', async () => {
+    const { id } = await programada(FC);
+
+    expect(errorOf(await editar(id, '--json')).sugerencia).toMatch(/`arcli programadas editar --ayuda`/);
+  });
+
   it('decir que no', async () => {
     const result = await unchanged(['--monto', '1800'], NO);
 
@@ -301,7 +358,7 @@ describe('hasta el sí no se toca nada', () => {
     const result = await editar(id, '--monto', '1000', '--emitir');
 
     expect(result.code, seen(result)).toBe(0);
-    expect(seen(result)).toMatch(/No cambia nada: ya estaba así/);
+    expect(seen(result)).toMatch(/No se cambió nada: el comprobante queda igual/);
     expect(await editada(id, '--monto', '1000')).toMatchObject({ cambios: [], id });
     expect(JSON.stringify(rows())).toBe(before);
   });
@@ -355,6 +412,33 @@ describe('en una serie', () => {
     ]);
   });
 
+  it('un vencimiento el 31, en febrero: las fechas siguen siendo las del 31, en la misma serie', async () => {
+    await mensual(FC);
+    el(2027, 1, 31);
+    await correr();
+
+    const before = await waiting();
+    const edited = await editada(String(before.id), '--vto', '31/3/2027');
+
+    expect(cambios(edited)).toEqual({ vencimientoPago: ['2027-02-28', '2027-03-31'] });
+    expect(edited).toMatchObject({
+      proximas: before.proximas.map(({ fecha }: Json) => ({ fecha })),
+      serie: before.serie,
+    });
+    el(2027, 2, 28);
+    await correr();
+    el(2027, 3, 31);
+    await correr();
+    expect(
+      datesSent()
+        .slice(1)
+        .map((dates) => [dates[0], dates[3]]),
+    ).toEqual([
+      ['20270228', '20270331'],
+      ['20270331', '20270430'],
+    ]);
+  });
+
   it('otro día: se cuenta desde ese, y lo que no se escribió va con él', async () => {
     await mensual(FC);
     el(2027, 1, 31);
@@ -375,13 +459,15 @@ describe('en una serie', () => {
     expect(datesSent().slice(1)).toEqual([Array(4).fill('20270205'), Array(4).fill('20270305')]);
   });
 
-  it('un día que ese mes no existe en el primero empieza otra serie, sin perder ninguno', async () => {
+  it('un día que ese mes no existe en el primero sigue en la misma serie, sin perder ninguno', async () => {
     await mensual(FC, '28/02/2027');
     el(2027, 2, 28);
     await correr();
 
-    const edited = await editada((await waiting()).id, '--programar', '30/3/2027');
+    const { id, serie } = await waiting();
+    const edited = await editada(id, '--programar', '30/3/2027');
 
+    expect(edited).toMatchObject({ serie });
     expect(edited.proximas.map(({ fecha }: Json) => fecha)).toEqual(['2027-04-30', '2027-05-30', '2027-06-30']);
 
     for (const [month, day] of [
@@ -498,6 +584,81 @@ describe('qué se muestra', () => {
 });
 
 describe('lo que arrastra un cambio', () => {
+  it('una igual emitida mientras esperaba sigue contando después de editarla', async () => {
+    const sale = ['fc', '-m', '1000', '--cs', ...CLIENT] as const;
+    const { id } = await programada(sale);
+
+    vi.setSystemTime(Date.now() + 60_000);
+    expect((await run(...sale, '--emitir', '--json')).code).toBe(0);
+    vi.setSystemTime(Date.now() + 60_000);
+    await editada(id, '--descripcion', 'Abono');
+    on(20);
+    await correr();
+    expect(authorizedNumbers()).toHaveLength(1);
+    expect(rowOf(id)).toMatchObject({ cae: null });
+  });
+
+  it('otro asociado en una nota A: el sujeto a retención se busca de nuevo', async () => {
+    const invoice = (number: number, type: number) =>
+      arcaLedger().keep(
+        'wsfe',
+        { number, pointOfSale: 3, type },
+        {
+          ...{
+            CbteDesde: number,
+            CbteFch: '20261105',
+            CbteHasta: number,
+            CbteTipo: type,
+            CodAutorizacion: '75123456789000',
+          },
+          ...{ Concepto: 2, DocNro: 30_712_345_671, DocTipo: 80, FchVto: '20261115', ImpIVA: 0, ImpNeto: 5000 },
+          ...{
+            ImpOpEx: 0,
+            ImpTotConc: 0,
+            ImpTotal: 5000,
+            ImpTrib: 0,
+            MonCotiz: 1,
+            MonId: 'PES',
+            PtoVta: 3,
+            Resultado: 'A',
+          },
+        },
+      );
+
+    invoice(12, 51);
+    invoice(13, 1);
+
+    const { id } = await programada(['nca', '-m', '1210', '--cs', ...CLIENT, '--ac', 'fa', '--apv', '3', '--ar', '12']);
+
+    expect(rowOf(id).entrada).toMatchObject({ comprobanteAsociado: { tipo: 51 } });
+    await editada(id, '--ar', '13');
+    on(20);
+    await correr();
+    expect(rowOf(id).solicitud).toMatchObject({ CbtesAsoc: [{ Nro: 13, Tipo: 1 }] });
+  });
+
+  it('varias alícuotas sin `--monto`: el total es su suma', async () => {
+    const { id } = await programada(['fa', '-m', '1210', '--cs', ...CLIENT]);
+
+    expect(await editada(id, '--alicuota', '21:1210', '--alicuota', '10.5:1105')).toMatchObject({ total: 2315 });
+  });
+
+  it('a productos no van el período ni el vencimiento, y los ítems reemplazan al exento', async () => {
+    const services = await programada([...FC, '--sd', '1/11/2026', '--sh', '30/11/2026', '--vto', '10/12/2026']);
+
+    expect(cambios(await editada(services.id, '--cp'))).toMatchObject({
+      servicioDesde: ['2026-11-01', null],
+      vencimientoPago: ['2026-12-10', null],
+    });
+
+    const exempt = await programada(['fa', '-m', '1310', '--exento', '100', '--cs', ...CLIENT]);
+
+    expect(cambios(await editada(exempt.id, '--item', 'Abono|1|1210'))).toMatchObject({
+      importeExento: [100, null],
+      total: [1310, 1210],
+    });
+  });
+
   it('otro cliente se lleva todo lo del anterior', async () => {
     await run('clientes', 'agregar', '--cuit', '30709965812', '--nombre', 'Acme', '--alias', 'acme', '--ir-ri');
 

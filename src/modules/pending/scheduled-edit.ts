@@ -2,6 +2,7 @@ import { arcaDateToInstant, isoDateToArcaDate, parseArgentineDateInputAsArcaDate
 import { InputValidationError } from '../../lib/errors/app-error';
 import { expected } from '../../lib/objects/expected';
 import { resolveBillingDateRange } from '../billing/billing.date-range';
+import { defaultPaymentDueDate, shouldSendPaymentDueDate } from '../billing/billing.dates';
 import { type BillingFlags, resolveBillingInput } from '../billing/billing.input';
 import { type BillingJsonInput, parseBillingJsonInput } from '../billing/billing.json-input';
 import { getExportVoucherKindByArcaType, isExportNote } from '../catalog/export-kinds';
@@ -34,12 +35,16 @@ export interface ScheduledEdit {
   readonly withoutEmail?: boolean;
 }
 
+type EntryKey = keyof BillingJsonInput | keyof ExportJsonInput;
 type Entry = Readonly<Record<string, unknown>>;
 type Scheduled = Pick<StoredPending, 'contexto' | 'entrada' | 'servicio' | 'tipo'>;
 
-/** Los datos del receptor de cada servicio: con otro cliente guardado, van todos los suyos. */
-const RECEIVER_KEYS: Readonly<Record<StoredPending['servicio'], ReadonlySet<string>>> = {
+/** Lo que depende de quién es el receptor en cada servicio: con otro cliente guardado, va todo lo suyo. */
+const RECEIVER_KEYS: Readonly<Record<StoredPending['servicio'], ReadonlySet<EntryKey>>> = {
   wsfe: new Set<keyof BillingJsonInput>([
+    // La cuenta de cobro de una FCE puede ser la habitual del cliente.
+    'aliasCbu',
+    'cbu',
     'ivaReceptor',
     'numeroDocumento',
     'receptorDomicilio',
@@ -60,9 +65,12 @@ const without = (entry: object, isOut: (key: string) => boolean): Entry =>
 
 const paraOf = ({ contexto }: Pick<StoredPending, 'contexto'>): string => contexto?.programada?.para ?? '';
 
-/** Si van los ítems guardados: los reemplazan los de `--item` y, salvo en la E, `--monto`. */
-export const keepsItems = ({ servicio }: Pick<StoredPending, 'servicio'>, { flags }: ScheduledEdit): boolean =>
-  flags.items === undefined && (servicio === 'wsfex' || flags.montoTotal === undefined);
+const isRateAmounts = ({ flags }: ScheduledEdit): boolean => 'alicuotas' in flags && flags.alicuotas !== undefined;
+
+/** Si van los ítems guardados: los reemplazan los de `--item` y, salvo en la E, `--monto` o `--alicuota` con montos. */
+export const keepsItems = ({ servicio }: Pick<StoredPending, 'servicio'>, edit: ScheduledEdit): boolean =>
+  edit.flags.items === undefined &&
+  (servicio === 'wsfex' || (edit.flags.montoTotal === undefined && !isRateAmounts(edit)));
 
 /** Si el receptor es el mismo: sigue siendo el del cliente guardado con que se programó. */
 export const keepsReceiver = ({ servicio }: Pick<StoredPending, 'servicio'>, { flags }: ScheduledEdit): boolean =>
@@ -86,20 +94,71 @@ export function entryToEdit(pending: StoredPending, edit: ScheduledEdit, stored:
   // Lo que se repite va con la cotización oficial de cada mes: la escrita no sirve.
   const dropsRate = repeats === true && serie === undefined;
 
+  const dropped = droppedByEdit(pending, edit);
+
   return {
     ...without(
-      dated,
+      withoutAssociatedType(dated, edit),
       (key) =>
         // La fecha es la del día en que sale, y el PDF lo decide el email.
         key === 'fechaComprobante' ||
         (key === 'pdf' && (email !== undefined || flags.email !== undefined)) ||
         (key === 'cotizacionMoneda' && dropsRate) ||
-        (flags.cliente !== undefined && RECEIVER_KEYS[servicio].has(key)),
+        dropped.has(key),
     ),
     ...(email && !withoutEmail
       ? { email: [...email.para], ...(email.asunto === undefined ? {} : { asunto: email.asunto }) }
       : {}),
   };
+}
+
+/**
+ * Lo guardado que ya no vale con lo que se pide, además de lo que descarta un flag sobre `--cargar`. Lo guardado tiene
+ * escrito también lo que se resolvió solo, que en uno nuevo saldría de lo que ahora cambia.
+ */
+function droppedByEdit(pending: StoredPending, edit: ScheduledEdit): ReadonlySet<string> {
+  const { servicio, tipo } = pending;
+  const { flags } = edit;
+  const isBilling = servicio === 'wsfe';
+  const becomesProducts = 'concepto' in flags && flags.concepto === 'productos';
+  const kind = getVoucherKindByArcaType(tipo);
+  const discards: ReadonlyArray<readonly [when: boolean, keys: Iterable<EntryKey>]> = [
+    [flags.cliente !== undefined, RECEIVER_KEYS[servicio]],
+    // La de una nota E sale de su asociado.
+    [isOtherAssociated(pending, edit), ['actividad']],
+    // Como al programarlo sin `--monto`: el total es la suma.
+    [isRateAmounts(edit), ['items', 'montoTotal']],
+    [isBilling && flags.items !== undefined, ['alicuotas', 'importeExento', 'importeNoGravado']],
+    [becomesProducts, ['servicioDesde', 'servicioHasta']],
+    [
+      becomesProducts && kind !== null && !shouldSendPaymentDueDate({ concept: 'productos' }, kind),
+      ['vencimientoPago'],
+    ],
+  ];
+
+  return new Set(discards.flatMap(([when, keys]) => (when ? [...keys] : [])));
+}
+
+/** Si los flags dicen otro comprobante asociado que el guardado. */
+function isOtherAssociated({ entrada }: Pick<StoredPending, 'entrada'>, { flags }: ScheduledEdit): boolean {
+  const { comprobanteAsociado: next } = flags;
+  const saved = entrada && 'comprobanteAsociado' in entrada ? entrada.comprobanteAsociado : undefined;
+
+  return (['atajo', 'numero', 'puntoVenta', 'tipo'] as const).some(
+    (key) => next?.[key] !== undefined && next[key] !== saved?.[key],
+  );
+}
+
+/**
+ * Sin el tipo del asociado, si se escribió su atajo y ahora es otro: `fa` puede ser el común o el sujeto a retención, y
+ * cuál es lo dijo ARCA para el anterior (`checkAssociatedInArca`).
+ */
+function withoutAssociatedType(entry: NonNullable<StoredPending['entrada']>, edit: ScheduledEdit): object {
+  const { comprobanteAsociado: saved } = entry;
+
+  return saved?.atajo !== undefined && isOtherAssociated({ entrada: entry }, edit)
+    ? { ...entry, comprobanteAsociado: { ...saved, tipo: undefined } }
+    : entry;
 }
 
 function withPricesToEdit(
@@ -125,12 +184,11 @@ function withPricesToEdit(
  */
 function writtenDates({ fecha, servicioDesde, servicioHasta, vencimientoPago }: ScheduledDates): ScheduledDates {
   const isPeriodOfDay = servicioDesde === fecha && servicioHasta === fecha;
-  const dueByDefault = servicioHasta !== undefined && servicioHasta > fecha ? servicioHasta : fecha;
 
   return {
     fecha,
     ...(isPeriodOfDay ? {} : { servicioDesde, servicioHasta }),
-    ...(vencimientoPago === dueByDefault ? {} : { vencimientoPago }),
+    ...(vencimientoPago === defaultPaymentDueDate(fecha, servicioHasta) ? {} : { vencimientoPago }),
   };
 }
 

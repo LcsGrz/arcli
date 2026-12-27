@@ -26,9 +26,18 @@ const summary = {
 const error = z.strictObject({ codigo: nonEmpty.optional(), texto: nonEmpty });
 const hallazgo = z.strictObject({ ...summary, cae: digits.optional(), diferencias: z.array(nonEmpty).optional() });
 
+const mes = z.number().int().min(0);
 const serie = z.strictObject({
+  contadas: z
+    .strictObject({
+      fecha: mes.optional(),
+      servicioDesde: mes.optional(),
+      servicioHasta: mes.optional(),
+      vencimientoPago: mes.optional(),
+    })
+    .optional(),
   id: nonEmpty,
-  mes: z.number().int().min(0),
+  mes,
   primero: z.strictObject({
     fecha: z.iso.date(),
     servicioDesde: z.iso.date().optional(),

@@ -265,6 +265,21 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
       await expect(store.listScheduled()).resolves.toEqual([edited]);
     });
 
+    it('con la misma venta sigue siendo de cuando se programó', async () => {
+      const { advance, apply, store } = setup();
+      const first = await store.create(scheduledPending());
+      const nuevo = editedPending();
+
+      advance(MINUTE);
+
+      const edited = await apply(first, {
+        hecho: 'editado',
+        nuevo: { ...nuevo, contexto: { programada: { ...nuevo.contexto!.programada!, venta: 'v' } } },
+      });
+
+      expect(edited).toMatchObject({ creadoEl: NOW, intento: 1, totalCentavos: 200_000 });
+    });
+
     it.each(['toca', 'no-salio', 'descartado', 'editado'] as const)(
       'lo que se leyó antes de editarlo ya no vale: `%s`',
       async (name) => {

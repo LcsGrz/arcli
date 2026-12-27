@@ -85,6 +85,8 @@ export interface ScheduledSeries {
   readonly mes: number;
   /** Las fechas del primero: las de cada mes se cuentan desde acá, y no desde las del anterior. */
   readonly primero: ScheduledDates;
+  /** De qué mes de la serie son las fechas de `primero` que se cambiaron después (`editedSeries`). Las demás, del 0. */
+  readonly contadas?: Readonly<Partial<Record<keyof ScheduledDates, number>>>;
 }
 
 /** A quién se manda uno programado cuando sale, ya controlado (`resolveVoucherEmail`). */
