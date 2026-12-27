@@ -1,4 +1,4 @@
-import { type CsvColumn, type ExportContent, toCsv } from '../export-file/export-file';
+import { type ExportColumn, type ExportContent, listFile, textCell } from '../export-file/export-file';
 
 import {
   type Counterpart,
@@ -10,7 +10,7 @@ import {
 } from './period-vouchers.export';
 import type { ListedReceived, ReceivedVouchers } from './received-vouchers';
 
-/* El `--json`, el `.json` y el `.csv` de `arcli comprobantes --recibidos`: como los de lo emitido, con el emisor. */
+/* El `--json`, el `.json`, el `.csv` y el `.xlsx` de `arcli comprobantes --recibidos`: como los de lo emitido, con el emisor. */
 
 const issuerOf = (record: ListedReceived): Counterpart => ({
   documento: Number(record.emisorNumeroDocumento),
@@ -38,13 +38,11 @@ export function serializeReceivedVouchers(
   };
 }
 
-const CSV_COLUMNS: ReadonlyArray<CsvColumn<ListedReceived>> = [
+const COLUMNS: ReadonlyArray<ExportColumn<ListedReceived>> = [
   ...voucherColumns('Emisor', issuerOf),
-  ['Moneda original', ({ monedaOriginal }) => monedaOriginal ?? ''],
+  ['Moneda original', ({ monedaOriginal }) => textCell(monedaOriginal)],
 ];
 
 /** Lo que lleva el archivo de `--exportar`. */
-export const receivedVouchersFile = (result: ReceivedVouchers, owner: PeriodVouchersOwner): ExportContent => ({
-  csv: () => toCsv(CSV_COLUMNS, result.records),
-  json: () => serializeReceivedVouchers(result, owner),
-});
+export const receivedVouchersFile = (result: ReceivedVouchers, owner: PeriodVouchersOwner): ExportContent =>
+  listFile('Recibidos', COLUMNS, result.records, () => serializeReceivedVouchers(result, owner));

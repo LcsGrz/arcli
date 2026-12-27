@@ -1063,16 +1063,16 @@ arcli comprobantes --recibidos --periodo 11/2026
 - **Cliente:** un alias que no está guardado es `CLIENT_NOT_FOUND`. De uno del exterior entran también las `E` traídas de ARCA con su país y su ID impositivo o, sin ese, su nombre. Una que puede ser de otro no entra: por ejemplo, si hay dos clientes guardados con ese nombre.
 - **Receptor:** en A, B y C, ARCA no informa el nombre: va el del [cliente guardado](clientes.md) con ese documento.
 - **Recibidos:** con `--recibidos`, los que importaste con el [CSV de Recibidos](#importar-comprobantes-de-arca), con su emisor. Van aparte: sin el flag no aparecen, y nunca suman en lo emitido ni en el Libro IVA. No se controla la numeración: dice siempre que son los importados y hasta qué fecha llega el último. El total va en pesos, también el de los hechos en moneda extranjera, como los trae el archivo. `--pv` y `--cliente` filtran los emitidos: con `--recibidos` son `INPUT_VALIDATION_ERROR`. Uno que ARCLI no emite va con su código de ARCA en lugar del atajo, con el nombre debajo de la lista. Se importan en producción, así que en testing la lista sale vacía.
-- El JSON y las columnas del CSV están en [Entrada y salida](input-output.md#comprobantes-de-un-período-comprobantes).
+- El JSON y las columnas del CSV y del Excel están en [Entrada y salida](input-output.md#comprobantes-de-un-período-comprobantes).
 
 ## Exportar una lista
 
-`--exportar <archivo>` guarda lo que muestra el comando en un `.csv`, que se abre en Excel, o en un `.json`, según cómo termina el nombre. Vale en `comprobantes`, `clientes`, `items`, `pendientes` y `resumen`, con sus filtros:
+`--exportar <archivo>` guarda lo que muestra el comando en un Excel (`.xlsx`), un `.csv` o un `.json`, según cómo termina el nombre. Vale en `comprobantes`, `clientes`, `items`, `pendientes` y `resumen`, con sus filtros:
 
 ```bash
-arcli clientes --exportar clientes.csv
+arcli clientes --exportar clientes.xlsx
 arcli items remera --exportar remeras.csv
-arcli pendientes --produccion --exportar pendientes.csv
+arcli pendientes --produccion --exportar pendientes.xlsx
 arcli resumen --exportar resumen.json --reemplazar
 ```
 
@@ -1273,7 +1273,7 @@ arcli resumen --todo-importado --json
 | ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--anterior`                          | ninguno | Los 12 meses que cerraron con el último semestre, enteros, en lugar de los que están en curso                                                                                                                                                                            |
 | `--todo-importado`                    | ninguno | Afirma que ya está guardado todo lo que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal) en el último año y en el período, sin que te lo pregunte. Lo que la importación dejó afuera no cuenta como guardado |
-| `--exportar <archivo>`                | ninguno | Además de mostrarlo, escribirlo en un `.csv` o un `.json` ([qué lleva](input-output.md#el-archivo-de---exportar))                                                                                                                                                        |
+| `--exportar <archivo>`                | ninguno | Además de mostrarlo, escribirlo en un `.xlsx`, un `.csv` o un `.json` ([qué lleva](input-output.md#el-archivo-de---exportar))                                                                                                                                            |
 | `--reemplazar`                        | ninguno | Pisar el archivo de `--exportar` si ya existe                                                                                                                                                                                                                            |
 | `--json`, `--testing`, `--produccion` | ninguno | Flags globales                                                                                                                                                                                                                                                           |
 

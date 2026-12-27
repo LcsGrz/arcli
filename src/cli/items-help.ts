@@ -27,7 +27,7 @@ export const createItemsHelp = (): string =>
         'arcli items aumentar 10 --redondear 100',
         'arcli items reducir 5 remera',
         'arcli items eliminar remera',
-        'arcli items --exportar items.csv',
+        'arcli items --exportar items.xlsx',
       ],
     ],
     [

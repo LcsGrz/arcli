@@ -9,7 +9,7 @@ import type { VoucherDateRange } from '../../modules/vouchers/voucher-series';
 import { systemClock } from '../../services/time/system-clock';
 import { attentionPanel, writeTerminalOutput } from '../../ui';
 import { confirmChange } from '../confirm-below';
-import { exportFileText, leftoverNotices, writeExportFile } from '../export-file';
+import { exportFileData, leftoverNotices, writeExportFile } from '../export-file';
 import { writeLocalDataNotices } from '../local-records';
 
 import { askDestinationFolder } from './destination-folder';
@@ -47,13 +47,14 @@ export async function exportFileFlow({
   range = today(),
   text,
 }: ExportStep): Promise<string | undefined> {
-  let format: ExportFormat = 'csv';
+  let format: ExportFormat = 'xlsx';
 
   for (;;) {
     const chosen: Back | ExportFormat = await chooseStep<ExportFormat>(
       '¿En qué formato?',
       [
-        { description: 'Para Excel', name: 'CSV', value: 'csv' },
+        { description: 'Para sumar, ordenar y filtrar', name: 'Excel (.xlsx)', value: 'xlsx' },
+        { description: 'Para otra planilla u otro sistema', name: 'CSV', value: 'csv' },
         { description: 'Para usar en otro programa', name: 'JSON', value: 'json' },
       ],
       format,
@@ -72,7 +73,7 @@ export async function exportFileFlow({
     }
 
     const file = join(resolve(folder), exportFileName(name, range, format));
-    const data = exportFileText(format, content);
+    const data = exportFileData(format, content);
     let written = writeExportFile(file, data, false);
     const replace = written.kind === 'exists';
 

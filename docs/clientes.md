@@ -11,7 +11,7 @@ arcli clientes acme               # buscar por nombre, alias, documento o email
 arcli clientes ver acme           # la ficha y sus últimos comprobantes
 arcli clientes editar acme --email compras@example.com
 arcli clientes eliminar acme
-arcli clientes --exportar clientes.csv   # para abrirlos en Excel
+arcli clientes --exportar clientes.xlsx  # para abrirlos en Excel
 ```
 
 ## Agregar
@@ -141,7 +141,7 @@ El comando equivalente usa `--cliente` y solo lo que cambiaste a mano (también 
 
 Después de emitir a un receptor escrito a mano, el asistente ofrece guardarlo (ver [Guardar el receptor al facturar](#guardar-el-receptor-al-facturar)).
 
-**Exportar tus clientes** los guarda en un CSV o un JSON, como `arcli clientes --exportar` ([qué lleva](input-output.md#el-archivo-de---exportar)).
+**Exportar tus clientes** los guarda en un Excel, un CSV o un JSON, como `arcli clientes --exportar` ([qué lleva](input-output.md#el-archivo-de---exportar)).
 
 Si la agenda no se puede leer, el asistente lo avisa una vez, con cómo volver a una copia, y seguís cargando el receptor a mano. El menú Clientes no pide el certificado: lo pide recién al emitir o al consultar el padrón.
 
