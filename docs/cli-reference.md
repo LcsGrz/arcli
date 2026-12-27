@@ -1299,7 +1299,9 @@ Las que consultan contestan directo:
 | `pendientes`                | `arcli pendientes`             | `conDatosDeClientes`                                                                                                                                                                                              |
 | `previsualizar_comprobante` | `arcli <tipo> --previsualizar` | `tipo` (A, B o C: factura, nota o recibo) y `comprobante`, con las claves de [`--cargar`](input-output.md) de A, B y C, `items` incluida, con ítems escritos o [guardados](items.md#facturar-con-ítems-guardados) |
 
-Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo acepta, en testing y en producción. En Claude Code se acepta o se rechaza; en los demás programas hay que marcar además el sí, porque algunos aceptan solos un cuadro sin nada para marcar. Sus tres primeros renglones alcanzan para decidir (algunos programas muestran solo esos):
+`previsualizar_comprobante` suma `datos`, una lista de `{dato, valor}` con lo mismo que ve la persona al confirmar.
+
+Las que emiten le muestran antes a la persona el comprobante, en un cuadro del programa de IA, y emiten solo si lo acepta, en testing y en producción. Si el programa no muestra cuadros, ARCLI abre [su propia ventana](conectar-con-ia.md#si-tu-programa-de-ia-no-muestra-el-cuadro), que se contesta igual. En Claude Code se acepta o se rechaza; en los demás programas hay que marcar además el sí, porque algunos aceptan solos un cuadro sin nada para marcar. Sus tres primeros renglones alcanzan para decidir (algunos programas muestran solo esos):
 
 | Herramienta            | Comando                                     | Datos                                                                                      |
 | ---------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -1325,7 +1327,7 @@ La respuesta dice `emitido`:
 
 Un dudoso con la fecha vencida se termina en la terminal, con el `comando`. No recibe `--fecha` ni `--es-otra-venta`: los contesta la persona en el cuadro. Las respuestas llevan `pendiente` (el id), `mensaje` y, si no se emitió, `motivo` y `comando`. `emitido` es `no` solo si nunca se mandó, si ARCA lo rechazó o si su número lo ocupó otro: uno que se mandó hace poco todavía puede llegar, y es `no-se-sabe`.
 
-Las que guardan le muestran antes a la persona, en un cuadro del programa de IA, qué cambia, y guardan solo si lo acepta:
+Las que guardan le muestran antes a la persona, en ese cuadro o ventana, qué cambia, y guardan solo si lo acepta:
 
 | Herramienta             | Comando                            | Datos                                                                                                                                                                                                                  |
 | ----------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -16,13 +16,15 @@ import { z } from 'zod';
 import { createTaskQueue } from '../../lib/concurrency/task-queue';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { askInWindow, type WindowAnswer } from '../../services/process/ask-in-window';
 
 import { answer, type McpAnswer, personTerminal } from './mcp-answer';
 import type { Review, ReviewedChange } from './mcp-tool';
 
 /*
- * El sí de la persona antes de guardar o de emitir, en un cuadro del programa de IA (elicitation de MCP). La IA no lo contesta: lo
- * muestra y lo contesta el programa. Sirve para cualquier herramienta que dé un `ReviewedChange`.
+ * El sí de la persona antes de guardar o de emitir, en un cuadro del programa de IA (elicitation de MCP) o, si no muestra
+ * cuadros, en una ventana de ARCLI. La IA no lo contesta ni elige cuál. Sirve para cualquier herramienta que dé un
+ * `ReviewedChange`.
  */
 
 const QUESTION_KEY = 'confirmacion';
@@ -36,24 +38,39 @@ const confirmed = z.object({ confirmar: z.literal(true) });
  */
 const buttonsOnlyClient = z.object({ name: z.enum(['claude-code']) });
 
-/** Lo que se espera a la persona en los programas de antes de la revisión 2026-07-28, que dejan el pedido abierto. */
+/** El botón del sí, si la herramienta no dice otro. */
+const ACCEPT_LABEL = 'Sí, lo confirmo';
+
+/** Lo que se espera a la persona con el pedido abierto: en la ventana y en los programas de antes de la revisión 2026-07-28. */
 const ANSWER_TIMEOUT_MS = 10 * 60_000;
 
-/** Lo más largo que se muestra de un texto que no se guarda. Lo que se guarda se ve siempre entero. */
+/** Lo más largo que se muestra de un texto que no se guarda. En el cuadro, lo que se guarda se ve siempre entero. */
 const MAX_SHOWN_LENGTH = 500;
+
+/** Los renglones de la ventana, contando los que se parten: con más, los botones pueden quedar fuera de la pantalla. */
+const MAX_WINDOW_LINES = 30;
+const WINDOW_LINE_LENGTH = 60;
 
 const runByHand = (use = 'Si la persona lo quiere hacer igual') =>
   `${use}, pasale \`comando\` para que lo corra en ${personTerminal()}. No lo corras vos.`;
 
 const NOT_SAVED = {
   cambio: 'Algo cambió después de mostrarlo. Pedilo de nuevo, para que la persona vea cómo queda.',
-  cancelado: 'La persona cerró el cuadro sin contestar.',
+  cancelado: 'La persona no contestó.',
   fallo: 'El programa de IA no pudo mostrar el cuadro para confirmar.',
   rechazado: 'La persona no lo confirmó.',
-  'sin-cuadro': 'Este programa de IA no muestra el cuadro para confirmar.',
+  'sin-cuadro': 'Este programa de IA no muestra el cuadro para confirmar, y no se pudo abrir la ventana de ARCLI.',
 } as const;
 
 type NotSavedReason = keyof typeof NOT_SAVED;
+
+/** `undefined` si la persona dijo que sí. */
+const WINDOW_REJECTIONS: Readonly<Record<WindowAnswer, NotSavedReason | undefined>> = {
+  no: 'rechazado',
+  si: undefined,
+  'sin-respuesta': 'cancelado',
+  'sin-ventana': 'sin-cuadro',
+};
 
 /** Lo que se mostró: alcanza para saber si lo que se va a guardar es lo mismo y para dar el comando. */
 interface Shown {
@@ -96,6 +113,25 @@ function changeMessage({ notes = [], question, rows, summary }: ReviewedChange):
   ].join('\n');
 }
 
+/** El mismo texto, hasta donde entra: la pregunta y el resumen van primero, y siempre entran. */
+function windowText(change: ReviewedChange): string {
+  const lines = changeMessage(change).split('\n');
+  let used = 0;
+  const end = lines.findIndex((line) => {
+    used += Math.max(1, Math.ceil(line.length / WINDOW_LINE_LENGTH));
+
+    return used > MAX_WINDOW_LINES;
+  });
+
+  return end === -1
+    ? lines.join('\n')
+    : [
+        ...lines.slice(0, end),
+        '',
+        `Hay más datos que no entran acá (${lines.length - end}). Para verlos, elegí No y pedíselos a tu programa de IA.`,
+      ].join('\n');
+}
+
 function shownOf(change: ReviewedChange, hasCheckbox: boolean): Shown {
   const { attachment, args, file } = change.save;
   const { notes, question, rows, summary, version } = change;
@@ -132,7 +168,7 @@ const formOf = (change: ReviewedChange, { hasCheckbox }: Shown): ElicitRequestFo
   mode: 'form',
   requestedSchema: hasCheckbox
     ? {
-        properties: { confirmar: { title: change.accept ?? 'Sí, lo confirmo', type: 'boolean' } },
+        properties: { confirmar: { title: change.accept ?? ACCEPT_LABEL, type: 'boolean' } },
         required: ['confirmar'],
         type: 'object',
       }
@@ -173,7 +209,8 @@ export type Confirm = (context: ServerContext, steps: Steps) => Promise<InputReq
  *
  * Desde la revisión 2026-07-28 del protocolo, la pregunta es la respuesta del pedido y el programa lo repite con lo que
  * contestó la persona. En las anteriores se pregunta con el pedido abierto (`elicitInput`, y no el `inputRequired` que
- * el SDK traduce, porque si el cuadro falla contesta él, sin el comando).
+ * el SDK traduce, porque si el cuadro falla contesta él, sin el comando). A un programa que no muestra cuadros se le abre
+ * la ventana, también con el pedido abierto: si lo cancela o se cierra, la ventana se cierra.
  */
 export function createConfirmation(server: McpServer): Confirm {
   /** Lo mostrado y sin contestar. Cada uno sirve una vez: repetir una respuesta no guarda de nuevo. */
@@ -183,14 +220,14 @@ export function createConfirmation(server: McpServer): Confirm {
    * que dejó.
    */
   const confirmations = createTaskQueue(1);
+  /** De a una ventana: dos juntas se tapan. */
+  const windows = createTaskQueue(1);
 
   const finish = async (
     shown: Shown,
-    responses: Record<string, unknown> | undefined,
+    rejection: NotSavedReason | undefined,
     { review, save }: Steps,
   ): Promise<McpAnswer> => {
-    const rejection = rejectionOf(responses, shown);
-
     if (rejection) {
       return notSaved(rejection, shown);
     }
@@ -224,7 +261,7 @@ export function createConfirmation(server: McpServer): Confirm {
         );
       }
 
-      return finish(shown, mcpReq.inputResponses, steps);
+      return finish(shown, rejectionOf(mcpReq.inputResponses, shown), steps);
     }
 
     const change = await steps.review();
@@ -244,7 +281,16 @@ export function createConfirmation(server: McpServer): Confirm {
 
     // `elicitation: {}` es la forma vieja de decir que muestra formularios.
     if (!elicitation || (elicitation.url && !elicitation.form)) {
-      return notSaved('sin-cuadro', shown);
+      const reply = await windows.add(() =>
+        askInWindow({
+          accept: change.accept ?? ACCEPT_LABEL,
+          signal: mcpReq.signal,
+          text: windowText(change),
+          timeoutMs: ANSWER_TIMEOUT_MS,
+        }),
+      );
+
+      return finish(shown, WINDOW_REJECTIONS[reply], steps);
     }
 
     const form = formOf(change, shown);
@@ -262,6 +308,6 @@ export function createConfirmation(server: McpServer): Confirm {
       .elicitInput(form, { relatedRequestId: mcpReq.id, signal: mcpReq.signal, timeout: ANSWER_TIMEOUT_MS })
       .catch(() => undefined);
 
-    return finish(shown, { [QUESTION_KEY]: response }, steps);
+    return finish(shown, rejectionOf({ [QUESTION_KEY]: response }, shown), steps);
   };
 }

@@ -6,18 +6,19 @@ import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { upperFirst } from '../../lib/text/title-case';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../../modules/catalog/currency-codes';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
-import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
+import { getVoucherKindByArcaType, voucherKindsOf } from '../../modules/catalog/voucher-kind-map';
 import { isExportVoucherType, namedVoucherKind } from '../../modules/catalog/voucher-types';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { shortId } from '../../modules/pending/pending-commands';
 import { invoicedElsewhereText, MISSING_EMIT, type RetryReason } from '../../modules/pending/pending-retry.presenter';
 import { documentText, joinParts } from '../../modules/pending/pendings.presenter';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
+import { arcaDate } from '../../modules/vouchers/voucher-record.values';
 import type { ScriptResult } from '../../services/process/run-node-script';
 import { systemClock } from '../../services/time/system-clock';
 
 import { answer, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
-import { emissionQuestion, EMIT_LABEL, shortText } from './mcp-summary';
+import { associatedText, emissionQuestion, EMIT_LABEL, shortText } from './mcp-summary';
 import {
   type ChangeRow,
   defineConfirmedTool,
@@ -27,8 +28,9 @@ import {
   type Review,
   row,
 } from './mcp-tool';
-import { ENVIRONMENT_TEXT, issuedVoucher, type PendingJson, readPendingList, sentRequest } from './mcp-voucher-tools';
+import { issuedVoucher, type PendingJson, readPendingList, sentRequest } from './mcp-voucher-tools';
 import { fields, listOf, text, texts, withoutPrivateData } from './shown-fields';
+import { ENVIRONMENT_TEXT } from './shown-voucher';
 
 /*
  * Los comprobantes pendientes: la lista, y seguir uno. Todo sale de `arcli pendientes` y `arcli pendientes reintentar` con
@@ -208,6 +210,22 @@ const totalText = ({ moneda, total }: Sale) =>
 const receiverText = ({ receptor, tipoArca }: PendingJson) =>
   receptor === null ? (isExportVoucherType(tipoArca) ? undefined : 'Consumidor final') : documentText(receptor);
 
+/** Sobre qué va una nota, como en el cuadro de emitir. */
+const pendingAssociatedText = ({ comprobantesAsociados, periodoAsociado }: PendingJson) =>
+  associatedText({
+    CbtesAsoc: comprobantesAsociados.map(({ atajo, numero, puntoVenta, tipoArca }) => ({
+      Nro: numero,
+      PtoVta: puntoVenta,
+      Tipo: tipoArca ?? voucherKindsOf(atajo ?? undefined)[0]?.arcaType ?? 0,
+    })),
+    PeriodoAsoc: periodoAsociado
+      ? {
+          FchDesde: arcaDate(periodoAsociado.desde ?? undefined),
+          FchHasta: arcaDate(periodoAsociado.hasta ?? undefined),
+        }
+      : undefined,
+  });
+
 /** Lo que ARCLI no puede saber (`invoicedElsewhereText`), para el resumen. */
 const INVOICED_ELSEWHERE = 'No aceptes si ya lo facturaste por otro lado';
 
@@ -218,6 +236,7 @@ function summaryReceiver(pending: PendingJson): string {
 
   return joinParts([
     unknown.length > 0 ? `${upperFirst(unknown.join(' y '))}: mirá el detalle` : undefined,
+    pendingAssociatedText(pending),
     receiver && `Para ${shortText(receiver)}`,
   ]);
 }
@@ -278,6 +297,7 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
     rows: [
       ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
       ...row('Comprobante', kind.displayName),
+      ...row('Nota', pendingAssociatedText(pending)),
       ...(pending.numero === null
         ? row('Punto de venta', String(pending.puntoVenta))
         : row('Número', formatVoucherNumber(pending.puntoVenta, pending.numero))),
@@ -331,6 +351,7 @@ function otherSaleReview(asked: Asked, pending: PendingJson): Review {
     rows: [
       ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
       ...row('Comprobante', kind.displayName),
+      ...row('Nota', pendingAssociatedText(pending)),
       ...comparedRows(pending),
     ],
     save: {

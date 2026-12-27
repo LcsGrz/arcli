@@ -1,36 +1,28 @@
 import { z } from 'zod';
 
-import { arcaDateToIsoDate, formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { isUnreachableError } from '../../lib/errors/connection-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
-import { defined } from '../../lib/objects/defined';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { billingPayloadRows } from '../../modules/billing/billing.display';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { PDF_DESCRIPTION_MAX } from '../../modules/billing/pdf-description';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
-import { isTaxIdDocumentType } from '../../modules/catalog/arca-codes';
-import { getVoucherKindByArcaType, VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
+import { VOUCHER_KIND_MAP } from '../../modules/catalog/voucher-kind-map';
 import {
   billingConceptValueSchema,
   billingDocumentTypeSchema,
   billingIvaConditionSchema,
 } from '../../modules/catalog/voucher-values';
-import type { SerializedClient } from '../../modules/clients/client-changes.presenter';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { assertSavedItemCurrencies } from '../../modules/items/saved-items';
 import { shortId } from '../../modules/pending/pending-commands';
 import type { serializePendings } from '../../modules/pending/pendings.presenter';
 import { repeatedSalesQuestion } from '../../modules/pending/repeated-sale.presenter';
-import type { serializePeriodVouchers } from '../../modules/period-vouchers/period-vouchers.export';
-import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import type { ScriptResult } from '../../services/process/run-node-script';
 
-import { confirmedVoucher, type Receiver } from './confirmed-voucher';
-import { answer, CommandFailure, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
+import { confirmedVoucher } from './confirmed-voucher';
+import { answer, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
 import { amountText, emissionQuestion, emissionSummary, EMIT_LABEL } from './mcp-summary';
 import {
-  type ChangeRow,
   defineConfirmedTool,
   defineTool,
   environment,
@@ -41,8 +33,9 @@ import {
   row,
 } from './mcp-tool';
 import { fields, listOf, text, texts } from './shown-fields';
-import { voucherArgs, type VoucherInput } from './voucher-flags';
-import { itemRows, voucherItem, withShownItems } from './voucher-items';
+import { isSameSale, shownVoucher } from './shown-voucher';
+import { voucherArgs } from './voucher-flags';
+import { voucherItem, withShownItems } from './voucher-items';
 
 /*
  * La vista previa y la emisión de un comprobante A, B o C. Emitir corre `arcli <tipo> --emitir` después de que la persona
@@ -230,17 +223,6 @@ function emissionAnswer(entorno: ArcliEnvironment, { stderr, stdout }: ScriptRes
 // --- Emitir -----------------------------------------------------------------------------------------------------------
 
 export type PendingJson = ReturnType<typeof serializePendings>['pendientes'][number];
-type IssuedJson = Pick<
-  ReturnType<typeof serializePeriodVouchers>['comprobantes'][number],
-  'cae' | 'comprobante' | 'moneda' | 'numero' | 'numeroDocumento' | 'puntoVenta' | 'total'
->;
-
-/** Lo que dice si dos ventas son iguales, como `isEqualSale`: además del tipo y el punto de venta, a quién y por cuánto. */
-const isSameSale = (
-  { DocNro, ImpTotal, MonId }: UnnumberedVoucherRequest,
-  sale: { readonly document: unknown; readonly moneda: string | null; readonly total: number | null },
-) => Number(sale.document ?? 0) === DocNro && Math.abs(sale.total ?? 0) === ImpTotal && sale.moneda === MonId;
-
 /** Los pendientes de un entorno, con todos sus datos: para mirarlos acá, no para mostrárselos a la IA. */
 export const readPendingList = async (entorno: ArcliEnvironment, read: ReadArcli): Promise<readonly PendingJson[]> =>
   (
@@ -267,101 +249,12 @@ async function findUnconfirmed(
   );
 }
 
-/** Las ventas iguales del mismo día ya emitidas y guardadas en esta computadora. */
-async function findIssued(
-  tipo: string,
-  solicitud: UnnumberedVoucherRequest,
-  entorno: ArcliEnvironment,
-  read: ReadArcli,
-): Promise<readonly IssuedJson[]> {
-  const day = arcaDateToIsoDate(solicitud.CbteFch);
-  const date = formatArcaDateAsArgentineDate(solicitud.CbteFch);
-  const { comprobantes } = await read({
-    args: [
-      ...['comprobantes', tipo, `--desde=${date}`, `--hasta=${date}`, `--pv=${solicitud.PtoVta}`],
-      ...[`--${entorno}`, '--json'],
-    ],
-    environment: entorno,
-    shown: ownJson<ReturnType<typeof serializePeriodVouchers>>(),
-  });
-
-  return comprobantes.filter(
-    ({ fecha, moneda, numeroDocumento, total }) =>
-      fecha === day && isSameSale(solicitud, { document: numeroDocumento, moneda, total }),
-  );
-}
-
-/**
- * El nombre y el domicilio del receptor: lo que se escribió, lo del cliente guardado y, con un CUIT, lo que falte del
- * padrón. Si el padrón no contesta, sin eso. `fromPadron` es lo que hay que mandar escrito: lo demás ya lo tiene el
- * comando que emite.
- */
-async function findReceiver(
-  { cliente, receptorDomicilio, receptorNombre }: VoucherInput,
-  { DocNro, DocTipo }: UnnumberedVoucherRequest,
-  entorno: ArcliEnvironment,
-  read: ReadArcli,
-): Promise<{ readonly fromPadron: Receiver; readonly receiver: Receiver }> {
-  const saved =
-    cliente === undefined
-      ? undefined
-      : await read({
-          args: ['clientes', 'ver', cliente, `--${entorno}`, '--json'],
-          environment: entorno,
-          shown: ownJson<SerializedClient>(),
-        });
-  const known = defined<Receiver>({
-    receptorDomicilio: receptorDomicilio ?? saved?.domicilio ?? undefined,
-    receptorNombre: receptorNombre ?? saved?.nombre ?? saved?.nombreFantasia ?? undefined,
-  });
-
-  if ((known.receptorDomicilio && known.receptorNombre) || !isTaxIdDocumentType(DocTipo)) {
-    return { fromPadron: {}, receiver: known };
-  }
-
-  try {
-    const { domicilio, nombre } = await read({
-      args: ['padron', String(DocNro), `--${entorno}`, '--json'],
-      environment: entorno,
-      shown: ownJson<{ readonly domicilio: string | null; readonly nombre: string | null }>(),
-    });
-    const fromPadron = defined<Receiver>({
-      receptorDomicilio: known.receptorDomicilio ? undefined : (domicilio ?? undefined),
-      receptorNombre: known.receptorNombre ? undefined : (nombre ?? undefined),
-    });
-
-    return { fromPadron, receiver: { ...known, ...fromPadron } };
-  } catch (error) {
-    if (error instanceof CommandFailure) {
-      return { fromPadron: {}, receiver: known };
-    }
-
-    throw error;
-  }
-}
-
-export const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
-  produccion: 'PRODUCCIÓN. Es un comprobante de verdad',
-  testing: 'testing. Es de prueba, sin validez fiscal',
-};
-
-function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
-  const last = issued.at(-1);
-
-  return last
-    ? row(
-        'Ya emitida, con esta fecha',
-        `${last.comprobante} ${formatVoucherNumber(last.puntoVenta, last.numero)} (CAE ${last.cae})${issued.length > 1 ? ` y ${issued.length - 1} más` : ''}`,
-      )
-    : [];
-}
-
 const EMITS_BY_CONFIG =
   'muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.';
 
 const emitVoucher = defineConfirmedTool({
   description:
-    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo). Usalo solo si la persona pidió emitir; si falta un dato, preguntáselo. Antes de llamarla, usá `previsualizar_comprobante` y mostrale en el chat, claro y ordenado, lo que se va a emitir, con los avisos y los datos que no te dijo y salieron de su configuración (período, vencimiento, punto de venta). No le pidas otra confirmación en el chat: la da en el cuadro que abre esta herramienta, y es la única que vale. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
+    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo). Usalo solo si la persona pidió emitir; si falta un dato, preguntáselo. Antes de llamarla, usá `previsualizar_comprobante` y mostrale en el chat sus `datos`, en una lista de un renglón por dato, con los avisos y cuáles no te dijo y salieron de su configuración (período, vencimiento, punto de venta). No le pidas otra confirmación en el chat: la da en el cuadro que abre esta herramienta, y es la única que vale. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
   input: { entorno: environment, ...input },
   level: 'emite',
   name: 'emitir_comprobante',
@@ -377,9 +270,6 @@ const emitVoucher = defineConfirmedTool({
     // Con el precio ya escrito, la vista previa no compara la moneda del guardado. `solicitud.MonId` es la que se emite.
     assertSavedItemCurrencies(items, solicitud.MonId);
 
-    // El de la solicitud: con el mismo atajo puede ser el sujeto a retención.
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- la solicitud la armó ARCLI: su tipo existe
-    const kind = getVoucherKindByArcaType(solicitud.CbteTipo)!;
     const unconfirmed = await findUnconfirmed(solicitud, entorno, read);
 
     if (unconfirmed) {
@@ -392,8 +282,10 @@ const emitVoucher = defineConfirmedTool({
       };
     }
 
-    const issued = await findIssued(tipo, solicitud, entorno, read);
-    const { fromPadron, receiver } = await findReceiver(comprobante, solicitud, entorno, read);
+    const { fromPadron, issued, kind, receiver, rows } = await shownVoucher(
+      { comprobante, entorno, items, solicitud, tipo },
+      read,
+    );
 
     return {
       accept: issued.length > 0 ? repeatedSalesQuestion(1).yes : EMIT_LABEL,
@@ -401,21 +293,7 @@ const emitVoucher = defineConfirmedTool({
       command: voucherArgs(tipo, comprobante, solicitud, entorno),
       commandNote: `Avisale que ${EMITS_BY_CONFIG}`,
       question: emissionQuestion(kind, entorno, { amount: amountText(solicitud), isRepeated: issued.length > 0 }),
-      rows: [
-        ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
-        ...issuedRow(issued),
-        ...row('Comprobante', kind.displayName),
-        ...billingPayloadRows({
-          payload: solicitud,
-          receiver: { ivaConditionFromPadron: false, name: receiver.receptorNombre },
-        }).flatMap(([dato, ahora]) => row(dato, ahora)),
-        ...row('Domicilio', receiver.receptorDomicilio),
-        ...itemRows(items, solicitud.MonId),
-        // Con ítems la descripción no se usa: va el aviso de la vista previa.
-        ...row('Descripción', comprobante.items?.length ? undefined : comprobante.descripcion),
-        ...row('Condición de venta', comprobante.condicionVenta === null ? 'ninguna' : comprobante.condicionVenta),
-        ...avisos.flatMap((aviso) => row('Aviso', aviso)),
-      ],
+      rows: [...rows, ...avisos.flatMap((aviso) => row('Aviso', aviso))],
       save: {
         args: [tipo, '--emitir', `--${entorno}`, '--json'],
         environment: entorno,
@@ -455,7 +333,14 @@ const previewVoucher = defineTool({
       solicitud,
     })),
   }),
-  description: `Arma un comprobante A, B o C (factura, nota o recibo), lo valida y muestra lo que se le mandaría a ARCA. No emite nada: para eso está \`emitir_comprobante\`, que ya muestra un resumen. Si la persona pide ver el detalle, o todo antes de emitir, usá esta y mostrale todos los datos, los \`avisos\` y \`comando\`, que es para que lo corra en ${personTerminal()}: ${EMITS_BY_CONFIG} No lo corras vos. No sirve para la Factura E ni para la Factura de Crédito Electrónica.`,
+  complete: async ({ comprobante, entorno, tipo }, data, read) => {
+    const { items } = await withShownItems(comprobante, read);
+    const { solicitud } = ownJson<{ readonly solicitud: UnnumberedVoucherRequest }>().parse(data);
+    const { rows } = await shownVoucher({ comprobante, entorno, items, solicitud, tipo }, read);
+
+    return { datos: rows.map(({ ahora, dato }) => ({ dato, valor: ahora })), ...data };
+  },
+  description: `Arma un comprobante A, B o C (factura, nota o recibo), lo valida y muestra lo que se le mandaría a ARCA. No emite nada: para eso está \`emitir_comprobante\`, que ya muestra un resumen. Si la persona pide ver el detalle, o todo antes de emitir, usá esta y mostrale \`datos\`, que ya está escrito para ella, como una lista de un renglón por dato (\`dato: valor\`) y no como una tabla; y después los \`avisos\` y \`comando\`, que es para que lo corra en ${personTerminal()}: ${EMITS_BY_CONFIG} No lo corras vos. No sirve para la Factura E ni para la Factura de Crédito Electrónica.`,
   input,
   name: 'previsualizar_comprobante',
   title: 'Vista previa de un comprobante',

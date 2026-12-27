@@ -2,15 +2,19 @@ import { joinWithAnd } from '../../lib/text/join-with-and';
 import { resolveIvaRateLabel } from '../../modules/billing/billing.amounts';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { formatAssociatedPeriod } from '../../modules/billing/billing.display';
-import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
+import type {
+  UnnumberedVoucherRequest,
+  VoucherRequestAssociated,
+  VoucherRequestPeriod,
+} from '../../modules/billing/voucher-request';
 import {
   formatConceptLabel,
   formatDateLabel,
   formatDecimalLabel,
   formatMoneyLabel,
 } from '../../modules/catalog/labels';
-import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle, type NamedVoucher } from '../../modules/catalog/voucher-names';
+import { namedVoucherKind } from '../../modules/catalog/voucher-types';
 import { formatClientDocument } from '../../modules/clients/client-rules';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { itemCountText } from '../../modules/items/items.presenter';
@@ -97,11 +101,17 @@ export const amountText = ({ ImpTotal, MonCotiz, MonId }: UnnumberedVoucherReque
   }`;
 
 /** Sobre qué va una nota: `Sobre Factura C 00003-00000041`, o `Sobre el período 01/11/2026 al 15/11/2026`. */
-function associatedText({ CbtesAsoc = [], PeriodoAsoc }: UnnumberedVoucherRequest): string | undefined {
+export function associatedText({
+  CbtesAsoc = [],
+  PeriodoAsoc,
+}: {
+  readonly CbtesAsoc?: ReadonlyArray<Pick<VoucherRequestAssociated, 'Nro' | 'PtoVta' | 'Tipo'>>;
+  readonly PeriodoAsoc?: Partial<VoucherRequestPeriod>;
+}): string | undefined {
   const [first, ...others] = CbtesAsoc;
 
   if (first) {
-    const name = getVoucherKindByArcaType(first.Tipo)?.displayName ?? `Comprobante ${first.Tipo}`;
+    const { displayName: name } = namedVoucherKind(first.Tipo);
 
     return `Sobre ${name} ${formatVoucherNumber(first.PtoVta, first.Nro)}${others.length > 0 ? ` y ${others.length} más` : ''}`;
   }

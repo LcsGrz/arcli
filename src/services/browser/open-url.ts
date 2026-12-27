@@ -1,16 +1,14 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { posix, win32 } from 'node:path';
+import { posix } from 'node:path';
+
+import { windowsProgram } from '../../lib/paths/windows-program';
 
 /**
- * Lo que abre algo en el programa de la persona (una página, un borrador, una carpeta), sin shell. Los programas de
- * Windows van por su ruta: por el nombre solo, busca primero en la carpeta actual.
+ * Lo que abre algo en el programa de la persona (una página, un borrador, una carpeta), sin shell.
  */
 
 /** Cuánto se espera que el programa diga que no pudo: `xdg-open` puede quedarse mientras la aplicación siga abierta. */
 const LAUNCH_GRACE_MS = 5000;
-
-const windowsProgram = (env: NodeJS.ProcessEnv, ...path: string[]): string =>
-  win32.join(env['SystemRoot'] ?? 'C:\\Windows', ...path);
 
 function openCommand(url: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): readonly [string, string[]] {
   if (platform === 'win32') {
