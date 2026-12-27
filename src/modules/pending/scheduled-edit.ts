@@ -22,7 +22,7 @@ import { fromCents, isoDate } from '../vouchers/voucher-record.values';
 
 import type { QueuedPending, ScheduledDates, StoredPending } from './pending-store';
 import { withPricesOfTheDay } from './scheduled';
-import { type RatedPending, unusedRateOf } from './scheduled-rate';
+import { type RatedPending, refusesWrittenRate } from './scheduled-rate';
 import { datesInSeries, editedSeries, MONTHLY, upcomingDates, withDates } from './scheduled-series';
 
 /*
@@ -97,8 +97,7 @@ export function entryToEdit(pending: StoredPending, edit: ScheduledEdit, stored:
   const priced = keepsItems(pending, edit) ? withPricesToEdit(pending, stored) : saved;
   const dated = serie ? withDates(priced, servicio, writtenDates(datesInSeries(serie, serie.mes))) : priced;
   // Lo que se repite va con la cotización oficial de cada mes, y una E de servicios, con la de ese día: la escrita no sirve.
-  const dropsRate =
-    (repeats === true && serie === undefined) || unusedRateOf(withRateFlags(pending, edit)) !== undefined;
+  const dropsRate = (repeats === true && serie === undefined) || refusesWrittenRate(withRateFlags(pending, edit));
 
   const dropped = droppedByEdit(pending, edit);
 

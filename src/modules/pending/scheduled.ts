@@ -40,7 +40,7 @@ import type {
 } from './pending-store';
 import { CUT_BEFORE_SENDING } from './pending-texts';
 import { decideEvent, storedKeyOf } from './pending-transitions';
-import { type RatedPending, takesOfficialRate, unusedRateOf } from './scheduled-rate';
+import { type RatedPending, takesOfficialRate } from './scheduled-rate';
 import { datesInSeries, datesOf, newSeries, withDates } from './scheduled-series';
 
 /*
@@ -113,13 +113,9 @@ export function assertAsScheduled(
   { huella, preciosDelDia, serie }: ScheduledData,
   movedDueDate?: string,
 ): void {
-  const unusedRate = unusedRateOf(pending);
-  // La que se guardó escrita y no se usa entró en la huella: lo demás tiene que ser igual.
-  const approved =
-    unusedRate !== undefined && 'Moneda_ctz' in request ? { ...request, Moneda_ctz: unusedRate } : request;
-  const fingerprint = scheduledFingerprint(approved, {
+  const fingerprint = scheduledFingerprint(request, {
     hasPricesOfTheDay: preciosDelDia !== undefined,
-    officialRate: unusedRate === undefined && takesOfficialRate(pending),
+    officialRate: takesOfficialRate(pending),
     repeats: serie !== undefined,
   });
 

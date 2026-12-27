@@ -50,7 +50,7 @@ export interface PreviewBillingOptions {
   readonly gateways: BillingPreviewGateways;
   /** Los avisos de quien llama que dependen de cada entrada, como los del email. */
   readonly inputWarnings?: (input: BillingCommandInput) => readonly string[];
-  /** Si se repite todos los meses. */
+  /** Si es programado: la cotización que no lleva escrita. */
   readonly officialRate?: OfficialRate;
   /** Los avisos que salen de lo guardado en esta computadora (`findSavedWarnings`). */
   readonly savedWarnings?: SavedWarnings;

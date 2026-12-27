@@ -1,13 +1,14 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VOUCHER_KIND_MAP } from '../../../modules/catalog/voucher-kind-map';
-import { type SaleRequest, scheduledFingerprint } from '../../../modules/pending/pending-request';
 import { soapAnswer } from '../../../testing/arca-server';
 import { FEX_OK, readTag } from '../../../testing/arca-soap';
 import { stripAnsi } from '../../../ui';
 import { argsForKind } from '../../__tests__/voucher-args.fixture';
 
-import { arca, arcaIsDown, queue, rows, run, seen } from './pendientes.fixture';
+import { arca, arcaIsDown, location, rows, run, seen } from './pendientes.fixture';
 import { arcaLedger, emissions, FE, person, useRetryCommand } from './pendientes.reintentar.fixture';
 import { CLIENT_CUIT, keepAssociated, NCE } from './pending-unsent.fixture';
 import { correr, type Json, jsonOf, outcomes, programada, programar } from './programadas.fixture';
@@ -111,6 +112,7 @@ describe('donde ARCA exige su cotización', () => {
 
   it.each([
     ['en servicios', [...SERVICES, ...RATE], [], /servicios.*ARCA exige su cotización.*2053/],
+    ['con --misma-moneda', [...E, '--tipo-expo', '4', '--misma-moneda', ...RATE], [], /misma moneda.*1604/],
     ['en servicios, todos los meses', [...SERVICES, ...RATE], ['--repetir', 'mensual'], /servicios.*2053/],
   ])('escribirla %s es un error, aunque sea la de hoy', async (_name, args, more, message) => {
     const result = await programar(args, DAY, ...more);
@@ -118,6 +120,29 @@ describe('donde ARCA exige su cotización', () => {
     expect(result.code).toBe(1);
     expect(plain(seen(result))).toMatch(message);
     expect(plain(seen(result))).toMatch(/Sacá `--cotizacion-moneda`/);
+    expect(rows()).toEqual([]);
+  });
+
+  it('escribirla con `mismaMoneda` en el archivo de una E también es un error', async () => {
+    const file = join(location().dataDirectory, 'e.json');
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        cotizacionMoneda: REFERENCE,
+        items: [{ cantidad: 1, descripcion: 'Consultoría', precioUnitario: 1500 }],
+        mismaMoneda: true,
+        paisDestino: 212,
+        receptorDomicilio: '123 Main St',
+        receptorNombre: 'ACME LLC',
+        tipoExpo: 4,
+      }),
+    );
+
+    const result = await programar(['fe', `--cargar=${file}`], DAY);
+
+    expect(result.code).toBe(1);
+    expect(plain(seen(result))).toMatch(/misma moneda.*1604.*`cotizacionMoneda` del archivo/);
     expect(rows()).toEqual([]);
   });
 
@@ -151,41 +176,6 @@ describe('donde ARCA exige su cotización', () => {
     await run('pendientes', 'reintentar', id as string, '--emitir', '--testing', '--json');
 
     expect(sentRates()).toEqual([REFERENCE, OF_THE_DAY]);
-  });
-
-  it('una de servicios guardada con la cotización escrita sale con la de ese día', async () => {
-    const { id, vistaPrevia } = await programada(SERVICES, DAY);
-    const pending = (await queue().find(id as string))!;
-    const { atajo, puntoVenta, receptor, servicio, tipo, fecha, moneda, totalCentavos } = pending;
-    const nuevo = { atajo, fecha, moneda, puntoVenta, receptor, servicio, tipo, totalCentavos };
-    const programadaBefore = pending.contexto!.programada!;
-
-    // Como la guardaba ARCLI: con la escrita, también en la huella.
-    await queue().record(pending, {
-      hecho: 'editado',
-      nuevo: {
-        ...nuevo,
-        contexto: {
-          ...pending.contexto,
-          programada: {
-            ...programadaBefore,
-            huella: scheduledFingerprint((vistaPrevia as Json).solicitud as SaleRequest, {
-              hasPricesOfTheDay: false,
-              officialRate: false,
-              repeats: false,
-            }),
-          },
-        },
-        entrada: { ...pending.entrada, cotizacionMoneda: REFERENCE },
-        origen: 'cola',
-      },
-    });
-    expect(written()).toBe(REFERENCE);
-    expect(plain(seen(await run('programadas', 'ver', id as string)))).toMatch(/ese día va la cotización oficial/);
-    goesOut();
-
-    expect(outcomes((await correr()).json)).toEqual(['emitido']);
-    expect(sentRates()).toEqual([OF_THE_DAY]);
   });
 });
 

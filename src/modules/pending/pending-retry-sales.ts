@@ -47,7 +47,7 @@ import type { RetriedVoucher, RetryOptions } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
 import { alreadyIssuedNotice } from './pending-verification';
 import { assertAsScheduled } from './scheduled';
-import { takesOfficialRate, unusedRateOf } from './scheduled-rate';
+import { takesOfficialRate } from './scheduled-rate';
 
 /*
  * Lo que un reintento necesita de cada familia: rearmar la venta desde su `entrada`, saber qué fechas acepta ARCA y
@@ -98,8 +98,7 @@ export interface RetriedSale {
 type SaleOptions = Omit<RetryOptions, 'chooseDate' | 'confirm'>;
 
 /** Lee la entrada guardada: `InputValidationError` si ya no se puede. Uno programado sale solo como se aprobó. */
-export function saleFrom(stored: StoredPending, options: SaleOptions): RetriedSale {
-  const pending = withoutUnusedRate(stored);
+export function saleFrom(pending: StoredPending, options: SaleOptions): RetriedSale {
   const sale = pending.servicio === 'wsfe' ? billingSale(pending, options) : exportSale(pending, options);
   const scheduled = pending.contexto?.programada;
 
@@ -110,19 +109,13 @@ export function saleFrom(stored: StoredPending, options: SaleOptions): RetriedSa
           const prepared = await sale.prepare(fecha);
 
           // Corrido ahora, o en un envío anterior: esa solicitud ya se controló.
-          assertAsScheduled(prepared.request, stored, scheduled, prepared.vencimiento ?? dueDateOf(pending));
+          assertAsScheduled(prepared.request, pending, scheduled, prepared.vencimiento ?? dueDateOf(pending));
 
           return prepared;
         },
       }
     : sale;
 }
-
-/** Uno programado, sin la cotización escrita que ARCA no acepta: va la de ese día. */
-const withoutUnusedRate = (pending: StoredPending): StoredPending =>
-  pending.contexto?.programada && unusedRateOf(pending) !== undefined
-    ? { ...pending, entrada: defined({ ...pending.entrada, cotizacionMoneda: undefined }) }
-    : pending;
 
 const dueDateOf = ({ solicitud }: StoredPending): string | undefined =>
   solicitud && ('CbteTipo' in solicitud ? solicitud.FchVtoPago : solicitud.Fecha_pago);

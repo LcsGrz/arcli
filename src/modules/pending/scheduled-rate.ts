@@ -15,20 +15,17 @@ const isExportNoteType = (tipo: number): boolean => {
   return kind !== undefined && isExportNote(kind);
 };
 
-/** La escrita, donde ARCA solo acepta la suya: la guardaron versiones anteriores, y no se usa. */
-export function unusedRateOf({ entrada = {}, moneda = '', servicio, tipo }: RatedPending): number | undefined {
-  return servicio === 'wsfex' &&
-    exportRateOfTheDay({
-      currencyCode: moneda,
-      exportType: resolveExportType('tipoExpo' in entrada ? entrada.tipoExpo : undefined),
-      isNote: isExportNoteType(tipo),
-    })
-    ? entrada.cotizacionMoneda
-    : undefined;
-}
+/** Si es una E donde ARCA solo acepta su cotización: una escrita no sirve. */
+export const refusesWrittenRate = ({ entrada = {}, moneda = '', servicio, tipo }: RatedPending): boolean =>
+  servicio === 'wsfex' &&
+  exportRateOfTheDay({
+    currencyCode: moneda,
+    exportType: resolveExportType('tipoExpo' in entrada ? entrada.tipoExpo : undefined),
+    isNote: isExportNoteType(tipo),
+  }) !== undefined;
 
 /** Si va la oficial de ese día. Una nota E sin escribirla lleva la de su asociado, que no cambia. */
 export const takesOfficialRate = (pending: RatedPending): boolean =>
   isForeignCurrency({ currencyCode: pending.moneda }) &&
-  (pending.entrada?.cotizacionMoneda === undefined || unusedRateOf(pending) !== undefined) &&
+  pending.entrada?.cotizacionMoneda === undefined &&
   !(pending.servicio === 'wsfex' && isExportNoteType(pending.tipo));

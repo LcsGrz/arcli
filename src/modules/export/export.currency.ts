@@ -157,20 +157,19 @@ export interface ExportQuotationDate {
  * `--misma-moneda`, la del dia habil anterior a hoy, como pide el manual (2053 e historial 3.0.0).
  */
 export function resolveExportQuotationDate(options: {
+  readonly currencyCode: string;
   readonly exportType: ExportType;
   readonly isNote: boolean;
   readonly sameCurrency: boolean;
   readonly today: string;
   readonly voucherDate: string;
 }): ExportQuotationDate {
-  const { exportType, isNote, sameCurrency, today, voucherDate } = options;
+  const { today, voucherDate, ...voucher } = options;
   const reference = minArcaDate(voucherDate, today);
 
-  if (isNote || (exportType !== SERVICES_EXPORT_TYPE && !sameCurrency)) {
-    return { date: reference, rule: 'voucher-date' };
-  }
-
-  return { date: addDaysToArcaDate(reference, -1), rule: 'previous-business-day' };
+  return exportRateOfTheDay(voucher)
+    ? { date: addDaysToArcaDate(reference, -1), rule: 'previous-business-day' }
+    : { date: reference, rule: 'voucher-date' };
 }
 
 /** La fila de esa moneda, si ARCA la informo. */

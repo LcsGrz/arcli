@@ -172,6 +172,7 @@ export async function resolveExportMoney(options: {
     table: isLocalCurrency ? [] : currencyTable.rows.map((entry) => entry.code),
   });
   const quotationDate = resolveExportQuotationDate({
+    currencyCode: currency.fields.Moneda_Id,
     exportType,
     isNote: isExportNote(voucherKind),
     sameCurrency: currency.fields.CanMisMonExt === 'S',

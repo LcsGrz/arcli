@@ -46,7 +46,7 @@ export interface PreviewExportOptions {
   readonly extraWarnings?: readonly string[];
   readonly gateway: ExportPreviewGateway;
   readonly input: ExportVoucherInput;
-  /** Si se repite todos los meses. */
+  /** Si es programado: la cotización que no lleva escrita. */
   readonly officialRate?: OfficialRate;
   /** Como en `previewBilling`. */
   readonly savedWarnings?: SavedWarnings;

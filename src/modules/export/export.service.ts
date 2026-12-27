@@ -129,7 +129,7 @@ export interface ExportServiceOptions {
    * El asistente pasa `false`: con tablas que no contestaron a tiempo, ofrece seguir o volver a consultar.
    */
   readonly countsTableDeadlines?: boolean;
-  /** Si se repite todos los meses. */
+  /** Si es programado: la cotización que no lleva escrita. */
   readonly officialRate?: OfficialRate;
   /** Si los avisos nombran la opcion para corregir un dato. El asistente pasa `false`: no tiene opciones. */
   readonly namesOptions?: boolean;

@@ -680,7 +680,17 @@ export async function emitExportVoucher(
       // Lo que hace `--programar` en `fe`, `nce` y `nde`, con el reloj de ese día.
       schedule: {
         runtime,
-        assert: (repeats) => assertSchedulableExport(input, repeats, false),
+        // Una nota sin escribir su tipo ni su moneda lleva los de su asociado.
+        assert: (repeats) =>
+          assertSchedulableExport(
+            {
+              ...input,
+              currencyCode: input.currencyCode ?? associated?.currencyCode,
+              exportType: input.exportType ?? associated?.exportType,
+            },
+            repeats,
+            false,
+          ),
         recipient: () =>
           Promise.resolve({
             client: {
@@ -707,7 +717,11 @@ export async function emitExportVoucher(
           );
 
           return {
-            pending: scheduledFromExport(scheduled, previewed.resolved, { now: clock.now(), repeats }),
+            pending: scheduledFromExport(scheduled, previewed.resolved, {
+              namesOptions: false,
+              now: clock.now(),
+              repeats,
+            }),
             previewed,
           };
         },

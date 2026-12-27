@@ -189,12 +189,12 @@ export function assertSchedulableExport(input: ExportVoucherInput, repeats: bool
 export function scheduledFromExport(
   input: ExportVoucherInput,
   resolved: ResolvedExportVoucher,
-  { now, repeats }: { readonly now: Date; readonly repeats: boolean },
+  { namesOptions, now, repeats }: { readonly namesOptions?: boolean; readonly now: Date; readonly repeats: boolean },
 ): QueuedPending {
   const { Moneda_Id: currencyCode, Tipo_expo: exportType } = resolved.payload;
 
   // De una nota, con el tipo y la moneda que tomó de su asociado.
-  assertSchedulableExport({ ...input, currencyCode, exportType: resolveExportType(exportType) }, repeats);
+  assertSchedulableExport({ ...input, currencyCode, exportType: resolveExportType(exportType) }, repeats, namesOptions);
 
   const sent = pendingFromExport(withFixedDates(input, now), resolved);
 

@@ -43,7 +43,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 - `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf`, `--email`, `--guardar-cliente`, `--dejar-pendiente` y `--programar`, que solo sirven al emitir
 - `--dejar-pendiente` con `--previsualizar`, o sin nada que pida emitir
 - `--programar` con `--previsualizar`, `--dejar-pendiente`, `--fecha`, `--exportar-pdf` sin `--email`, `--guardar-cliente`, `--numero`, `--id-solicitud`, un lote, una fecha que ya pasó o, en moneda extranjera y sin `--repetir`, sin `--cotizacion-moneda` donde se puede elegir
-- `--programar` con `--cotizacion-moneda` en una E de servicios (2053) o con `mismaMoneda` en el archivo de una E (1604): ese día va la que exige ARCA. Una nota E de servicios lleva la de su asociado
+- `--programar` con `--cotizacion-moneda` en una E de servicios (2053) o en una E con `--misma-moneda` (1604), por flags o en el archivo: ese día va la que exige ARCA. Una nota E de servicios lleva la de su asociado
 - `--repetir` sin `--programar`, en una nota de crédito o débito, con `--cotizacion-moneda` (cada mes va la oficial), o con otro valor que `mensual`
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
 - `--iva-receptor` o `--ir` y cualquier `--ir-*`
