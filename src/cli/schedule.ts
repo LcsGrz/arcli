@@ -77,7 +77,12 @@ export async function scheduleVoucher(options: {
   const stored = await pendings.store.create(pending).catch((error: unknown) => {
     throw toLocalDataAppError(error, 'read', { base: 'pendientes', environment });
   });
-  const scheduled = { environment, issuer: runIssuer() ?? { cuit: String(runtime.cuit) }, pending: stored };
+  const issuer = {
+    alias: runIssuer()?.alias,
+    cuit: String(runtime.cuit),
+    name: runtime.config.emisor.razonSocial,
+  };
+  const scheduled = { environment, issuer, pending: stored };
 
   if (outputJson) {
     writeTerminalJson({

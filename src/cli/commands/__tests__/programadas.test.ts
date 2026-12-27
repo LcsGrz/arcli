@@ -265,7 +265,11 @@ describe('lo que sale es lo que se vio', () => {
 
     const { json } = await correr();
 
-    expect(json.resultados[0]).toMatchObject({ emisor: location().cuit, entorno: 'testing', resultado: 'emitido' });
+    expect(json.resultados[0]).toMatchObject({
+      emisor: { cuit: location().cuit },
+      entorno: 'testing',
+      resultado: 'emitido',
+    });
     expect(lastSent()).toContain(location().cuit);
     expect(lastSent()).not.toContain(OTHER_CUIT);
   });
@@ -409,7 +413,9 @@ describe('si ese día no se puede', () => {
 
     const { code, json } = await correr();
 
-    expect(json.fallas).toEqual([expect.objectContaining({ emisor: location().cuit, programadas: 1 })]);
+    expect(json.fallas).toEqual([
+      expect.objectContaining({ emisor: { alias: null, cuit: location().cuit, razonSocial: null }, programadas: 1 }),
+    ]);
     expect(json.avisos.join(' ')).toMatch(/Sigue programado/);
     expect(code).toBe(1);
     expect(states()).toEqual(['programado']);
@@ -428,7 +434,7 @@ describe('si ese día no se puede', () => {
 
     const { json } = await correr();
 
-    expect(json).toMatchObject({ emitidos: 1, fallas: [{ emisor: OTHER_CUIT, programadas: 1 }] });
+    expect(json).toMatchObject({ emitidos: 1, fallas: [{ emisor: { cuit: OTHER_CUIT }, programadas: 1 }] });
     expect(lastSent()).toContain(location().cuit);
   });
 });
@@ -439,7 +445,7 @@ describe('ver y cancelar', () => {
     await addOtherIssuer();
     await programada(FC, '21/11/2026', '--emisor', 'estudio');
 
-    expect((await lista()).map(({ emisor, programadaPara }) => [emisor, programadaPara])).toEqual([
+    expect((await lista()).map(({ emisor, programadaPara }) => [emisor.cuit, programadaPara])).toEqual([
       [location().cuit, '2026-11-20'],
       [OTHER_CUIT, '2026-11-21'],
     ]);

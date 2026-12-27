@@ -1,9 +1,11 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { arca, arcaIsDown, location, run, seen } from './pendientes.fixture';
 import { FC, FE, useRetryCommand } from './pendientes.reintentar.fixture';
 import { inTerminal } from './pending-unsent.fixture';
-import { addOtherIssuer, correr, jsonOf, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
+import { addOtherIssuer, correr, type Json, jsonOf, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
 
 /** Los programados con varios CUIT: con cuál se factura se ve igual que al emitir, y cada comando lleva el suyo. */
 vi.mock('../../spinner', async (original) => ({
@@ -74,17 +76,69 @@ it('correr: cada resultado dice su CUIT una vez, y el --json, el que lo emitió'
   // El título de un cuadro va en mayúsculas.
   expect(times(text.toLowerCase(), LABEL)).toBe(1);
   expect(commandIn(text, /^pdf .*30709965812/)).toContain('--emisor');
+});
 
-  await programada(FC, '21/11/2026', ...ESTUDIO);
-  await programada(FC, '21/11/2026', '--emisor', location().cuit);
-  on(21);
+describe('el `emisor` del --json', () => {
+  const withName = (cuit: string, razonSocial: string, file = join('datos', cuit, 'config.json')) => {
+    const path = join(location().dataDirectory, file);
 
-  const { resultados } = (await correr()).json;
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), emisor: { razonSocial } }));
+  };
+  const ANA = () => ({ alias: null, cuit: location().cuit, razonSocial: 'ANA FICTICIA' });
+  const ESTUDIO_JSON = { alias: 'estudio', cuit: OTHER_CUIT, razonSocial: 'ESTUDIO SRL' };
 
-  expect(resultados).toHaveLength(2);
-  for (const { comprobante, emisor } of resultados) {
-    expect(comprobante.emisor.cuit).toBe(emisor);
+  /** Programar, listar, ver y correr: todos los de arriba, y los de adentro. */
+  async function shown(args: readonly string[]) {
+    const scheduled = await programada(FC, undefined, ...args);
+    const { id } = scheduled;
+    const listed = (await lista()).find((one) => one.id === id)!;
+    const seenOne = jsonOf(await run('programadas', 'ver', id, '--json'));
+    const other = await programada(FC, '25/11/2026', ...args);
+    const cancelled = jsonOf(await run('programadas', 'cancelar', other.id, '--confirmar', '--json'));
+
+    on(20);
+
+    const [result] = (await correr()).json.resultados;
+
+    return {
+      above: [scheduled, listed, seenOne, cancelled, result].map(({ emisor }) => emisor),
+      inside: [scheduled.vistaPrevia, result.comprobante],
+    };
   }
+
+  it('con un solo CUIT está arriba en todos, y adentro no, como al emitir', async () => {
+    withName(location().cuit, 'ANA FICTICIA', 'config.json');
+
+    const { above, inside } = await shown([]);
+
+    expect(above).toEqual(Array.from({ length: 5 }, ANA));
+    inside.forEach((voucher) => expect(voucher).not.toHaveProperty('emisor'));
+  });
+
+  it('con dos, arriba y adentro es el mismo', async () => {
+    await addOtherIssuer();
+    withName(OTHER_CUIT, 'ESTUDIO SRL');
+
+    const { above, inside } = await shown(ESTUDIO);
+
+    expect([...above, ...inside.map(({ emisor }) => emisor)]).toEqual(Array.from({ length: 7 }, () => ESTUDIO_JSON));
+  });
+
+  it('al correr los de los dos, cada comprobante lleva el que lo emitió', async () => {
+    await addOtherIssuer();
+    withName(location().cuit, 'ANA FICTICIA');
+    withName(OTHER_CUIT, 'ESTUDIO SRL');
+    await programada(FC, undefined, ...ESTUDIO);
+    await programada(FC, undefined, '--emisor', location().cuit);
+    on(20);
+
+    const { resultados } = (await correr()).json;
+
+    expect(resultados.map(({ emisor }: Json) => emisor)).toEqual(expect.arrayContaining([ANA(), ESTUDIO_JSON]));
+    expect(resultados.map(({ comprobante }: Json) => comprobante.emisor)).toEqual(
+      resultados.map(({ emisor }: Json) => emisor),
+    );
+  });
 });
 
 describe('los comandos de los textos van al CUIT de ese comprobante', () => {
@@ -97,7 +151,7 @@ describe('los comandos de los textos van al CUIT de ese comprobante', () => {
 
     expect(commandIn(text, /cancelar/)).toEqual(cancel);
     expect(cancel).toContain(OTHER_CUIT);
-    expect(jsonOf(await run(...cancel, '--confirmar', '--json'))).toMatchObject({ emisor: OTHER_CUIT });
+    expect(jsonOf(await run(...cancel, '--confirmar', '--json'))).toMatchObject({ emisor: { cuit: OTHER_CUIT } });
     expect(await lista()).toEqual([]);
   });
 

@@ -1947,7 +1947,7 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 ```json
 {
   "id": "9b2f6c1e-4a7d-4f8b-8f43-2d1f0c5a7e90",
-  "emisor": "20123456786",
+  "emisor": { "alias": null, "cuit": "20123456786", "razonSocial": "Ana Ficticia" },
   "entorno": "testing",
   "programadaPara": "2026-12-26",
   "estado": "programado",
@@ -1967,6 +1967,8 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 ```
 
 `vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. En `avisos` van los de la vista previa, si ya hay [una igual programada](validation-rules.md#una-venta-igual-a-una-programada) y si el certificado vence antes. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
+
+`emisor` es de quién es el comprobante, igual en todos estos comandos y siempre, porque miran todos tus CUIT: `alias` y `razonSocial` van en `null` si no los cargaste. Con más de un CUIT es el mismo que va en `vistaPrevia` y en `comprobante`.
 
 - **`arcli programadas --json`** da `{ "programadas": [], "avisos": [] }`, con los de todos los CUIT y entornos y las mismas claves, sin `vistaPrevia` ni `avisos` en cada uno. `estado` es `programado` o, si ya pasó su día y no salió, el de los [pendientes](#comprobantes-pendientes-pendientes) o `enviando`; `error` dice qué pasó, y es `null` si se cortó antes de mandarlo. En `avisos` van los certificados que vencen antes y los CUIT de los que no se pudo leer lo guardado.
 - **`programadas ver <id> --json`** suma `datos`, lo que se cargó, con las claves de `--cargar`, y `avisos`.

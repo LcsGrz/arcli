@@ -811,13 +811,14 @@ correr `arcli programadas correr`. No va con `--fecha`, `--email`, `--exportar-p
 extranjera, con `--cotizacion-moneda`.
 
 `{id, emisor, entorno, programadaPara, estado: "programado", tipoArca, puntoVenta, numero, cae, receptor, total, moneda, preciosDelDia, creadoEl, error, vistaPrevia, avisos}`
+`emisor` es `{alias, cuit, razonSocial}` y acá está siempre, también con un solo CUIT.
 
 - `arcli programadas`: `{programadas: [...], avisos}`, de todos los CUIT y entornos. `ver <id>` suma `datos` y `avisos`.
 - `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
 - **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.
   `{emitidos, yaEmitidos, sinEmitir, resultados: [{emisor, entorno, id, resultado, motivo, cae, comprobante, mensaje}], fallas: [{emisor, entorno, programadas, codigo, error, sugerencia}], avisos}`.
   Suma los `motivo` `a-destiempo` e `item-guardado`. Lo que no sale queda en `arcli pendientes`; los de `fallas` y los que se
-  cortaron antes de mandarse siguen programados. Exit `1` también si queda uno de otro día sin enviar o sin confirmar: `avisos`
+  cortaron antes de mandarse siguen programados. Exit `1` también si queda uno de otro día sin resolver: `avisos`
   dice con qué comando resolverlo.
 - Al emitir o programar una venta igual a una programada, `avisos` lo dice con su id: preguntale a la persona si es la misma.
 

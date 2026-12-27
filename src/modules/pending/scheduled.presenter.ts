@@ -2,7 +2,7 @@ import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/date
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { serializeError } from '../../lib/errors/serialize-error';
-import { issuerLabel } from '../../lib/identity/run-issuer';
+import { issuerLabel, type NamedIssuer, serializeRunIssuer } from '../../lib/identity/run-issuer';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
@@ -17,7 +17,6 @@ import {
 import { clientVoucherName } from '../clients/clients.presenter';
 import { type CertificateExpiryNotice, renewalGuideUrl } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
-import type { Issuer } from '../config/issuers';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
@@ -41,7 +40,7 @@ import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
 /** De quién es y en qué entorno sale: queda atado al programarlo. */
 export interface ScheduledScope {
   readonly environment: ArcliEnvironment;
-  readonly issuer: Issuer;
+  readonly issuer: NamedIssuer;
 }
 
 export interface ScheduledIn extends ScheduledScope {
@@ -184,7 +183,7 @@ export const formatCancelledAsText = ({ pending }: ScheduledIn): string =>
 /** El `--json` de uno: todas las claves siempre, y lo que no hay, en `null`. */
 export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn): Record<string, unknown> => ({
   id: pending.id,
-  emisor: issuer.cuit,
+  emisor: serializeRunIssuer(issuer),
   entorno: environment,
   programadaPara: dayOf(pending),
   estado: pending.estado,
@@ -265,7 +264,7 @@ export const formatNothingDueAsText = (next: string | undefined): string =>
 
 const serializeRun = ({ environment, failure, issuer, notices, reports }: ScheduledRun) => {
   const { avisos, emitidos, resultados, sinEmitir, yaEmitidos } = serializeRetry(reports, environment, notices);
-  const owner = { emisor: issuer.cuit, entorno: environment };
+  const owner = { emisor: serializeRunIssuer(issuer), entorno: environment };
   const { codigo, error, sugerencia } = failure ? serializeError(failure.error) : {};
 
   return {

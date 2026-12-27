@@ -1,11 +1,16 @@
 import { join } from 'node:path';
 
 import { ConfigurationError } from '../lib/errors/app-error';
-import { setRunIssuer } from '../lib/identity/run-issuer';
+import { type NamedIssuer, setRunIssuer } from '../lib/identity/run-issuer';
 import { MISSING_CUIT_MESSAGE } from '../modules/config/config.schemas';
 import { ConfigService } from '../modules/config/config.service';
-import { IssuerConfigStore, type IssuerSelection, readRootConfig } from '../modules/config/issuer-config-store';
-import { configuredIssuers, findIssuer, type Issuer } from '../modules/config/issuers';
+import {
+  businessName,
+  IssuerConfigStore,
+  type IssuerSelection,
+  readRootConfig,
+} from '../modules/config/issuer-config-store';
+import { configuredIssuers, findIssuer } from '../modules/config/issuers';
 import { openConfigFiles } from '../services/files/config-files';
 import { nodeLocalFiles } from '../services/files/local-files';
 
@@ -62,7 +67,7 @@ export function openIssuerConfig(cuit: string): ConfigService {
 }
 
 /** Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. */
-export function issuersOfRun(): readonly Issuer[] {
+export function issuersOfRun(): readonly NamedIssuer[] {
   const files = openConfigFiles(dataDirectory());
   const configured = configuredIssuers(readRootConfig(files), files.root.path);
 
@@ -72,7 +77,16 @@ export function issuersOfRun(): readonly Issuer[] {
 
   const { requested } = selection;
 
-  return requested === undefined ? configured.issuers : [findIssuer(configured.issuers, requested)];
+  const issuers = requested === undefined ? configured.issuers : [findIssuer(configured.issuers, requested)];
+
+  return issuers.map((issuer) => {
+    try {
+      return { ...issuer, name: businessName(new IssuerConfigStore(files, { requested: issuer.cuit }).read()) };
+    } catch {
+      // Como en `continueWithIssuer`: si su config está rota, alcanza con el CUIT.
+      return issuer;
+    }
+  });
 }
 
 /** Sigue con otro de `issuersOfRun`, como con su `--emisor`: también los comandos de los textos. */
