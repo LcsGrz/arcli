@@ -197,6 +197,8 @@ function issuerChoices(): Array<Choice<MenuOption>> {
 
 /** Las opciones del menu, sin la de actualizar. */
 function menuChoices(): Array<Choice<MenuOption> | Separator> {
+  const issuer = issuerChoices();
+
   return [
     {
       description: 'Factura A, B o C, de crédito (FCE) o de exportación (E)',
@@ -252,8 +254,8 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
       },
       CONFIG_MENU_NEW_OPTIONS,
     ),
-    ...issuerChoices(),
-    new Separator(' '),
+    // Con varios CUIT va en el lugar del separador: el menú no crece y sigue entrando en 80x24.
+    ...(issuer.length > 0 ? issuer : [new Separator(' ')]),
     { name: 'Salir', value: 'salir' },
   ];
 }
@@ -298,7 +300,7 @@ async function prepareHeader(header: StatusHeader, choices: ReadonlyArray<Choice
 }
 
 /** Pasa a otro CUIT, ya sin nada cargado del anterior, y lo dice. Si no se puede, sigue el de antes. */
-async function changeIssuer({ alias, cuit, label }: IssuerChoice): Promise<void> {
+async function changeIssuer({ alias, cuit, label }: IssuerChoice, options: GlobalCliOptions): Promise<void> {
   try {
     const onlyThisRun = switchIssuer(cuit);
 
@@ -312,8 +314,13 @@ async function changeIssuer({ alias, cuit, label }: IssuerChoice): Promise<void>
         'success',
       ),
     );
+    // Solo el que abre el asistente lleva el entorno con el que se abrió: `emisores usar` no tiene nada que hacer con él.
+    const environment = `${options.produccion ? ' --produccion' : ''}${options.testing ? ' --testing' : ''}`;
+
     writeTerminalOutput(
-      equivalentCommandPanel(onlyThisRun ? `arcli --emisor ${cuit}` : `arcli emisores usar ${alias ?? cuit}`),
+      equivalentCommandPanel(
+        onlyThisRun ? `arcli --emisor ${cuit}${environment}` : `arcli emisores usar ${alias ?? cuit}`,
+      ),
     );
   } catch (error) {
     await showAssistantError(error);
@@ -347,7 +354,7 @@ export async function runInteractiveMode(options: GlobalCliOptions = {}): Promis
     // Con otro CUIT el asistente empieza de nuevo: barra, puntos de venta, pendientes y menú salen de su config.
     while (next !== undefined) {
       headers.forEach((header) => header.cancel());
-      await changeIssuer(next);
+      await changeIssuer(next, options);
       watch = createPendingWatch(options);
       next = await runAssistant(options, updateQuery, openHeader, watch, '\n');
     }

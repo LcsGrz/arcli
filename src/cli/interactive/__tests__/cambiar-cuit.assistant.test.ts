@@ -1,23 +1,30 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import forge from 'node-forge';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ConfigService } from '../../../modules/config/config.service';
 import { BACK } from '../../../modules/interactive/wizard';
 import { createCertificate } from '../../../testing/arca-server';
+import { mockPdfRender } from '../../../testing/pdf-renderer';
 import { readPendingRows } from '../../../testing/pending-database';
+import { stripAnsi } from '../../../ui';
 import {
   arca,
+  invoice,
   location,
   neverSent,
+  rowOf,
   run,
+  sent,
   usePendingCommands,
   writeConfig,
 } from '../../commands/__tests__/pendientes.fixture';
 import { selectIssuer } from '../../config-service';
 import { runInteractiveMode } from '../interactive-mode';
+import { resetUnsavedIssuer } from '../issuer';
 
-import { EMIT, FC_STEPS } from './one-path.fixture';
+import { EMIT, EMIT_WITH_PDF, FC_STEPS, NO_EMAIL } from './one-path.fixture';
 import { startScript, type Steps } from './one-path.prompts';
 
 /**
@@ -74,16 +81,31 @@ async function addStudio(): Promise<void> {
   );
 }
 
-/** Como `arcli`: `emisor` es su `--emisor`. */
-async function assistant(steps: Steps, emisor?: string, options: Parameters<typeof runInteractiveMode>[0] = {}) {
-  const script = startScript(steps, () => undefined);
+/** Como `arcli`: `emisor` es su `--emisor`. `onAsk` corre antes de cada respuesta. */
+async function assistant(
+  steps: Steps,
+  emisor?: string,
+  options: Parameters<typeof runInteractiveMode>[0] = {},
+  onAsk: (message: string) => void = () => undefined,
+) {
+  const script = startScript(steps, onAsk);
+  let written = '';
+  // Acá y no antes: `run` devuelve la salida de verdad al terminar.
+  const output = [process.stdout, process.stderr].map((out) =>
+    vi.spyOn(out, 'write').mockImplementation((chunk) => {
+      written += String(chunk);
+
+      return true;
+    }),
+  );
 
   // Lo que hace el programa antes de cada comando; los de armado dejaron el suyo.
   selectIssuer(emisor);
   await runInteractiveMode(options);
+  output.forEach((spy) => spy.mockRestore());
   expect(script.asked).toHaveLength(steps.length);
 
-  return script;
+  return { ...script, shown: stripAnsi(written) };
 }
 
 const bodies = (operation: string) =>
@@ -107,9 +129,14 @@ const loginCertificates = () =>
   });
 
 beforeEach(async () => {
+  resetUnsavedIssuer();
   process.stdin.isTTY = true;
   process.stdout.isTTY = true;
-  writeConfig({ asistente: { ofrecerGuardarCliente: false }, pdf: 'nunca' });
+  writeConfig({
+    asistente: { ofrecerGuardarCliente: false },
+    pdf: 'nunca',
+    pdfCarpeta: join(location().dataDirectory, 'pdf'),
+  });
 });
 
 describe('con dos CUIT', () => {
@@ -154,13 +181,104 @@ describe('con dos CUIT', () => {
     expect(menus.at(-1)).not.toMatch(/pendiente/);
   });
 
+  it('los ítems y lo que ofrece "Repetir" son los del elegido', async () => {
+    await run('items', 'agregar', 'Cosa de Ana', '--precio', '100');
+    await run('items', 'agregar', 'Cosa del Estudio', '--precio', '200', ...AS_STUDIO);
+
+    const items: Steps = [
+      [MENU, 'Ítems'],
+      [/con tus ítems/, 'Buscar'],
+      [/Qué ítem/, BACK],
+      [/con tus ítems/, BACK],
+    ];
+    const repeat: Steps = [
+      [MENU, 'Repetir'],
+      [/querés repetir/, 'Factura C'],
+      [/Cuál repetimos/, BACK],
+      [/querés repetir/, BACK],
+    ];
+    const own: Steps = [...INVOICE, ...items, ...repeat];
+    // En producción "Repetir" ofrece lo guardado en esta computadora; en testing, lo de ARCA.
+    const script = await assistant([...own, ...SWITCH, ...own, EXIT], undefined, { produccion: true });
+    const listsOf = (question: RegExp) =>
+      script.chooseFromFilterList.mock.calls
+        .filter(([message]) => question.test(message))
+        .map(([, rows]) => JSON.stringify(rows));
+    const [anaItems, studioItems] = listsOf(/Qué ítem/);
+    const [anaVouchers, studioVouchers] = script.chooseStep.mock.calls
+      .filter(([message]) => /Cuál repetimos/.test(message))
+      .map(([, choices]) => JSON.stringify(choices));
+
+    expect(anaItems).toContain('Cosa de Ana');
+    expect(anaItems).not.toContain('Cosa del Estudio');
+    expect(studioItems).toContain('Cosa del Estudio');
+    expect(studioItems).not.toContain('Cosa de Ana');
+    expect(anaVouchers).toContain('00003-');
+    expect(anaVouchers).not.toContain('00005-');
+    expect(studioVouchers).toContain('00005-');
+    expect(studioVouchers).not.toContain('00003-');
+  });
+
+  it('lo respondido del emisor y sin guardar no pasa al PDF del otro', async () => {
+    const drawn: string[] = [];
+    mockPdfRender(async (data) => {
+      drawn.push(JSON.stringify(data));
+
+      return new Uint8Array([1]);
+    });
+    // Sin poder guardar, lo respondido queda en memoria hasta el final de la corrida.
+    vi.spyOn(ConfigService.prototype, 'changeValues').mockImplementation(() => {
+      throw new Error('sin permiso');
+    });
+    for (const cuit of [undefined, ESTUDIO]) {
+      const config = saved(cuit);
+
+      writeFileSync(configPath(cuit), JSON.stringify({ ...config, pdf: undefined }));
+    }
+
+    const issue = (name: string): Steps => [
+      [MENU, 'Emitir factura'],
+      ...FC_STEPS,
+      EMIT_WITH_PDF,
+      [/Razón social/, name],
+      [/Domicilio comercial/, 'Calle 1'],
+      [/inicio de actividades/, '1/01/2020'],
+      [/Descripción/, ''],
+      [/Nombre o razón social/, ''],
+      [/Domicilio del receptor/, ''],
+      [/Condición de venta/, 'Omitir'],
+      NO_EMAIL,
+    ];
+
+    await assistant([...issue('Ana Pérez'), ...SWITCH, ...issue('Estudio SRL'), EXIT]);
+
+    expect(drawn).toHaveLength(2);
+    expect(drawn[1]).toContain('Estudio SRL');
+    expect(drawn[1]).not.toContain('Ana Pérez');
+  });
+
+  it('cambiar mientras se verifica un pendiente: se corta, queda como estaba y el menú es el del otro', async () => {
+    const pending = await sent(invoice());
+
+    arca().respond((operation) => (operation === 'FECompConsultar' ? 'cuelga' : undefined));
+
+    const script = await assistant([...SWITCH, EXIT]);
+    const menus = script.chooseStep.mock.calls
+      .filter(([message]) => MENU.test(message))
+      .map(([, choices]) => JSON.stringify(choices));
+
+    expect(menus[0]).toMatch(/1 comprobante pendiente/);
+    expect(menus.at(-1)).not.toMatch(/pendiente/);
+    expect(rowOf(pending.id).estado).toBe('sin-confirmar');
+    expect(sentBy()).toEqual([]);
+    expect(script.shown).not.toContain('Ya estaba emitido');
+  });
+
   it('abierto con `--emisor`, el cambio no toca cuál está en uso', async () => {
-    const { selectIssuer } = await import('../../config-service');
+    // Abierto con el que está en uso y cambiado al otro: si el cambio se guardara, se vería.
+    await assistant([...SWITCH, ...INVOICE, EXIT], ANA);
 
-    selectIssuer('estudio');
-    await assistant([[MENU, 'Cambiar de CUIT'], [PICK, ANA.slice(0, 2)], ...INVOICE, EXIT]);
-
-    expect(sentBy()).toEqual([[ANA, '3']]);
+    expect(sentBy()).toEqual([[ESTUDIO, '5']]);
     expect(saved().emisorEnUso).toBe(ANA);
   });
 
@@ -192,9 +310,16 @@ describe('con dos CUIT', () => {
   it('al otro sin certificado se le ofrece la guía, y se puede volver', async () => {
     writeFileSync(configPath(ESTUDIO), JSON.stringify({ cuit: ESTUDIO }));
 
-    await assistant([...SWITCH, [/Falta completar la configuración/, 'Después'], EXIT]);
+    await assistant([
+      ...SWITCH,
+      [/Falta completar la configuración/, 'Después'],
+      [MENU, 'Cambiar de CUIT'],
+      [PICK, '20-11111111-2'],
+      ...INVOICE,
+      EXIT,
+    ]);
 
-    expect(sentBy()).toEqual([]);
+    expect(sentBy()).toEqual([[ANA, '3']]);
   });
 
   it('desde "Tus CUIT" de Configuración también se cambia', async () => {
@@ -208,6 +333,25 @@ describe('con dos CUIT', () => {
     ]);
 
     expect(sentBy()).toEqual([[ESTUDIO, '5']]);
+  });
+});
+
+describe('si la lista de CUIT desaparece con el asistente abierto', () => {
+  beforeEach(addStudio);
+
+  it('no emite con el de la copia de antes: lo dice y no le manda nada a ARCA', async () => {
+    const folder = location().dataDirectory;
+    let menus = 0;
+
+    const { shown } = await assistant([...INVOICE, [MENU, 'Emitir factura'], EXIT], 'estudio', {}, (message) => {
+      // Volver a una versión anterior, como dicen los docs: la copia de antes en lugar del config.json.
+      if (MENU.test(message) && ++menus === 2) {
+        copyFileSync(join(folder, 'config.antes-de-varios-cuit.json'), configPath());
+      }
+    });
+
+    expect(sentBy()).toEqual([[ESTUDIO, '5']]);
+    expect(shown).toContain('La lista de tus CUIT ya no está');
   });
 });
 
