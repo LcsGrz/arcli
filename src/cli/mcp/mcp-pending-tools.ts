@@ -240,11 +240,11 @@ function retryAnswer(asked: Asked, { stderr, stdout }: ScriptResult, options: Ou
 type Sale = Pick<PendingJson, 'fecha' | 'moneda' | 'receptor' | 'total'>;
 
 const dateText = ({ fecha }: Sale) => fecha && formatArgentineDate(fecha);
-const totalText = ({ moneda, total }: Sale) =>
+export const totalText = ({ moneda, total }: Pick<Sale, 'moneda' | 'total'>): string | undefined =>
   total === null || moneda === null ? undefined : formatMoneyLabel(total, moneda);
 
 /** Una nota E sin enviar toma el receptor de su asociado, y lo dice el mensaje de ARCLI. */
-const receiverText = ({ receptor, tipoArca }: PendingJson) =>
+export const receiverText = ({ receptor, tipoArca }: Pick<PendingJson, 'receptor' | 'tipoArca'>): string | undefined =>
   receptor === null ? (isExportVoucherType(tipoArca) ? undefined : 'Consumidor final') : documentText(receptor);
 
 /** Los dos, dato por dato, para compararlos. */

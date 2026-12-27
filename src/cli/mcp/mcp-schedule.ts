@@ -5,7 +5,9 @@ import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
+import { ACTIVATE_COMMAND } from '../../modules/pending/pending-commands';
 import type { ScheduleQuestionJson } from '../../modules/pending/scheduled.presenter';
+import { MONTHLY } from '../../modules/pending/scheduled-series';
 import type { ScriptResult } from '../../services/process/run-node-script';
 import { SHOW_SCHEDULED_COMMAND } from '../commands/billing-shortcuts.command';
 
@@ -21,8 +23,6 @@ import type { VoucherInput } from './voucher-flags';
  * mcp-scheduled-tools.ts.
  */
 
-const MONTHLY = 'mensual';
-
 export const scheduleInput = {
   programar: lineText(20)
     .optional()
@@ -33,7 +33,7 @@ export const scheduleInput = {
     .literal(MONTHLY, { error: `por ahora solo puede ser \`${MONTHLY}\`` })
     .optional()
     .describe(
-      `Con \`programar\`: \`${MONTHLY}\`, si pidió que salga todos los meses. Sale uno por mes hasta que lo cancele; el período y el vencimiento se corren con el mes. No va en notas ni en moneda extranjera.`,
+      `Con \`programar\`: \`${MONTHLY}\`, si pidió que salga todos los meses. Sale uno por mes hasta que lo cancele; el período y el vencimiento se corren con el mes. En moneda extranjera, sin \`cotizacionMoneda\`: el total es en esa moneda y cada mes va la cotización oficial. No va en notas.`,
     ),
 };
 
@@ -76,25 +76,28 @@ export const scheduleText = ({ repetir }: ScheduleInput, { dia }: ScheduleLook):
   repetir === undefined ? `para el ${dia}` : `para todos los meses, desde el ${dia},`;
 
 /** Lo del comprobante que va arriba de todo: hay programas de IA que muestran solo los primeros renglones. */
-const FIRST_ROWS: readonly string[] = ['Importe total', 'Receptor', 'Número de documento'];
+const FIRST_ROWS: readonly string[] = ['Importe total', 'Receptor', 'Número de documento', 'Aviso'];
 
-/** Primero cuánto, a quién y si sale solo; después, que ahora no se emite y cuándo sale; al final, el resto. */
-export const scheduleRows = ({ dia, salenSolas, siguen }: ScheduleLook, voucher: readonly ChangeRow[]): ChangeRow[] => [
+/**
+ * Primero cuánto, a quién, lo que puede cambiar la decisión y si sale solo; después, que ahora no se emite y cuándo sale; al
+ * final, el resto.
+ */
+export const scheduleRows = (
+  { dia, salenSolas, seRepite, siguen }: ScheduleLook,
+  voucher: readonly ChangeRow[],
+): ChangeRow[] => [
   ...FIRST_ROWS.flatMap((first) => voucher.filter(({ dato }) => dato === first)),
   ...row('Sale solo', salenSolas ? 'sí, con la computadora prendida' : 'no, hasta que lo actives'),
   ...row('Ahora', 'no se emite nada'),
   ...row('Sale el', dia),
-  ...(siguen.length === 0
-    ? []
-    : [
-        ...row('Se repite', 'todos los meses, igual salvo las fechas, hasta que lo canceles'),
-        ...siguen.flatMap((dates) => row('Después', dates)),
-      ]),
+  ...row('Se repite', seRepite),
+  ...siguen.flatMap((dates) => row('Después', dates)),
   ...voucher.filter(({ dato }) => !FIRST_ROWS.includes(dato)),
 ];
 
-export const scheduleNotes = ({ notas, siguen }: ScheduleLook): readonly string[] => [
+export const scheduleNotes = ({ cadaMes, notas, siguen }: ScheduleLook): readonly string[] => [
   siguen.length === 0 ? 'Ese día no se te vuelve a preguntar.' : 'Ningún mes se te vuelve a preguntar.',
+  ...(cadaMes === null ? [] : [cadaMes]),
   ...notas,
 ];
 
@@ -132,7 +135,7 @@ const failureCode = z.object({ codigo: z.string(), error: text });
 
 /** Que salgan solos lo activa la persona: ninguna herramienta lo hace. */
 export const activateNote = (): string =>
-  `No sale solo. Para que salga, la persona tiene que correr \`arcli programadas activar\` una sola vez en ${personTerminal()}: decíselo. No lo corras vos.`;
+  `No sale solo. Para que salga, la persona tiene que correr ${ACTIVATE_COMMAND} una sola vez en ${personTerminal()}: decíselo. No lo corras vos.`;
 
 const listArgs = (entorno: ArcliEnvironment) => ['arcli', 'programadas', `--${entorno}`];
 export const listScheduledCommand = (entorno: ArcliEnvironment): string =>
@@ -141,7 +144,7 @@ export const listScheduledCommand = (entorno: ArcliEnvironment): string =>
 /** Si quedó programado, si no, o si no se sabe. Nunca dice que se emitió. */
 export function scheduleAnswer(
   entorno: ArcliEnvironment,
-  { salenSolas }: ScheduleLook,
+  { cadaMes, salenSolas }: ScheduleLook,
   { stderr, stdout }: ScriptResult,
 ): McpAnswer {
   const { data: saved } = savedSchedule.safeParse(readJson(stdout));
@@ -161,10 +164,11 @@ export function scheduleAnswer(
               `Se repite todos los meses: el que sigue, el ${formatArgentineDate(next.fecha)}. Para cortarlo, \`cancelar_programada\`.`,
             ]
           : []),
+        ...(cadaMes === null ? [] : [cadaMes]),
         salenSolas ? 'Sale solo ese día, con la computadora prendida.' : activateNote(),
       ].join(' '),
       salenSolas,
-      ...(salenSolas ? {} : { comando: 'arcli programadas activar' }),
+      ...(salenSolas ? {} : { comando: ACTIVATE_COMMAND.replaceAll('`', '') }),
       ...saved,
     });
   }

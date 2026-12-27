@@ -2,14 +2,13 @@ import { z } from 'zod';
 
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { issuerJson } from '../../lib/identity/run-issuer';
-import { formatMoneyLabel } from '../../modules/catalog/labels';
 import { formatVoucherWithArticle, voucherPronoun } from '../../modules/catalog/voucher-names';
 import { namedVoucherKind } from '../../modules/catalog/voucher-types';
 import { shortId } from '../../modules/pending/pending-commands';
-import { documentText } from '../../modules/pending/pendings.presenter';
 import { cancelNotes, type ScheduledJson } from '../../modules/pending/scheduled.presenter';
 import { formatCancelScheduledQuestion } from '../emission-texts';
 
+import { receiverText, totalText } from './mcp-pending-tools';
 import { activateNote, scheduledFields } from './mcp-schedule';
 import { defineConfirmedTool, defineTool, environment, ownJson, row } from './mcp-tool';
 import { ENVIRONMENT_TEXT } from './mcp-voucher-tools';
@@ -56,12 +55,13 @@ interface ScheduledDetail extends ScheduledJson {
   readonly datos: { readonly receptorNombre?: string } | null;
 }
 
-const receiverText = ({ datos, receptor }: ScheduledDetail): string => {
-  const document = receptor === null ? undefined : documentText(receptor);
-  const name = datos?.receptorNombre;
+/** Con el nombre, si se sabe. */
+function namedReceiverText(scheduled: ScheduledDetail): string | undefined {
+  const document = receiverText(scheduled);
+  const name = scheduled.datos?.receptorNombre;
 
-  return name && document && name !== document ? `${name} (${document})` : (name ?? document ?? 'Consumidor final');
-};
+  return name && scheduled.receptor !== null && name !== document ? `${name} (${document})` : (name ?? document);
+}
 
 const cancelled = scheduledFields
   .extend({ avisos: texts, estado: z.literal('descartado') })
@@ -87,7 +87,7 @@ export const cancelScheduled = defineConfirmedTool({
       environment: entorno,
       shown: ownJson<ScheduledDetail>(),
     });
-    const { estado, id, moneda, programadaPara, puntoVenta, repetir, tipoArca, total } = scheduled;
+    const { estado, id, programadaPara, puntoVenta, repetir, tipoArca } = scheduled;
 
     if (estado !== 'programado') {
       // Sin `--confirmar` no cancela nunca: dice qué pasó con él.
@@ -107,8 +107,8 @@ export const cancelScheduled = defineConfirmedTool({
       notes: cancelNotes(repetir !== null),
       question: formatCancelScheduledQuestion(`${formatVoucherWithArticle(kind)} que sale el ${day}`, entorno),
       rows: [
-        ...row('Importe total', total === null || moneda === null ? undefined : formatMoneyLabel(total, moneda)),
-        ...row('Receptor', receiverText(scheduled)),
+        ...row('Importe total', totalText(scheduled)),
+        ...row('Receptor', namedReceiverText(scheduled)),
         ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
         ...row('Comprobante', kind.displayName),
         ...row('Sale el', day),

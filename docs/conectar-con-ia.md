@@ -135,11 +135,13 @@ Comprobante: Factura C
 
 Revisalo entero: **ese día sale sin volver a preguntarte.** Para dejarlo, marcá **Sí, programarla** (o **Sí, programarla todos los meses**) y aceptá.
 
+- **Si ya hay una igual programada,** el cuadro te pregunta si es otra venta. Marcá **Sí, es otra venta** solo si lo es: si no, salen las dos.
 - **Para que salga solo,** tenés que activarlo vos, una sola vez, con [`arcli programadas activar`](cli-reference.md#que-salgan-solos). Claude no puede: te pasa el comando. El cuadro y la respuesta te dicen si sale solo. La computadora tiene que estar prendida.
 - **Todavía no está emitido:** no tiene CAE hasta que llega su día. Lo ves con "¿Qué facturas tengo programadas?".
 - **Para que no salga,** "Cancelá la factura programada de Acme". El cuadro te muestra cuál es. Si se repite, no sale ninguna más; las que ya salieron no cambian.
 - **Para cambiar algo,** cancelala y pedila de nuevo.
-- **No se repiten** las notas ni lo que va en moneda extranjera.
+- **En moneda extranjera,** si se repite, lo que aprobás es el total en esa moneda y cada mes va la cotización oficial de ARCA. Una sola lleva la cotización que le digas.
+- **No se repiten** las notas.
 
 ## Seguir un comprobante pendiente
 

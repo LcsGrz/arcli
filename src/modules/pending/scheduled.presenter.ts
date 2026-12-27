@@ -38,7 +38,7 @@ import type { ScheduledDates, StoredPending } from './pending-store';
 import { isDoubtful } from './pending-transitions';
 import { joinParts, orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
-import { upcomingDates } from './scheduled-series';
+import { MONTHLY, upcomingDates } from './scheduled-series';
 import { monthlyRateLines, seriesGoesOnText } from './scheduled-series.presenter';
 
 /* Cómo se ven los comprobantes programados y lo que pasó al emitirlos, en texto y en el `--json`. */
@@ -96,11 +96,15 @@ function datesText(
   ].join(', ');
 }
 
+/** Qué se aprueba con uno que se repite. */
+const everyMonthText = (pending: Pick<StoredPending, 'contexto' | 'moneda'>): string =>
+  `todos los meses, igual salvo las fechas${monthlyRateLines(pending).length > 0 ? ' y la cotización' : ''}, hasta que lo canceles`;
+
 /** Antes de confirmar: qué días sale y con qué fechas, para que se apruebe eso. */
 const repetitionLines = (pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>): string[] =>
   serieOf(pending)
     ? [
-        `${REPEATS_TEXT}, igual salvo las fechas${monthlyRateLines(pending).length > 0 ? ' y la cotización' : ''}, hasta que lo canceles. Los que siguen:`,
+        `Se repite ${everyMonthText(pending)}. Los que siguen:`,
         ...upcomingOf(pending).map((dates) => `${uiSymbol('bullet')} ${datesText(dates, pending.servicio)}`),
       ]
     : [];
@@ -154,20 +158,31 @@ export const formatScheduleQuestionAsText = (
   ]);
 
 export interface ScheduleQuestionJson {
+  /** Si se repite en otra moneda, qué total se aprueba y con qué cotización va cada mes. */
+  readonly cadaMes: string | null;
+  /** Las que se van a guardar, también si salen de la configuración o del cliente guardado. */
+  readonly condicionVenta: string | null;
+  readonly descripcion: string | null;
   /** Cuándo sale, `dd/mm/aaaa`. */
   readonly dia: string;
   readonly notas: readonly string[];
   readonly salenSolas: boolean;
+  /** Qué se aprueba, si se repite. */
+  readonly seRepite: string | null;
   /** Las fechas de los que siguen, si se repite. */
   readonly siguen: readonly string[];
 }
 
 /** Lo mismo en datos, para el cuadro de `arcli mcp`: el día, las fechas de los que siguen y lo que hay que saber antes del sí. */
 export const serializeScheduleQuestion = (
-  pending: Pick<StoredPending, 'contexto' | 'servicio'>,
+  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
   runsAlone: boolean,
 ): ScheduleQuestionJson => ({
+  cadaMes: orNull(monthlyRateLines(pending)[0]),
+  condicionVenta: orNull(pending.contexto?.condicionVenta),
+  descripcion: orNull(pending.contexto?.descripcion),
   dia: formatArgentineDate(dayOf(pending)),
+  seRepite: serieOf(pending) ? everyMonthText(pending) : null,
   siguen: upcomingOf(pending).map((dates) => datesText(dates, pending.servicio)),
   notas: [
     ...noMarginLines(pending),
@@ -349,7 +364,7 @@ export interface ScheduledJson {
   readonly proximas: ReadonlyArray<{ readonly [Name in keyof Required<ScheduledDates>]: string | null }>;
   readonly puntoVenta: number;
   readonly receptor: string | null;
-  readonly repetir: 'mensual' | null;
+  readonly repetir: typeof MONTHLY | null;
   readonly serie: string | null;
   readonly tipoArca: number;
   readonly total: number | null;
@@ -370,7 +385,7 @@ export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn
   total: pending.totalCentavos === undefined ? null : fromCents(pending.totalCentavos),
   moneda: orNull(pending.moneda),
   preciosDelDia: hasPricesOfTheDay(pending),
-  repetir: serieOf(pending) ? 'mensual' : null,
+  repetir: serieOf(pending) ? MONTHLY : null,
   serie: orNull(serieOf(pending)?.id),
   proximas: (pending.estado === 'programado' ? upcomingOf(pending) : []).map((dates) => ({
     fecha: dates.fecha,
@@ -546,18 +561,28 @@ export const cancelConfirmationError = (): InputValidationError =>
     'Miralo antes con `arcli programadas ver <id>`.',
   );
 
+/** Cómo empieza `scheduledAlikeNotice`. */
+const ALIKE_START = 'Hay una venta igual ';
+
+/** Si `aviso` es de `scheduledAlikeNotice`, la igual que hay y para cuándo: `una venta igual programada para el 05/01/2027`. */
+export function scheduledAlikeIn(aviso: string): string | undefined {
+  const end = aviso.indexOf(' (');
+
+  return aviso.startsWith(ALIKE_START) && end > 0 ? aviso.slice('Hay '.length, end) : undefined;
+}
+
 /** Al emitir o programar una venta igual a una que espera su día, o que lo pasó sin resolverse: esa ya no se cancela. */
 export function scheduledAlikeNotice(pending: StoredPending, environment: ArcliEnvironment): string {
   const id = shortId(pending);
   const day = formatArgentineDate(dayOf(pending));
 
   if (pending.estado === 'programado') {
-    return `Hay una venta igual programada para el ${day} (${id}): si es la misma, cancelala con ${cancelScheduledCommand(id)}${serieOf(pending) ? `; como se repite todos los meses, no sale ninguna más` : ''}.`;
+    return `${ALIKE_START}programada para el ${day} (${id}): si es la misma, cancelala con ${cancelScheduledCommand(id)}${serieOf(pending) ? `; como se repite todos los meses, no sale ninguna más` : ''}.`;
   }
 
   const mayBeIssued = pending.estado === 'sin-confirmar' || isDoubtful(pending);
 
-  return `Hay una venta igual que estaba programada para el ${day} y ${unresolvedText(pending)} (${id}): ${
+  return `${ALIKE_START}que estaba programada para el ${day} y ${unresolvedText(pending)} (${id}): ${
     mayBeIssued
       ? `revisala con ${retryCommand(environment, id)}`
       : `si es la misma, descartala con ${discardCommand(environment, id)}`

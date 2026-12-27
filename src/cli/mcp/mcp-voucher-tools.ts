@@ -29,6 +29,7 @@ import { assertSavedItemCurrencies } from '../../modules/items/saved-items';
 import { shortId } from '../../modules/pending/pending-commands';
 import type { serializePendings } from '../../modules/pending/pendings.presenter';
 import { repeatedSalesQuestion } from '../../modules/pending/repeated-sale.presenter';
+import { scheduledAlikeIn } from '../../modules/pending/scheduled.presenter';
 import type { serializePeriodVouchers } from '../../modules/period-vouchers/period-vouchers.export';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import type { ScriptResult } from '../../services/process/run-node-script';
@@ -418,6 +419,8 @@ const scheduledVoucher = (...[comprobante, solicitud, fromPadron]: Parameters<ty
 
 /** Lo que dice la casilla del sí. */
 export const EMIT_LABEL = 'Sí, emitir';
+/** La misma, si ya hay una igual que sale otro día, o si es para programar. */
+const OTHER_SALE_LABEL = 'Sí, es otra venta';
 
 export const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
   produccion: 'PRODUCCIÓN. Es un comprobante de verdad',
@@ -478,8 +481,11 @@ const emitVoucher = defineConfirmedTool({
     const issued = await findIssued(tipo, solicitud, entorno, read);
     const { fromPadron, receiver } = await findReceiver(comprobante, solicitud, entorno, read);
     const another = repeatedSalesQuestion(1);
-    const withIssued = (question: string) =>
-      issued.length > 0 ? `Ya hay una venta igual emitida. ${another.message} ${question}` : question;
+    const scheduledAlike = avisos.map(scheduledAlikeIn).filter((alike) => alike !== undefined);
+    // En la pregunta, y no solo en las filas: programadas las dos, el día que salen nada frena la segunda.
+    const same = [...new Set([...(issued.length > 0 ? ['una venta igual emitida'] : []), ...scheduledAlike])];
+    const withSame = (question: string) =>
+      same.length > 0 ? `Ya hay ${same.join(' y ')}. ${another.message} ${question}` : question;
     const rows = [
       ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
       ...issuedRow(issued),
@@ -491,25 +497,35 @@ const emitVoucher = defineConfirmedTool({
       ...row('Domicilio', receiver.receptorDomicilio),
       ...itemRows(items, solicitud.MonId),
       // Con ítems la descripción no se usa: va el aviso de la vista previa.
-      ...row('Descripción', comprobante.items?.length ? undefined : comprobante.descripcion),
-      ...row('Condición de venta', comprobante.condicionVenta === null ? 'ninguna' : comprobante.condicionVenta),
+      ...row('Descripción', look?.descripcion ?? (comprobante.items?.length ? undefined : comprobante.descripcion)),
+      ...row(
+        'Condición de venta',
+        comprobante.condicionVenta === null ? 'ninguna' : (look?.condicionVenta ?? comprobante.condicionVenta),
+      ),
       ...avisos.flatMap((aviso) => row('Aviso', aviso)),
     ];
 
     if (look) {
       return {
-        accept: `Sí, programar${voucherPronoun(kind)}${asked.repetir === undefined ? '' : ' todos los meses'}`,
+        accept:
+          same.length > 0
+            ? OTHER_SALE_LABEL
+            : `Sí, programar${voucherPronoun(kind)}${asked.repetir === undefined ? '' : ' todos los meses'}`,
         answerOf: (result) => scheduleAnswer(entorno, look, result),
         command: [tipo, ...voucherFlags(comprobante, solicitud), ...scheduleCommand(asked, look), `--${entorno}`],
         notes: scheduleNotes(look),
-        question: withIssued(
+        question: withSame(
           formatScheduleQuestion(entorno, `${formatVoucherWithArticle(kind)} ${scheduleText(asked, look)}`),
         ),
         rows: scheduleRows(look, rows),
         save: {
           args: scheduleArgs(asked, look),
           environment: entorno,
-          file: scheduledVoucher(voucher, solicitud, fromPadron),
+          file: {
+            ...scheduledVoucher(voucher, solicitud, fromPadron),
+            // La de la vista previa es de referencia: cada mes va la oficial, y con una escrita no se puede repetir.
+            ...(asked.repetir === undefined ? {} : { cotizacionMoneda: undefined }),
+          },
           shown: ownJson<object>(),
         },
         undone: { entorno, ...NOT_SCHEDULED },
@@ -517,13 +533,13 @@ const emitVoucher = defineConfirmedTool({
     }
 
     return {
-      accept: issued.length > 0 ? another.yes : EMIT_LABEL,
+      accept: scheduledAlike.length > 0 ? OTHER_SALE_LABEL : issued.length > 0 ? another.yes : EMIT_LABEL,
       answerOf: (result) => emissionAnswer(entorno, result),
       // Sin `--emitir`: en la terminal muestra la vista previa y pregunta, salvo con `emitir true` en la config.
       command: [tipo, ...voucherFlags(comprobante, solicitud), `--${entorno}`],
       commandNote:
         'Avisale que muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.',
-      question: withIssued(formatEmissionQuestion(formatVoucherWithArticle(kind), entorno)),
+      question: withSame(formatEmissionQuestion(formatVoucherWithArticle(kind), entorno)),
       rows,
       save: {
         args: [tipo, '--emitir', `--${entorno}`, '--json'],

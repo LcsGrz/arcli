@@ -6,6 +6,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import type { Clock } from '../../lib/time/clock';
 import type { MonthlyRate } from '../../modules/billing/billing.currency';
 import type { EmitDecisionSource } from '../../modules/emission/emit-decision';
+import { MONTHLY } from '../../modules/pending/scheduled-series';
 import { systemClock } from '../../services/time/system-clock';
 import { isInteractiveTerminal } from '../interactive-terminal';
 
@@ -21,8 +22,6 @@ export interface Schedule {
   /** Todos los meses. */
   readonly repeats: boolean;
 }
-
-const MONTHLY = 'mensual';
 
 /** Si se pidió `--repetir`. Una nota ajusta un comprobante: no se repite. */
 function readRepeatFlag(command: Command, isNote: boolean): boolean {
