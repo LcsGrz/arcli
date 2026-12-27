@@ -594,7 +594,7 @@ describe('los demás motivos: el mensaje de ARCLI, el comando y nada emitido', (
     'numero-tomado': ['no', 'no'],
     'otro-arcli-lo-emite': ['no-se-sabe', 'no-se-sabe'],
     'otro-sin-confirmar': ['no-se-sabe', 'no-se-sabe'],
-    programado: ['no-se-sabe', 'no'],
+    programado: ['no', 'no'],
     rechazado: ['no', 'no'],
     'sin-confirmar': ['no-se-sabe', 'no-se-sabe'],
     'ya-descartado': ['no-se-sabe', 'no-se-sabe'],
@@ -620,7 +620,7 @@ describe('los demás motivos: el mensaje de ARCLI, el comando y nada emitido', (
 
       expect(isError).toBe(false);
       expect(data).toMatchObject({
-        comando: expect.stringMatching(/^arcli pendientes.* --testing$/),
+        comando: expect.stringMatching(/^arcli (?:pendientes.*|programadas) --testing$/),
         emitido,
         entorno: 'testing',
       });

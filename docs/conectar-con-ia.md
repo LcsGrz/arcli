@@ -59,6 +59,7 @@ Las rutas van completas porque Claude Desktop puede no encontrar `arcli` por su 
 | "¿Hasta cuánto puedo facturar en la categoría D?"                | La tabla de categorías del monotributo                  |
 | "¿Anda ARCA?"                                                    | Los servidores de ARCA y tu punto de venta              |
 | "¿Me quedó algún comprobante pendiente?"                         | Los que no se mandaron o no se sabe si salieron         |
+| "¿Qué facturas tengo programadas?"                               | Las que van a salir otro día, y las que se repiten      |
 | "¿Qué ítems tengo guardados?"                                    | Tus [ítems](items.md), con su precio y su unidad        |
 | "Mostrame cómo quedaría una Factura C de $ 15.000 por servicios" | La vista previa. No la emite                            |
 
@@ -109,6 +110,32 @@ Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de 
 - **Si cerrás el programa mientras se emite**, el comprobante no se pierde: queda guardado en ARCLI o entre los [pendientes](cli-reference.md#comprobantes-pendientes).
 
 Si no lo confirmás, no se emite, y Claude te pasa el comando por si lo querés correr vos. En la terminal ves la vista previa y te pregunta, salvo que hayas configurado `emitir true`: ahí emite sin preguntar.
+
+## Programar un comprobante
+
+También puede quedar para otro día, o repetirse todos los meses: "Facturale $ 50.000 a Acme el 5 de enero" o "Facturale el abono a Acme todos los meses, el 5". El cuadro lo dice arriba:
+
+```text
+¿Programamos la factura C para todos los meses, desde el 05/01/2027, en PRODUCCIÓN?
+
+Ahora: no se emite nada
+Sale el: 05/01/2027
+Se repite: todos los meses, igual salvo las fechas, hasta que lo canceles
+Después: 05/02/2027, período 01/02/2027 al 28/02/2027, vence el 15/02/2027
+Después: 05/03/2027, período 01/03/2027 al 31/03/2027, vence el 15/03/2027
+Después: 05/04/2027, período 01/04/2027 al 30/04/2027, vence el 15/04/2027
+Entorno: PRODUCCIÓN. Es un comprobante de verdad
+Comprobante: Factura C
+…
+```
+
+Revisalo entero: **ese día sale sin volver a preguntarte.** Para dejarlo, marcá **Sí, programarla** (o **Sí, programarla todos los meses**) y aceptá.
+
+- **Para que salga solo,** tenés que activarlo vos, una sola vez, con [`arcli programadas activar`](cli-reference.md#que-salgan-solos). Claude no puede: te pasa el comando. El cuadro y la respuesta te dicen si sale solo. La computadora tiene que estar prendida.
+- **Todavía no está emitido:** no tiene CAE hasta que llega su día. Lo ves con "¿Qué facturas tengo programadas?".
+- **Para que no salga,** "Cancelá la factura programada de Acme". El cuadro te muestra cuál es. Si se repite, no sale ninguna más; las que ya salieron no cambian.
+- **Para cambiar algo,** cancelala y pedila de nuevo.
+- **No se repiten** las notas ni lo que va en moneda extranjera.
 
 ## Seguir un comprobante pendiente
 
@@ -171,6 +198,7 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 - **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Todavía no lo probamos conversando con Claude.
 - **Elegir el CUIT:** con un programa de prueba y un ARCA simulado, también con pedidos a la vez. Todavía no lo probamos conversando con Claude.
 - **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
+- **Programar y cancelar:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Sin probar.
 

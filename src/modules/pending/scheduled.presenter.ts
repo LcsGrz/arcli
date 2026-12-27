@@ -153,6 +153,30 @@ export const formatScheduleQuestionAsText = (
     ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
   ]);
 
+export interface ScheduleQuestionJson {
+  /** Cuándo sale, `dd/mm/aaaa`. */
+  readonly dia: string;
+  readonly notas: readonly string[];
+  readonly salenSolas: boolean;
+  /** Las fechas de los que siguen, si se repite. */
+  readonly siguen: readonly string[];
+}
+
+/** Lo mismo en datos, para el cuadro de `arcli mcp`: el día, las fechas de los que siguen y lo que hay que saber antes del sí. */
+export const serializeScheduleQuestion = (
+  pending: Pick<StoredPending, 'contexto' | 'servicio'>,
+  runsAlone: boolean,
+): ScheduleQuestionJson => ({
+  dia: formatArgentineDate(dayOf(pending)),
+  siguen: upcomingOf(pending).map((dates) => datesText(dates, pending.servicio)),
+  notas: [
+    ...noMarginLines(pending),
+    ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
+    aloneText(pending, runsAlone),
+  ],
+  salenSolas: runsAlone,
+});
+
 /** Sin `runsAlone`, si sale solo se pregunta después. */
 export const formatScheduledAsSavedText = (
   { environment, issuer, pending }: ScheduledIn,
@@ -288,14 +312,19 @@ export function formatScheduledDetailAsText({ pending, ...scope }: ScheduledIn):
   );
 }
 
+/** Qué pasa si se cancela uno. */
+export const cancelNotes = (repeats: boolean): readonly string[] => [
+  ...(repeats ? [`${REPEATS_TEXT}: si lo cancelás, ${NO_MORE_TEXT}. Los que ya salieron no cambian.`] : []),
+  'No se va a emitir. Si después lo querés, hay que volver a cargarlo.',
+];
+
 /** Lo que se muestra arriba de "¿Lo cancelamos?". */
 export const formatCancelQuestionAsText = ({ pending }: ScheduledIn): string =>
   attentionPanel('Cancelar un comprobante programado', [
     bold(shortLabel(pending)),
     saleLine({ ...pending, fecha: dayOf(pending) }),
     '',
-    ...(serieOf(pending) ? [`${REPEATS_TEXT}: si lo cancelás, ${NO_MORE_TEXT}. Los que ya salieron no cambian.`] : []),
-    'No se va a emitir. Si después lo querés, hay que volver a cargarlo.',
+    ...cancelNotes(serieOf(pending) !== undefined),
   ]);
 
 export const formatCancelledAsText = ({ pending }: ScheduledIn): string =>
@@ -304,8 +333,30 @@ export const formatCancelledAsText = ({ pending }: ScheduledIn): string =>
     'success',
   );
 
+export interface ScheduledJson {
+  readonly cae: string | null;
+  readonly creadoEl: string;
+  readonly emisor: ReturnType<typeof serializeRunIssuer>;
+  readonly entorno: ArcliEnvironment;
+  readonly error: { readonly codigo: number | string | null; readonly texto: string } | null;
+  readonly estado: StoredPending['estado'];
+  readonly id: string;
+  readonly moneda: string | null;
+  readonly numero: number | null;
+  readonly preciosDelDia: boolean;
+  /** `aaaa-mm-dd`. */
+  readonly programadaPara: string;
+  readonly proximas: ReadonlyArray<{ readonly [Name in keyof Required<ScheduledDates>]: string | null }>;
+  readonly puntoVenta: number;
+  readonly receptor: string | null;
+  readonly repetir: 'mensual' | null;
+  readonly serie: string | null;
+  readonly tipoArca: number;
+  readonly total: number | null;
+}
+
 /** El `--json` de uno: todas las claves siempre, y lo que no hay, en `null`. */
-export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn): Record<string, unknown> => ({
+export const serializeScheduled = ({ environment, issuer, pending }: ScheduledIn): ScheduledJson => ({
   id: pending.id,
   emisor: serializeRunIssuer(issuer),
   entorno: environment,

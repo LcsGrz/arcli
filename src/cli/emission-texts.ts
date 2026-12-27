@@ -20,6 +20,9 @@ function whereText(environment: 'produccion' | 'testing'): string {
 export const formatEmissionQuestion = (subject: string, environment: 'produccion' | 'testing'): string =>
   `¿Emitimos ${subject} ${whereText(environment)}?`;
 
-/** La misma, con `--programar`: lo que se aprueba sale ese día sin volver a preguntar. */
-export const formatScheduleQuestion = (environment: 'produccion' | 'testing'): string =>
-  `¿Lo programamos ${whereText(environment)}?`;
+/** La misma, con `--programar`: lo que se aprueba sale ese día sin volver a preguntar. `subject`: qué y para cuándo, si no está a la vista. */
+export const formatScheduleQuestion = (environment: 'produccion' | 'testing', subject?: string): string =>
+  `¿${subject === undefined ? 'Lo programamos' : `Programamos ${subject}`} ${whereText(environment)}?`;
+
+export const formatCancelScheduledQuestion = (subject: string, environment: 'produccion' | 'testing'): string =>
+  `¿Cancelamos ${subject} ${whereText(environment)}?`;

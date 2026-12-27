@@ -40,12 +40,13 @@ export const voucherItem = writtenItemSchema(writtenItem, savedItem).meta({
 });
 
 /**
- * Los ítems del comprobante, para el cuadro, y el comprobante con ellos fijos: de uno guardado, su id y el precio que se
- * va a ver. Así todo lo que sigue, hasta emitir, va con ese precio aunque el guardado cambie.
+ * Los ítems del comprobante, para el cuadro, y el comprobante con ellos fijos: de uno guardado, su id y, con `fixesPrices`,
+ * el precio que se va a ver. Así todo lo que sigue, hasta emitir, va con ese precio aunque el guardado cambie.
  */
 export async function withShownItems(
   comprobante: VoucherInput,
   read: ReadArcli,
+  { fixesPrices }: { readonly fixesPrices: boolean },
 ): Promise<{ readonly items: readonly VoucherItemInput[]; readonly voucher: VoucherInput }> {
   const { items: written } = comprobante;
 
@@ -68,7 +69,7 @@ export async function withShownItems(
         const shown = items[index];
 
         return isSavedItemJson(item) && shown?.savedItem
-          ? { ...item, item: shown.savedItem.id, precioUnitario: shown.unitPrice }
+          ? { ...item, item: shown.savedItem.id, ...(fixesPrices ? { precioUnitario: shown.unitPrice } : {}) }
           : item;
       }),
     },

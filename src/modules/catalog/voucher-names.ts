@@ -11,6 +11,10 @@ function isMasculineVoucher(voucherKind: NamedVoucher): boolean {
   return isReceipt(voucherKind);
 }
 
+/** `emitirla`, `emitirlo`. */
+export const voucherPronoun = (voucherKind: NamedVoucher): 'la' | 'lo' =>
+  isMasculineVoucher(voucherKind) ? 'lo' : 'la';
+
 /** Para usar dentro de una frase: `factura B`, `recibo C`. La letra del comprobante siempre va en mayuscula. */
 export function formatVoucherLabel(voucherKind: NamedVoucher): string {
   return lowerFirst(voucherKind.displayName);
