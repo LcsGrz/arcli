@@ -26,6 +26,7 @@ import {
   type ArcliConfig,
   type ArcliEnvironment,
   formatEnvironmentLabel,
+  MCP_CHAT_WARNING,
   PDF_BROWSER_DEPRECATION_WARNING,
 } from '../../modules/config/config.schemas';
 import { CONFIG_SECTIONS } from '../../modules/config/config.sections';
@@ -476,6 +477,10 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
 
       if (field.key === 'pdfNavegador' && result === 'guardado') {
         writeTerminalOutput(attentionNoticesPanel('Avisos', [PDF_BROWSER_DEPRECATION_WARNING]));
+      }
+
+      if (field.key === 'mcp.confirmacion' && result === 'guardado' && saved.mcp?.confirmacion === 'chat') {
+        writeTerminalOutput(attentionNoticesPanel('Avisos', [MCP_CHAT_WARNING]));
       }
     }
   }

@@ -1,5 +1,6 @@
 import { CERTIFICATE_GUIDE_URL } from '../lib/links';
 import { facturaASchema } from '../modules/catalog/voucher-values';
+import { DEFAULT_MCP_CONFIRMATION, mcpConfirmationSchema } from '../modules/config/config.schemas';
 import { CONFIG_LABELS, CONFIG_SECTIONS } from '../modules/config/config.sections';
 import { BOOLEAN_CONFIG_KEYS, type ConfigPublicKey } from '../modules/config/config-key-table';
 import { CONFIG_FIELDS } from '../modules/interactive/config-fields';
@@ -28,6 +29,7 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   'email.cuerpo': 'un texto, con las mismas variables',
   'emisor.facturaA': `${facturaASchema.options.join(', ')}; por defecto comun`,
   'email.copia': `${BOOLEAN_CONFIG_VALUES}; por defecto no`,
+  'mcp.confirmacion': `${mcpConfirmationSchema.options.join(', ')}; por defecto ${DEFAULT_MCP_CONFIRMATION}`,
   copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };
 

@@ -11,7 +11,7 @@ import type { McpAnswer } from './mcp-answer';
 
 /**
  * Cuánto puede hacer sin preguntar. `directo`: consulta o arma una vista previa. `con-confirmacion`: guarda algo, y
- * antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA o en una ventana (mcp-confirmation.ts).
+ * antes la persona ve qué cambia y lo confirma, como haya elegido (mcp-confirmation.ts).
  * `emite`: lo mismo, con un comprobante.
  */
 export type McpToolLevel = McpTool['level'];
@@ -39,18 +39,28 @@ export type ReadArcli = <Shown extends object>(call: ArcliCall<Shown>) => Promis
 export interface ChangeRow {
   readonly ahora: string;
   readonly antes?: string;
+  /** Es un aviso de ARCLI. Aparte de `dato`, que puede ser el nombre de un ítem. */
+  readonly aviso?: boolean;
   readonly dato: string;
 }
 
 /** Un dato del cuadro, si se sabe. */
 export const row = (dato: string, ahora: string | null | undefined): ChangeRow[] => (ahora ? [{ ahora, dato }] : []);
 
+/** Los avisos de ARCLI, entre los datos del cuadro. */
+export const noticeRows = (avisos: readonly string[]): ChangeRow[] =>
+  avisos.flatMap((text) => row('Aviso', text)).map((each) => ({ ...each, aviso: true }));
+export const isNoticeRow = ({ aviso = false }: ChangeRow): boolean => aviso;
+
 /** Lo que cambia de algo guardado. */
 export const editedRows = (changes: readonly SavedChangeText[]): ChangeRow[] =>
   changes.map(({ ahora = 'vacío', antes = 'sin cargar', dato }) => ({ ahora, antes, dato }));
 
+/** Dónde da el sí la persona, para una descripción. La lista se lee una vez: lo de cada forma lo dice la respuesta. */
+export const HOW_CONFIRMS = 'en un cuadro o como indique la respuesta';
+
 /** Lo que dice la descripción de cada herramienta que guarda. */
-export const WHO_CONFIRMS = 'Antes de guardar, la persona ve qué cambia y lo confirma en un cuadro. ';
+export const WHO_CONFIRMS = `Antes de guardar, la persona ve qué cambia y lo confirma, ${HOW_CONFIRMS}. `;
 
 /** Lo que se le muestra a la persona y lo que se corre si dice que sí. */
 export interface ReviewedChange {
@@ -64,9 +74,13 @@ export interface ReviewedChange {
   readonly commandNote?: string;
   /** Cuándo pasarle `command` a la persona, si no es para hacer lo mismo que el cuadro. */
   readonly commandUse?: string;
+  /** El que hace lo que se mostró, si no es `command`. */
+  readonly sameCommand?: readonly string[];
   /** Vale para todos los CUIT: el cuadro no dice uno. */
   readonly everyIssuer?: boolean;
   readonly notes?: readonly string[];
+  /** Hay una igual, y el sí es que esta es otra venta (`emissionQuestion`). */
+  readonly otherSale?: boolean;
   readonly question: string;
   readonly rows: readonly ChangeRow[];
   readonly save: ArcliCall;
@@ -104,6 +118,8 @@ export interface DirectTool extends McpToolBase {
 }
 
 export interface ConfirmedTool extends McpToolBase {
+  /** El `codigoConfirmacion` del pedido. Falla como `review` si los datos no son los de la herramienta. */
+  readonly confirmationCode: (input: unknown) => string | undefined;
   readonly level: 'con-confirmacion' | 'emite';
   /** Mira qué cambiaría, sin guardar nada. Se llama antes de preguntar y otra vez antes de guardar. */
   readonly review: (input: unknown, read: ReadArcli) => Promise<Review>;
@@ -172,17 +188,46 @@ export function defineTool<Shape extends z.ZodRawShape>({
   };
 }
 
+/** Lo que suma cada herramienta que confirma. Está siempre, porque la forma de confirmar puede cambiar con el programa abierto. */
+const confirmationInput = {
+  codigoConfirmacion: lineText(100)
+    .optional()
+    .describe(
+      'Solo si esta herramienta contestó `espera-confirmacion` y después la persona dijo que sí en un mensaje nuevo: el `codigoConfirmacion` de esa respuesta, con los mismos datos. En cualquier otro caso, no lo mandes.',
+    )
+    .meta({ title: 'Código de confirmación' }),
+};
+
+/** Lo demás lo valida la herramienta. */
+const confirmed = z.object(confirmationInput).loose();
+
 export function defineConfirmedTool<Shape extends z.ZodRawShape>({
   input: shape,
   level = 'con-confirmacion',
   review,
   ...tool
-}: Omit<ConfirmedTool, 'input' | 'level' | 'review'> & {
+}: Omit<ConfirmedTool, 'confirmationCode' | 'input' | 'level' | 'review'> & {
   readonly input: Shape;
   readonly level?: ConfirmedTool['level'];
   readonly review: (input: Input<Shape>, read: ReadArcli) => Promise<Review> | Review;
 }): ConfirmedTool {
   const { input, parse } = strictInput(tool.name, shape);
+  const split = (value: unknown) => {
+    const { codigoConfirmacion: code, ...data } = parseJsonInput(
+      confirmed,
+      value,
+      { byParent: {}, flagHints: {} },
+      `En los datos de \`${tool.name}\``,
+    );
 
-  return { ...tool, input, level, review: async (value, read) => review(parse(value), read) };
+    return { code, data: parse(data) };
+  };
+
+  return {
+    ...tool,
+    confirmationCode: (value) => split(value).code,
+    input: input.extend(confirmationInput),
+    level,
+    review: async (value, read) => review(split(value).data, read),
+  };
 }

@@ -4,7 +4,7 @@
 
 Conectás ARCLI una vez y le preguntás a tu programa de IA, en tus palabras, cuánto facturaste o qué dice ARCA de un CUIT. Contesta con lo mismo que ves en ARCLI.
 
-También puede emitir un comprobante, importar los de ARCA, cargar clientes e ítems y cambiar datos de tu configuración, pero **antes ves qué va a hacer y lo confirmás vos**.
+También puede emitir un comprobante, importar los de ARCA, cargar clientes e ítems y cambiar datos de tu configuración, pero **antes ves qué va a hacer y lo confirmás vos**, en un cuadro o [como prefieras](#cómo-confirmás).
 
 Sirve para cualquier programa de IA que abra servidores MCP locales (`stdio`). Esta guía usa Claude como ejemplo: [qué está probado](#qué-está-probado).
 
@@ -76,6 +76,34 @@ Dos cosas para tener en cuenta:
 
 La vista previa sirve para facturas, notas y recibos A, B y C. La Factura E y la Factura de Crédito Electrónica se hacen con ARCLI.
 
+## Cómo confirmás
+
+Para emitir, programar o guardar algo hace falta tu sí. Elegís cómo lo das:
+
+| Opción                  | Cómo es                                                                             | Para quién                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `dialogo` (por defecto) | Un cuadro corto, en tu programa de IA o en una ventana de ARCLI. Aceptás o rechazás | Para casi todos. Es lo más seguro: el cuadro lo arma ARCLI y lo contestás vos |
+| `chat`                  | Tu programa de IA te muestra los datos en la conversación y le contestás que sí     | Si querés ver todo junto, con más detalle, y revisás bien lo que te muestra   |
+| `comando`               | Te muestra los datos y el comando completo, y lo corrés vos en la terminal          | Si usás la terminal y no querés que se haga nada desde la IA                  |
+
+```bash
+arcli config establecer mcp.confirmacion chat
+```
+
+También está en el asistente, en Configuración → Modificar configuración → **Cómo confirmás lo que hace la IA**. Vale desde el próximo pedido, para todo lo que emite o guarda, en testing y en producción, y con cualquiera de tus CUIT. **La IA no la puede cambiar con las herramientas de ARCLI:** la elegís vos.
+
+**Con `chat`, ARCLI no ve la conversación: le cree a la IA que dijiste que sí.** Un programa de IA que se equivoca puede dar por confirmado algo que no confirmaste, y en producción una factura emitida solo se arregla con una nota de crédito. Los datos también te los muestra ella, no ARCLI. Lo que sí controla ARCLI:
+
+- Sin el código que da al mostrar los datos, no se hace nada. Sirve una sola vez, durante 10 minutos y solo para ese pedido.
+- Se hace lo que se mostró. Si algo cambió, como la fecha, el precio o la cotización, no se hace y te lo muestra de nuevo.
+- Si puede ser la misma venta que otra, te lo pregunta aparte.
+
+Contestá en un mensaje nuevo, después de ver los datos, y con un sí claro. Si querés cambiar algo, decíselo: te los muestra de nuevo, con otro código.
+
+Con `comando`, el que te pasa hace lo mismo que viste. En un comprobante, la terminal te muestra la vista previa y te pregunta antes de emitir, salvo que tengas `emitir true`.
+
+Con `chat` y con `comando` [le llegan más datos](#qué-datos-le-llegan-al-servicio-de-ia) al servicio de IA. Lo que sigue en esta guía describe el cuadro.
+
 ## Si facturás con más de un CUIT
 
 Decile con cuál, por su alias o su CUIT: "Haceme una Factura C de $ 15.000 con el estudio" o "¿Cuánto facturó el estudio en noviembre?". Vale para ese pedido y no cambia el que está en uso. También sirve para tus clientes, ítems, pendientes y configuración, que son de cada CUIT. Solo las filas por lista y las preguntas del asistente valen para todos. Si no sabés cuáles tenés, preguntale "¿Con qué CUIT puedo facturar?".
@@ -113,7 +141,7 @@ Revisalo: **en producción no se puede deshacer**, solo ajustar con una nota de 
 
 Los tres primeros renglones tienen lo que hace falta para decidir. **En Claude Code ves solo esos**, y los muy largos se cortan. El detalle de abajo, con cada ítem, lo ves en los programas que muestran el cuadro entero.
 
-Antes del cuadro, le pedimos a tu programa de IA que te cuente en el chat qué se va a emitir y qué salió de tu configuración. Eso lo escribe la IA; el cuadro lo arma ARCLI con lo que se le manda a ARCA, y es el único sí que vale.
+Antes del cuadro, le pedimos a tu programa de IA que te cuente en el chat qué se va a emitir y qué salió de tu configuración. Eso lo escribe la IA; el cuadro lo arma ARCLI con lo que se le manda a ARCA, y es el único sí que vale, salvo que hayas elegido [confirmar por chat](#cómo-confirmás).
 
 El cuadro es un resumen. Para ver todo, pedíselo antes de emitir ("mostrame el detalle completo"): te muestra cada dato, los avisos y el comando para emitirlo vos en la terminal. Si el cuadro dice **Hay 1 aviso** y no lo ves, rechazá y pedile lo mismo.
 
@@ -179,7 +207,7 @@ Si ARCA no contestó, el comprobante queda entre los [pendientes](cli-reference.
 - **Ya hay una emitida que puede ser la misma:** el cuadro pregunta **¿Es otra venta?**, con el número de la que tiene ARCA. Aceptá solo si lo es (fuera de Claude Code, marcando **Es otra venta, emitirla**). Si es la misma, rechazá: Claude te pasa el comando para sacarla de los pendientes. Si está en dólares u otra moneda, o es una Factura de Crédito Electrónica, se resuelve en la terminal, donde ves con qué cotización o vencimiento va. Si además ARCA ya no acepta su fecha, también se termina en la terminal.
 - **ARCA sigue sin contestar:** no se sabe. Pedíselo de nuevo en unos minutos.
 
-Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro: Claude no puede decidirlo.
+Con qué fecha va, y si es otra venta, lo contestás vos en el cuadro o, si elegiste [confirmar por chat](#cómo-confirmás), en la conversación.
 
 ## Qué le podés pedir que guarde
 
@@ -215,13 +243,20 @@ Lo que ARCLI contesta queda en la conversación, así que **llega a la empresa d
 - **En las listas y los totales** van fechas, números e importes, sin decir de quién es cada comprobante. Si querés los nombres y documentos de tus clientes, pedíselos.
 - **Si preguntás por un comprobante o un CUIT puntual, o pedís una vista previa**, sí van el nombre, el documento y el domicilio que tenga.
 - **Lo que muestra el cuadro o la ventana para confirmar** lo ves vos. A Claude le llega el resultado: de lo que emitiste, el CAE, el número y los importes, con el documento de tu cliente; de un pendiente que seguiste, también puede ir su nombre; del cliente o del ítem que guardaste, sus datos; de un archivo importado, cuántos comprobantes entraron y los números de los que no.
+- **Si elegiste [confirmar por `chat` o con `comando`](#cómo-confirmás)**, le llega además, aunque no lo confirmes, todo lo que mostraría el cuadro:
+  - de un comprobante, también uno pendiente o programado: el nombre, el documento y el domicilio de tu cliente, los ítems, los importes y las fechas;
+  - de un cliente, un ítem o un dato de la configuración que cambiás: lo que tenía antes y lo nuevo;
+  - de un archivo de comprobantes recibidos: los avisos, que pueden nombrar a quien te los hizo.
+
+  Los números de tus cuentas bancarias van tapados también ahí.
+
 - Lo que vos escribís en el chat, como el nombre de un cliente, también le llega.
 
 ARCLI no le manda nada por su cuenta: contesta solo cuando Claude le pregunta.
 
 ## Límite conocido
 
-El límite es de esta conexión, no de tu computadora. Un asistente que además puede usar la terminal, como Claude Code, puede correr `arcli fc --emitir` por su cuenta, igual que cualquier otro comando. Claude Code te pide permiso antes, pero [se puede configurar](https://code.claude.com/docs/en/hooks) para que conteste solo. Eso también vale para el cuadro de confirmación, también el de emitir: protege de un error de la IA, no de una computadora configurada para contestarlo sola. Revisá qué le dejás hacer.
+El límite es de esta conexión, no de tu computadora. Un asistente que además puede usar la terminal, como Claude Code, puede correr `arcli fc --emitir` por su cuenta, igual que cualquier otro comando. Claude Code te pide permiso antes, pero [se puede configurar](https://code.claude.com/docs/en/hooks) para que conteste solo. Eso también vale para el cuadro de confirmación, también el de emitir: protege de un error de la IA, no de una computadora configurada para contestarlo sola. También puede cambiar con un comando cómo se confirma, igual que el resto de tu configuración. Y si elegís `chat`, ARCLI no tiene forma de saber si el sí lo diste vos. Revisá qué le dejás hacer.
 
 ## Qué está probado
 
@@ -232,6 +267,7 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 - **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
 - **Programar y cancelar:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
 - **La ventana de ARCLI:** con un programa de prueba y la ventana simulada. Todavía no la probamos de verdad en ningún sistema.
+- **Confirmar por `chat` o con `comando`:** con un programa de prueba y un ARCA simulado, en todas las herramientas que emiten o guardan. Todavía no lo probamos conversando con Claude.
 - **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Todavía sin probar.
 

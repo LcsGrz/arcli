@@ -46,11 +46,12 @@ import {
   defineConfirmedTool,
   defineTool,
   environment,
+  HOW_CONFIRMS,
   lineText,
   type McpTool,
+  noticeRows,
   ownJson,
   type ReadArcli,
-  row,
 } from './mcp-tool';
 import { fields, issuerFields, listOf, text, texts } from './shown-fields';
 import { isSameSale, shownVoucher } from './shown-voucher';
@@ -222,7 +223,7 @@ function emissionAnswer(entorno: ArcliEnvironment, { stderr, stdout }: ScriptRes
       entorno,
       emitido: 'no',
       codigo,
-      mensaje: `${error} Preguntale a la persona si es otra venta: si dice que sí, pedilo de nuevo y lo confirma en el cuadro.`,
+      mensaje: `${error} Preguntale a la persona si es otra venta: si dice que sí, pedilo de nuevo y lo confirma ahí.`,
     });
   }
 
@@ -271,8 +272,7 @@ const EMITS_BY_CONFIG =
   'muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.';
 
 const emitVoucher = defineConfirmedTool({
-  description:
-    'Emite en ARCA un comprobante A, B o C (factura, nota o recibo) o, con `programar`, lo deja para que salga otro día. Usalo solo si la persona pidió emitir o programar; si falta un dato, preguntáselo. Antes de llamarla para emitir, usá `previsualizar_comprobante` y mostrale en el chat sus `datos`, en una lista de un renglón por dato, con los avisos y cuáles no te dijo y salieron de su configuración (período, vencimiento, punto de venta). Para programar no: esa vista previa es con las fechas de hoy. No le pidas otra confirmación en el chat: la da en el cuadro que abre esta herramienta, y es la única que vale. De a uno: no hay lotes. La respuesta dice `emitido`: `si`, `no` o `no-se-sabe`. Con `no-se-sabe` no lo pidas de nuevo: seguilo con `reintentar_pendiente`. Con `programar` no se emite ahora: `emitido` es `no` y `programada: "si"` dice que quedó; está bien así, no lo emitas ni lo pidas de nuevo. No sirve para la Factura E ni para la Factura de Crédito Electrónica.',
+  description: `Emite en ARCA un comprobante A, B o C (factura, nota o recibo) o, con \`programar\`, lo deja para que salga otro día. Usalo solo si la persona pidió emitir o programar; si falta un dato, preguntáselo. Antes de llamarla para emitir, usá \`previsualizar_comprobante\` y mostrale en el chat sus \`datos\`, en una lista de un renglón por dato, con los avisos y cuáles no te dijo y salieron de su configuración (período, vencimiento, punto de venta). Para programar no: esa vista previa es con las fechas de hoy. No le pidas vos la confirmación antes: la pide esta herramienta, ${HOW_CONFIRMS}, y es la única que vale. De a uno: no hay lotes. La respuesta dice \`emitido\`: \`si\`, \`no\` o \`no-se-sabe\`. Con \`no-se-sabe\` no lo pidas de nuevo: seguilo con \`reintentar_pendiente\`. Con \`programar\` no se emite ahora: \`emitido\` es \`no\` y \`programada: "si"\` dice que quedó; está bien así, no lo emitas ni lo pidas de nuevo. No sirve para la Factura E ni para la Factura de Crédito Electrónica.`,
   input: { entorno: environment, ...input, ...scheduleInput },
   level: 'emite',
   name: 'emitir_comprobante',
@@ -328,19 +328,20 @@ const emitVoucher = defineConfirmedTool({
       name: receiver.receptorNombre,
       otherSale: scheduledAlike.length > 0 ? `Esta, ${whereText(entorno)} por ${amount}` : undefined,
     };
-    const noticeRows = avisos.flatMap((aviso) => row('Aviso', aviso));
+    const otherSale = isRepeated || scheduledAlike.length > 0;
+    const allRows = [...(look ? scheduleRows(look) : []), ...rows, ...noticeRows(avisos)];
 
     if (look) {
       return {
-        accept:
-          isRepeated || scheduledAlike.length > 0
-            ? OTHER_SALE_LABEL
-            : `Sí, programar${voucherPronoun(kind)}${asked.repetir === undefined ? '' : ' todos los meses'}`,
+        accept: otherSale
+          ? OTHER_SALE_LABEL
+          : `Sí, programar${voucherPronoun(kind)}${asked.repetir === undefined ? '' : ' todos los meses'}`,
         answerOf: (result) => scheduleAnswer(entorno, look, result),
         command: [...voucherArgs(tipo, comprobante, solicitud, entorno), ...scheduleCommand(asked, look)],
         notes: scheduleNotes(look),
+        otherSale,
         question,
-        rows: [...scheduleRows(look), ...rows, ...noticeRows],
+        rows: allRows,
         save: {
           args: scheduleArgs(asked, look),
           environment: entorno,
@@ -363,8 +364,9 @@ const emitVoucher = defineConfirmedTool({
       answerOf: (result) => emissionAnswer(entorno, result),
       command: voucherArgs(tipo, comprobante, solicitud, entorno),
       commandNote: `Avisale que ${EMITS_BY_CONFIG}`,
+      otherSale,
       question,
-      rows: [...rows, ...noticeRows],
+      rows: allRows,
       save: {
         args: [tipo, '--emitir', `--${entorno}`, '--json'],
         environment: entorno,

@@ -56,6 +56,9 @@
 			"testing": "<config>/expo-key-testing.pem"
 		}
 	},
+	"mcp": {
+		"confirmacion": "chat"
+	},
 	"monotributo": {
 		"tope": 30000000
 	},
@@ -86,7 +89,7 @@ concepto
     línea 35
     - 	"conceptoPorDefecto": "productos-servicios",
 condicionVenta
-    línea 65
+    línea 68
     - 	"condicionVenta": "a 45 días",
 cuenta
     línea 33
@@ -151,7 +154,7 @@ exportacion.key.testing
     - 			"testing": "<config>/expo-key-testing.pem"
     + 			"produccion": "<config>/expo-key-produccion.pem"
 filasPorLista
-    línea 66
+    línea 69
     - 	"filasPorLista": 20,
 ivaReceptor
     línea 36
@@ -171,7 +174,7 @@ moneda
     - 	"monedaPorDefecto": "USD",
     + 	"monedaPorDefecto": "PES",
 monotributo.tope
-    línea 59
+    línea 62
     - 	"monotributo": {
     - 		"tope": 30000000
     - 	},
@@ -181,27 +184,27 @@ bruto
     - 		"brutoPorDefecto": true
     + 		"brutoPorDefecto": false
 pdf
-    línea 62
+    línea 65
     - 	"pdf": "siempre",
 pdfCarpeta
-    línea 63
+    línea 66
     - 	"pdfCarpeta": "<config>/pdfs",
 pdfNavegador
-    línea 64
+    línea 67
     - 	"pdfNavegador": "<config>/navegador",
 puntoVenta
-    línea 67
+    línea 70
     - 	"puntoVentaPorDefecto": 3,
 ticketPath
-    línea 68
+    línea 71
     - 	"ticketPath": "<config>/tickets-propios",
 verificarFce
-    línea 70
+    línea 73
     - 	"copias": false,
     - 	"verificarFce": true
     + 	"copias": false
 consultarPadron
-    línea 69
+    línea 72
     - 	"consultarPadron": false,
 asistente.comandoEquivalente
     línea 29
@@ -212,7 +215,7 @@ asistente.ofrecerGuardarCliente
     - 		"ofrecerGuardarCliente": false
     + 		"comandoEquivalente": false
 copias
-    línea 70
+    línea 73
     - 	"copias": false,
 email.servidor
     línea 45
@@ -243,6 +246,12 @@ email.copia
 tema
     línea 37
     - 	"tema": "dracula",
+mcp.confirmacion
+    línea 59
+    - 	"mcp": {
+    - 		"confirmacion": "chat"
+    - 	},
+    + 	"mcp": {},
 aliasCbu
     línea 34
     - 	"aliasCbu": "mi.alias.cbu",
@@ -253,6 +262,6 @@ cbu
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 comprobantesPorLista
-    línea 66
+    línea 69
     - 	"filasPorLista": 20,
     aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.

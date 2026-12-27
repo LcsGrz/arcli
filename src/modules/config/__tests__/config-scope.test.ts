@@ -49,6 +49,7 @@ describe('de quién es cada dato de la config', () => {
       'asistente.ofrecerGuardarCliente',
       'copias',
       'tema',
+      'mcp.confirmacion',
       'comprobantesPorLista',
     ]);
   });

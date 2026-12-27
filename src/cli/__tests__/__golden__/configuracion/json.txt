@@ -64,6 +64,9 @@
     "produccion": ".../config/key-produccion.pem",
     "testing": ".../config/key-testing.pem"
   },
+  "mcp": {
+    "confirmacion": "chat"
+  },
   "moneda": "USD",
   "monotributo": {
     "tope": 30000000

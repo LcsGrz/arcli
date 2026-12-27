@@ -1002,6 +1002,17 @@ del cliente. Sin él va el que estaba en uso al abrirse. `emisores` los lista: `
 no está es `INPUT_VALIDATION_ERROR`. No se puede cambiar el que está en uso, agregar ni eliminar. Un pendiente se
 sigue con el `emisor` que dio la respuesta. Con un solo CUIT no hay campo ni lista.
 
+Lo que emite o guarda se confirma como eligió la persona en `mcp.confirmacion`, y con dos de los tres valores **la primera respuesta no
+hizo nada**: trae `mensaje`, `pregunta`, `datos` (`[{dato, antes?, valor}]`), `avisos`, `notas` y `comando`. Mostrale todo eso, sin cambiar
+ni sacar nada.
+
+- `dialogo` (por defecto): un cuadro o una ventana, como se explica abajo.
+- `chat`: contesta `motivo: "espera-confirmacion"` y `codigoConfirmacion`. Esperá su respuesta en un mensaje nuevo; solo si es un sí
+  claro, repetí el mismo pedido con ese `codigoConfirmacion` (sirve una vez, 10 minutos). Si dice que no o cambia algo, no lo uses.
+- `comando`: contesta `motivo: "por-comando"`. Pasale `comando` entero, para que lo corra ella. No lo corras vos.
+
+No cambies `mcp.confirmacion`, tampoco desde la terminal: es de la persona.
+
 Emite `emitir_comprobante` (`entorno`, `tipo` y `comprobante`, como `previsualizar_comprobante`), de a uno y solo si la persona confirma la
 vista previa en un cuadro del programa de IA o, si no los muestra, en una ventana de ARCLI. Contesta `emitido`: `"si"` (con `cae` y `numero`), `"no"` (con `motivo` y `comando` si no se
 confirmó) o `"no-se-sabe"`: puede estar emitido, no lo pidas de nuevo; seguilo
@@ -1174,6 +1185,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `copias` | Copia diaria de lo guardado (`true` por defecto) |
 | `ticketPath` | Carpeta del ticket de acceso a ARCA |
 | `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente` | Solo del asistente |
+| `mcp.confirmacion` | Cómo confirma la persona lo que emite o guarda `arcli mcp`: `dialogo` (por defecto), `chat` o `comando`. No la cambies vos |
 | `cbu`, `aliasCbu`, `comprobantesPorLista`, `cotizacion`, `pdfNavegador` | Deprecadas hasta la 3.0.0: `cuenta`, `filasPorLista`, `--cm`; la última se ignora |
 
 - `ARCLI_CONFIG_DIR=<carpeta>` usa otra carpeta de config, con sus certificados y lo guardado: sirve para otro CUIT o para
