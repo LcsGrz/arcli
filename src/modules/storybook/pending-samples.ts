@@ -9,11 +9,14 @@ import type { StoredPending } from '../pending/pending-store';
 import { formatDiscardAsText, formatDiscardQuestionAsText, formatPendingsAsText } from '../pending/pendings.presenter';
 import {
   formatCancelQuestionAsText,
+  formatEditedAsText,
+  formatEditQuestionAsText,
   formatScheduledAsSavedText,
   formatScheduledAsText,
   formatScheduledDetailAsText,
   formatScheduleQuestionAsText,
 } from '../pending/scheduled.presenter';
+import { scheduledChangeLines } from '../pending/scheduled-edit.presenter';
 import type { TaskStatus } from '../scheduled-task/scheduled-task';
 import {
   aloneText,
@@ -191,6 +194,12 @@ export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
     formatDeactivatedAsText(true),
     formatScheduledDetailAsText({ ...scope, pending: SCHEDULED }),
     formatCancelQuestionAsText({ ...scope, pending: SCHEDULED }),
+    formatEditQuestionAsText(
+      SCHEDULED,
+      scheduledChangeLines([{ ahora: 1234.35, antes: 1100, dato: 'total' }], { after: SCHEDULED, before: SCHEDULED }),
+      true,
+    ),
+    formatEditedAsText({ ...scope, pending: SCHEDULED }),
     formatScheduleQuestionAsText(REPEATING, true),
     formatCancelQuestionAsText({ ...scope, pending: REPEATING }),
   ];

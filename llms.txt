@@ -46,7 +46,7 @@ necesitan el certificado configurado.
 | Ver los sin confirmar o dejados para después, emitirlos o descartarlos | `arcli pendientes`, `pendientes reintentar`, `pendientes descartar` |
 | Dejar un comprobante aprobado para otro día | `arcli <atajo> … --programar <fecha> --emitir` |
 | Que se repita todos los meses | `arcli <atajo> … --programar <fecha> --repetir mensual --emitir` |
-| Ver, cancelar o emitir los programados | `arcli programadas`, `programadas ver`, `programadas cancelar`, `programadas correr` |
+| Ver, cambiar, cancelar o emitir los programados | `arcli programadas`, `programadas ver`, `programadas editar`, `programadas cancelar`, `programadas correr` |
 | Que los programados salgan solos, o dejar de hacerlo | `arcli programadas activar --confirmar`, `programadas desactivar` |
 | Ver uno emitido, o saber si existe | `arcli consultar <atajo> <numero>` |
 | Los últimos de un tipo | `arcli ultimos <atajo>` |
@@ -825,6 +825,9 @@ la persona a qué dirección antes de su sí. Sin el email configurado es `EMAIL
   `vistaPrevia` es la de hoy, de referencia: no le digas a la persona un total fijo en pesos.
   `repetir` es `"mensual"` o `null`, y `serie`, un id que no cambia de un mes a otro. Cancelar el programado corta todos los que siguen.
 - `arcli programadas`: `{programadas: [...], salenSolas, avisos}`, de todos los CUIT y entornos. `ver <id>` suma `datos` y `avisos`.
+- `arcli programadas editar <id> --monto 18000 --emitir`: cambia lo que le pases, con los flags de emitir, sin cancelarlo; `--sin-email` y
+  `--sin-repetir` sacan. No cambia CUIT, entorno ni tipo. Es otra aprobación: decile qué cambia y esperá su sí. Da lo de `ver` más
+  `cambios: [{dato, antes, ahora}]`, vacío si no cambió nada. Si se repite, vale para el que sigue y los de después.
 - `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
 - **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.
   `{emitidos, yaEmitidos, sinEmitir, resultados: [{emisor, entorno, id, resultado, motivo, cae, comprobante, mensaje}], fallas: [{emisor, entorno, programadas, codigo, error, sugerencia}], avisos}`.

@@ -85,6 +85,8 @@ export interface ScheduledSeries {
   readonly mes: number;
   /** Las fechas del primero: las de cada mes se cuentan desde acá, y no desde las del anterior. */
   readonly primero: ScheduledDates;
+  /** De qué mes de la serie son las fechas de `primero` que se cambiaron después (`editedSeries`). Las demás, del 0. */
+  readonly contadas?: Readonly<Partial<Record<keyof ScheduledDates, number>>>;
 }
 
 /** A quién se manda uno programado cuando sale, ya controlado (`resolveVoucherEmail`). */
@@ -170,6 +172,9 @@ export type NewPending = PendingData &
 /** El de una emisión, con su solicitud. */
 export type SentPending = Extract<NewPending, { readonly origen: 'emision' }>;
 
+/** El que se guarda sin solicitud: en la cola o programado. */
+export type QueuedPending = Extract<NewPending, { readonly origen: 'cola' }>;
+
 /** Uno guardado. Los momentos, en ISO UTC. */
 export interface StoredPending extends PendingData {
   /** Solo el nuestro: el de otro va en `hallazgo`. */
@@ -189,7 +194,7 @@ export interface StoredPending extends PendingData {
   readonly id: string;
   /** E: el `Id` de la solicitud. */
   readonly idSolicitud?: number;
-  /** Sube cada vez que se toma: un cambio con un intento viejo no vale. */
+  /** Sube cada vez que se toma, y al editar uno programado: un cambio con un intento viejo no vale. */
   readonly intento: number;
   readonly motivo?: PendingReason;
   readonly numero?: number;
@@ -264,6 +269,11 @@ export type PendingEvent =
    * `programado` y se repite, también queda programado el del mes que viene.
    */
   | { readonly hecho: 'no-salio'; readonly error: PendingError }
+  /**
+   * La persona cambió uno `programado` y aprobó `nuevo`: lo reemplaza entero, con el mismo id. Sube el intento, así lo que
+   * otro ARCLI leyó antes (y estaba por mandar) ya no vale.
+   */
+  | { readonly hecho: 'editado'; readonly nuevo: QueuedPending }
   /** La persona dijo que lo dudoso es otra venta: pierde el número. */
   | { readonly hecho: 'es-otra-venta' }
   /**

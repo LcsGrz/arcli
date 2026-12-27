@@ -25,6 +25,7 @@ export const RUN_SCHEDULED_COMMAND = '`arcli programadas correr`';
 export const ACTIVATE_COMMAND = '`arcli programadas activar`';
 export const DEACTIVATE_COMMAND = '`arcli programadas desactivar`';
 export const cancelScheduledCommand = (id = '<id>'): string => `\`arcli programadas cancelar ${id}\``;
+export const editScheduledCommand = (id = '<id>'): string => `\`arcli programadas editar ${id}\``;
 
 /** Si se había pedido con `--email`: solo uno programado guarda a quién, y tampoco se manda al reintentarlo. */
 export const RETRY_SENDS_NO_EMAIL = 'Al reintentarlo no se manda ningún email.';

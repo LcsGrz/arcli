@@ -366,6 +366,7 @@ const SAME_OPTIONS_AS: ReadonlyMap<string, readonly string[]> = new Map<string, 
   ...'nota-credito nota-debito nota-credito-electronica nota-debito-electronica'
     .split(' ')
     .map((name) => [name, ['ncc', 'nde']] as const),
+  ['programadas editar', ['fc', 'ncc', 'fe', 'nde']],
 ]);
 
 /** Las opciones y los argumentos de todos los comandos. */

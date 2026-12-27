@@ -44,6 +44,25 @@ export function certificateNotices(
   }
 }
 
+/** La vista previa del día en que sale y los avisos de su certificado, que devuelve: con `--json` van en `avisos`. */
+export function showScheduledPreview(
+  pending: Pick<StoredPending, 'contexto' | 'servicio'>,
+  preview: { readonly text: () => string },
+  { environment, outputJson }: Pick<CliArcaRuntime, 'environment' | 'outputJson'>,
+): readonly string[] {
+  const notices = certificateNotices(environment, pending);
+
+  if (!outputJson) {
+    writeTerminalOutput(preview.text());
+
+    if (notices.length > 0) {
+      writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
+    }
+  }
+
+  return notices;
+}
+
 /**
  * `--programar`, igual en A, B, C, FCE, recibos y la E: muestra la vista previa del día en que sale, pregunta si nadie lo
  * aprobó con `--emitir` y lo guarda. No emite nada.
@@ -67,18 +86,10 @@ export async function scheduleVoucher<A = never>(options: {
 }): Promise<A | undefined> {
   const { asks, command, pending, preview, runtime } = options;
   const { environment, outputJson } = runtime;
-  const notices = certificateNotices(environment, pending);
+  const notices = showScheduledPreview(pending, preview, runtime);
 
-  if (!outputJson) {
-    writeTerminalOutput(preview.text());
-
-    if (notices.length > 0) {
-      writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
-    }
-
-    if (command !== undefined) {
-      writeTerminalOutput(equivalentCommandPanel(command));
-    }
+  if (!outputJson && command !== undefined) {
+    writeTerminalOutput(equivalentCommandPanel(command));
   }
 
   // Con `--json` o sin terminal no se pregunta ni se crea: solo se dice si sale solo.
@@ -139,9 +150,15 @@ export async function scheduleVoucher<A = never>(options: {
 
 export const SCHEDULE_YES_LABEL = 'Sí, programarlo';
 
-async function askToSchedule(panel: string, question: string): Promise<boolean> {
+/** Con Ctrl+C, el error de siempre: no se guardó nada. */
+export async function askToSchedule(
+  panel: string,
+  question: string,
+  yesLabel = SCHEDULE_YES_LABEL,
+  noLabel = 'No',
+): Promise<boolean> {
   try {
-    return await confirmBelow(panel, question, SCHEDULE_YES_LABEL, 'No');
+    return await confirmBelow(panel, question, yesLabel, noLabel);
   } catch (error) {
     throw isPromptCancellation(error) ? new EmissionCancelledError() : error;
   }

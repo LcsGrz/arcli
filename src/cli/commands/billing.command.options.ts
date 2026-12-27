@@ -43,7 +43,6 @@ export function registerIvaReceptorOptions(command: Command, description: string
     .option('--ir-snc', 'IVA receptor: sujeto no categorizado');
 }
 
-/** @internal Exportado para los tests. */
 export function registerBillingOptions(command: Command): void {
   command
     .option(
@@ -237,6 +236,13 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>>
   '--guardar-cliente': (scope) => !(scope.isElectronicCredit && scope.isNote),
 };
 
+/** Los alias no salen en la ayuda. */
+export const isAliasFlag = (flag: string): boolean => ALIAS_FLAGS.has(flag);
+
+/** Si esa opción va en estos comprobantes de A, B, C, FCE o recibos. */
+export const billingOptionApplies = (flag: string, scope: VoucherScope): boolean =>
+  OPTION_APPLIES[flag]?.(scope) ?? true;
+
 /**
  * Saca de la ayuda los alias y lo que no aplica a estos comprobantes. Solo se ocultan: siguen aceptandose y,
  * si no aplican, la validacion de siempre explica por que.
@@ -244,9 +250,8 @@ const OPTION_APPLIES: Readonly<Record<string, (scope: VoucherScope) => boolean>>
 export function hideInapplicableBillingOptions(command: Command, scope: VoucherScope): void {
   for (const option of command.options) {
     const flag = option.long ?? '';
-    const applies = OPTION_APPLIES[flag];
 
-    if (ALIAS_FLAGS.has(flag) || (applies && !applies(scope))) {
+    if (isAliasFlag(flag) || !billingOptionApplies(flag, scope)) {
       option.hideHelp();
     }
 

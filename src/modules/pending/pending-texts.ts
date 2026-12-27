@@ -22,7 +22,7 @@ const cleanError = (error: PendingError): PendingError => ({
   texto: isBlank(error.texto) ? NO_DETAIL : error.texto,
 });
 
-export function cleanNewPending(pending: NewPending): NewPending {
+export function cleanNewPending<T extends NewPending>(pending: T): T {
   return defined({
     ...withoutBlanks(pending),
     contexto: pending.contexto && withoutBlanks(pending.contexto),
@@ -47,7 +47,7 @@ export function cleanEvent(event: PendingEvent): PendingEvent {
     } as PendingEvent;
   }
 
-  return event;
+  return 'nuevo' in event ? { ...event, nuevo: cleanNewPending(event.nuevo) } : event;
 }
 
 /** Por qué no salió uno programado que se cortó. */

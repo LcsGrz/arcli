@@ -1,8 +1,8 @@
-import { maxArcaDate } from '../../lib/dates/arca-date';
 import { assertRules } from '../../lib/rules/rules';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 
 import {
+  defaultPaymentDueDate,
   minimumPaymentDueDate,
   parseBillingDateInput,
   resolveBillingDate,
@@ -72,13 +72,12 @@ export function resolveBillingDateRange(
 
   assertRules([DUE_DATE_MINIMUM_RULE], input, context);
 
-  // Sin vencimiento escrito, el fin del servicio, pero no antes del minimo (en FCE, tampoco antes de hoy: 10164).
   const minimum = minimumPaymentDueDate(billingDate, today, voucherKind);
   const paymentDueDate = input.paymentDueDate
     ? parseBillingDateInput(input.paymentDueDate, today)
     : input.dueDay
       ? resolvePaymentDateFromDueDay(input.dueDay, today)
-      : maxArcaDate(serviceDates?.serviceEndDate ?? minimum, minimum);
+      : defaultPaymentDueDate(minimum, serviceDates?.serviceEndDate);
 
   return { billingDate, paymentDueDate, ...serviceDates };
 }

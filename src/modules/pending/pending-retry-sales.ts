@@ -140,7 +140,8 @@ const needsNewRate = ({ entrada, estado, moneda, motivo }: StoredPending): boole
 /** Con la fecha en que se mandó. */
 const keepsDate = ({ fecha: stored }: StoredPending, fecha: string) => stored === arcaDateToIsoDate(fecha);
 
-const clientLink = ({ contexto }: StoredPending) =>
+/** El cliente guardado con que se cargó. */
+export const clientLink = ({ contexto }: StoredPending): { readonly id: string } | undefined =>
   contexto?.clienteId === undefined ? undefined : { id: contexto.clienteId };
 
 function outcomeOf<R>(outcome: EmissionOutcome<R>, toVoucher: (result: R) => RetriedVoucher): RetriedOutcome {

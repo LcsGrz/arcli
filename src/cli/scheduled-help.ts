@@ -33,12 +33,31 @@ export const createViewScheduledHelp = (): string =>
     ['arcli programadas ver 1a2b3c4d', 'arcli programadas ver 1a2b3c4d --json'],
   );
 
+export const createEditScheduledHelp = (): string =>
+  help(
+    'Qué pasa',
+    [
+      'Con las mismas opciones que al facturar, cambia solo lo que le pases. Muestra la vista previa entera y qué cambia, y pregunta antes. Sin terminal o con --json, hace falta --emitir.',
+      'Hasta que digas que sí sigue programado como estaba. Si sale mientras lo cambiás, no se cambia nada y te lo dice.',
+      'El CUIT, el entorno y el tipo de comprobante no se cambian: para eso, cancelalo y programalo de nuevo.',
+      'Si se repite todos los meses, vale para el que sigue y los de después. Los que ya salieron no cambian.',
+      'Al cambiar el día, el período y el vencimiento que escribiste quedan como estaban.',
+      '--sin-email y --sin-repetir sacan el email y la repetición.',
+    ],
+    [
+      'arcli programadas editar 1a2b3c4d --monto 18000',
+      'arcli programadas editar 1a2b3c4d --programar 28/12',
+      'arcli programadas editar 1a2b3c4d --email otra@ejemplo.com',
+      'arcli programadas editar 1a2b3c4d --monto 18000 --emitir --json',
+    ],
+  );
+
 export const createCancelScheduledHelp = (): string =>
   help(
     'Qué pasa',
     [
       'Lo muestra y pregunta antes. Sin terminal o con --json, hace falta --confirmar.',
-      'Para cambiarle algo, cancelalo y programalo de nuevo.',
+      'Para cambiarle algo no hace falta cancelarlo: arcli programadas editar.',
       'Si se repite todos los meses, no sale ninguno más.',
       'Uno que ya pasó su día está en los pendientes: se resuelve con arcli pendientes.',
     ],

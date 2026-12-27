@@ -40,6 +40,7 @@ Para lo facturado y los comprobantes reales, producción: sumá `--produccion --
 | "¿Quedó algo pendiente?"            | `arcli pendientes`                                          | `pendientes`             |
 | "Facturale todos los meses, el 5"   | `arcli fc … --programar <fecha> --repetir mensual --emitir` | `emitir_comprobante`     |
 | "¿Qué tengo programado?"            | `arcli programadas`                                         | `programadas`            |
+| "Que la programada sea de 18.000"   | `arcli programadas editar <id> --monto 18000 --emitir`      | no hay                   |
 | "Cancelá la que tenía programada"   | `arcli programadas cancelar <id>`, con `--confirmar`        | `cancelar_programada`    |
 | "¿A cuánto tengo la remera?"        | `arcli items remera`                                        | `items`                  |
 | "Aumentá los precios un 10%"        | `arcli items aumentar 10`, con `--confirmar` si dijo que sí | `cambiar_precios`        |

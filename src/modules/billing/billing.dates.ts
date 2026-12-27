@@ -84,6 +84,10 @@ export function minimumPaymentDueDate(billingDate: string, today: string, vouche
   return isFceInvoice(voucherKind) ? maxArcaDate(billingDate, today) : billingDate;
 }
 
+/** Sin vencimiento escrito, el fin del servicio, pero no antes de `minimum`. Todas en el mismo formato, yyyymmdd o ISO. */
+export const defaultPaymentDueDate = (minimum: string, serviceEndDate = minimum): string =>
+  maxArcaDate(serviceEndDate, minimum);
+
 /**
  * ARCA numera en orden de fecha: con una futura, los que siguen de ese tipo y punto de venta no pueden ir con una
  * anterior. Es la 10016 en A, B y C (WSFEv1 v4.8) y la 1535 en la E (WSFEX v3.1.0). Las fechas, en yyyymmdd.

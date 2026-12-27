@@ -2,14 +2,19 @@ import type { Command } from 'commander';
 
 import type { Clock } from '../../lib/time/clock';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
-import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
+import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../modules/catalog/export-kinds';
 import type { StoredClient } from '../../modules/clients/client-store';
 import {
   assertNotWithSavedClient,
   isSaveClientRequested,
   resolveSaveClientRequest,
 } from '../../modules/clients/client-to-save';
-import { type ExportInputOptions, type ExportInputPlan, resolveExportInput } from '../../modules/export/export.input';
+import {
+  type ExportFlags,
+  type ExportInputOptions,
+  type ExportInputPlan,
+  resolveExportInput,
+} from '../../modules/export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../../modules/export/export.json-input';
 import { lookupExportSavedClient } from '../../modules/export/export.saved-client';
 import type { StoredItem } from '../../modules/items/item-store';
@@ -43,7 +48,10 @@ function readExportSource(command: Command): unknown {
   return readJsonFile<unknown>(cargar);
 }
 
-function readExportCommand(command: Command, voucherKind: ExportInputOptions['voucherKind'] = EXPORT_VOUCHER_KIND) {
+/** Lo escrito: los flags y lo de `--cargar`, ya validado. */
+type ExportRead = Pick<ExportInputOptions, 'file'> & { readonly flags: ExportFlags };
+
+function readExportCommand(command: Command, voucherKind: ExportVoucherKind = EXPORT_VOUCHER_KIND): ExportRead {
   const source = readExportSource(command);
   const file: ExportJsonInput | undefined = source === undefined ? undefined : readExportJsonInput(source);
 
@@ -51,7 +59,7 @@ function readExportCommand(command: Command, voucherKind: ExportInputOptions['vo
 }
 
 function planOf(
-  read: ReturnType<typeof readExportCommand>,
+  read: ExportRead,
   { defaultEmit, emitterCuit, voucherKind = EXPORT_VOUCHER_KIND }: ExportPlanOptions,
   clock: Clock,
   saved: SavedForExport = {},
@@ -83,7 +91,7 @@ export function parseExportCommandPlan(
 
 /** El cliente guardado de `--cliente`, los que ya hay para `--guardar-cliente` y los ítems, si se nombra alguno. */
 async function savedOf(
-  read: ReturnType<typeof readExportCommand>,
+  read: ExportRead,
   find: (ref: string) => Promise<StoredClient>,
   { items, list }: SavedSources,
 ): Promise<SavedForExport> {
@@ -121,10 +129,18 @@ export async function loadExportCommandPlan(
   sources: SavedSources = {},
   clock: Clock = systemClock,
 ): Promise<ExportInputPlan> {
-  const read = readExportCommand(command, options.voucherKind);
-  const saved = await savedOf(read, find, sources);
+  return loadExportSourcePlan(readExportCommand(command, options.voucherKind), options, find, sources, clock);
+}
 
-  return planOf(read, options, clock, saved);
+/** Lo de `loadExportCommandPlan` con los flags y el JSON ya leídos, como `loadBillingSourcePlan`. */
+export async function loadExportSourcePlan(
+  read: ExportRead,
+  options: ExportPlanOptions,
+  find: (ref: string) => Promise<StoredClient>,
+  sources: SavedSources,
+  clock: Clock,
+): Promise<ExportInputPlan> {
+  return planOf(read, options, clock, await savedOf(read, find, sources));
 }
 
 /** El plan de `--revisar`, o el error del comprobante, que la revisión muestra con el índice 1. */

@@ -6,7 +6,7 @@ import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import { savedPriceNotLeft } from '../items/saved-items';
-import type { NewPending, SentPending } from '../pending/pending-store';
+import type { QueuedPending, SentPending } from '../pending/pending-store';
 import { assertSchedulable, scheduledFrom } from '../pending/scheduled';
 import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
 import { itemsToJson } from '../vouchers/voucher-item.json-input';
@@ -181,7 +181,7 @@ export function scheduledFromExport(
   input: ExportVoucherInput,
   resolved: ResolvedExportVoucher,
   { now, repeats }: { readonly now: Date; readonly repeats: boolean },
-): NewPending {
+): QueuedPending {
   const sent = pendingFromExport(withFixedDates(input, now), resolved);
 
   return scheduledFrom(sent, { email: input, items: input.items, repeats });

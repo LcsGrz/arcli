@@ -26,9 +26,18 @@ const summary = {
 const error = z.strictObject({ codigo: nonEmpty.optional(), texto: nonEmpty });
 const hallazgo = z.strictObject({ ...summary, cae: digits.optional(), diferencias: z.array(nonEmpty).optional() });
 
+const mes = z.number().int().min(0);
 const serie = z.strictObject({
+  contadas: z
+    .strictObject({
+      fecha: mes.optional(),
+      servicioDesde: mes.optional(),
+      servicioHasta: mes.optional(),
+      vencimientoPago: mes.optional(),
+    })
+    .optional(),
   id: nonEmpty,
-  mes: z.number().int().min(0),
+  mes,
   primero: z.strictObject({
     fecha: z.iso.date(),
     servicioDesde: z.iso.date().optional(),
@@ -71,10 +80,14 @@ const request = z.record(z.string(), z.unknown());
 const billing = { ...common, entrada: billingJsonInputSchema, servicio: z.literal('wsfe') };
 const exportation = { ...common, entrada: exportJsonInputSchema, servicio: z.literal('wsfex') };
 
-const newPendingSchema = z.union([
+const queuedPendingSchema = z.union([
   z.strictObject({ ...billing, origen: z.literal('cola') }),
-  z.strictObject({ ...billing, origen: z.literal('emision'), solicitud: request }),
   z.strictObject({ ...exportation, origen: z.literal('cola') }),
+]);
+
+const newPendingSchema = z.union([
+  queuedPendingSchema,
+  z.strictObject({ ...billing, origen: z.literal('emision'), solicitud: request }),
   z.strictObject({ ...exportation, origen: z.literal('emision'), solicitud: request }),
 ]);
 
@@ -102,6 +115,7 @@ const eventSchema = z.discriminatedUnion('hecho', [
     totalCentavos: cents.optional(),
   }),
   z.strictObject({ error, hecho: z.literal('no-salio') }),
+  z.strictObject({ hecho: z.literal('editado'), nuevo: queuedPendingSchema }),
   z.strictObject({ hecho: z.literal('es-otra-venta') }),
   // `visto` no se guarda: solo se compara.
   z.strictObject({ hecho: z.literal('descartado'), visto: z.record(z.string(), z.unknown()).optional() }),

@@ -37,6 +37,13 @@ function readRepeatFlag(command: Command, isNote: boolean): boolean {
     throw new InputValidationError(`\`${REPEAT_FLAG}\` va con \`${SCHEDULE_FLAG}\`, que dice qué día sale el primero.`);
   }
 
+  assertMonthly(command);
+
+  return true;
+}
+
+/** Cada cuánto se repite: hay un solo valor. */
+export function assertMonthly(command: Command): void {
   const { repetir } = command.optsWithGlobals<{ readonly repetir: string }>();
 
   if (repetir.trim().toLowerCase() !== MONTHLY) {
@@ -44,8 +51,6 @@ function readRepeatFlag(command: Command, isNote: boolean): boolean {
       `"${repetir}" no es válido en \`${REPEAT_FLAG}\`: por ahora se repite solo todos los meses, con \`${MONTHLY}\`.`,
     );
   }
-
-  return true;
 }
 
 /** Para cuándo se pidió. Con un flag que no emite, o con una fecha que ya pasó, es un error de entrada. */

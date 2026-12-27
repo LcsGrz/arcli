@@ -28,11 +28,11 @@ import {
 import type { NotRetriedReason, RetryResult } from './pending-retry.types';
 import { failedBefore, notEmitted, settled } from './pending-retry-results';
 import type {
-  NewPending,
   PendingEvent,
   PendingOutcome,
   PendingRef,
   PendingStore,
+  QueuedPending,
   ScheduledData,
   ScheduledSeries,
   SentPending,
@@ -68,7 +68,7 @@ export function scheduledFrom(
     readonly items?: readonly VoucherItemInput[];
     readonly repeats?: boolean;
   } = {},
-): NewPending {
+): QueuedPending {
   const { contexto, entrada, solicitud, ...data } = sent;
   const { fecha, moneda, receptor = data.receptor, totalCentavos } = requestData(sent, solicitud);
   const prices = items.map(({ savedItem }) => (savedItem?.storedPrice ? savedItem.id : null));
@@ -263,7 +263,7 @@ interface PricesOfTheDay {
 }
 
 /** La entrada con el precio de hoy de sus ítems guardados. Tira si alguno ya no está o cambió de moneda. */
-function withPricesOfTheDay(
+export function withPricesOfTheDay(
   { contexto, entrada, moneda }: StoredPending,
   stored: readonly StoredItem[],
 ): PricesOfTheDay | undefined {
