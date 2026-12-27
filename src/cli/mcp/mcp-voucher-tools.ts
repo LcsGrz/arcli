@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { isReferenceRateNotice } from '../../modules/billing/billing.currency';
 import { billingJsonInputSchema } from '../../modules/billing/billing.json-input';
 import { PDF_DESCRIPTION_MAX } from '../../modules/billing/pdf-description';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
@@ -310,22 +311,22 @@ const emitVoucher = defineConfirmedTool({
       { comprobante: look ? scheduledComprobante(comprobante, look) : comprobante, entorno, items, solicitud, tipo },
       read,
     );
-    const alikes = avisos.map(scheduledAlikeIn).filter((alike) => alike !== undefined);
-    const scheduledAlike = [...new Set(alikes)];
+    const scheduledAlike = [...new Set(avisos.map(scheduledAlikeIn).filter((alike) => alike !== undefined))];
     const isRepeated = issued.length > 0;
     const amount = look ? scheduleAmount(solicitud, look) : amountText(solicitud);
-    const when = look && scheduleText(asked, look);
-    const question = emissionQuestion(kind, entorno, { amount, isRepeated, scheduledAlike, when });
+    const question = emissionQuestion(kind, entorno, {
+      amount,
+      isRepeated,
+      scheduledAlike,
+      when: look && scheduleText(asked, look),
+    });
     const shown = {
-      // Los de una igual programada ya están en la pregunta.
-      avisos: avisos.length - alikes.length,
+      // Sin los que ya dice el cuadro arriba: una igual programada, y que la cotización es la de cada mes.
+      avisos: avisos.filter((aviso) => !scheduledAlikeIn(aviso) && !isReferenceRateNotice(aviso)).length,
       issued,
       items: items.length,
       name: receiver.receptorNombre,
-      otherSale:
-        scheduledAlike.length > 0
-          ? ['Esta,', whereText(entorno), `por ${amount}`, when].filter(Boolean).join(' ')
-          : undefined,
+      otherSale: scheduledAlike.length > 0 ? `Esta, ${whereText(entorno)} por ${amount}` : undefined,
     };
     const noticeRows = avisos.flatMap((aviso) => row('Aviso', aviso));
 

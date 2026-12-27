@@ -82,7 +82,7 @@ Decile con cuál, por su alias o su CUIT: "Haceme una Factura C de $ 15.000 con 
 
 Si no le decís ninguno, usa el que estaba [en uso](configuration.md#varios-cuit) cuando se abrió. Si después lo cambiás con `arcli emisores usar`, sigue con el anterior: cerrá Claude del todo y volvé a abrirlo. Hacé lo mismo después de sumar tu segundo CUIT, para poder elegir.
 
-Antes de emitir o de guardar algo de un CUIT, el cuadro dice arriba con cuál: `Emisor: estudio (30-70996581-2)`. **Revisalo:** un sí vale solo para ese CUIT, aunque le pidas varias cosas a la vez.
+Antes de emitir o de guardar algo de un CUIT, el cuadro dice con cuál en los primeros renglones: en la pregunta ("¿Emitimos en PRODUCCIÓN con estudio (30-70996581-2) la factura C…?") o, si guarda algo, en el segundo ("Con estudio (30-70996581-2)"). **Revisalo:** un sí vale solo para ese CUIT, aunque le pidas varias cosas a la vez.
 
 Claude no puede cambiar cuál está en uso, ni agregar o eliminar uno: eso lo hacés vos con [`arcli emisores`](cli-reference.md#comando-arcli-emisores).
 
@@ -125,11 +125,11 @@ El cuadro es un resumen. Para ver todo, pedíselo antes de emitir ("mostrame el 
 
 ### Si tu programa de IA no muestra el cuadro
 
-Algunos programas no muestran cuadros de ARCLI, como el chat de Claude Desktop. Ahí **ARCLI abre su propia ventana**, con el mismo texto y dos botones: **No** y **Sí, emitir**. En Windows los botones son **Cancelar** y **Aceptar**. La contestás vos: Claude no la ve ni puede apretarla.
+Algunos programas no muestran cuadros de ARCLI, como el chat de Claude Desktop. Ahí **ARCLI abre su propia ventana**, con el mismo texto y dos botones: **No** y **Sí, emitir**. En Windows los botones son **Cancelar** y **Aceptar**, y el último renglón dice qué hace cada uno. La contestás vos: Claude no la ve ni puede apretarla.
 
 - **No** (en Windows, **Cancelar**) es la opción por defecto. Si la cerrás, no contestás en 10 minutos o cerrás el programa de IA, no se emite nada.
 - Algunos programas de IA esperan menos: si cancelan el pedido, la ventana se cierra. Pedíselo de nuevo.
-- Si no entra todo, la ventana te dice cuántos datos faltan y dónde verlos. No confirmes: los de un comprobante están en la vista previa que te muestra Claude; los de un cambio de precios, en la terminal, con el comando que te pasa, que los muestra y te pregunta antes de guardar.
+- Si no entra todo, la ventana te dice cuántos datos faltan y dónde verlos. No confirmes: los de un comprobante están en la vista previa que te muestra Claude; los de uno que se programa o se cancela, y los de un cambio de precios, en la terminal, con el comando que te pasa, que los muestra y te pregunta antes de hacerlo.
 - En Linux hace falta tener `zenity` y que el programa de IA le pase a ARCLI la variable `DISPLAY` o `WAYLAND_DISPLAY`.
 
 Vale también para lo que se guarda, como un cliente o un cambio en la configuración. Si la ventana no se puede abrir, por ejemplo porque entraste por SSH, no se hace nada y Claude te pasa el comando.
@@ -166,6 +166,7 @@ Revisalo bien: **ese día sale sin volver a preguntarte.** Para dejarlo, en Clau
 - **Para que no salga,** "Cancelá la factura programada de Acme". El cuadro te muestra cuál es. Si se repite, no sale ninguna más; las que ya salieron no cambian.
 - **Para cambiar algo,** cancelala y pedila de nuevo.
 - **En moneda extranjera,** si se repite, lo que aprobás es el total en esa moneda y cada mes va la cotización oficial de ARCA. Una sola lleva la cotización que le digas.
+- **Con ítems guardados,** cada uno sale con el precio de ese día: el total puede cambiar, y el cuadro lo dice en el tercer renglón.
 - **No se repiten** las notas.
 
 ## Seguir un comprobante pendiente

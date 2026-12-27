@@ -73,11 +73,32 @@ describe('los textos no se pegan en ningún script', () => {
     const script = Buffer.from(args.at(-1) ?? '', 'base64').toString('utf16le');
 
     expect(command).toBe('D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
-    expect(options.env).toEqual({ ...DESKTOPS.win32, ARCLI_VENTANA_TEXTO: TEXT });
+    expect(options.env).toEqual({ ...DESKTOPS.win32, ARCLI_VENTANA_TEXTO: expect.stringMatching(/^¿Emitimos\?\n/) });
+    expect(options.env.ARCLI_VENTANA_TEXTO?.startsWith(`${TEXT}\n`)).toBe(true);
     expect(script).toContain("$env:ARCLI_VENTANA_TEXTO, 'ARCLI', 'OKCancel', 'Question', 'Button2'");
     expect(script).toContain("if ($reply -eq 'OK') { 'si' } elseif ($reply -eq 'Cancel') { 'no' }");
     expect(script).not.toContain('calc');
   });
+
+  it.each([
+    ['Sí, emitir', '¿Emitimos en testing la factura C por $ 1.000?'],
+    ['Sí, cancelarla', '¿Cancelamos en testing la factura C por $ 1.000 que sale el 20/11/2026?'],
+  ])(
+    'Windows: el último renglón dice qué hace cada botón (%s), aunque el texto venga cortado',
+    async (accept, asked) => {
+      const text = `${asked}\n${'Dato: valor\n'.repeat(40)}Hay más datos que no entran acá (9).`;
+
+      await askInWindow(
+        { accept, signal: new AbortController().signal, text, timeoutMs: 1000 },
+        'win32',
+        DESKTOPS.win32,
+      );
+
+      expect(opened().options.env.ARCLI_VENTANA_TEXTO).toBe(
+        `${text}\n\nAceptar: ${accept}. Cancelar: no se hace nada.`,
+      );
+    },
+  );
 
   it('Linux: un argumento de `zenity`, sin leerlo como formato', async () => {
     await askOn('linux');

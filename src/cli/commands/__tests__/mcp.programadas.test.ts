@@ -366,6 +366,55 @@ describe('se guarda lo que se mostró', () => {
     await expectSameAsCommand(sale, '20/11/2026');
   });
 
+  it.each([
+    [
+      'una',
+      schedule,
+      {},
+      '¿Programamos en testing la factura C por $ 300 para el 20/11/2026?',
+      'Fecha 20/11/2026 · con el precio de ese día',
+    ],
+    [
+      'todos los meses',
+      monthly,
+      {},
+      '¿Programamos en testing la factura C por $ 300 para todos los meses, desde el 31/01/2027?',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · con el precio de cada mes',
+    ],
+    [
+      'todos los meses, en dólares',
+      monthly,
+      { codigoMoneda: 'DOL' },
+      '¿Programamos en testing la factura C por 300 USD para todos los meses, desde el 31/01/2027?',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · con el precio y la cotización oficial de cada mes',
+    ],
+  ])(
+    'con ítems guardados, los tres renglones dicen con qué precio sale: %s',
+    async (_name, program, extra, ...lines) => {
+      const [question, third] = lines;
+      const currency = 'codigoMoneda' in extra ? ['--moneda', 'USD'] : [];
+
+      arcaLedger().quote({ 20261117: 1450, 20261118: 1455 });
+      await run('items', 'agregar', 'Remera', '--alias', 'remera', '--precio', '150', ...currency);
+      await connect(NO);
+      await program(
+        {},
+        {
+          ...extra,
+          concepto: 'productos',
+          items: [{ cantidad: 2, item: 'remera' }],
+          tipoDocumento: 'consumidor-final',
+        },
+      );
+
+      expect(shownHeads()[0]).toEqual([
+        question,
+        'Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Productos · 1 ítem',
+        third,
+      ]);
+    },
+  );
+
   it('un sí para programarla una vez no vale para todos los meses, ni para emitirla ahora', async () => {
     await connect(YES);
 
@@ -399,8 +448,8 @@ it('todos los meses en dólares: el cuadro y la respuesta dicen qué total se ap
   expect(isError).toBe(false);
   expect(shownHeads()[0]).toEqual([
     '¿Programamos en testing la factura C por 1.000 USD para todos los meses, desde el 15/01/2027?',
-    'Hay 1 aviso · Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios',
-    'Todos los meses desde el 15/01/2027, hasta que lo canceles · cotización oficial de cada mes · período 15/01/2027 al 15/01/2027 · vence 15/01/2027',
+    'Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios',
+    'Todos los meses desde el 15/01/2027, hasta que lo canceles · con la cotización oficial de cada mes · período 15/01/2027 al 15/01/2027 · vence 15/01/2027',
   ]);
   expect(message).toMatch(/^Aviso: La cotización de la vista previa/m);
   expect(message).toContain(
@@ -450,7 +499,7 @@ describe('que no salga dos veces', () => {
       monthly,
       'el 31/01/2027',
       'para todos los meses, desde el 31/01/2027',
-      'todos los meses desde el 31/01/2027, hasta que lo canceles · período 01/01/2027 al 31/01/2027 · vence 10/02/2027',
+      'Todos los meses desde el 31/01/2027, hasta que lo canceles · período 01/01/2027 al 31/01/2027 · vence 10/02/2027',
     ],
   ])(
     'pedida de nuevo (%s): lo dicen la pregunta y la casilla, y sin otro sí queda una',
@@ -468,8 +517,8 @@ describe('que no salga dos veces', () => {
       expect(again.accept).toBe('Sí, es otra venta');
       expect(shownHeads()[1]).toEqual([
         `Ya hay una venta igual programada para ${day}. ¿Es otra venta? ¿Programamos en testing la factura C por $ 1.000 ${when}?`,
-        `Esta, en testing por $ 1.000 ${when} · Para Consumidor final · punto de venta 3 · Servicios`,
-        `No sale solo: hay que activarlo · ${dates}`,
+        `Esta, en testing por $ 1.000 · Para Consumidor final · no sale solo: hay que activarlo · punto de venta 3 · Servicios`,
+        dates,
       ]);
       expect(again.message).toContain(`\nAviso: Hay una venta igual programada para ${day} (`);
 
@@ -552,7 +601,7 @@ describe('que no salga dos veces', () => {
     expect(shownHeads()[0]).toEqual([
       '¿Es otra venta? ¿Programamos en testing la factura C por $ 1.000 para el 18/11/2026?',
       expect.stringMatching(/^Ya emitiste una igual, N° 00003-\d{8}\. Aceptá solo si es otra venta\.$/),
-      'Para Consumidor final · no sale solo: hay que activarlo · Fecha 18/11/2026 · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
+      'Fecha 18/11/2026 · Para Consumidor final · no sale solo: hay que activarlo · período 18/11/2026 al 18/11/2026 · vence 18/11/2026',
     ]);
   });
 
@@ -576,6 +625,37 @@ describe('que no salga dos veces', () => {
 
     expect(emissions()).toHaveLength(1);
   });
+});
+
+it('en dólares todos los meses, con una igual ya programada: a 100 columnas se ven el receptor, el día y que se repite', async () => {
+  arcaLedger().quote({ 20261117: 1450, 20261118: 1455 });
+  await connect(YES);
+
+  const program = () => monthly({ programar: '29/12/2026' }, { ...SALE, codigoMoneda: 'DOL', montoTotal: 12 });
+
+  await program();
+  await program();
+
+  expect(
+    shownHeads()[1]
+      ?.slice(1)
+      .map((line) => line.slice(0, 100)),
+  ).toEqual([
+    'Esta, en testing por 12 USD · Para Consumidor final · no sale solo: hay que activarlo · punto de ven',
+    'Todos los meses desde el 29/12/2026, hasta que lo canceles · con la cotización oficial de cada mes ·',
+  ]);
+});
+
+it('ya emitida hoy y con otra igual programada: el tercer renglón dice el día y que se repite', async () => {
+  await connect(YES);
+  await schedule();
+  await run(...SALE_ARGS, '--emitir');
+  await monthly({ programar: '18/11/2026' }, SALE);
+
+  expect(shownHeads()[1]?.[1]).toMatch(/^Ya emitiste una igual, N° /);
+  expect(shownHeads()[1]?.[2]).toMatch(
+    /^Esta, en testing por \$ 1\.000 · Todos los meses desde el 18\/11\/2026, hasta que lo canceles · Para Consumidor final · no sale solo/,
+  );
 });
 
 describe('en Claude Code, que muestra tres renglones: sin casilla', () => {
@@ -881,6 +961,11 @@ describe('cancelar', () => {
     expect((await cancel(String(id))).data).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
     expect(shownForms()).toEqual([]);
     expect((await cancel(String(id), { emisor: 'estudio' })).data).toMatchObject({ cancelada: 'si' });
+    expect(shownHeads()[0]).toEqual([
+      '¿Cancelamos en testing con estudio (30-70996581-2) la factura C por $ 1.000 que sale el 20/11/2026?',
+      'Para Consumidor final · punto de venta 3',
+      'No se va a emitir. Si después lo querés, hay que volver a cargarlo.',
+    ]);
     expect(shownMessages()[0]).toContain('Emisor: estudio (30-70996581-2)');
   });
 

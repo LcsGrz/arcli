@@ -1,5 +1,4 @@
 import { joinWithAnd } from '../../lib/text/join-with-and';
-import { upperFirst } from '../../lib/text/title-case';
 import { resolveIvaRateLabel } from '../../modules/billing/billing.amounts';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { formatAssociatedPeriod } from '../../modules/billing/billing.display';
@@ -142,10 +141,10 @@ export function associatedText({
 const ivaText = ({ Iva = [] }: UnnumberedVoucherRequest) =>
   Iva.length === 0 ? undefined : `IVA ${joinWithAnd(Iva.map(({ Id }) => resolveIvaRateLabel(Id) ?? String(Id)))}`;
 
-/** Lo de uno programado: si sale solo y, si se repite, desde cuándo y con qué cotización, en lugar de la fecha. */
+/** Lo de uno programado: si sale solo y, en lugar de la fecha, qué día, si se repite y qué puede cambiar hasta entonces. */
 export interface ScheduleSummary {
   readonly alone: string;
-  readonly repeats?: readonly string[];
+  readonly day: readonly string[];
 }
 
 interface SummaryData {
@@ -169,12 +168,10 @@ export function emissionSummary(
   const document =
     DocNro === 0 ? undefined : formatClientDocument({ numeroDocumento: String(DocNro), tipoDocumento: DocTipo });
   const receiver = [
-    otherSale,
     noticesText(avisos),
     associated,
     `Para ${identityText(name, document ?? 'Consumidor final')}`,
-    // Si el renglón ya es largo, al principio del otro.
-    otherSale === undefined ? schedule?.alone : undefined,
+    schedule?.alone,
   ];
   const pointOfSale = `punto de venta ${PtoVta}`;
   const iva = ivaText(solicitud);
@@ -182,9 +179,8 @@ export function emissionSummary(
     solicitud.ImpOpEx ? `exento ${formatMoneyLabel(solicitud.ImpOpEx, MonId)}` : undefined,
     solicitud.ImpTotConc ? `no gravado ${formatMoneyLabel(solicitud.ImpTotConc, MonId)}` : undefined,
   ];
+  const day = schedule?.day ?? [`Fecha ${formatDateLabel(CbteFch)}`];
   const dates = [
-    otherSale === undefined ? undefined : schedule?.alone,
-    ...(schedule?.repeats ?? [`Fecha ${formatDateLabel(CbteFch)}`]),
     FchServDesde && `período ${formatDateLabel(FchServDesde)} al ${formatDateLabel(FchServHasta)}`,
     FchVtoPago && `vence ${formatDateLabel(FchVtoPago)}`,
   ];
@@ -192,10 +188,18 @@ export function emissionSummary(
   return last
     ? [
         `Ya emitiste ${issued.length === 1 ? 'una igual,' : `${issued.length} iguales, la última`} N° ${formatVoucherNumber(last.puntoVenta, last.numero)}. Aceptá solo si es otra venta.`,
-        joinParts([...receiver, ...dates, iva, ...untaxed]),
+        // El día de uno programado va antes que a quién: más atrás se puede cortar.
+        joinParts([
+          otherSale,
+          ...(schedule ? [...day, ...receiver] : [...receiver, ...day]),
+          ...dates,
+          iva,
+          ...untaxed,
+        ]),
       ]
     : [
         joinParts([
+          otherSale,
           ...receiver,
           iva,
           // En una nota va al final: el del comprobante asociado, que suele ser el mismo, ya se ve.
@@ -204,6 +208,6 @@ export function emissionSummary(
           formatConceptLabel(Concepto),
           items === 0 ? undefined : itemCountText(items),
         ]),
-        upperFirst(joinParts([...dates, associated && pointOfSale])),
+        joinParts([...day, ...dates, associated && pointOfSale]),
       ];
 }

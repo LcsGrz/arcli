@@ -15,7 +15,7 @@ import { assertSystemAllowed } from './system-guard';
 export type WindowAnswer = 'no' | 'si' | 'sin-respuesta' | 'sin-ventana';
 
 export interface WindowQuestion {
-  /** El botón del sí. En Windows no se ve: los botones son Aceptar y Cancelar, los del sistema. */
+  /** El botón del sí. En Windows los botones son los del sistema, y va escrito al final del texto. */
   readonly accept: string;
   /** Cierra la ventana. */
   readonly signal: AbortSignal;
@@ -50,6 +50,10 @@ const WINDOWS_SCRIPT = [
   "if ($reply -eq 'OK') { 'si' } elseif ($reply -eq 'Cancel') { 'no' }",
 ].join('\n');
 
+/** Qué hace cada botón: al cancelar uno programado, "Cancelar" es el no. */
+const windowsText = ({ accept, text }: WindowQuestion): string =>
+  `${text}\n\nAceptar: ${accept}. Cancelar: no se hace nada.`;
+
 interface WindowCommand {
   readonly args: readonly string[];
   readonly command: string;
@@ -64,11 +68,9 @@ const readOutput: WindowCommand['read'] = (code, output) => {
   return code === 0 && (answer === 'si' || answer === 'no') ? answer : undefined;
 };
 
-function windowCommand(
-  { accept, text }: WindowQuestion,
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv,
-): WindowCommand {
+function windowCommand(question: WindowQuestion, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): WindowCommand {
+  const { accept, text } = question;
+
   if (platform === 'darwin') {
     return {
       args: [...MAC_SCRIPT.flatMap((line) => ['-e', line]), '--', text, accept],
@@ -81,7 +83,7 @@ function windowCommand(
     return {
       args: powerShellArguments(WINDOWS_SCRIPT),
       command: windowsProgram(env, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      environment: { ARCLI_VENTANA_TEXTO: text },
+      environment: { ARCLI_VENTANA_TEXTO: windowsText(question) },
       read: readOutput,
     };
   }

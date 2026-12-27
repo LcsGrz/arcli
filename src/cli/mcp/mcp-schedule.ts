@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { joinWithAnd } from '../../lib/text/join-with-and';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
@@ -91,16 +92,21 @@ export const scheduleText = ({ repetir }: ScheduleInput, { dia }: ScheduleLook):
 export const scheduleAmount = (solicitud: UnnumberedVoucherRequest, { cadaMes }: ScheduleLook): string =>
   cadaMes === null ? amountText(solicitud) : formatMoneyLabel(solicitud.ImpTotal, solicitud.MonId);
 
-export const scheduleSummary = ({ cadaMes, dia, salenSolas, seRepite }: ScheduleLook): ScheduleSummary => ({
-  alone: salenSolas ? 'sale solo' : 'no sale solo: hay que activarlo',
-  repeats:
-    seRepite === null
-      ? undefined
-      : [
-          `todos los meses desde el ${dia}, hasta que lo canceles`,
-          ...(cadaMes === null ? [] : ['cotización oficial de cada mes']),
-        ],
-});
+/** Lo que suma al resumen. El total que se ve puede no ser el que sale: con ítems guardados, o en otra moneda si se repite. */
+export function scheduleSummary({ cadaMes, dia, preciosDelDia, salenSolas, seRepite }: ScheduleLook): ScheduleSummary {
+  const changing = joinWithAnd([
+    ...(preciosDelDia ? ['el precio'] : []),
+    ...(cadaMes === null ? [] : ['la cotización oficial']),
+  ]);
+
+  return {
+    alone: salenSolas ? 'sale solo' : 'no sale solo: hay que activarlo',
+    day: [
+      seRepite === null ? `Fecha ${dia}` : `Todos los meses desde el ${dia}, hasta que lo canceles`,
+      ...(changing ? [`con ${changing} de ${seRepite === null ? 'ese día' : 'cada mes'}`] : []),
+    ],
+  };
+}
 
 /** En el detalle, antes que los datos del comprobante: que ahora no se emite, qué día sale y las fechas de los que siguen. */
 export const scheduleRows = ({ dia, seRepite, siguen }: ScheduleLook): ChangeRow[] => [
