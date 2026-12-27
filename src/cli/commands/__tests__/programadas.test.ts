@@ -36,6 +36,8 @@ import {
  * `--programar` y `arcli programadas`: el programa entero, con una base de verdad y el ARCA falso. Lo que no puede pasar:
  * que salga dos veces, con otro CUIT o entorno, o algo que la persona no vio. Hoy es el miércoles 18/11/2026.
  */
+// Como desde el código fuente: no hay tarea que crear, y no pregunta por ella.
+vi.mock('../../../services/process/installed-arcli', () => ({ installedArcli: () => ({}) }));
 vi.mock('../../interactive/prompts', async (original) => ({
   ...(await original<typeof import('../../interactive/prompts')>()),
   askText: vi.fn(),
@@ -133,9 +135,10 @@ describe('programar', () => {
     // `person` contesta que sí a una opción que emite; la de programar es sí o no.
     const result = await run(...args, '--programar', '20/11/2026', '--testing');
 
+    // La tarea del sistema, que se pregunta después, está en programadas.tarea.test.ts: acá no se puede crear.
     expect(questions).toHaveLength(1);
     expect(stripAnsi(questions[0]!.shown)).toMatch(/20\/11\/2026/);
-    expect(seen(result)).toMatch(/No sale solo.*arcli programadas correr.*23\/11\/2026/);
+    expect(seen(result)).toMatch(/No sale solo.*arcli programadas correr.*23\/11\/2026.*arcli programadas activar/);
     expect(states()).toEqual(['programado']);
     expect(emissions()).toEqual([]);
   });

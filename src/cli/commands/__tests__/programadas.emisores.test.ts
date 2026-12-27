@@ -10,6 +10,8 @@ import { inTerminal } from './pending-unsent.fixture';
 import { addOtherIssuer, correr, type Json, jsonOf, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
 
 /** Los programados con varios CUIT: con cuál se factura se ve igual que al emitir, y cada comando lleva el suyo. */
+// Como desde el código fuente: no hay tarea que crear, y no pregunta por ella.
+vi.mock('../../../services/process/installed-arcli', () => ({ installedArcli: () => ({}) }));
 vi.mock('../../spinner', async (original) => ({
   ...(await original<typeof import('../../spinner')>()),
   startSpinner: () => null,

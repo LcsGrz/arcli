@@ -68,6 +68,8 @@ export const OPERATIONS = [
   'programadas-ver',
   'programadas-cancelar',
   'programadas-correr',
+  'programadas-activar',
+  'programadas-desactivar',
   'clientes-listar',
   'clientes-ver',
   'clientes-agregar',

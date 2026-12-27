@@ -141,6 +141,7 @@ Usalos cuando necesitás controlar el entorno, la salida o el modo de inspecció
 | comprobantes (`fa`, `fc`, `nca`, `factura`, ...)                                                                                  | `--testing`, `--produccion`, `--json`, `--bruto` |
 | `padron`, `fce obligado`, `fce estado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen`     | `--testing`, `--produccion`, `--json`            |
 | `comprobantes`, `comprobantes importar`, `libro-iva`, `cierre`, `datos`, `pendientes` y `programadas` (y sus subcomandos)         | `--testing`, `--produccion`, `--json`            |
+| `programadas activar`, `programadas desactivar`                                                                                   | `--json`                                         |
 | `pdf generar`, `email enviar`, `clientes ver`, `clientes agregar`, `clientes editar`                                              | `--testing`, `--produccion`, `--json`            |
 | `certificado generar`, `certificado importar`                                                                                     | `--testing`, `--produccion`, `--json`            |
 | `interactivo`                                                                                                                     | `--testing`, `--produccion`                      |
@@ -1710,7 +1711,7 @@ arcli pendientes reintentar
 
 `--programar <fecha>`, en cualquier comando que emite, lo deja aprobado para que salga ese día. Muestra la vista previa como va a salir, pregunta una vez y lo guarda en esta computadora, sin emitir nada.
 
-> **No sale solo:** ese día, o hasta 3 días después si no cambia el mes, hay que correr `arcli programadas correr`.
+> **Sale solo si lo activás.** La primera vez que programás en una terminal, ARCLI pregunta si querés que salgan solos; también se prende con [`arcli programadas activar`](#que-salgan-solos). Si no, ese día, o hasta 3 días después en el mismo mes, hay que correr `arcli programadas correr`.
 
 ```bash
 arcli fc --monto 15000 --cs --cfinal --programar 26/12
@@ -1719,16 +1720,19 @@ arcli programadas
 arcli programadas ver 1a2b3c4d
 arcli programadas cancelar 1a2b3c4d
 arcli programadas correr
+arcli programadas activar
 ```
 
-| Comando                                         | Qué hace                                                                          |
-| ----------------------------------------------- | --------------------------------------------------------------------------------- |
-| `arcli programadas`                             | La lista, con el CUIT y el entorno de cada uno, y los que no salieron ese día     |
-| `arcli programadas ver <id>`                    | Uno entero, con lo que se va a emitir                                             |
-| `arcli programadas cancelar <id> [--confirmar]` | Lo cancela. Pregunta antes; sin terminal o con `--json`, hace falta `--confirmar` |
-| `arcli programadas correr`                      | Emite los que tocan hoy, sin preguntar                                            |
+| Comando                                         | Qué hace                                                                                                                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `arcli programadas`                             | La lista, con el CUIT y el entorno de cada uno, y los que no salieron ese día                                                           |
+| `arcli programadas ver <id>`                    | Uno entero, con lo que se va a emitir                                                                                                   |
+| `arcli programadas cancelar <id> [--confirmar]` | Lo cancela. Pregunta antes; sin terminal o con `--json`, hace falta `--confirmar`                                                       |
+| `arcli programadas correr`                      | Emite los que tocan hoy, sin preguntar                                                                                                  |
+| `arcli programadas activar [--confirmar]`       | Deja una tarea en esta computadora que los emite el día que toca. Pregunta antes; sin terminal o con `--json`, hace falta `--confirmar` |
+| `arcli programadas desactivar`                  | Saca esa tarea. Los programados siguen guardados                                                                                        |
 
-Los cuatro miran todos tus CUIT, en testing y en producción. Con `--emisor`, `--testing` o `--produccion`, solo esos.
+Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--emisor`, `--testing` o `--produccion`, solo esos. La tarea es una sola y vale para todos.
 
 - **La fecha** es la del comprobante, y se escribe como las otras: `hoy`, `mañana`, `+5`, `26`, `26/12` o `26/12/2026`. Una que ya pasó se rechaza. Las demás fechas relativas, como `--vto +10`, se cuentan desde ese día.
 - **Sin terminal o con `--json`,** hace falta `--emitir` junto con `--programar`: es la aprobación, y no emite en el momento. El `emitir` de la config no alcanza.
@@ -1743,6 +1747,27 @@ Los cuatro miran todos tus CUIT, en testing y en producción. Con `--emisor`, `-
 - **Una sola vez:** se puede correr varias veces, o en dos ventanas a la vez.
 - **No va con** `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste.
 - **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió, o si queda uno de otro día sin resolver: sin enviar, sin confirmar o para revisar. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
+
+### Que salgan solos
+
+`arcli programadas activar` muestra qué deja y dónde, y pregunta. Es una tarea de tu usuario, sin ser administrador, que corre `arcli programadas correr` una vez por hora:
+
+| Sistema | Qué deja                                                                                                                                       |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS   | `~/Library/LaunchAgents/com.github.lcsgrz.arcli.programadas.plist`                                                                             |
+| Windows | La tarea `ARCLI programadas` en el Programador de tareas, que abre `programadas\correr.js` de la carpeta de datos, sin mostrar ninguna ventana |
+| Linux   | `arcli-programadas.timer` y `.service` en `~/.config/systemd/user/`                                                                            |
+
+- **La computadora tiene que estar prendida y con tu sesión abierta.** Si estaba apagada o suspendida, salen cuando la prendés, hasta 3 días después y en el mismo mes.
+- **Al activarla corre enseguida:** si ya hay uno para hoy, sale en ese momento.
+- **Sin internet no se toca ninguno:** siguen programados y prueba de nuevo a la hora. Si hay internet y ARCA no contesta, quedan en los pendientes, como al correrlo a mano.
+- **Te avisa con una notificación** qué se emitió o qué no: tipo, número y total, nunca a quién. Lo que sigue sin resolver lo recuerda una vez por día. Si el sistema no la muestra, el comprobante sale igual.
+- **Lo que hizo** queda en `programadas/registro.log`, en la [carpeta de datos](configuration.md#ubicación-del-archivo), sin claves ni datos de tus clientes y con un tope de tamaño.
+- **No lleva claves:** la tarea guarda solo las rutas de ARCLI y de Node, y la de la carpeta de datos si usás `ARCLI_CONFIG_DIR`.
+- **Si actualizás o movés Node o ARCLI** y esas rutas ya no están, `arcli programadas` lo avisa. Se arregla con `arcli programadas activar`, o solo la próxima vez que programes en una terminal.
+- **Si decís que no,** no se vuelve a preguntar: queda como hasta ahora, y se puede activar cuando quieras.
+- **Sin terminal o con `--json`,** `--programar` nunca crea la tarea: avisa que no sale solo.
+- **En Linux sin systemd** no instala nada, y dice qué línea agregar con `crontab -e`.
 
 ## Configuración
 

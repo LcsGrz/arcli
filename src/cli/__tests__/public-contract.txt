@@ -148,8 +148,10 @@ comando arcli pendientes descartar
 comando arcli pendientes reintentar
 comando arcli planilla
 comando arcli programadas
+comando arcli programadas activar
 comando arcli programadas cancelar
 comando arcli programadas correr
+comando arcli programadas desactivar
 comando arcli programadas ver
 comando arcli ra
 comando arcli rb
@@ -2793,6 +2795,8 @@ flag arcli programadas --emisor
 flag arcli programadas --json
 flag arcli programadas --produccion
 flag arcli programadas --testing
+flag arcli programadas activar --confirmar
+flag arcli programadas activar --json
 flag arcli programadas cancelar --confirmar
 flag arcli programadas cancelar --json
 flag arcli programadas cancelar --produccion
@@ -2800,6 +2804,7 @@ flag arcli programadas cancelar --testing
 flag arcli programadas correr --json
 flag arcli programadas correr --produccion
 flag arcli programadas correr --testing
+flag arcli programadas desactivar --json
 flag arcli programadas ver --json
 flag arcli programadas ver --produccion
 flag arcli programadas ver --testing

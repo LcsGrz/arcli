@@ -42,15 +42,17 @@ Ninguno emite nada.
 
 No la cargues de nuevo sin mirar antes. [Qué hacer, paso a paso](consultas.md#si-se-cortó-al-emitir).
 
-| Comando                               | Qué hace                                                                     |
-| ------------------------------------- | ---------------------------------------------------------------------------- |
-| `arcli pendientes`                    | Los que no se sabe si se emitieron y los que dejaste para después. No emite  |
-| `arcli pendientes reintentar [id...]` | Los consulta en ARCA y **emite** los que no salieron, después de preguntarte |
-| `arcli pendientes descartar <id...>`  | Los saca de la lista, si no están emitidos. No emite                         |
-| `arcli programadas`                   | Los que programaste con `--programar`, de todos tus CUIT. No emite           |
-| `arcli programadas ver <id>`          | Uno entero, con lo que se va a emitir. No emite                              |
-| `arcli programadas cancelar <id>`     | Lo cancela, para que no salga. No emite                                      |
-| `arcli programadas correr`            | **Emite** los que tocan hoy, sin volver a preguntar                          |
+| Comando                               | Qué hace                                                                      |
+| ------------------------------------- | ----------------------------------------------------------------------------- |
+| `arcli pendientes`                    | Los que no se sabe si se emitieron y los que dejaste para después. No emite   |
+| `arcli pendientes reintentar [id...]` | Los consulta en ARCA y **emite** los que no salieron, después de preguntarte  |
+| `arcli pendientes descartar <id...>`  | Los saca de la lista, si no están emitidos. No emite                          |
+| `arcli programadas`                   | Los que programaste con `--programar`, de todos tus CUIT. No emite            |
+| `arcli programadas ver <id>`          | Uno entero, con lo que se va a emitir. No emite                               |
+| `arcli programadas cancelar <id>`     | Lo cancela, para que no salga. No emite                                       |
+| `arcli programadas correr`            | **Emite** los que tocan hoy, sin volver a preguntar                           |
+| `arcli programadas activar`           | Deja una tarea que los **emite** sola el día que toca, después de preguntarte |
+| `arcli programadas desactivar`        | Saca esa tarea. No emite, y los programados quedan                            |
 
 ## Consultar en ARCA
 
@@ -101,14 +103,14 @@ Se usan una vez, o cada tanto.
 
 Sirven en casi todos los comandos.
 
-| Flags                           | Qué hacen                                                                          |
-| ------------------------------- | ---------------------------------------------------------------------------------- |
-| `--previsualizar` \| `--emitir` | Solo la vista previa, o emitir sin preguntar. Sin ninguno, vista previa y pregunta |
-| `--revisar`                     | Revisa el comprobante o el lote, sin emitir ni preguntar                           |
-| `--dejar-pendiente`             | Al emitir, si ARCA no contesta, lo guarda para después; si contesta, se emite      |
-| `--programar <fecha>`           | Lo deja aprobado para ese día; sale al correr `arcli programadas correr`           |
-| `--testing` \| `--produccion`   | El entorno, si no es el de la config                                               |
-| `--json` \| `--bruto`           | Salida en JSON para scripts e IAs; `--bruto` suma la respuesta cruda de ARCA       |
-| `--debug`                       | Cuenta en stderr qué hace ARCLI, sin datos privados, para reportar un problema     |
+| Flags                           | Qué hacen                                                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--previsualizar` \| `--emitir` | Solo la vista previa, o emitir sin preguntar. Sin ninguno, vista previa y pregunta                               |
+| `--revisar`                     | Revisa el comprobante o el lote, sin emitir ni preguntar                                                         |
+| `--dejar-pendiente`             | Al emitir, si ARCA no contesta, lo guarda para después; si contesta, se emite                                    |
+| `--programar <fecha>`           | Lo deja aprobado para ese día; sale solo con `arcli programadas activar`, o al correr `arcli programadas correr` |
+| `--testing` \| `--produccion`   | El entorno, si no es el de la config                                                                             |
+| `--json` \| `--bruto`           | Salida en JSON para scripts e IAs; `--bruto` suma la respuesta cruda de ARCA                                     |
+| `--debug`                       | Cuenta en stderr qué hace ARCLI, sin datos privados, para reportar un problema                                   |
 
 Todos los flags en un solo lugar, con sus valores y reglas, en la [referencia completa del CLI](cli-reference.md).

@@ -85,6 +85,9 @@ const WITHOUT_ISSUER = new Set([
   'ejemplos',
   'emisores',
   'planilla',
+  // Una sola tarea para todos.
+  'programadas activar',
+  'programadas desactivar',
   'storybook',
   'temas',
 ]);

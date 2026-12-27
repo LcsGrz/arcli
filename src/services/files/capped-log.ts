@@ -1,4 +1,17 @@
-import { closeSync, fchmodSync, ftruncateSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  fchmodSync,
+  ftruncateSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { fieldsOf } from '../../lib/objects/fields-of';
@@ -49,6 +62,26 @@ export function openCappedLog(path: string, maxBytes: number): (line: string) =>
       // Disco lleno: el registro no puede cortar lo que se está haciendo.
     }
   };
+}
+
+/**
+ * Suma líneas a un registro que sigue de una corrida a la otra, solo para el dueño. Al pasar de `maxBytes` se queda con
+ * la última mitad.
+ */
+export function appendCappedLog(path: string, lines: readonly string[], maxBytes: number): void {
+  const added = `${lines.join('\n')}\n`;
+  const saved = existsSync(path) ? readFileSync(path) : Buffer.alloc(0);
+
+  if (saved.byteLength + Buffer.byteLength(added) <= maxBytes) {
+    appendFileSync(path, added, { mode: OWNER_ONLY });
+
+    return;
+  }
+
+  const last = saved.subarray(-Math.floor(maxBytes / 2)).toString('utf8');
+
+  // Desde la primera línea entera.
+  writeFileSync(path, `${last.slice(last.indexOf('\n') + 1)}${added}`, { mode: OWNER_ONLY });
 }
 
 const SESSION_LOG = /^debug-(\d+)\.log$/;

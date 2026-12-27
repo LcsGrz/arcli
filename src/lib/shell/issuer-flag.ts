@@ -19,6 +19,9 @@ export const COMMANDS_WITHOUT_ISSUER: ReadonlySet<string> = new Set([
   'temas',
 ]);
 
+/** La tarea es una sola para todos los CUIT: `--emisor` no la cambia, y decirlo haría pensar que sí. */
+const FOR_ALL_ISSUERS = /^arcli programadas (?:des)?activar(?=\s|$)/;
+
 /** Su `--emisor` es un dato del comprobante: el propio va antes del comando. */
 const ISSUER_BEFORE_COMMAND = 'constatar';
 
@@ -31,7 +34,12 @@ const QUOTED = /'[^']*'|"[^"]*"/g;
 export function withIssuerFlag(command: string, issuer = shownIssuer()?.cuit): string {
   const name = /^arcli ([a-z][a-z-]*)(?=\s|$)/.exec(command)?.[1];
 
-  if (name === undefined || issuer === undefined || COMMANDS_WITHOUT_ISSUER.has(name)) {
+  if (
+    name === undefined ||
+    issuer === undefined ||
+    COMMANDS_WITHOUT_ISSUER.has(name) ||
+    FOR_ALL_ISSUERS.test(command)
+  ) {
     return command;
   }
 

@@ -805,6 +805,23 @@ arcli acceso-directo ~/Documentos
 - **Solución:** instalalo con `npm install -g arcli` y volvé a abrir el ícono. No hace falta recrear el acceso directo.
 - **Documentación relacionada:** [Acceso directo](cli-reference.md#acceso-directo)
 
+## Comprobantes programados
+
+### Un programado no salió solo
+
+- **Mirá** `arcli programadas`: dice si salen solos, cuándo miró ARCLI por última vez y qué pasó con cada uno.
+- **"No salen solos":** falta `arcli programadas activar`.
+- **"abre … que ya no está":** se actualizó o se movió Node o ARCLI. Corré `arcli programadas activar` de nuevo.
+- **La computadora estaba apagada o con la sesión cerrada:** sale cuando la abrís, hasta 3 días después y en el mismo mes.
+- **Quedó en los pendientes:** ARCA no contestó o lo rechazó, y no se vuelve a mandar solo. `arcli pendientes reintentar`.
+- **Qué hizo cada vez** está en `programadas/registro.log`, en la carpeta de `arcli config ruta`.
+
+### `SCHEDULED_TASK_ERROR`
+
+- **Qué significa:** el sistema no dejó crear o sacar la tarea que los emite sola. No queda nada a medias, y los programados siguen guardados.
+- **En Linux sin systemd:** ARCLI no instala nada y muestra la línea para agregar con `crontab -e`. Con cron no se recupera lo de cuando la computadora estuvo apagada hasta la hora siguiente, y `arcli programadas` sigue diciendo que no salen solos.
+- **En Windows,** una política de la empresa puede impedir crear tareas o correr scripts: pedile permiso a quien administra la computadora, o emitilos ese día con `arcli programadas correr`.
+
 ## PDF
 
 Un error del PDF no deshace la emisión: el comprobante ya tiene CAE. **No lo vuelvas a emitir para obtener el PDF**, porque quedaría duplicado en ARCA. Arreglá la causa y generalo con `arcli pdf generar <tipo> <numero>`. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).

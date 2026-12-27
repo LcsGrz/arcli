@@ -3,7 +3,9 @@ import type { Command } from 'commander';
 import { registerEnvironmentOptions, registerJsonOption } from '../global-options';
 import { configureSpanishHelp } from '../help';
 import {
+  createActivateScheduledHelp,
   createCancelScheduledHelp,
+  createDeactivateScheduledHelp,
   createRunScheduledHelp,
   createScheduledHelp,
   createViewScheduledHelp,
@@ -68,4 +70,27 @@ export function registerScheduledCommand(program: Command): void {
     );
 
   configureSpanishHelp(runCommand);
+
+  const activateCommand = registerJsonOption(
+    scheduledCommand
+      .command('activar')
+      .description('dejar una tarea en esta computadora que emite cada uno el día que toca'),
+  )
+    .option('--confirmar', 'activarlo sin preguntar (sin terminal o con --json, hace falta)')
+    .addHelpText('after', createActivateScheduledHelp())
+    .action(async (options: { readonly confirmar?: boolean }, command: Command) =>
+      (await import('./scheduled-task.action')).activateScheduledTask(options.confirmar === true, command),
+    );
+
+  configureSpanishHelp(activateCommand);
+
+  const deactivateCommand = registerJsonOption(
+    scheduledCommand.command('desactivar').description('sacar esa tarea; los programados quedan guardados'),
+  )
+    .addHelpText('after', createDeactivateScheduledHelp())
+    .action(async (_options: unknown, command: Command) =>
+      (await import('./scheduled-task.action')).deactivateScheduledTask(command),
+    );
+
+  configureSpanishHelp(deactivateCommand);
 }

@@ -12,10 +12,10 @@ export const createScheduledHelp = (): string =>
     'Para qué sirve',
     [
       'Ver los comprobantes que aprobaste con --programar y todavía no salieron. No consulta ARCA.',
-      'No salen solos: el día que les toca se emiten con arcli programadas correr.',
+      'Con arcli programadas activar salen solos. Sin eso, ese día se emiten con arcli programadas correr.',
       SCOPE,
     ],
-    ['arcli fc --monto 15000 --cs --cfinal --programar 26/12', 'arcli programadas', 'arcli programadas correr'],
+    ['arcli fc --monto 15000 --cs --cfinal --programar 26/12', 'arcli programadas', 'arcli programadas activar'],
   );
 
 export const createViewScheduledHelp = (): string =>
@@ -34,6 +34,25 @@ export const createCancelScheduledHelp = (): string =>
       'Uno que ya pasó su día está en los pendientes: se resuelve con arcli pendientes.',
     ],
     ['arcli programadas cancelar 1a2b3c4d', 'arcli programadas cancelar 1a2b3c4d --confirmar --json'],
+  );
+
+export const createActivateScheduledHelp = (): string =>
+  help(
+    'Qué pasa',
+    [
+      'Deja una sola tarea, que corre arcli programadas correr cada hora y te avisa con una notificación lo que emitió o no. Muestra dónde queda y pregunta antes. Sin terminal o con --json, hace falta --confirmar.',
+      'La computadora tiene que estar prendida y con tu sesión abierta. Si no, salen apenas la prendas, hasta 3 días después y en el mismo mes.',
+      'Si moviste o actualizaste Node o ARCLI, correlo de nuevo: pone la tarea al día.',
+      'No hace falta ser administrador. En Linux usa systemd.',
+    ],
+    ['arcli programadas activar', 'arcli programadas activar --confirmar --json'],
+  );
+
+export const createDeactivateScheduledHelp = (): string =>
+  help(
+    'Qué pasa',
+    ['Saca la tarea. Los programados siguen guardados: ese día se emiten con arcli programadas correr.'],
+    ['arcli programadas desactivar'],
   );
 
 export const createRunScheduledHelp = (): string =>

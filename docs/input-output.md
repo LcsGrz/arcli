@@ -2029,13 +2029,15 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 }
 ```
 
-`vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. En `avisos` van los de la vista previa, si ya hay [una igual programada](validation-rules.md#una-venta-igual-a-una-programada) y si el certificado vence antes. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
+`vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. En `avisos` van los de la vista previa, si ya hay [una igual programada](validation-rules.md#una-venta-igual-a-una-programada) si el certificado vence antes y, sin la tarea de `programadas activar`, que no sale solo. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
 
 `emisor` es de quién es el comprobante, igual en todos estos comandos y siempre, porque miran todos tus CUIT: `alias` y `razonSocial` van en `null` si no los cargaste. Con más de un CUIT es el mismo que va en `vistaPrevia` y en `comprobante`.
 
-- **`arcli programadas --json`** da `{ "programadas": [], "avisos": [] }`, con los de todos los CUIT y entornos y las mismas claves, sin `vistaPrevia` ni `avisos` en cada uno. `estado` es `programado` o, si ya pasó su día y no salió, el de los [pendientes](#comprobantes-pendientes-pendientes) o `enviando`; `error` dice qué pasó, y es `null` si se cortó antes de mandarlo. En `avisos` van los certificados que vencen antes y los CUIT de los que no se pudo leer lo guardado.
+- **`arcli programadas --json`** da `{ "programadas": [], "salenSolas": false, "avisos": [] }`, con los de todos los CUIT y entornos y las mismas claves, sin `vistaPrevia` ni `avisos` en cada uno. `estado` es `programado` o, si ya pasó su día y no salió, el de los [pendientes](#comprobantes-pendientes-pendientes) o `enviando`; `error` dice qué pasó, y es `null` si se cortó antes de mandarlo. `salenSolas` dice si la tarea de `programadas activar` los va a emitir sola. En `avisos` van los certificados que vencen antes, los CUIT de los que no se pudo leer lo guardado y si la tarea abre algo que ya no está.
 - **`programadas ver <id> --json`** suma `datos`, lo que se cargó, con las claves de `--cargar`, y `avisos`.
 - **`programadas cancelar <id> --confirmar --json`** lo devuelve con `estado` en `descartado` y `avisos`.
+- **`programadas activar --confirmar --json`** da `{ "salenSolas": true, "resultado": "activada", "tarea": "/ruta/de/la/tarea", "registro": "/ruta/registro.log" }`. `resultado` es `activada`, `actualizada` (abría un ARCLI de otro lugar) o `sin-cambios`. `tarea` es el archivo que quedó; en Windows es el que abre la tarea `ARCLI programadas`. Sin `--confirmar`, y si todavía no estaba permitida, es `INPUT_VALIDATION_ERROR`; si el sistema no la dejó crear, `SCHEDULED_TASK_ERROR`, y no queda nada.
+- **`programadas desactivar --json`** da `{ "salenSolas": false, "resultado": "desactivada" }`, o `sin-tarea` si no había ninguna, también con código de salida `0`.
 
 `arcli programadas correr --json` da un resultado por comprobante de hoy:
 
