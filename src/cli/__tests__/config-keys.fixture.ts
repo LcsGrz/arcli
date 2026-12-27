@@ -84,6 +84,7 @@ const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, ali
   'key.produccion': ['@key-produccion.pem'],
   'key.testing': ['@key-testing.pem'],
   moneda: ['usd'],
+  'mcp.confirmacion': ['chat'],
   'monotributo.tope': ['30.000.000'],
   pdf: ['siempre'],
   pdfCarpeta: ['@pdfs'],

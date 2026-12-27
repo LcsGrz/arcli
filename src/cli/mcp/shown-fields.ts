@@ -13,8 +13,11 @@ const ACCOUNT_NUMBER = /\d{18,}/g;
 
 /** Un texto que escribe ARCLI (avisos, errores, sugerencias), sin rutas de archivos ni números de cuenta. */
 export function withoutPrivateData(text: string): string {
-  return text.replace(FILE_PATH, '(ruta oculta)').replace(ACCOUNT_NUMBER, '(cuenta oculta)');
+  return withoutAccounts(text.replace(FILE_PATH, '(ruta oculta)'));
 }
+
+/** Un dato que se confirma, sin números de cuenta: una barra puede ser parte de una descripción, y no se toca. */
+export const withoutAccounts = (text: string): string => text.replace(ACCOUNT_NUMBER, '(cuenta oculta)');
 
 const value = z.union([z.string(), z.number(), z.boolean(), z.null()]).optional();
 

@@ -268,6 +268,7 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   'key.produccion': PRIVATE_KEYS,
   'key.testing': PRIVATE_KEYS,
   moneda: ['PES', 'usd', ' 060 ', 'zzz', 'PESOS'],
+  'mcp.confirmacion': ['dialogo', ' Chat ', 'comando', 'cuadro'],
   'monotributo.tope': ['30.000.000', '30000000,50', '30000000.5', '0', '1,234'],
   pdf: ['siempre', 'Preguntar', 'nunca', 'si'],
   pdfCarpeta: ['@pdfs', 'relativa/pdfs'],
@@ -498,9 +499,12 @@ it('la sugerencia de cada grupo roto y de cada clave rota', async () => {
     'emisor',
     'output',
     'asistente',
+    'mcp',
   ];
-  // Sin `tema`: con cualquier valor la config se lee igual (se usa `arcli` y lo dice `config revisar`).
-  const keys = Object.keys(flatten(JSON.parse(storedBytes()))).filter((key) => key !== 'tema');
+  // Sin `tema` ni `mcp.confirmacion`: con cualquier valor la config se lee igual (se usa el de por defecto).
+  const keys = Object.keys(flatten(JSON.parse(storedBytes()))).filter(
+    (key) => key !== 'tema' && key !== 'mcp.confirmacion',
+  );
   const lines: string[] = [];
 
   for (const path of [...groups, ...keys, 'comprobantesPorLista']) {

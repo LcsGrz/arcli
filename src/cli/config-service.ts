@@ -3,8 +3,16 @@ import { join } from 'node:path';
 
 import { ConfigurationError } from '../lib/errors/app-error';
 import { type NamedIssuer, setRunIssuer } from '../lib/identity/run-issuer';
-import { type ArcliConfig, MISSING_CUIT_MESSAGE } from '../modules/config/config.schemas';
+import { getAtPath } from '../lib/json/object-path';
+import {
+  type ArcliConfig,
+  DEFAULT_MCP_CONFIRMATION,
+  type McpConfirmation,
+  mcpConfirmationSchema,
+  MISSING_CUIT_MESSAGE,
+} from '../modules/config/config.schemas';
 import { ConfigService } from '../modules/config/config.service';
+import { storedKeyOf } from '../modules/config/config-key-table';
 import {
   businessName,
   IssuerConfigStore,
@@ -115,6 +123,20 @@ export function issuerEnvironment(): Readonly<Record<string, string>> {
   const issuer = isSingle ? selection.requested : (selection.cuit ?? selection.requested);
 
   return issuer === undefined ? {} : { ARCLI_EMISOR: issuer };
+}
+
+/**
+ * Cómo se confirma ahora lo que hace `arcli mcp`. Es de quien usa ARCLI: está en el config.json de la raíz, y se lee solo eso
+ * para que un problema en otra clave no lo cambie. Si no se puede leer o no se entiende, el de por defecto.
+ */
+export function mcpConfirmation(): McpConfirmation {
+  try {
+    const root = readRootConfig(openConfigFiles(dataDirectory()));
+
+    return mcpConfirmationSchema.parse(getAtPath(root, storedKeyOf('mcp.confirmacion')));
+  } catch {
+    return DEFAULT_MCP_CONFIRMATION;
+  }
 }
 
 /** La config del CUIT elegido (`IssuerConfigStore`). No queda nada abierto entre operaciones: no hay que cerrarla. */

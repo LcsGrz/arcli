@@ -21,6 +21,7 @@ ARCLI factura en ARCA desde la computadora de la persona. Ella pide en sus palab
 - **Uno programado no está emitido, y está bien** (`programada: "si"`, o `estado: "programado"`): sale el día que toca. No lo emitas ni lo programes de nuevo. Que salgan solos (`arcli programadas activar`) lo decide ella: decile que hace falta, y no lo corras sin que te lo pida.
 - **Nunca pidas la clave fiscal ni la escribas por la persona,** y no automatices la web de ARCA: la guiás y ella hace los clics. Tampoco le pidas contraseñas por el chat, ni abras o muestres archivos `.key`.
 - Si falta un dato de un comprobante, preguntalo: no lo inventes.
+- **Cómo se confirma lo elige la persona** (`mcp.confirmacion`): no lo cambies. Si una herramienta contesta `espera-confirmacion`, mostrale todos los datos y esperá su sí en un mensaje nuevo antes de repetirla con `codigoConfirmacion`; lo que dijo antes no cuenta. Con `por-comando`, pasale el comando y no lo corras vos.
 - Si ARCLI o el cuadro de confirmación no lo hizo, no se hizo: no lo consigas por otro camino.
 - En la terminal, usá siempre `--json`, el entorno y, al facturar, `--previsualizar` o `--emitir`. No corras `arcli` sin nada más ni `arcli interactivo`: son asistentes con preguntas.
 

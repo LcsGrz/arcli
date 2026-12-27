@@ -34,6 +34,10 @@ asistente
   error: La configuración guardada tiene un dato inválido. `asistente`: tiene que ser un objeto.
   detalles: [{"mensaje":"`asistente` tiene que ser un objeto.","ruta":["asistente"]}]
   sugerencia: Corregilo con `arcli config establecer asistente.comandoEquivalente <valor>`.
+mcp
+  error: La configuración guardada tiene un dato inválido. `mcp`: tiene que ser un objeto.
+  detalles: [{"mensaje":"`mcp` tiene que ser un objeto.","ruta":["mcp"]}]
+  sugerencia: Corregilo con `arcli config establecer mcp.confirmacion <valor>`.
 cert.produccion
   error: La configuración guardada tiene un dato inválido. `cert.produccion`: tiene que ser un texto.
   detalles: [{"mensaje":"`cert.produccion` tiene que ser un texto.","ruta":["cert","produccion"]}]

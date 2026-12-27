@@ -28,6 +28,16 @@ const arcliDefaultCurrencySchema = z
 
 export const arcliPdfModeSchema = z.enum(['siempre', 'preguntar', 'nunca']);
 
+/**
+ * Cómo confirma la persona lo que hace `arcli mcp`: en un cuadro, contestándole a la IA en el chat, o corriendo ella el
+ * comando.
+ */
+export const mcpConfirmationSchema = z.enum(['dialogo', 'chat', 'comando']);
+export type McpConfirmation = z.infer<typeof mcpConfirmationSchema>;
+
+/** Sin elegir nada, o si lo guardado no se entiende: el sí no depende de lo que cuente la IA. */
+export const DEFAULT_MCP_CONFIRMATION: McpConfirmation = 'dialogo';
+
 const emailTemplateSchema = z
   .string()
   .trim()
@@ -168,6 +178,8 @@ export const arcliConfigSchema = z.object({
     })
     .optional(),
   key: certificatePathsSchema.default({}),
+  /** `arcli mcp`. Uno que no se entiende es como no tenerlo: no puede romper los comandos ni confirmar de otra forma. */
+  mcp: z.object({ confirmacion: mcpConfirmationSchema.optional().catch(undefined) }).optional(),
   /** Monotributo: `tope` pisa el tope de ingresos anuales de la categoria (para `arcli monotributo` y el resumen). */
   monotributo: z
     .object({
@@ -263,6 +275,10 @@ export function resolveRowsPerList(config: Pick<ArcliConfig, 'comprobantesPorLis
 /** `comprobantesPorLista` se renombro a `filasPorLista` porque tambien cuenta tablas y monedas (CONF-1). */
 export const ROWS_PER_LIST_DEPRECATION_WARNING =
   'La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.';
+
+/** Lo que cambia al elegir `chat`: se dice al guardarlo, con el comando y en el asistente. */
+export const MCP_CHAT_WARNING =
+  'Con `chat`, ARCLI no ve la conversación: le cree a la IA que dijiste que sí. En producción, un comprobante emitido por error solo se arregla con una nota de crédito.';
 
 /** `cbu` y `aliasCbu` se guardan juntos con `cuenta`: el alias es de ese CBU. En el archivo y en `--json` siguen igual. */
 export function accountKeyDeprecationWarning(key: 'aliasCbu' | 'cbu', use: string): string {

@@ -500,6 +500,16 @@ tema
     aviso: AVISOS `dracula` es un tema oscuro: en una terminal clara se lee mal, porque ARCLI no pinta el fondo.
   eliminar
     igual
+mcp.confirmacion
+  establecer
+    línea 18
+    + 	"mcp": {
+    + 		"confirmacion": "chat"
+    + 	},
+    aviso: AVISOS Con `chat`, ARCLI no ve la conversación: le cree a la IA que dijiste que sí. En producción, un comprobante emitido por error solo se arregla con una nota de crédito.
+  eliminar
+    línea 18
+    + 	"mcp": {},
 aliasCbu
   establecer
     línea 16

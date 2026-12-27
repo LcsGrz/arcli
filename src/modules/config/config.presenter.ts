@@ -32,10 +32,11 @@ import {
   type PublicBankAccount,
   serializeBankAccounts,
 } from './bank-accounts';
-import type { ArcliConfig } from './config.schemas';
+import type { ArcliConfig, McpConfirmation } from './config.schemas';
 import {
   areBackupsEnabled,
   CONFIG_DEFAULTS,
+  DEFAULT_MCP_CONFIRMATION,
   formatEnvironmentLabel,
   isEquivalentCommandShown,
   isPadronLookupEnabled,
@@ -96,6 +97,8 @@ export interface PublicConfigSnapshot {
     readonly produccion?: string;
     readonly testing?: string;
   };
+  /** Solo si hay `mcp.confirmacion`. */
+  readonly mcp?: { readonly confirmacion: McpConfirmation };
   readonly moneda?: string;
   /** Solo si hay `monotributo.tope`. */
   readonly monotributo?: {
@@ -171,6 +174,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
       produccion: config.key.produccion ? maskPath(config.key.produccion) : undefined,
       testing: config.key.testing ? maskPath(config.key.testing) : undefined,
     },
+    mcp: config.mcp?.confirmacion && { confirmacion: config.mcp.confirmacion },
     moneda: config.monedaPorDefecto,
     monotributo: config.monotributo?.tope === undefined ? undefined : { tope: config.monotributo.tope },
     pdf: config.pdf ?? 'preguntar',
@@ -309,6 +313,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   json: (c) => yesNo(c.json),
   'key.produccion': (c) => c.key.produccion,
   'key.testing': (c) => c.key.testing,
+  'mcp.confirmacion': (c) => c.mcp?.confirmacion,
   moneda: (c) => c.moneda,
   'monotributo.tope': (c) => c.monotributo && formatMoneyLabel(c.monotributo.tope),
   // El snapshot trae el valor por defecto en su lugar: si está guardado lo dice la config.
@@ -350,6 +355,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   'emisor.facturaA': marked(() => FACTURA_A_LABELS.comun),
   entorno: marked(() => formatEnvironmentLabel('testing')),
   filasPorLista: marked(() => String(RECENT_VOUCHERS_LIMIT)),
+  'mcp.confirmacion': marked(() => DEFAULT_MCP_CONFIRMATION),
   moneda: marked(() => ARCA_LOCAL_CURRENCY_CODE),
   'monotributo.tope': unmarked('el de tu categoría'),
   pdf: marked(() => 'preguntar'),

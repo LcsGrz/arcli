@@ -14,6 +14,8 @@ import {
   type ArcliPdfMode,
   arcliPdfModeSchema,
   formatEnvironmentLabel,
+  type McpConfirmation,
+  mcpConfirmationSchema,
   resolveConfiguredRowsPerList,
 } from '../config/config.schemas';
 import { CONFIG_LABELS } from '../config/config.sections';
@@ -40,6 +42,12 @@ const PDF_MODE_LABELS: Readonly<Record<ArcliPdfMode, string>> = {
   nunca: 'Nunca',
   preguntar: 'Preguntar',
   siempre: 'Siempre',
+};
+
+const MCP_CONFIRMATION_LABELS: Readonly<Record<McpConfirmation, string>> = {
+  chat: 'En el chat, contestándole a la IA',
+  comando: 'Con el comando, que corrés vos en la terminal',
+  dialogo: 'En un cuadro, con aceptar o cancelar',
 };
 
 /** Un dato de la config que se puede cambiar desde el modo interactivo. */
@@ -211,6 +219,12 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     key: 'cotizacion',
     read: (c) =>
       c.cotizacionPorDefecto === undefined ? undefined : formatArgentineAmountInput(c.cotizacionPorDefecto),
+  },
+  {
+    choiceLabels: MCP_CONFIRMATION_LABELS,
+    choices: mcpConfirmationSchema.options,
+    key: 'mcp.confirmacion',
+    read: (c) => c.mcp?.confirmacion,
   },
   { choices: THEME_NAMES, key: 'tema', read: (c) => c.tema },
   { key: 'ticketPath', path: 'carpeta', read: (c) => c.ticketPath },

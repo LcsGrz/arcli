@@ -172,6 +172,7 @@ const UNSAVED_VALUES = {
   consultarPadron: 'sí (por defecto)',
   'emisor.condicionIva': 'según la letra',
   filasPorLista: '15 (por defecto)',
+  'mcp.confirmacion': 'dialogo (por defecto)',
   'monotributo.tope': 'el de tu categoría',
   pdf: 'preguntar (por defecto)',
   pdfCarpeta: '.../arcli/comprobantes (por defecto)',
