@@ -8,6 +8,7 @@ import { billingDefaultsFromConfig } from '../../modules/billing/billing.default
 import { assertSchedulableBilling } from '../../modules/billing/billing.pending';
 import { previewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import { getExportVoucherKindByArcaType, isExportNote } from '../../modules/catalog/export-kinds';
 import { getVoucherKindByArcaType, isNote } from '../../modules/catalog/voucher-kind-map';
@@ -366,6 +367,8 @@ interface ArmOptions {
 /** Armado para el día en que sale, como al programar uno nuevo. */
 interface Armed {
   readonly next: QueuedPending;
+  /** Lo que se le mandaría a ARCA; en la E no hace falta afuera. */
+  readonly request?: UnnumberedVoucherRequest;
   /** La vista previa. */
   readonly text: () => string;
   readonly warnings: readonly string[];
@@ -438,6 +441,7 @@ async function armBilling(options: ArmOptions): Promise<Armed> {
 
   return {
     next: scheduledBillingPending(armed, { config, day, repeats }),
+    request: armed.preview.payload,
     text: () => formatBillingOutputs([armed.preview], { environment, raw: runtime.outputRaw }),
     warnings: armed.preview.warnings ?? [],
   };

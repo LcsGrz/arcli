@@ -45,7 +45,7 @@ export const noticesText = (count: number): string | undefined =>
   count === 0 ? undefined : `Hay ${count === 1 ? '1 aviso' : `${count} avisos`}`;
 
 /** `Punto de venta: 3 → 5`. */
-const changeText = ({ ahora, antes, dato }: ChangeRow) =>
+export const changeText = ({ ahora, antes, dato }: ChangeRow): string =>
   `${shortText(dato)}: ${antes === undefined ? '' : `${shortText(antes)} ${uiSymbol('arrow')} `}${ahora}`;
 
 /** Uno o dos cambios, enteros; con más, el primero y cuáles son los otros. Con una nota, va en lugar del segundo. */
@@ -94,11 +94,14 @@ export function emissionQuestion(
     amount,
     isRepeated,
     scheduledAlike = [],
+    verb,
     when,
   }: {
     readonly amount: string | undefined;
     readonly isRepeated: boolean;
     readonly scheduledAlike?: readonly string[];
+    /** Al cambiar uno programado. */
+    readonly verb?: 'Cambiamos';
     readonly when?: string;
   },
 ): string {
@@ -108,7 +111,7 @@ export function emissionQuestion(
     // En la pregunta: programadas las dos, el día que salen nada frena la segunda.
     ...(scheduledAlike.length > 0 ? [`Ya hay ${scheduledAlike.join(' y ')}.`] : []),
     ...(isRepeated || scheduledAlike.length > 0 ? [repeatedSalesQuestion(1).message] : []),
-    formatShortQuestion(when === undefined ? 'Emitimos' : 'Programamos', entorno, { amount, subject, when }),
+    formatShortQuestion(verb ?? (when === undefined ? 'Emitimos' : 'Programamos'), entorno, { amount, subject, when }),
   ].join(' ');
 }
 

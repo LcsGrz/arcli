@@ -266,7 +266,7 @@ async function findUnconfirmed(
 }
 
 /** Lo que dice la casilla del sí si ya hay una igual que sale otro día, o si es para programar. */
-const OTHER_SALE_LABEL = 'Sí, es otra venta';
+export const OTHER_SALE_LABEL = 'Sí, es otra venta';
 
 const EMITS_BY_CONFIG =
   'muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.';

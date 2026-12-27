@@ -93,7 +93,13 @@ export const scheduleAmount = (solicitud: UnnumberedVoucherRequest, { cadaMes }:
   cadaMes === null ? amountText(solicitud) : formatMoneyLabel(solicitud.ImpTotal, solicitud.MonId);
 
 /** Lo que suma al resumen. El total que se ve puede no ser el que sale: con ítems guardados, o en otra moneda si se repite. */
-export function scheduleSummary({ cadaMes, dia, preciosDelDia, salenSolas, seRepite }: ScheduleLook): ScheduleSummary {
+export function scheduleSummary({
+  cadaMes,
+  dia,
+  preciosDelDia,
+  salenSolas,
+  seRepite,
+}: Pick<ScheduleLook, 'cadaMes' | 'dia' | 'preciosDelDia' | 'salenSolas' | 'seRepite'>): ScheduleSummary {
   const changing = joinWithAnd([
     ...(preciosDelDia ? ['el precio'] : []),
     ...(cadaMes === null ? [] : ['la cotización oficial']),

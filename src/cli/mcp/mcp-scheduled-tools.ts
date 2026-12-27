@@ -4,6 +4,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { documentTypeCode } from '../../modules/catalog/arca-codes';
 import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle, voucherPronoun } from '../../modules/catalog/voucher-names';
@@ -11,7 +12,7 @@ import { namedVoucherKind } from '../../modules/catalog/voucher-types';
 import { billingDocumentTypeSchema } from '../../modules/catalog/voucher-values';
 import { shortId } from '../../modules/pending/pending-commands';
 import { joinParts } from '../../modules/pending/pendings.presenter';
-import { cancelNotes, type ScheduledJson } from '../../modules/pending/scheduled.presenter';
+import { cancelNotes, scheduledAlikeIn, type ScheduledJson } from '../../modules/pending/scheduled.presenter';
 import { SCHEDULED_LABELS } from '../../modules/pending/scheduled-edit.presenter';
 import { MONTHLY } from '../../modules/pending/scheduled-series';
 import { SHOW_EDIT_COMMAND } from '../commands/scheduled.command';
@@ -20,8 +21,8 @@ import { formatShortQuestion } from '../emission-texts';
 
 import { personTerminal } from './mcp-answer';
 import { receiverText, totalText } from './mcp-pending-tools';
-import { activateNote, scheduledFields } from './mcp-schedule';
-import { changeSummary, identityText, noticesText } from './mcp-summary';
+import { activateNote, scheduledFields, scheduleSummary } from './mcp-schedule';
+import { changeText, emissionQuestion, identityText, noticesText, shortText } from './mcp-summary';
 import {
   defineConfirmedTool,
   defineTool,
@@ -33,9 +34,9 @@ import {
   ownJson,
   row,
 } from './mcp-tool';
-import { voucherInput } from './mcp-voucher-tools';
+import { OTHER_SALE_LABEL, voucherInput } from './mcp-voucher-tools';
 import { clientsChoice, fields, listOf, pendingId, text, texts } from './shown-fields';
-import { ENVIRONMENT_TEXT } from './shown-voucher';
+import { ENVIRONMENT_TEXT, findIssued, issuedRow } from './shown-voucher';
 import { voucherFlags } from './voucher-flags';
 
 /*
@@ -177,8 +178,30 @@ const editInput = voucherInput
 
 type EditInput = NonNullable<z.infer<typeof editInput>>;
 
+/** Lo que un flag no puede decir: salteado, parecería que cambió. */
+function assertExpressible(changes: EditInput): void {
+  const { alicuotas, importeExento, importeNoGravado, items, mismaMoneda, numeroDocumento, tipoDocumento } = changes;
+  const redo = 'cancelalo con `cancelar_programada` y programalo de nuevo, si la persona quiere';
+  const problem = [
+    importeExento === 0 && `\`importeExento\` no se puede sacar al cambiarlo: ${redo}.`,
+    importeNoGravado === 0 && `\`importeNoGravado\` no se puede sacar al cambiarlo: ${redo}.`,
+    mismaMoneda === false && `\`mismaMoneda\` no se puede sacar al cambiarlo: ${redo}.`,
+    alicuotas?.length === 0 && '`alicuotas` no puede ir vacía: para una sola, mandá `alicuotaIva`.',
+    items?.length === 0 && '`items` no puede ir vacía: para un importe sin ítems, mandá `montoTotal`.',
+    tipoDocumento === 'consumidor-final' &&
+      numeroDocumento !== undefined &&
+      '`numeroDocumento` no va con `tipoDocumento: "consumidor-final"`: para identificarlo, mandá `dni`, `cuit`, `cuil` o `pasaporte`.',
+  ].find((each) => each !== false);
+
+  if (problem) {
+    throw new InputValidationError(problem);
+  }
+}
+
 /** El documento va entero: con el número solo, no se sabe de qué es. */
 function editFlags(changes: EditInput): string[] {
+  assertExpressible(changes);
+
   const { numeroDocumento, tipoDocumento } = changes;
   const needsNumber = tipoDocumento !== undefined && tipoDocumento !== 'consumidor-final';
 
@@ -197,6 +220,31 @@ function editFlags(changes: EditInput): string[] {
     DocNro: Number(numeroDocumento ?? 0),
     DocTipo: type.data === undefined ? 0 : documentTypeCode(type.data),
   });
+}
+
+/** Lo que se corre solo con otro dato (el período y el vencimiento con el día, las fechas de los que siguen). */
+const DRAGGED = ['servicioDesde', 'servicioHasta', 'vencimientoPago', 'proximas'] as const;
+
+/**
+ * El renglón de los cambios: primero el total, después lo que se pidió, y lo demás contado. Con más de uno, un texto
+ * largo se acorta para que no tape el que sigue.
+ */
+function changedLine(changes: ScheduledEditLook['cambios'], asked: EditInput): string[] {
+  const dragged = new Set<string>(
+    DRAGGED.filter((key) => key === 'proximas' || asked[key] === undefined).map((key) => SCHEDULED_LABELS[key]),
+  );
+  const primary = editedRows(changes.filter(({ dato }) => !dragged.has(dato))).toSorted(
+    (a, b) => Number(b.dato === SCHEDULED_LABELS.total) - Number(a.dato === SCHEDULED_LABELS.total),
+  );
+  const shown = primary.length > 2 ? primary.slice(0, 1) : primary;
+  const names = new Set(shown.map(({ dato }) => dato));
+  const rest = changes.filter(({ dato }) => !names.has(dato));
+  const alone = shown.length === 1 && rest.length === 0;
+
+  return [
+    ...shown.map((each) => changeText(alone ? each : { ...each, ahora: shortText(each.ahora) })),
+    ...(rest.length === 0 ? [] : [`Y ${rest.length} más: ${rest.map(({ dato }) => dato).join(', ')}`]),
+  ];
 }
 
 /** Lo que contestó `programadas editar`. */
@@ -225,8 +273,9 @@ export const editScheduled = defineConfirmedTool({
     });
     const kind = namedVoucherKind(tipoArca);
     const byHand = ['programadas', 'editar', shortId({ id })];
+    const billing = getVoucherKindByArcaType(tipoArca);
 
-    if (getVoucherKindByArcaType(tipoArca)?.isElectronicCredit !== false) {
+    if (billing === null || billing.isElectronicCredit) {
       return {
         nothing: {
           guardado: false,
@@ -236,39 +285,76 @@ export const editScheduled = defineConfirmedTool({
       };
     }
 
-    const flags = [
+    const flagsFor = (day: readonly string[]) => [
       ...editFlags(comprobante),
-      ...(programar === undefined ? [] : [`--programar=${programar}`]),
+      ...day,
       ...(repetir === undefined ? [] : repetir === 'no' ? ['--sin-repetir'] : [`--repetir=${repetir}`]),
     ];
     const look = await read({
-      args: ['programadas', SHOW_EDIT_COMMAND, id, ...flags, ...on],
+      args: [
+        'programadas',
+        SHOW_EDIT_COMMAND,
+        id,
+        ...flagsFor(programar === undefined ? [] : [`--programar=${programar}`]),
+        ...on,
+      ],
       environment: entorno,
       shown: ownJson<ScheduledEditLook>(),
     });
-    const { avisos, cambios, datos, notas, nuevo, salenSolas, version } = look;
+    const { avisos, cambios, datos, notas, nuevo, receptorCambia, salenSolas, solicitud, version } = look;
 
     if (cambios.length === 0) {
       return { nothing: { guardado: false, mensaje: 'No se cambió nada: ya está así.', avisos } };
     }
 
+    const day = formatArgentineDate(nuevo.programadaPara);
+    // Con el día escrito: si pasa la medianoche, "mañana" sería otro.
+    const flags = flagsFor(programar === undefined ? [] : ['--programar', day]);
+    const written = [...byHand, ...flags, `--${entorno}`];
+
+    if (receptorCambia && nuevo.email !== null) {
+      return {
+        nothing: {
+          guardado: false,
+          mensaje: `No se cambió: cambia a quién va y este se manda por email, así que desde acá le podría llegar al anterior. La persona lo corre en ${personTerminal()} con \`comando\`: ahí ve a qué dirección va, y puede sumar \`--email\` o \`--sin-email\`. No lo corras vos.`,
+          comando: formatShellCommand(['arcli', ...written], process.platform),
+        },
+      };
+    }
+
+    const issued = solicitud ? await findIssued(billing.shortcut, solicitud, entorno, read) : [];
+    const scheduledAlike = [...new Set(avisos.map(scheduledAlikeIn).filter((alike) => alike !== undefined))];
+    const otherSale = issued.length > 0 || scheduledAlike.length > 0;
     const rows = editedRows(cambios);
     const receiver = namedReceiverText(nuevo, identityText);
     const amount = totalText(nuevo);
     const before = cambios.find(({ dato }) => dato === SCHEDULED_LABELS.programadaPara)?.antes;
-    const day = formatArgentineDate(nuevo.programadaPara);
+    // Con ítems guardados o en otra moneda, el total que se ve puede no ser el que sale.
+    const [, changing] = scheduleSummary({
+      cadaMes: nuevo.repetir !== null && isForeignCurrency({ currencyCode: nuevo.moneda ?? undefined }) ? '' : null,
+      dia: day,
+      preciosDelDia: nuevo.preciosDelDia,
+      salenSolas,
+      seRepite: nuevo.repetir,
+    }).day;
+    // Los avisos que ya dice la pregunta no se cuentan.
+    const notices = avisos.filter((aviso) => !scheduledAlikeIn(aviso)).length;
 
     return {
-      accept: `Sí, cambiar${voucherPronoun(kind)}`,
-      command: [...byHand, ...flags, `--${entorno}`],
+      accept: otherSale ? OTHER_SALE_LABEL : `Sí, cambiar${voucherPronoun(kind)}`,
+      command: written,
       notes: notas,
-      question: formatShortQuestion('Cambiamos', entorno, {
+      otherSale,
+      question: emissionQuestion(kind, entorno, {
         amount: undefined,
-        subject: formatVoucherWithArticle(kind),
+        isRepeated: issued.length > 0,
+        scheduledAlike,
+        verb: 'Cambiamos',
         when: `que sale el ${before ?? day}`,
       }),
       rows: [
         ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
+        ...issuedRow(issued),
         ...row('Comprobante', kind.displayName),
         ...rows,
         ...datos.flatMap(({ ahora, dato }) => row(dato, ahora)),
@@ -293,15 +379,12 @@ export const editScheduled = defineConfirmedTool({
       // En la terminal muestra cómo queda y pregunta.
       seeAll: 'comando',
       summary: [
-        // Las fechas de los que siguen son largas y taparían otro cambio; en el detalle están.
-        joinParts([
-          noticesText(avisos.length),
-          ...changeSummary(rows.filter(({ dato }) => dato !== SCHEDULED_LABELS.proximas)),
-        ]),
+        joinParts([noticesText(notices), ...changedLine(cambios, comprobante)]),
         joinParts([
           receiver && `Para ${receiver}`,
           amount && `total ${amount}`,
           `sale el ${day}`,
+          changing,
           nuevo.repetir === null ? undefined : 'vale para las que siguen',
         ]),
       ],
