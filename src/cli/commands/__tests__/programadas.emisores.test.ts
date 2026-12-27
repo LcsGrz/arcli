@@ -1,9 +1,11 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
+import { CONFIG_COPY_FILE_NAME } from '../../../modules/config/issuer-config-store';
+
 import { arca, arcaIsDown, location, run, seen } from './pendientes.fixture';
-import { FC, FE, useRetryCommand } from './pendientes.reintentar.fixture';
+import { emissions, FC, FE, useRetryCommand } from './pendientes.reintentar.fixture';
 import { inTerminal } from './pending-unsent.fixture';
 import { addOtherIssuer, correr, type Json, jsonOf, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
 
@@ -76,6 +78,40 @@ it('correr: cada resultado dice su CUIT una vez, y el --json, el que lo emitió'
   // El título de un cuadro va en mayúsculas.
   expect(times(text.toLowerCase(), LABEL)).toBe(1);
   expect(commandIn(text, /^pdf .*30709965812/)).toContain('--emisor');
+});
+
+it.each(['--json', 'texto'])('la lista de CUIT desaparece entre uno y otro: no se emite con otro (%s)', async (as) => {
+  await addOtherIssuer();
+  await programada(FC, undefined, '--emisor', location().cuit);
+  await programada(FC, undefined, ...ESTUDIO);
+  on(20);
+
+  const { cuit, dataDirectory } = location();
+
+  arca().respond((operation) => {
+    // Alguien vuelve a la copia de antes de separar la config, que es del primer CUIT.
+    if (operation === 'FECAESolicitar') {
+      copyFileSync(join(dataDirectory, CONFIG_COPY_FILE_NAME), join(dataDirectory, 'config.json'));
+    }
+
+    return undefined;
+  });
+
+  const result = await run('programadas', 'correr', ...(as === '--json' ? [as] : []));
+
+  expect(result.code).toBe(1);
+  expect(emissions()).toHaveLength(1);
+  expect(JSON.stringify(emissions())).toContain(cuit);
+  expect(JSON.stringify(emissions())).not.toContain(OTHER_CUIT);
+  expect(seen(result)).toContain('La lista de tus CUIT ya no está en la configuración');
+  expect(seen(result)).toContain(LABEL.slice(LABEL.indexOf('(') + 1, -1));
+
+  if (as === '--json') {
+    expect(jsonOf(result)).toMatchObject({
+      emitidos: 1,
+      fallas: [{ emisor: { cuit: OTHER_CUIT }, programadas: 1 }],
+    });
+  }
 });
 
 describe('el `emisor` del --json', () => {

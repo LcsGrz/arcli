@@ -33,6 +33,8 @@ export interface IssuerSelection {
   cuit?: string;
   /** Si al leer la config había más de uno: ahí se dice cuál es. */
   hasOthers?: boolean;
+  /** Si en esta corrida ya se leyó la lista de CUIT. */
+  listed?: boolean;
   /** La razón social de su config, para mostrarla. */
   name?: string;
   /** `--emisor` o `ARCLI_EMISOR`; sin definir, el que está en uso. */
@@ -115,6 +117,12 @@ export class IssuerConfigStore implements ConfigStore {
     const { requested } = this.selection;
     const saved = readIssuers(root, this.path);
 
+    if (saved) {
+      this.selection.listed = true;
+    } else {
+      this.assertStillListed(root);
+    }
+
     this.selection.hasOthers = (saved?.issuers.length ?? 1) > 1;
 
     if (!saved) {
@@ -139,6 +147,22 @@ export class IssuerConfigStore implements ConfigStore {
     this.selection.alias = alias;
 
     return { cuit, store };
+  }
+
+  /**
+   * Sin la lista (como al volver a la copia de antes de separar la config), el CUIT de la raíz puede ser otro que el de
+   * esta corrida: no se usa en su lugar.
+   */
+  private assertStillListed(root: StoredConfig): void {
+    const { cuit, listed } = this.selection;
+
+    if (listed && cuit !== undefined && root.cuit !== cuit) {
+      throw new ConfigurationError(
+        `La lista de tus CUIT ya no está en la configuración, y esto se abrió con ${formatCuit(cuit)}: no se usa otro en su lugar.`,
+        { ruta: this.path },
+        'Cerrá ARCLI y volvé a abrirlo.',
+      );
+    }
   }
 }
 

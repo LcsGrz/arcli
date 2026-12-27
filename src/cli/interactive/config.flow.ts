@@ -66,6 +66,7 @@ import { runBankAccountsMenu } from './bank-accounts.flow';
 import { runCertificateMenu, runGenerateCertificate } from './certificate.flow';
 import { type ConfigFieldLists, configFieldLists } from './config-lists';
 import { runEmailMenu } from './email.flow';
+import { type IssuerChoice, runIssuersMenu } from './issuers.flow';
 import { runLocalDataMenu } from './local-data.flow';
 import { markIfNew } from './new-mark';
 import { askTextStep, type Choice, chooseOrTypeStep, chooseStep, confirm, fitPageSize } from './prompts';
@@ -537,6 +538,7 @@ type ConfigOption =
   | 'certificados'
   | 'completado'
   | 'cuentas'
+  | 'cuit'
   | 'datos'
   | 'email'
   | 'guiada'
@@ -561,8 +563,11 @@ function showConfig(): void {
 }
 
 /** Submenu de configuracion: ver, revisar, configuracion guiada, modificar, el plugin de PDF y los datos locales. */
-export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
-  return runOptionMenu<ConfigOption>(
+export async function runConfigMenu(flags: EnvironmentFlags = {}): Promise<IssuerChoice | undefined> {
+  // Elegir otro CUIT sale del menú: lo de acá adentro es del anterior.
+  let next: IssuerChoice | undefined;
+
+  await runOptionMenu<ConfigOption>(
     'Configuración',
     // Una función: el plugin de PDF deja de estar en la lista después de borrarlo.
     () => [
@@ -582,6 +587,10 @@ export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
         name: 'Modificar configuración',
         value: 'cambiar',
       },
+      markIfNew(
+        { description: 'Ver la lista, cambiar, agregar otro y ponerle un alias', name: 'Tus CUIT', value: 'cuit' },
+        'varios-cuit',
+      ),
       markIfNew(
         {
           description: 'Sacar, renovar o cargar el certificado',
@@ -642,12 +651,24 @@ export function runConfigMenu(flags: EnvironmentFlags = {}): Promise<void> {
         'acceso-directo',
       ),
     ],
-    (option) => runConfigOption(option, flags),
+    async (option) => {
+      if (option === 'cuit') {
+        next = await runIssuersMenu(flags);
+
+        return next !== undefined;
+      }
+
+      await runConfigOption(option, flags);
+
+      return false;
+    },
     { backLabel: 'Volver al menú' },
   );
+
+  return next;
 }
 
-async function runConfigOption(option: ConfigOption, flags: EnvironmentFlags): Promise<void> {
+async function runConfigOption(option: Exclude<ConfigOption, 'cuit'>, flags: EnvironmentFlags): Promise<void> {
   if (option === 'ver') showConfig();
 
   if (option === 'revisar') {

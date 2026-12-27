@@ -5,11 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StoredPending } from '../../../modules/pending/pending-store';
 import { pendingDatabaseFile } from '../../../testing/pending-database';
 import {
+  arca,
   arcaIsDown,
   location,
   mustRecord,
   neverSent,
   queue,
+  run,
   savedVoucher,
   writeConfig,
 } from '../../commands/__tests__/pendientes.fixture';
@@ -176,14 +178,14 @@ describe('el botón', () => {
 
 describe('en una terminal de 80x24', () => {
   /** Todo a la vez, una sola vez, y nada que haya quedado de otro dibujo. */
-  function expectWholeMenu(): void {
+  function expectWholeMenu(expected: readonly (RegExp | string)[] = OPTIONS): void {
     const shown = lines();
     const times = (pattern: RegExp) => shown.filter((line) => pattern.test(line)).length;
 
     expect(aboveMenu(), shown.join('\n')).toHaveLength(2);
     expect(aboveMenu().filter((line) => UPDATE.test(line))).toHaveLength(1);
     expect(aboveMenu().filter((line) => BUTTON.test(line))).toHaveLength(1);
-    expect(options().slice(2), shown.join('\n')).toEqual(OPTIONS);
+    expect(options().slice(2), shown.join('\n')).toEqual(expected);
     expect([times(/ TESTING /), times(BUTTON), times(/Actualizar a/)]).toEqual([1, 1, 1]);
     expect(times(/elegir.*salir/)).toBe(1);
   }
@@ -193,7 +195,7 @@ describe('en una terminal de 80x24', () => {
     newVersion();
     await openAssistant({ columns: 80, rows: 24 });
     await buttonShown();
-    await until(expectWholeMenu);
+    await until(() => expectWholeMenu());
 
     // De una punta a la otra, la pantalla no se desplaza.
     await choose(/^Emitir factura/);
@@ -207,7 +209,22 @@ describe('en una terminal de 80x24', () => {
     await openAssistant({ columns: 80, rows: 24 });
     await buttonShown();
     newVersion();
-    await until(expectWholeMenu);
+    await until(() => expectWholeMenu());
+  });
+
+  // Sin contestar ARCA ni npm: si la barra y el menú no entraran, los esperaría antes de mostrarlo.
+  it.each([1, 2])('con %i CUIT, el menú aparece sin esperar a ARCA ni a npm', async (cuits) => {
+    if (cuits > 1) {
+      await run('emisores', 'agregar', '30709965812', '--alias', 'estudio');
+    }
+
+    arca().respond((operation) => (operation === 'FEDummy' ? 'cuelga' : undefined));
+    await openAssistant({ columns: 80, rows: 24 });
+
+    expect(shownText()).toContain('COMPROBANDO ARCA');
+    expect(options()).toEqual(
+      cuits > 1 ? [...OPTIONS.slice(0, -1), expect.stringMatching(/^Cambiar de CUIT/), 'Salir'] : OPTIONS,
+    );
   });
 
   it('verificando y con dos cifras, el botón ocupa una sola línea', async () => {
@@ -222,7 +239,7 @@ describe('en una terminal de 80x24', () => {
     await verifying();
 
     expect(button()).toMatch(/^12 comprobantes pendientes/);
-    await until(expectWholeMenu);
+    await until(() => expectWholeMenu());
   });
 });
 

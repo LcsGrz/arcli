@@ -43,7 +43,7 @@ export function markEmissionsAnnounced(): void {
   announced = emittedInThisRun.length;
 }
 
-/** @internal Para los tests: el registro es del proceso. */
+/** El registro es del proceso: en los tests, y al cambiar de CUIT en el asistente. */
 export function resetEmittedInThisRun(): void {
   emittedInThisRun.length = 0;
   withoutPdf.length = 0;

@@ -59,7 +59,7 @@ import { cuitsWithFolders, openIssuerFolders } from '../../services/files/issuer
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import { writeCommandOutput } from '../command-output';
-import { openIssuerConfig } from '../config-service';
+import { openIssuerConfig, readIssuerConfigIfPossible } from '../config-service';
 import { dataDirectory } from '../data-directory';
 import { askTextStep, chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
@@ -94,16 +94,18 @@ interface IssuersContext {
   readonly json: boolean;
 }
 
-function createContext(command: Command): IssuersContext {
+export function issuersContext(json = false): IssuersContext {
   const files = openConfigFiles(dataDirectory());
 
   return {
     configured: configuredIssuers(readRootConfig(files), files.root.path),
     files,
     folders: openIssuerFolders({ clock: systemClock, dataDirectory: dataDirectory() }),
-    json: resolveOutputJson(command),
+    json,
   };
 }
+
+const createContext = (command: Command): IssuersContext => issuersContext(resolveOutputJson(command));
 
 function requireConfigured({ configured }: IssuersContext): SavedIssuers {
   if (!configured) {
@@ -111,15 +113,6 @@ function requireConfigured({ configured }: IssuersContext): SavedIssuers {
   }
 
   return configured;
-}
-
-/** La config de uno que puede estar rota o ya no estar: para lo que sirve igual sin ella. */
-function configIfReadable(cuit: string): ArcliConfig | undefined {
-  try {
-    return openIssuerConfig(cuit).getConfig();
-  } catch {
-    return undefined;
-  }
 }
 
 /** Los que se sacaron conservando sus datos (o que se cortaron al eliminar). */
@@ -149,16 +142,27 @@ function terminalNotices({ inUse, issuers }: SavedIssuers): string[] {
   }
 }
 
+interface DescribedIssuers {
+  readonly issuers: readonly ListedIssuer[];
+  readonly kept: readonly string[];
+  readonly notices: readonly string[];
+}
+
+/** Lo que muestra `arcli emisores`, también en el asistente. */
+export function describeIssuers(context: IssuersContext): DescribedIssuers {
+  const { configured } = context;
+  const issuers = (configured?.issuers ?? []).map((issuer) =>
+    asListed(issuer, configured?.inUse ?? '', readIssuerConfigIfPossible(issuer.cuit)),
+  );
+
+  return { issuers, kept: keptCuits(context), notices: configured ? terminalNotices(configured) : [] };
+}
+
 export function listIssuers(command: Command): void {
   const context = createContext(command);
-  const { configured, json } = context;
-  const issuers = (configured?.issuers ?? []).map((issuer) =>
-    asListed(issuer, configured?.inUse ?? '', configIfReadable(issuer.cuit)),
-  );
-  const kept = keptCuits(context);
-  const notices = configured ? terminalNotices(configured) : [];
+  const { issuers, kept, notices } = describeIssuers(context);
 
-  writeCommandOutput(json, {
+  writeCommandOutput(context.json, {
     json: () => serializeIssuers(issuers, kept, notices),
     text: () => formatIssuersAsText(issuers, kept, notices),
   });
@@ -214,18 +218,25 @@ async function copyFrom(configured: SavedIssuers, ref: string, input: Issuer, js
   return { from, result: await copyLocalClients(from.cuit, cuit, json) };
 }
 
-export async function addIssuerCommand(
-  cuit: string,
-  { alias, copiarDe }: AddIssuerOptions,
-  command: Command,
-): Promise<void> {
-  const context = createContext(command);
+interface AddedIssuer {
+  readonly copied?: CopiedClients;
+  /** El que sigue en uso. */
+  readonly current: Issuer;
+  readonly detail: IssuerDetail;
+  readonly recovered: boolean;
+}
+
+/** Suma un CUIT, con `--copiar-de` si se pidió, y arma lo que hay para mostrar de él. */
+export async function addAndDescribeIssuer(
+  context: IssuersContext,
+  input: Issuer,
+  copiarDe?: string,
+): Promise<AddedIssuer> {
   const configured = requireConfigured(context);
   const { inUse, issuers } = configured;
   const kept = keptCuits(context);
-  const copied =
-    copiarDe === undefined ? undefined : await copyFrom(configured, copiarDe, { alias, cuit }, context.json);
-  const added = addIssuer(context.files, { alias, cuit });
+  const copied = copiarDe === undefined ? undefined : await copyFrom(configured, copiarDe, input, context.json);
+  const added = addIssuer(context.files, input);
   const detail = await detailOf({ ...context, configured: { inUse, issuers: [...issuers, added] } }, added);
   // Uno que quedó a medio agregar tiene una config recién creada y, con `--copiar-de`, lo que se copió: eso no es
   // recuperar nada.
@@ -233,7 +244,17 @@ export async function addIssuerCommand(
   const recovered =
     kept.includes(added.cuit) &&
     (hasSavedData(own) || detail.issuer.name !== undefined || detail.config.puntoVentaPorDefecto !== undefined);
-  const current = findIssuer(issuers, inUse);
+
+  return { copied, current: findIssuer(issuers, inUse), detail, recovered };
+}
+
+export async function addIssuerCommand(
+  cuit: string,
+  { alias, copiarDe }: AddIssuerOptions,
+  command: Command,
+): Promise<void> {
+  const context = createContext(command);
+  const { copied, current, detail, recovered } = await addAndDescribeIssuer(context, { alias, cuit }, copiarDe);
 
   writeCommandOutput(context.json, {
     json: () => serializeAddedIssuer(detail, recovered, copied),

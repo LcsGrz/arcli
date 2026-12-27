@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { ConfigurationError } from '../lib/errors/app-error';
 import { type NamedIssuer, setRunIssuer } from '../lib/identity/run-issuer';
-import { MISSING_CUIT_MESSAGE } from '../modules/config/config.schemas';
+import { type ArcliConfig, MISSING_CUIT_MESSAGE } from '../modules/config/config.schemas';
 import { ConfigService } from '../modules/config/config.service';
 import {
   businessName,
@@ -11,13 +11,20 @@ import {
   readRootConfig,
 } from '../modules/config/issuer-config-store';
 import { configuredIssuers, findIssuer } from '../modules/config/issuers';
+import { useIssuer } from '../modules/config/use-issuer';
 import { openConfigFiles } from '../services/files/config-files';
 import { nodeLocalFiles } from '../services/files/local-files';
 
 import { dataDirectory } from './data-directory';
 
-/** El CUIT de esta corrida: se elige al abrir la config por primera vez y no cambia, aunque otro ARCLI use otro. */
+/**
+ * El CUIT de esta corrida: se elige al abrir la config por primera vez y no cambia, aunque otro ARCLI use otro. Solo lo
+ * cambian `switchIssuer` y `continueWithIssuer`.
+ */
 let selection: IssuerSelection = {};
+
+/** Si la corrida se abrió con `--emisor` o `ARCLI_EMISOR`. */
+let chosenForThisRun = false;
 
 // Lo que se muestra (y los comandos para copiar) dice el CUIT de esta corrida, no el que esté en uso después.
 setRunIssuer(() => {
@@ -28,7 +35,35 @@ setRunIssuer(() => {
 
 /** Al empezar cada comando: `requested` es `--emisor` o `ARCLI_EMISOR`; sin él, el CUIT en uso. */
 export function selectIssuer(requested: string | undefined): void {
+  chosenForThisRun = requested !== undefined;
   selection = { requested };
+}
+
+/**
+ * Cambia el CUIT de una corrida que sigue (el asistente). Queda en uso también para las próximas, como
+ * `arcli emisores usar`, salvo que se haya abierto con `--emisor` o `ARCLI_EMISOR`: ahí devuelve `true` y vale solo para
+ * esta. Lo que quien llama tenga cargado del anterior, lo tiene que soltar.
+ */
+export function switchIssuer(cuit: string): boolean {
+  if (!chosenForThisRun) {
+    useIssuer(openConfigFiles(dataDirectory()), cuit);
+  }
+
+  moveTo(cuit);
+
+  return chosenForThisRun;
+}
+
+/**
+ * La única forma de seguir la corrida con otro CUIT. Si ya se leyó la lista, queda anotado cuál es: si después la lista
+ * no está, `IssuerConfigStore` frena en vez de usar el de la raíz.
+ */
+function moveTo(cuit: string): void {
+  const { cuit: previous, hasOthers, listed } = selection;
+
+  selection = listed
+    ? { cuit, hasOthers: hasOthers === true || cuit !== previous, listed, requested: cuit }
+    : { requested: cuit };
 }
 
 const openStore = (): IssuerConfigStore => new IssuerConfigStore(openConfigFiles(dataDirectory()), selection);
@@ -66,6 +101,15 @@ export function openIssuerConfig(cuit: string): ConfigService {
   });
 }
 
+/** La de uno de los CUIT, que puede estar rota o ya no estar: para lo que sirve igual sin ella. */
+export function readIssuerConfigIfPossible(cuit: string): ArcliConfig | undefined {
+  try {
+    return openIssuerConfig(cuit).getConfig();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. */
 export function issuersOfRun(): readonly NamedIssuer[] {
   const files = openConfigFiles(dataDirectory());
@@ -83,7 +127,7 @@ export function issuersOfRun(): readonly NamedIssuer[] {
     try {
       return { ...issuer, name: businessName(new IssuerConfigStore(files, { requested: issuer.cuit }).read()) };
     } catch {
-      // Como en `continueWithIssuer`: si su config está rota, alcanza con el CUIT.
+      // Como está guardada, aunque no sirva para emitir; si no se puede leer, alcanza con el CUIT.
       return issuer;
     }
   });
@@ -91,7 +135,7 @@ export function issuersOfRun(): readonly NamedIssuer[] {
 
 /** Sigue con otro de `issuersOfRun`, como con su `--emisor`: también los comandos de los textos. */
 export function continueWithIssuer(cuit: string): void {
-  selectIssuer(cuit);
+  moveTo(cuit);
 
   try {
     openStore().read();
