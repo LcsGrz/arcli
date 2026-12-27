@@ -8,7 +8,9 @@ import { currentScheduledTask } from '../scheduled-task';
 /**
  * La tarea usa la misma carpeta de datos que quien la activó, aunque el sistema la corra con otras variables: en Linux,
  * `XDG_CONFIG_HOME` puede estar solo en la terminal o solo en systemd. El sistema está en memoria.
+ * En Windows no se corre: la carpeta resuelta es una ruta de Windows, que un Linux no tiene.
  */
+const itOutsideWindows = it.skipIf(process.platform === 'win32');
 const DATA = '/terminal/config/arcli';
 
 vi.mock('env-paths', () => ({ default: () => ({ config: DATA }) }));
@@ -25,7 +27,7 @@ beforeEach(() => {
   vi.mocked(openTaskSystem).mockReturnValue(system);
 });
 
-it('lleva la carpeta de siempre ya resuelta, sin cambiar de nombre', async () => {
+itOutsideWindows('lleva la carpeta de siempre ya resuelta, sin cambiar de nombre', async () => {
   const task = currentScheduledTask();
 
   await task.activate();
@@ -33,7 +35,7 @@ it('lleva la carpeta de siempre ya resuelta, sin cambiar de nombre', async () =>
   expect([...system.files.values()].join('\n')).toContain(`Environment="ARCLI_CONFIG_DIR=${resolve(DATA)}"`);
 });
 
-it('sin systemd, la línea de cron también', async () => {
+itOutsideWindows('sin systemd, la línea de cron también', async () => {
   system.fails = /systemctl/;
 
   await expect(currentScheduledTask().activate()).rejects.toMatchObject({

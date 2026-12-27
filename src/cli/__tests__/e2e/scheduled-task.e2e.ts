@@ -5,7 +5,7 @@ import { arcaDateToIsoDate, formatDateAsArcaDate } from '../../../lib/dates/arca
 import { LAST_NUMBER } from '../../../testing/arca-ledger';
 import { START_TIME_VARIABLE } from '../../../testing/arca-preload';
 
-import { arca, arcli, errorOf, FC, FE, file, useArcliProcesses } from './arcli-process.fixture';
+import { arca, arcli, FC, FE, file, useArcliProcesses } from './arcli-process.fixture';
 
 /**
  * Los programados que salen solos, con el `arcli` compilado y el ARCA falso: lo que corre la tarea, sin instalar ninguna.
@@ -44,7 +44,8 @@ it('la tarea no emite antes de las 8, y después emite el de hoy una sola vez, a
 
   expect((await runTask()).code).toBe(0);
   expect(ledger.authorizations).toMatchObject([{ number: LAST_NUMBER + 1, type: 11 }]);
-  expect(log().match(/Se emitió Factura C/g)).toHaveLength(1);
+  // La que llega segunda la puede encontrar ya emitida, y también la anota: es el mismo número.
+  expect(new Set(log().match(/Se emitió Factura C \S+/g))).toHaveLength(1);
 });
 
 it('sin ninguno para hoy, la tarea no le pide nada a ARCA', async () => {
@@ -61,7 +62,8 @@ it('desde un test no se instala la tarea, ni con --confirmar', async () => {
   const { code, stderr, stdout } = await arcli('programadas', 'activar', '--confirmar', '--json');
 
   expect([code, stdout]).toEqual([1, '']);
-  expect(errorOf(stderr).codigo).toBe('SCHEDULED_TASK_ERROR');
+  // En Linux corta antes de empezar, al preguntar si está systemd: el código del error es otro.
+  expect(stderr).toMatch(/Los tests no tocan el sistema/);
   // El HOME de estos procesos es su carpeta.
   expect(['Library', '.config'].filter((name) => existsSync(file(name)))).toEqual([]);
   expect(JSON.parse((await arcli('programadas', '--json')).stdout)).toMatchObject({ salenSolas: false });
