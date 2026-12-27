@@ -24,7 +24,7 @@ export function taskOn(
 ) {
   const arcli = changes.arcli ?? PATHS[platform];
 
-  Object.values(arcli).forEach((path) => system.programs.add(path));
+  [arcli.cliPath, arcli.nodePath].forEach((path) => path && system.programs.add(path));
 
   const task = openScheduledTask({
     environment: {},

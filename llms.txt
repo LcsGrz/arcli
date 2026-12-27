@@ -823,7 +823,7 @@ extranjera, con `--cotizacion-moneda`.
   Suma los `motivo` `a-destiempo` e `item-guardado`. Lo que no sale queda en `arcli pendientes`; los de `fallas` y los que se
   cortaron antes de mandarse siguen programados. Exit `1` también si queda uno de otro día sin resolver: `avisos`
   dice con qué comando resolverlo.
-- **`arcli programadas activar --confirmar`** deja una tarea del sistema que corre `programadas correr` cada hora y emite sin
+- **`arcli programadas activar --confirmar`** deja una tarea del sistema que corre `programadas correr` cada hora, desde las 8, y emite sin
   preguntar: solo con el sí de la persona. `{salenSolas, resultado, tarea, registro}`, con `resultado` `activada`,
   `actualizada` o `sin-cambios`. `arcli programadas desactivar` la saca: `{salenSolas, resultado}`, `desactivada` o `sin-tarea`.
 - Al emitir o programar una venta igual a una programada, `avisos` lo dice con su id: preguntale a la persona si es la misma.

@@ -24,6 +24,7 @@ import { isInteractiveTerminal } from '../interactive-terminal';
 import { guardEmission } from '../interruption';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNoticesAfterJson } from '../local-records';
 import { createProgress } from '../progress';
+import { writeTaskNotices } from '../scheduled-task';
 
 import { REJECTED_EXIT_CODE } from './billing.command.shared';
 import {
@@ -147,6 +148,8 @@ export async function retryPendingsCommand(
     await context.pendings.writeNotices();
 
     if (isAllIssued(reports)) {
+      await writeTaskNotices();
+
       return;
     }
 

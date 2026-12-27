@@ -40,6 +40,8 @@ describe('desde un test, el sistema no se toca', () => {
     vi.stubEnv(NO_SYSTEM_VARIABLE, '');
     expect(() => assertSystemAllowed('nada')).toThrow('Los tests no tocan el sistema');
 
+    expect(readFileSync(resolve('vitest.arca.config.ts'), 'utf8')).toContain(`${NO_SYSTEM_VARIABLE}: '1'`);
+
     for (const setup of ['setup.ts', 'e2e-setup.ts']) {
       expect(readFileSync(resolve('src/__tests__', setup), 'utf8')).toContain("process.env[NO_SYSTEM_VARIABLE] = '1'");
     }

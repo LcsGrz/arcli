@@ -10,6 +10,7 @@ import {
   type TaskOwner,
   TaskSystemError,
 } from './platform-task';
+import { TASK_FIRST_HOUR } from './task-hours';
 
 /*
  * Linux: un timer de systemd del usuario, sin administrador. Según systemd.timer(5), `OnCalendar` corre al despertar la
@@ -73,29 +74,42 @@ export function linuxTask({ suffix, system }: TaskOwner): PlatformTask {
     }
   }
 
+  const hasSystemd = () => system.platform === 'linux' && systemctl('show', '--property=Version').status === 0;
+  const isLoaded = () => systemctl('is-active', '--quiet', timer).status === 0;
+
   return {
+    afterRemoving: () => void systemctl('daemon-reload'),
     files: (command) => [
       { content: TIMER, path: paths[0] },
       { content: buildService(command), path: paths[1] },
     ],
-    isLoaded: () => systemctl('is-active', '--quiet', timer).status === 0,
+    isLoaded,
     load() {
       mustRun('daemon-reload');
-      mustRun('enable', '--now', timer);
+      mustRun('enable', timer);
+      // Y no `--now`: a uno que ya corría no le toma los cambios.
+      mustRun('restart', timer);
     },
     paths: [...paths],
     unavailable: (command) =>
-      system.platform === 'linux' && systemctl('show', '--property=Version').status === 0
+      hasSystemd()
         ? undefined
         : {
             reason: 'En esta computadora no está systemd, que es lo que usa ARCLI para que salgan solos.',
             suggestion: command
               ? `Si tenés cron, corré \`crontab -e\` y agregá esta línea: ${cronLine(command)}`
-              : 'Si tenés cron, dejá que corra `arcli programadas correr` cada hora.',
+              : `Si tenés cron, dejá que corra \`arcli programadas correr\` cada hora, desde las ${TASK_FIRST_HOUR}.`,
           },
     unload() {
-      // Sin systemd, o si no estaba, alcanza con borrar los archivos.
-      systemctl('disable', '--now', timer);
+      const stopped = systemctl('stop', timer);
+
+      systemctl('disable', timer);
+
+      // Sin poder hablar con systemd tampoco se sabe si sigue corriendo.
+      if (isLoaded() || !hasSystemd()) {
+        throw new TaskSystemError('systemctl', stopped);
+      }
+
       // La marca de la última vez que guarda `Persistent`.
       systemctl('clean', '--what=state', timer);
     },

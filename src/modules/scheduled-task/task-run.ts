@@ -1,12 +1,13 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { formatArgentineDateTime } from '../../lib/dates/argentine-date-time';
 import { serializeError } from '../../lib/errors/serialize-error';
+import { formatCuit } from '../../lib/identity/format-cuit';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { resultsOf } from '../pending/pending-retry.presenter';
 import type { RetryResult } from '../pending/pending-retry.types';
 import type { StoredPending } from '../pending/pending-store';
 import { shortLabel, totalLabel } from '../pending/pendings.presenter';
-import { isLeft, type ScheduledRun, unresolvedText } from '../pending/scheduled.presenter';
+import { isLeft, type ScheduledRun, type ScheduledScope, unresolvedText } from '../pending/scheduled.presenter';
 
 /*
  * Lo que se dice de una vuelta de la tarea: la notificación y el registro. Ninguno lleva al receptor: la notificación se
@@ -37,10 +38,11 @@ const LOOK = 'Miralo con arcli programadas.';
 const inTesting = (environment: ArcliEnvironment) => (environment === 'testing' ? ' (testing)' : '');
 const count = (total: number, one: string, many: string) => (total === 1 ? `1 ${one}` : `${total} ${many}`);
 
-function voucherText(pending: StoredPending, environment: ArcliEnvironment): string {
-  const total = totalLabel(pending);
-
-  return `${shortLabel(pending)}${total ? ` por ${total}` : ''}${inTesting(environment)}`;
+interface RunContext {
+  /** Con más de un CUIT configurado se dice de cuál es cada uno. */
+  readonly hasManyIssuers: boolean;
+  readonly memory: TaskMemory | undefined;
+  readonly now: Date;
 }
 
 const isIssued = ({ kind }: RetryResult) => kind === 'emitido' || kind === 'ya-emitido';
@@ -56,14 +58,21 @@ function named(texts: readonly string[]): string[] {
 /** `runs`: lo que pasó con cada CUIT y entorno, como lo muestra `programadas correr`. */
 export function reportTaskRun(
   runs: readonly ScheduledRun[],
-  { memory, now }: { readonly memory: TaskMemory | undefined; readonly now: Date },
+  { hasManyIssuers, memory, now }: RunContext,
 ): TaskRunReport {
-  const results = runs.flatMap(({ environment, reports }) =>
-    resultsOf(reports).map((result) => ({ environment, result })),
+  function voucherText(pending: StoredPending, { environment, issuer }: ScheduledScope): string {
+    const total = totalLabel(pending);
+    const from = hasManyIssuers ? ` con ${issuer.alias ?? issuer.name ?? formatCuit(issuer.cuit)}` : '';
+
+    return `${shortLabel(pending)}${total ? ` por ${total}` : ''}${from}${inTesting(environment)}`;
+  }
+
+  const results = runs.flatMap(({ environment, issuer, reports }) =>
+    resultsOf(reports).map((result) => ({ result, scope: { environment, issuer } })),
   );
   const issued = results
     .filter(({ result }) => isIssued(result))
-    .map(({ environment, result }) => `Se emitió ${voucherText(result.pending, environment)}.`);
+    .map(({ result, scope }) => `Se emitió ${voucherText(result.pending, scope)}.`);
   const notIssued = results.filter(({ result }) => isLeft(result));
   const failures = runs.filter(({ failure }) => failure);
   const waiting = results.filter(({ result }) => willRetry(result));
@@ -80,7 +89,7 @@ export function reportTaskRun(
   const saysRetry = isNew(retryKeys);
   const saysLeft = isNew(leftKeys);
   const notIssuedTexts = notIssued.map(
-    ({ environment, result }) => `${voucherText(result.pending, environment)}: ${unresolvedText(result.pending)}.`,
+    ({ result, scope }) => `${voucherText(result.pending, scope)}: ${unresolvedText(result.pending)}.`,
   );
   const unableCount = failures.reduce((total, { failure }) => total + (failure?.count ?? 1), 0) + waiting.length;
   // Lo que no salió va primero: es lo que hay que mirar.
@@ -91,7 +100,7 @@ export function reportTaskRun(
           `${count(unableCount, 'programado todavía no salió', 'programados todavía no salieron')}: se prueba cada hora.`,
         ]
       : []),
-    ...(saysLeft ? [`${count(left.length, 'programado de otro día', 'programados de otros días')} sin resolver.`] : []),
+    ...(saysLeft ? [`${count(left.length, 'programado', 'programados')} sin resolver.`] : []),
   ];
   const lines = [...wrong, ...(wrong.length > 0 ? [LOOK] : []), ...named(issued)];
   const when = formatArgentineDateTime(now);
@@ -108,12 +117,10 @@ export function reportTaskRun(
               ({ environment, failure, issuer }) =>
                 `${issuer.cuit}${inTesting(environment)}: ${serializeError(failure?.error).error}`,
             ),
-            ...waiting.map(
-              ({ environment, result }) => `Sigue en espera: ${voucherText(result.pending, environment)}.`,
-            ),
+            ...waiting.map(({ result, scope }) => `Sigue en espera: ${voucherText(result.pending, scope)}.`),
           ]
         : []),
-      ...(saysLeft ? left.map((pending) => `${shortLabel(pending)}: de otro día, sin resolver.`) : []),
+      ...(saysLeft ? left.map((pending) => `${shortLabel(pending)}: sin resolver.`) : []),
     ].map((line) => `${when} ${line}`),
     memory: {
       avisado: [
@@ -131,7 +138,7 @@ const FAILED_KEY = 'error';
 /** Lo mismo cuando la vuelta entera falló: la config rota, o ninguna base que se pueda leer. */
 export function reportFailedTaskRun(
   error: unknown,
-  { memory, now }: { readonly memory: TaskMemory | undefined; readonly now: Date },
+  { memory, now }: Omit<RunContext, 'hasManyIssuers'>,
 ): TaskRunReport {
   const today = formatDateAsArcaDate(now);
   const alreadySaid = memory?.dia === today ? memory.avisado : [];

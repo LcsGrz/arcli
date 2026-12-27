@@ -42,6 +42,7 @@ import { withPendingSpinner } from '../pending-spinner';
 import type { CorrectableRecords } from '../record-correction';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { savedWarningsFor } from '../saved-warnings';
+import { writeTaskNotices } from '../scheduled-task';
 import { startSpinner } from '../spinner';
 import { voucherEmailWarner } from '../voucher-email';
 
@@ -550,6 +551,8 @@ export async function executeBillingCommand(
             } finally {
               await pendings.writeNotices();
             }
+
+            await writeTaskNotices();
           },
         );
       },

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { createFakeTaskSystem } from '../../../testing/fake-task-system';
 import { runsAlone } from '../scheduled-task';
+import { taskNotices } from '../scheduled-task.presenter';
 
 import { PATHS, type Platform, taskOn } from './scheduled-task.fixture';
+
+const LOADS = /bootstrap |--user restart |EncodedCommand/;
 
 /** Lo que es igual en los tres sistemas. */
 describe.each(Object.keys(PATHS) as Platform[])('%s', (platform) => {
@@ -19,7 +22,7 @@ describe.each(Object.keys(PATHS) as Platform[])('%s', (platform) => {
     expect(system.files.size).toBe(0);
   });
 
-  it('activarla dos veces deja una sola, y la segunda no toca nada', async () => {
+  it('activarla de nuevo deja una sola, y la registra otra vez aunque no haya cambiado nada', async () => {
     const { system, task } = taskOn(platform);
 
     expect(await task.activate()).toBe('activated');
@@ -29,9 +32,121 @@ describe.each(Object.keys(PATHS) as Platform[])('%s', (platform) => {
     system.commands.length = 0;
     expect(await task.activate()).toBe('unchanged');
     expect(system.files).toEqual(before);
-    expect(system.commands.join('\n')).not.toMatch(/bootstrap|bootout|enable --now|EncodedCommand/);
+    expect(system.commands.join('\n')).toMatch(LOADS);
     expect(runsAlone(task.status())).toBe(true);
     expect(task.answered()).toBe(true);
+  });
+
+  it('ponerla al día, igual, no toca nada', async () => {
+    const { system, task } = taskOn(platform);
+
+    await task.activate();
+    system.commands.length = 0;
+
+    expect(await task.refresh()).toBe('unchanged');
+    expect(system.commands.join('\n')).not.toMatch(LOADS);
+  });
+
+  it('si actualizarla falla, sigue la que andaba', async () => {
+    const { system, task } = taskOn(platform);
+
+    await task.activate();
+
+    const before = new Map(system.files);
+    const { run } = system;
+    let failures = 1;
+
+    // Falla la nueva; la de antes se vuelve a cargar.
+    system.run = function (command, args) {
+      if (LOADS.test([command, ...args].join(' ')) && failures-- > 0) {
+        this.loaded = false;
+
+        return { status: 1, stderr: 'no', stdout: '' };
+      }
+
+      return run.call(this, command, args);
+    };
+
+    const moved = taskOn(platform, { arcli: { cliPath: '/nuevo/index.js', nodePath: '/nuevo/node' } }, system);
+
+    await expect(moved.task.refresh()).rejects.toMatchObject({ code: 'SCHEDULED_TASK_ERROR' });
+    expect(system.files).toEqual(before);
+    expect(runsAlone(task.status())).toBe(true);
+  });
+
+  it.each([true, false])('si no se puede anotar el permiso, queda como estaba (con una de antes: %s)', async (had) => {
+    const { system, task } = taskOn(platform);
+
+    if (had) {
+      await task.activate();
+    }
+
+    const before = new Map(system.files);
+    const { write } = system;
+
+    system.write = (path, content) => {
+      if (path.endsWith('tarea.json')) {
+        throw new Error('disco lleno');
+      }
+
+      write.call(system, path, content);
+    };
+
+    const moved = taskOn(platform, { arcli: { cliPath: '/nuevo/index.js', nodePath: '/nuevo/node' } }, system);
+
+    await expect(moved.task.activate()).rejects.toMatchObject({ code: 'SCHEDULED_TASK_ERROR' });
+    expect(system.files).toEqual(before);
+    expect(system.loaded).toBe(had);
+  });
+
+  it('si el sistema no la saca, desactivar lo dice y la tarea sigue a la vista', async () => {
+    const { system, task } = taskOn(platform);
+
+    await task.activate();
+
+    const before = new Map(system.files);
+
+    system.fails = /bootout |--user stop |\/delete /;
+
+    await expect(task.deactivate()).rejects.toMatchObject({ code: 'SCHEDULED_TASK_ERROR' });
+    expect(system.files).toEqual(before);
+    expect(task.status()).toMatchObject({ active: true, allowed: true });
+  });
+
+  it('desde el caché de npx no se puede, y no toca la que ya está', async () => {
+    const { system, task } = taskOn(platform);
+
+    await task.activate();
+
+    const before = new Map(system.files);
+    const npx = taskOn(platform, { arcli: { ...PATHS[platform], cliPath: '/_npx/arcli', isTemporary: true } }, system);
+
+    expect(npx.task.canActivate()).toBe(false);
+
+    for (const change of [() => npx.task.activate(), () => npx.task.refresh()]) {
+      await expect(change()).rejects.toMatchObject({
+        code: 'INPUT_VALIDATION_ERROR',
+        message: expect.stringContaining('npx') as string,
+      });
+    }
+
+    expect(system.files).toEqual(before);
+  });
+
+  it('la que permitieron y ya no está se avisa; sin permiso no se avisa ni se corre nada', async () => {
+    const { system, task } = taskOn(platform);
+
+    expect(taskNotices(task.status())).toEqual([]);
+    expect(system.commands).toEqual([]);
+
+    await task.activate();
+    expect(taskNotices(task.status())).toEqual([]);
+
+    system.loaded = false;
+    expect(taskNotices(task.status())).toEqual([expect.stringContaining('no está activa')]);
+
+    await task.deactivate();
+    expect(taskNotices(task.status())).toEqual([]);
   });
 
   it('una que apunta a un ARCLI que ya no está no sale sola, y activarla la arregla', async () => {
@@ -69,7 +184,7 @@ describe.each(Object.keys(PATHS) as Platform[])('%s', (platform) => {
   it('si el sistema no la carga, no queda ningún archivo que la cargue después', async () => {
     const system = createFakeTaskSystem(platform);
 
-    system.fails = /bootstrap|enable --now|EncodedCommand/;
+    system.fails = LOADS;
 
     const { task } = taskOn(platform, {}, system);
 

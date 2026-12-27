@@ -37,8 +37,8 @@ const runOf = (issued: number, notIssued: number, changes: Partial<ScheduledRun>
     ],
     ...changes,
   }) as unknown as ScheduledRun;
-const report = (runs: readonly ScheduledRun[]) => {
-  const { log, notification } = reportTaskRun(runs, { memory: undefined, now: NOW });
+const report = (runs: readonly ScheduledRun[], hasManyIssuers = false) => {
+  const { log, notification } = reportTaskRun(runs, { hasManyIssuers, memory: undefined, now: NOW });
 
   return { lines: notification?.replaceAll('\u00a0', ' ').split('\n'), log };
 };
@@ -63,9 +63,21 @@ it('con muchos nombra 3 y cuenta el resto; el registro los tiene todos', () => {
 it('nunca dice a quién, ni en la notificación ni en el registro', () => {
   const said = JSON.stringify(report([runOf(1, 1), runOf(0, 0, { left: [pending(90, 'sin-enviar')] })]));
 
-  expect(said).toContain('de otro día');
+  expect(said).toContain('1 programado sin resolver.');
   expect(said).not.toContain('Pérez');
   expect(said.replace(/\D/g, '')).not.toContain(RECEIVER);
+});
+
+it('con varios CUIT dice de cuál es cada uno', () => {
+  const studio = { issuer: { alias: 'estudio', cuit: '30709965812' } };
+
+  expect(report([runOf(1, 1, studio), runOf(1, 0)], true).lines).toEqual([
+    'Factura C 00003-00000050 por $ 1.000 con estudio: no se emitió.',
+    'Miralo con arcli programadas.',
+    'Se emitió Factura C 00003-00000001 por $ 1.000 con estudio.',
+    'Se emitió Factura C 00003-00000001 por $ 1.000 con 20-11111111-2.',
+  ]);
+  expect(JSON.stringify(report([runOf(1, 1, studio)]))).not.toContain('estudio');
 });
 
 it('sin nada que contar no hay notificación ni registro', () => {

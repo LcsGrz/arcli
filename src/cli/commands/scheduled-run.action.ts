@@ -34,7 +34,8 @@ import {
   type ScheduledRun,
   serializeScheduledRuns,
 } from '../../modules/pending/scheduled.presenter';
-import { waitForConnection } from '../../services/process/connection';
+import { isTooEarlyForTask } from '../../modules/scheduled-task/task-hours';
+import { waitForConnection } from '../../services/arca/connection';
 import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
@@ -242,6 +243,11 @@ async function deliver(runs: readonly ScheduledRun[], next: string | undefined, 
 export async function runScheduled(command: Command): Promise<void> {
   const task = openTaskRun();
 
+  // Ni lee lo guardado: la vuelta que sigue es en una hora. A mano, sale a cualquier hora.
+  if (task && isTooEarlyForTask(systemClock.now())) {
+    return;
+  }
+
   try {
     await runDue(command, task);
   } catch (error) {
@@ -262,6 +268,21 @@ const withoutConnection = (groups: readonly DueGroup[]): ScheduledRun[] =>
     reports: [],
   }));
 
+/** Testing y producción son servidores distintos: el que no contesta no frena a los del otro. */
+async function splitByConnection(groups: readonly DueGroup[]) {
+  const environments = [...new Set(groups.map(({ scope }) => scope.environment))];
+  const reached = new Set(
+    (
+      await Promise.all(
+        environments.map(async (environment) => ((await waitForConnection(environment)) ? [environment] : [])),
+      )
+    ).flat(),
+  );
+  const isReached = ({ scope }: DueGroup) => reached.has(scope.environment);
+
+  return { offline: groups.filter((group) => !isReached(group)), online: groups.filter(isReached) };
+}
+
 async function runDue(command: Command, task: TaskRun | undefined): Promise<void> {
   const json = resolveOutputJson(command);
   const { earlier, groups, next, scopes } = await findDue(command);
@@ -275,13 +296,12 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
     }
   };
 
-  const isOffline = task !== undefined && groups.length > 0 && !(await waitForConnection());
+  const { offline, online } = task ? await splitByConnection(groups) : { offline: [], online: groups };
+  const notSent = [...earlier, ...withoutConnection(offline)];
 
-  if (groups.length === 0 || isOffline) {
-    const runs = [...earlier, ...(isOffline ? withoutConnection(groups) : [])];
-
-    await task?.done(runs);
-    await deliver(runs, next, json);
+  if (online.length === 0) {
+    await task?.done(notSent);
+    await deliver(notSent, next, json);
 
     return;
   }
@@ -289,10 +309,10 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
   const progress = createProgress(json);
 
   async function emitAll(interruption: EmissionInterruption): Promise<EmissionOutcome<ScheduledRun>> {
-    const runs: ScheduledRun[] = [...earlier];
+    const runs: ScheduledRun[] = [...notSent];
     let cut: { readonly error: unknown } | undefined;
 
-    for (const group of groups) {
+    for (const group of online) {
       // Cortado: los que faltan siguen programados.
       if (cut || interruption.shouldStop?.()) {
         const reports = reportsOf(group.due.map((pending) => notEmitted('cancelado', pending)));

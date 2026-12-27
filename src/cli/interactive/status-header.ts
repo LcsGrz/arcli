@@ -10,6 +10,7 @@ import { type ArcaHealth, checkArcaHealth } from '../../modules/parameters/healt
 import { fetchWsfeServerStatus } from '../../services/arca/wsfe-status';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import {
+  attentionNoticesPanel,
   noticePanel,
   sanitizeTerminalText,
   statusBar,
@@ -19,6 +20,7 @@ import {
 } from '../../ui';
 import { renderCertificateNotices } from '../arca-runtime';
 import { withConfigService } from '../config-service';
+import { currentTaskNotices } from '../scheduled-task';
 import type { GlobalCliOptions } from '../types';
 
 import { type BackgroundQuery, startBackgroundQuery } from './background-query';
@@ -97,6 +99,13 @@ function noticesWithExpired(expired: CertificateExpiryNotice): CertificateExpiry
   });
 }
 
+/** Si los programados tenían que salir solos y no van a salir. Va siempre: se enteraría recién al mirar la lista. */
+function taskBox(): string {
+  const notices = currentTaskNotices();
+
+  return notices.length > 0 ? `\n\n${attentionNoticesPanel('Avisos', notices)}` : '';
+}
+
 /** El nombre con el que se reconoce un CUIT en poco lugar; sin ninguno, el CUIT. */
 export function formatShortIssuer(businessName: string | undefined, cuit: number): string {
   if (!businessName) {
@@ -166,7 +175,7 @@ export function openStatusHeader(options: GlobalCliOptions, margin = ''): Status
   }
 
   // Una vez: la barra se dibuja con cada tecla y armar el recuadro es lo que mas tarda.
-  const box = session ? certificateBox(session.runtime.certificateNotices) : '';
+  const box = `${session ? certificateBox(session.runtime.certificateNotices) : ''}${taskBox()}`;
   const environment = session?.runtime.environment;
   const query =
     environment &&
@@ -179,7 +188,7 @@ export function openStatusHeader(options: GlobalCliOptions, margin = ''): Status
       'sin-respuesta',
     );
   const render = (arca: StatusBarSegment): string =>
-    sanitizeTerminalText(`${margin}${session ? `${renderSessionBar(session, arca)}${box}` : fixed}`);
+    sanitizeTerminalText(`${margin}${session ? `${renderSessionBar(session, arca)}${box}` : `${fixed}${box}`}`);
   const renderNow = (pending: StatusBarSegment): string => {
     const health = query?.value();
 

@@ -76,6 +76,7 @@ const REJECTED: StoredPending = {
 };
 const TASK: TaskStatus = {
   active: true,
+  allowed: true,
   path: '/Users/ana/Library/LaunchAgents/com.github.lcsgrz.arcli.programadas.plist',
 };
 const SCHEDULED: StoredPending = {
@@ -145,10 +146,10 @@ export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
     formatRetryAsText([{ item: { fecha: '2026-11-18', pending: UNCERTAIN }, kind: 'falta-emitir' }], environment),
     formatRetryAsText([], environment),
     formatScheduleQuestionAsText(SCHEDULED, true),
-    formatActivateQuestionAsText(TASK),
+    formatActivateQuestionAsText(TASK, 1),
     formatScheduledAsSavedText({ ...scope, pending: SCHEDULED }, true),
     formatScheduledAsText([SCHEDULED], scope, aloneText(TASK, '2026-11-27T15:10:00.000Z')),
-    formatActivatedAsText('activated', TASK, '/Users/ana/arcli/programadas/registro.log'),
+    formatActivatedAsText('activated', TASK, { due: 1, logPath: '/Users/ana/arcli/programadas/registro.log' }),
     formatDeactivatedAsText(true),
     formatScheduledDetailAsText({ ...scope, pending: SCHEDULED }),
     formatCancelQuestionAsText({ ...scope, pending: SCHEDULED }),

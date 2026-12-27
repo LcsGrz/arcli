@@ -111,15 +111,18 @@ export function readIssuerConfigIfPossible(cuit: string): ArcliConfig | undefine
 }
 
 /** Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. */
-export function issuersOfRun(): readonly NamedIssuer[] {
+export const issuersOfRun = (): readonly NamedIssuer[] => listIssuers(selection.requested);
+
+/** Todos, también con `--emisor`. */
+export const allIssuers = (): readonly NamedIssuer[] => listIssuers(undefined);
+
+function listIssuers(requested: string | undefined): readonly NamedIssuer[] {
   const files = openConfigFiles(dataDirectory());
   const configured = configuredIssuers(readRootConfig(files), files.root.path);
 
   if (!configured) {
     throw new ConfigurationError(MISSING_CUIT_MESSAGE);
   }
-
-  const { requested } = selection;
 
   const issuers = requested === undefined ? configured.issuers : [findIssuer(configured.issuers, requested)];
 

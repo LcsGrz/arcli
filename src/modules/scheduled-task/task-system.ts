@@ -16,7 +16,14 @@ export interface TaskSystem {
   /** Si no está, nada. */
   remove(path: string): void;
   /** Corre un programa y espera. `status` es `null` si no se pudo correr. */
-  run(command: string, args: readonly string[]): { readonly status: number | null; readonly stderr: string };
+  run(
+    command: string,
+    args: readonly string[],
+  ): {
+    readonly status: number | null;
+    readonly stderr: string;
+    readonly stdout: string;
+  };
   /** La ruta de un programa de Windows, dentro de su carpeta. */
   windowsProgram(...path: readonly string[]): string;
   /** Solo para el usuario. Crea la carpeta si falta. */

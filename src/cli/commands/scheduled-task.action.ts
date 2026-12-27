@@ -13,7 +13,7 @@ import { writeCommandOutput } from '../command-output';
 import { confirmUnless } from '../confirm-below';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { resolveOutputJson } from '../output-json';
-import { currentScheduledTask, taskFolder } from '../scheduled-task';
+import { countAboutToRun, currentScheduledTask, taskFolder } from '../scheduled-task';
 
 /* `arcli programadas activar` y `desactivar`: la tarea del sistema que corre `programadas correr`. */
 
@@ -25,7 +25,7 @@ export async function activateScheduledTask(confirmed: boolean, command: Command
   if (!task.status().active && task.canActivate()) {
     await confirmUnless(
       { canAsk: !json && isInteractiveTerminal(), confirmed },
-      formatActivateQuestionAsText(task.status()),
+      formatActivateQuestionAsText(task.status(), await countAboutToRun()),
       '¿Activamos que salgan solos?',
       'Sí, que salgan solos',
       'No',
@@ -36,10 +36,11 @@ export async function activateScheduledTask(confirmed: boolean, command: Command
   const outcome = await task.activate();
   const status = task.status();
   const logPath = taskLogPath(taskFolder());
+  const due = json ? 0 : await countAboutToRun();
 
   writeCommandOutput(json, {
     json: () => serializeActivated(outcome, status, logPath),
-    text: () => formatActivatedAsText(outcome, status, logPath),
+    text: () => formatActivatedAsText(outcome, status, { due, logPath }),
   });
 }
 

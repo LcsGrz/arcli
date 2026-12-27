@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { arcaDateToIsoDate, formatDateAsArcaDate } from '../../../lib/dates/arca-date';
 import { LAST_NUMBER } from '../../../testing/arca-ledger';
+import { START_TIME_VARIABLE } from '../../../testing/arca-preload';
 
 import { arca, arcli, errorOf, FC, FE, file, useArcliProcesses } from './arcli-process.fixture';
 
@@ -12,20 +14,35 @@ import { arca, arcli, errorOf, FC, FE, file, useArcliProcesses } from './arcli-p
 useArcliProcesses();
 afterEach(() => vi.unstubAllEnvs());
 
+/** Hoy en Argentina, y a qué hora arranca cada proceso: el resultado no depende de cuándo corren los tests. */
+const TODAY = arcaDateToIsoDate(formatDateAsArcaDate(new Date()));
+const startAt = (time: string) => vi.stubEnv(START_TIME_VARIABLE, `${TODAY}T${time}:00-03:00`);
+const runTask = async () => {
+  vi.stubEnv('ARCLI_TAREA', '1');
+
+  return arcli('programadas', 'correr');
+};
+
+beforeEach(() => startAt('12:00'));
+
 const log = () =>
   existsSync(file('programadas/registro.log')) ? readFileSync(file('programadas/registro.log'), 'utf8') : '';
 
-it('la tarea emite el de hoy una sola vez, aunque corran dos a la vez, y lo anota', async () => {
+it('la tarea no emite antes de las 8, y después emite el de hoy una sola vez, aunque corran dos a la vez, y lo anota', async () => {
   const ledger = arca().useLedger();
   const { code, stderr } = await arcli(...FC, '--programar', 'hoy', '--emitir', '--testing', '--json');
 
   expect(code, stderr).toBe(0);
   expect(ledger.authorizations).toEqual([]);
 
-  vi.stubEnv('ARCLI_TAREA', '1');
-  await Promise.all([arcli('programadas', 'correr'), arcli('programadas', 'correr')]);
+  startAt('07:58');
+  expect((await runTask()).code).toBe(0);
+  expect(ledger.authorizations).toEqual([]);
 
-  expect((await arcli('programadas', 'correr')).code).toBe(0);
+  startAt('08:00');
+  await Promise.all([runTask(), runTask()]);
+
+  expect((await runTask()).code).toBe(0);
   expect(ledger.authorizations).toMatchObject([{ number: LAST_NUMBER + 1, type: 11 }]);
   expect(log().match(/Se emitió Factura C/g)).toHaveLength(1);
 });
@@ -35,8 +52,7 @@ it('sin ninguno para hoy, la tarea no le pide nada a ARCA', async () => {
 
   const before = arca().requests.length;
 
-  vi.stubEnv('ARCLI_TAREA', '1');
-  expect((await arcli('programadas', 'correr')).code).toBe(0);
+  expect((await runTask()).code).toBe(0);
   expect(arca().requests).toHaveLength(before);
   expect(log()).toBe('');
 });

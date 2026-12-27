@@ -4,16 +4,26 @@ import { attentionPanel, noticePanel } from '../../ui/components';
 import { ACTIVATE_COMMAND, DEACTIVATE_COMMAND, RUN_SCHEDULED_COMMAND } from '../pending/pending-commands';
 
 import { type ActivateOutcome, runsAlone, type TaskStatus } from './scheduled-task';
+import { TASK_FIRST_HOUR } from './task-hours';
 
 /* Cómo se cuenta que los programados salen solos, o que no. */
 
 const NEEDS_TEXT =
   'La computadora tiene que estar prendida y con tu sesión abierta; si no, sale apenas la prendas, hasta 3 días después y en el mismo mes.';
 
-/** Lo que se muestra antes de pedir permiso: qué deja y dónde. */
-export const formatActivateQuestionAsText = ({ path, registeredAs }: TaskStatus): string =>
+/** Los que ya tocan, si hay: salen en la vuelta que sigue, que es a lo sumo en una hora. */
+const dueText = (due: number): string[] =>
+  due === 0
+    ? []
+    : [
+        `Hay ${due === 1 ? '1 que ya toca: sale' : `${due} que ya tocan: salen`} en la próxima hora, desde las ${TASK_FIRST_HOUR}.`,
+      ];
+
+/** Lo que se muestra antes de pedir permiso: qué deja, dónde y cuántos ya tocan (`due`). */
+export const formatActivateQuestionAsText = ({ path, registeredAs }: TaskStatus, due: number): string =>
   attentionPanel('Que ARCLI los emita solo', [
-    `Una tarea de esta computadora corre ${RUN_SCHEDULED_COMMAND} una vez por hora: emite en ARCA los que tocan ese día, sin volver a preguntarte, y te avisa con una notificación.`,
+    `Una tarea de esta computadora corre ${RUN_SCHEDULED_COMMAND} una vez por hora, desde las ${TASK_FIRST_HOUR}: emite en ARCA los que tocan ese día, sin volver a preguntarte, y te avisa con una notificación.`,
+    ...dueText(due),
     NEEDS_TEXT,
     `Queda en ${registeredAs ? `${registeredAs}, y en ` : ''}${path}. No lleva claves ni datos tuyos.`,
     `Vale para todos los que programes. Para sacarla: ${DEACTIVATE_COMMAND}.`,
@@ -25,9 +35,13 @@ const ACTIVATED: Readonly<Record<ActivateOutcome, string>> = {
   updated: 'Se actualizó la tarea: los programados salen solos.',
 };
 
-export const formatActivatedAsText = (outcome: ActivateOutcome, { path }: TaskStatus, logPath: string): string =>
+export const formatActivatedAsText = (
+  outcome: ActivateOutcome,
+  { path }: TaskStatus,
+  { due, logPath }: { readonly due: number; readonly logPath: string },
+): string =>
   noticePanel(
-    [`${ACTIVATED[outcome]} ${NEEDS_TEXT}`, `La tarea: ${path}`, `Lo que hizo: ${logPath}`].join('\n'),
+    [`${ACTIVATED[outcome]} ${NEEDS_TEXT}`, ...dueText(due), `La tarea: ${path}`, `Lo que hizo: ${logPath}`].join('\n'),
     outcome === 'unchanged' ? 'muted' : 'success',
   );
 
@@ -57,13 +71,15 @@ export const serializeDeactivated = (wasThere: boolean): Record<string, unknown>
   resultado: wasThere ? 'desactivada' : 'sin-tarea',
 });
 
-/** La tarea está, pero abre algo que ya no está. */
-export const taskNotices = ({ missing }: TaskStatus): string[] =>
-  missing === undefined
-    ? []
-    : [
-        `La tarea que emite los programados abre ${missing}, que ya no está: no van a salir solos. Se arregla con ${ACTIVATE_COMMAND}.`,
-      ];
+/** Dijeron que sí a que salgan solos y no van a salir: la tarea no está, o abre algo que ya no está. */
+export function taskNotices({ active, allowed, missing }: TaskStatus): string[] {
+  const problem =
+    missing === undefined ? (allowed && !active ? 'no está activa' : undefined) : `abre ${missing}, que ya no está`;
+
+  return problem
+    ? [`La tarea que emite los programados ${problem}: no van a salir solos. Se arregla con ${ACTIVATE_COMMAND}.`]
+    : [];
+}
 
 /** Al pie de la lista: si salen solos y, si corrió, cuándo fue la última vez. */
 export function aloneText(status: TaskStatus, lastRun: string | undefined): string {
@@ -71,7 +87,7 @@ export function aloneText(status: TaskStatus, lastRun: string | undefined): stri
     return `No salen solos: los que tocan hoy los emitís con ${RUN_SCHEDULED_COMMAND}. Para que salgan solos: ${ACTIVATE_COMMAND}.`;
   }
 
-  return `Salen solos ese día.${lastRun ? ` ARCLI miró por última vez el ${formatArgentineDateTime(lastRun)}.` : ''}`;
+  return `Salen solos ese día, desde las ${TASK_FIRST_HOUR}.${lastRun ? ` ARCLI miró por última vez el ${formatArgentineDateTime(lastRun)}.` : ''}`;
 }
 
 export const activateConfirmationError = (): InputValidationError =>

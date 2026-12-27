@@ -19,6 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('ARCLI como un solo programa', () => {
@@ -43,6 +44,7 @@ describe('ARCLI como un solo programa', () => {
     });
 
     program.isStandalone = false;
+    vi.stubEnv('PATH', '');
     expect(installedArcli().nodePath).toBe(process.execPath);
   });
 });

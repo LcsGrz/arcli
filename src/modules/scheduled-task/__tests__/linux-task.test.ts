@@ -40,7 +40,8 @@ TimeoutStopSec=120
   expect(system.commands).toEqual([
     'systemctl --user show --property=Version',
     'systemctl --user daemon-reload',
-    'systemctl --user enable --now arcli-programadas.timer',
+    'systemctl --user enable arcli-programadas.timer',
+    'systemctl --user restart arcli-programadas.timer',
   ]);
 });
 
@@ -78,8 +79,21 @@ it('sacarla borra también la marca de la última vez', async () => {
 
   expect(await task.deactivate()).toBe(true);
   expect(system.commands).toEqual([
-    'systemctl --user disable --now arcli-programadas.timer',
+    'systemctl --user stop arcli-programadas.timer',
+    'systemctl --user disable arcli-programadas.timer',
+    'systemctl --user is-active --quiet arcli-programadas.timer',
+    'systemctl --user show --property=Version',
     'systemctl --user clean --what=state arcli-programadas.timer',
+    'systemctl --user daemon-reload',
   ]);
   expect([...system.files.keys()]).toEqual(['/datos/programadas/tarea.json']);
+});
+
+it('sin poder hablar con systemd no dice que la sacó', async () => {
+  const { system, task } = taskOn('linux');
+
+  await task.activate();
+  system.fails = /systemctl/;
+
+  await expect(task.deactivate()).rejects.toMatchObject({ code: 'SCHEDULED_TASK_ERROR' });
 });

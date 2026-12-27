@@ -161,6 +161,12 @@ export const dueScheduled = (scheduled: readonly StoredPending[], now: Date): re
   );
 };
 
+/** Los que la próxima vuelta emite: los que pasaron su último día ya no salen solos. */
+export const aboutToRun = (scheduled: readonly StoredPending[], now: Date): readonly StoredPending[] =>
+  dueScheduled(scheduled, now).filter(
+    ({ contexto }) => formatDateAsArcaDate(now) <= lastDayToRun(contexto?.programada?.para ?? ''),
+  );
+
 export const hasPricesOfTheDay = ({ contexto }: Pick<StoredPending, 'contexto'>): boolean =>
   contexto?.programada?.preciosDelDia !== undefined;
 

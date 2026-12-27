@@ -1,3 +1,5 @@
+import { TASK_FIRST_HOUR } from '../modules/scheduled-task/task-hours';
+
 import { compactList, section } from './help-format';
 
 /* La ayuda de `arcli programadas` y sus subcomandos. */
@@ -40,7 +42,7 @@ export const createActivateScheduledHelp = (): string =>
   help(
     'Qué pasa',
     [
-      'Deja una sola tarea, que corre arcli programadas correr cada hora y te avisa con una notificación lo que emitió o no. Muestra dónde queda y pregunta antes. Sin terminal o con --json, hace falta --confirmar.',
+      `Deja una sola tarea, que corre arcli programadas correr cada hora, desde las ${TASK_FIRST_HOUR}, y te avisa con una notificación lo que emitió o no. Muestra dónde queda y pregunta antes. Sin terminal o con --json, hace falta --confirmar.`,
       'La computadora tiene que estar prendida y con tu sesión abierta. Si no, salen apenas la prendas, hasta 3 días después y en el mismo mes.',
       'Si moviste o actualizaste Node o ARCLI, correlo de nuevo: pone la tarea al día.',
       'No hace falta ser administrador. En Linux usa systemd.',

@@ -1750,21 +1750,23 @@ Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--em
 
 ### Que salgan solos
 
-`arcli programadas activar` muestra qué deja y dónde, y pregunta. Es una tarea de tu usuario, sin ser administrador, que corre `arcli programadas correr` una vez por hora:
+`arcli programadas activar` muestra qué deja y dónde, y pregunta. Es una tarea de tu usuario, sin ser administrador, que corre `arcli programadas correr` una vez por hora, desde las 8, hora argentina:
 
-| Sistema | Qué deja                                                                                                                                       |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS   | `~/Library/LaunchAgents/com.github.lcsgrz.arcli.programadas.plist`                                                                             |
-| Windows | La tarea `ARCLI programadas` en el Programador de tareas, que abre `programadas\correr.js` de la carpeta de datos, sin mostrar ninguna ventana |
-| Linux   | `arcli-programadas.timer` y `.service` en `~/.config/systemd/user/`                                                                            |
+| Sistema | Qué deja                                                                                                                                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS   | `~/Library/LaunchAgents/com.github.lcsgrz.arcli.programadas.plist`                                                                                                 |
+| Windows | La tarea `ARCLI programadas-…`, una por usuario, en el Programador de tareas, que abre `programadas\correr.js` de la carpeta de datos, sin mostrar ninguna ventana |
+| Linux   | `arcli-programadas.timer` y `.service` en `~/.config/systemd/user/`                                                                                                |
 
 - **La computadora tiene que estar prendida y con tu sesión abierta.** Si estaba apagada o suspendida, salen cuando la prendés, hasta 3 días después y en el mismo mes.
-- **Al activarla corre enseguida:** si ya hay uno para hoy, sale en ese momento.
-- **Sin internet no se toca ninguno:** siguen programados y prueba de nuevo a la hora. Si hay internet y ARCA no contesta, quedan en los pendientes, como al correrlo a mano.
-- **Te avisa con una notificación** qué se emitió o qué no: tipo, número y total, nunca a quién. Lo que sigue sin resolver lo recuerda una vez por día. Si el sistema no la muestra, el comprobante sale igual.
+- **Si ya hay uno para hoy,** la pregunta lo dice, y sale en la próxima hora, desde las 8. Si lo querés antes, `arcli programadas correr` lo emite a cualquier hora.
+- **Si no se llega a ARCA no se toca ninguno:** siguen programados y prueba de nuevo a la hora. Si ARCA contesta pero falla, quedan en los pendientes, como al correrlo a mano.
+- **Te avisa con una notificación** qué se emitió o qué no: tipo, número y total, nunca a quién. Con varios CUIT, también con cuál. Lo que sigue sin resolver lo recuerda una vez por día. Si el sistema no la muestra, el comprobante sale igual.
 - **Lo que hizo** queda en `programadas/registro.log`, en la [carpeta de datos](configuration.md#ubicación-del-archivo), sin claves ni datos de tus clientes y con un tope de tamaño.
 - **No lleva claves:** la tarea guarda solo las rutas de ARCLI y de Node, y la de la carpeta de datos si usás `ARCLI_CONFIG_DIR`.
-- **Si actualizás o movés Node o ARCLI** y esas rutas ya no están, `arcli programadas` lo avisa. Se arregla con `arcli programadas activar`, o solo la próxima vez que programes en una terminal.
+- **Si actualizás o movés Node o ARCLI** y esas rutas ya no están, lo avisan `arcli programadas`, el menú del asistente y cada comprobante que emitís. Lo mismo si la tarea dejó de estar. Se arregla con `arcli programadas activar`, o solo la próxima vez que programes en una terminal.
+- **Desde `npx` no se puede activar:** npm borra esa copia cuando quiere. [Instalá ARCLI](instalar.md) primero.
+- **Antes de desinstalar ARCLI,** `arcli programadas desactivar`. Si ya lo desinstalaste, [sacala a mano](troubleshooting.md#sacar-la-tarea-a-mano).
 - **Si decís que no,** no se vuelve a preguntar: queda como hasta ahora, y se puede activar cuando quieras.
 - **Sin terminal o con `--json`,** `--programar` nunca crea la tarea: avisa que no sale solo.
 - **En Linux sin systemd** no instala nada, y dice qué línea agregar con `crontab -e`.

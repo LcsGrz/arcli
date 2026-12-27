@@ -18,15 +18,19 @@ interface TaskFile {
 export interface PlatformTask {
   /** Lo que se escribe. El primero es el que se muestra. */
   files(command: TaskCommand): readonly [TaskFile, ...TaskFile[]];
-  /** Si el sistema la tiene cargada. */
+  /** Si el sistema la tiene y la va a correr. */
   isLoaded(): boolean;
-  /** La carga, con los archivos ya escritos. Tira `TaskSystemError` si no se pudo. */
+  /** Si el sistema la tiene, aunque la hayan deshabilitado. Sin esto, `isLoaded`. */
+  readonly isRegistered?: () => boolean;
+  /** La carga, con los archivos ya escritos, o la carga de nuevo si estaba. Tira `TaskSystemError` si no se pudo. */
   load(): Promise<void> | void;
   /** Las rutas de `files`. */
   readonly paths: readonly [string, ...string[]];
   /** Dónde queda además del archivo, si el sistema la guarda aparte: se dice antes de pedir permiso. */
   readonly registeredAs?: string;
-  /** La saca del sistema, antes de borrar los archivos. Si no estaba, nada. */
+  /** Después de borrar los archivos. */
+  readonly afterRemoving?: () => void;
+  /** La saca del sistema, antes de borrar los archivos. Si no estaba, nada; si sigue ahí, tira `TaskSystemError`. */
   unload(): Promise<void> | void;
   /** Por qué acá no se puede, y qué hacer. */
   readonly unavailable?: (

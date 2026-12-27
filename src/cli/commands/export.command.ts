@@ -42,6 +42,7 @@ import {
 import { emitUnlessRepeated } from '../repeated-sale';
 import { savedWarningsFor } from '../saved-warnings';
 import { scheduleVoucher } from '../schedule';
+import { writeTaskNotices } from '../scheduled-task';
 import { startSpinner } from '../spinner';
 import { voucherEmailWarner } from '../voucher-email';
 
@@ -439,6 +440,7 @@ export async function executeExportCommand(
 
             await writeSavedClientNotices([emitted], savedClients, runtime.outputJson);
             await pendings.writeNotices();
+            await writeTaskNotices();
           },
         );
       },

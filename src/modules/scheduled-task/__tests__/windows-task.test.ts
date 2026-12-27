@@ -1,11 +1,14 @@
 import { runInNewContext } from 'node:vm';
 import { expect, it } from 'vitest';
 
+import { createFakeTaskSystem } from '../../../testing/fake-task-system';
 import { at } from '../../../testing/indices';
 import { formatActivateQuestionAsText } from '../scheduled-task.presenter';
 
 import { decodeScript, PATHS, taskOn } from './scheduled-task.fixture';
 
+/** `C:\\Users\\Ana`: cada usuario de la computadora tiene la suya. */
+const NAME = 'ARCLI programadas-f92e7f18';
 const RUNNER = 'C:\\datos\\programadas\\correr.js';
 
 it('la tarea: del usuario, sin administrador, sin ventana y también a batería', async () => {
@@ -21,7 +24,7 @@ $action = New-ScheduledTaskAction -Execute 'C:\\Windows\\System32\\wscript.exe' 
 $trigger = New-ScheduledTaskTrigger -Once -At ([DateTime]::Today.AddMinutes(10)) -RepetitionInterval (New-TimeSpan -Hours 1)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 1)
 $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName 'ARCLI programadas' -Description 'Emite los comprobantes programados de ARCLI.' -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null`);
+Register-ScheduledTask -TaskName '${NAME}' -Description 'Emite los comprobantes programados de ARCLI.' -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null`);
 });
 
 it('una carpeta con comillas y acentos en el script de PowerShell', async () => {
@@ -98,14 +101,44 @@ it('sacarla', async () => {
   system.commands.length = 0;
 
   expect(await task.deactivate()).toBe(true);
-  expect(system.commands).toContain('C:\\Windows\\System32\\schtasks.exe /delete /tn ARCLI programadas /f');
+  expect(system.commands).toContain(`C:\\Windows\\System32\\schtasks.exe /delete /tn ${NAME} /f`);
   expect(system.files.has(RUNNER)).toBe(false);
 });
 
 it('antes de pedir permiso dice que queda en el Programador de tareas, con su nombre', () => {
   const { task } = taskOn('win32');
 
-  expect(formatActivateQuestionAsText(task.status()).replace(/[\s│┃╎╏]+/g, ' ')).toMatch(
-    /Queda en el Programador de tareas de Windows, como "ARCLI programadas", y en C:/,
+  expect(formatActivateQuestionAsText(task.status(), 0).replace(/[\s│┃╎╏]+/g, ' ')).toMatch(
+    /Queda en el Programador de tareas de Windows, como "ARCLI programadas-f92e7f18", y en C:/,
   );
+});
+
+it('la que deshabilitaron no está activa; activarla la habilita y desactivarla la saca igual', async () => {
+  const { system, task } = taskOn('win32');
+
+  await task.activate();
+  system.disabled = true;
+  expect(task.status()).toMatchObject({ active: false, allowed: true });
+
+  expect(await task.activate()).toBe('activated');
+  expect(task.status().active).toBe(true);
+
+  system.disabled = true;
+  expect(await task.deactivate()).toBe(true);
+  expect(system.loaded).toBe(false);
+});
+
+it('dos usuarios de la misma computadora no se pisan', async () => {
+  const names = await Promise.all(
+    ['C:\\Users\\José', 'C:\\Users\\Beto'].map(async (home) => {
+      const { system, task } = taskOn('win32', {}, createFakeTaskSystem('win32', { home }));
+
+      await task.activate();
+
+      return /-TaskName '(.*?)'/.exec(decodeScript(at(system.commands, -1)))?.[1];
+    }),
+  );
+
+  expect(new Set(names).size).toBe(2);
+  names.forEach((name) => expect(name).toMatch(/^ARCLI programadas-[0-9a-f]{8}$/));
 });

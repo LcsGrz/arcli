@@ -74,7 +74,8 @@ export async function scheduleVoucher(options: {
   const canAsk = !outputJson && isInteractiveTerminal();
   const task = currentScheduledTask();
   const alone = aloneState(task, canAsk);
-  const runsAlone = alone === 'ask' ? undefined : alone === 'yes';
+  // Lo que se decide o se arregla después de guardarlo se dice ahí.
+  const runsAlone = alone === 'yes' ? true : alone === 'no' ? false : undefined;
 
   if (asks && !(await askToSchedule(pending, environment, runsAlone))) {
     writeTerminalOutput(noticePanel('No se programó nada.', 'muted'));

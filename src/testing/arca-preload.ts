@@ -4,6 +4,9 @@ import { pathToFileURL } from 'node:url';
 
 import { ARCA_HOSTS, type ArcaServer } from './arca-server';
 
+/** La hora a la que arranca el proceso (un ISO), para lo que depende de la hora. Sin definir, la de verdad. */
+export const START_TIME_VARIABLE = 'ARCLI_E2E_HORA';
+
 /**
  * Para los procesos que lanza un test (`node --import <esto>`): lo que le piden a ARCA va al servidor local, y lo demas
  * falla y queda escrito en `red.txt`. Lo que hace `redirectNetwork` (arca-server.ts) en el proceso del test.
@@ -34,8 +37,22 @@ net.Socket.prototype.connect = function (...args) {
     ? connect.call(this, { host: '127.0.0.1', port: ${port} }, done)
     : block(options?.host + ':' + options?.port);
 };
-dns.lookup = (host, ...args) =>
-  ${JSON.stringify(ARCA_HOSTS)}.includes(host) ? args.at(-1)(null, '127.0.0.1', 4) : block('dns ' + host);
+dns.lookup = (host) => block('dns ' + host);
+const start = process.env[${JSON.stringify(START_TIME_VARIABLE)}];
+
+if (start) {
+  const RealDate = Date;
+  const shift = RealDate.parse(start) - RealDate.now();
+
+  globalThis.Date = class extends RealDate {
+    constructor(...args) {
+      super(...(args.length > 0 ? args : [RealDate.now() + shift]));
+    }
+    static now() {
+      return RealDate.now() + shift;
+    }
+  };
+}
 https.globalAgent.options.ca = ${JSON.stringify(cert)};
 syncBuiltinESMExports();
 `,

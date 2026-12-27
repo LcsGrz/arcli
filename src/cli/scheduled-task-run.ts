@@ -5,6 +5,7 @@ import { readTaskMemory, saveTaskRun } from '../services/files/task-run-files';
 import { notify } from '../services/process/notifier';
 import { systemClock } from '../services/time/system-clock';
 
+import { allIssuers } from './config-service';
 import { ResentSignalError } from './interruption';
 import { taskFolder } from './scheduled-task';
 
@@ -52,7 +53,7 @@ export function openTaskRun(): TaskRun | undefined {
   const context = () => ({ memory: readTaskMemory(taskFolder()), now: systemClock.now() });
 
   return {
-    done: (runs) => report(() => reportTaskRun(runs, context())),
+    done: (runs) => report(() => reportTaskRun(runs, { ...context(), hasManyIssuers: allIssuers().length > 1 })),
     async failed(error) {
       // El sistema la cortó: el proceso termina ya, y la próxima vuelta sigue.
       if (!(error instanceof ResentSignalError)) {

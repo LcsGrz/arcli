@@ -2,20 +2,27 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { serializeError } from '../lib/errors/serialize-error';
+import { arcliEnvironmentSchema } from '../modules/config/config.schemas';
 import { ACTIVATE_COMMAND } from '../modules/pending/pending-commands';
+import { aboutToRun } from '../modules/pending/scheduled';
 import { openScheduledTask, runsAlone, type ScheduledTask } from '../modules/scheduled-task/scheduled-task';
 import {
   formatActivatedAsText,
   formatActivateQuestionAsText,
+  taskNotices,
 } from '../modules/scheduled-task/scheduled-task.presenter';
 import { taskLogPath } from '../services/files/task-run-files';
 import { installedArcli } from '../services/process/installed-arcli';
 import { openTaskSystem } from '../services/process/task-system';
+import { systemClock } from '../services/time/system-clock';
 import { attentionNoticesPanel, noticePanel, writeTerminalError, writeTerminalOutput } from '../ui';
 
+import { outputState, settleOutput } from './closed-output';
+import { allIssuers } from './config-service';
 import { confirmBelow } from './confirm-below';
 import { customDataDirectory, dataDirectory, dataDirectoryEnvironment } from './data-directory';
 import { isPromptCancellation } from './interactive/prompts';
+import { openLocalPendings } from './local-records';
 
 /** Donde queda lo de la tarea. */
 export const taskFolder = (): string => join(dataDirectory(), 'programadas');
@@ -33,24 +40,86 @@ export function currentScheduledTask(): ScheduledTask {
   });
 }
 
-/** Si la que se programa ahora va a salir sola: `ask`, todavía no se preguntó y se puede. */
-export type AloneState = 'ask' | 'no' | 'yes';
+/**
+ * Cuántos emite la próxima vuelta de la tarea, de todos los CUIT y entornos. Es para decirlo: los que no se pueden leer no
+ * se cuentan, y lo dice quien los use.
+ */
+export async function countAboutToRun(): Promise<number> {
+  let total = 0;
+
+  try {
+    for (const { cuit } of allIssuers()) {
+      for (const environment of arcliEnvironmentSchema.options) {
+        const pendings = openLocalPendings({ cuit: Number(cuit), environment }, { singleAttempt: true });
+        const scheduled = await pendings.store.listScheduled().catch(() => []);
+
+        total += aboutToRun(scheduled, systemClock.now()).length;
+        await pendings.writeNotices();
+      }
+    }
+  } catch {
+    // Sin CUIT en la config no hay ninguno.
+  }
+
+  return total;
+}
+
+/**
+ * Si dijeron que sí a que salgan solos y no van a salir, para avisarlo fuera de `arcli programadas`. A quien no lo permitió
+ * no se le corre ningún programa. Nunca falla: es un aviso.
+ */
+export function currentTaskNotices(): readonly string[] {
+  try {
+    return taskNotices(currentScheduledTask().status());
+  } catch {
+    return [];
+  }
+}
+
+/** El de `currentTaskNotices` después de emitir, en stderr: también con `--json`, después del JSON. */
+export async function writeTaskNotices(): Promise<void> {
+  const notices = currentTaskNotices();
+
+  if (notices.length === 0) {
+    return;
+  }
+
+  await settleOutput('stdout');
+
+  if (!outputState.failures.has('stdout')) {
+    writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
+  }
+}
+
+/**
+ * Si la que se programa ahora va a salir sola: `ask`, todavía no se preguntó y se puede; `repair`, ya lo permitieron y la
+ * tarea abre algo que no está, y se arregla después de guardarla.
+ */
+export type AloneState = 'ask' | 'no' | 'repair' | 'yes';
 
 export function aloneState(task: ScheduledTask, canAsk: boolean): AloneState {
-  if (runsAlone(task.status())) {
+  const status = task.status();
+
+  if (runsAlone(status)) {
     return 'yes';
   }
 
-  return canAsk && !task.answered() && task.canActivate() ? 'ask' : 'no';
+  if (!canAsk || !task.canActivate()) {
+    return 'no';
+  }
+
+  return status.active ? 'repair' : task.answered() ? 'no' : 'ask';
 }
 
 /** Deja la tarea y lo muestra. Lo programado ya está guardado: si no se pudo, se dice y no cambia cómo termina el comando. */
-async function activateAfterScheduling(task: ScheduledTask): Promise<void> {
+async function activateAfterScheduling(task: ScheduledTask, how: 'activate' | 'refresh'): Promise<void> {
   try {
-    const outcome = await task.activate();
+    const outcome = await task[how]();
 
     if (outcome !== 'unchanged') {
-      writeTerminalOutput(formatActivatedAsText(outcome, task.status(), taskLogPath(taskFolder())));
+      const logPath = taskLogPath(taskFolder());
+
+      writeTerminalOutput(formatActivatedAsText(outcome, task.status(), { due: await countAboutToRun(), logPath }));
     }
   } catch (error) {
     const { error: message, sugerencia } = serializeError(error);
@@ -65,8 +134,9 @@ async function activateAfterScheduling(task: ScheduledTask): Promise<void> {
  */
 export async function settleTaskAfterScheduling(task: ScheduledTask, state: AloneState): Promise<void> {
   if (state !== 'ask') {
-    if (task.status().active) {
-      await activateAfterScheduling(task);
+    // Uno que no la puede dejar (el código fuente, npx) no toca la que ya está.
+    if (state !== 'no' && task.canActivate()) {
+      await activateAfterScheduling(task, 'refresh');
     }
 
     return;
@@ -76,7 +146,7 @@ export async function settleTaskAfterScheduling(task: ScheduledTask, state: Alon
 
   try {
     accepted = await confirmBelow(
-      formatActivateQuestionAsText(task.status()),
+      formatActivateQuestionAsText(task.status(), await countAboutToRun()),
       '¿Querés que ARCLI lo emita solo ese día?',
       'Sí, que salga solo',
       'No, lo corro yo',
@@ -93,7 +163,7 @@ export async function settleTaskAfterScheduling(task: ScheduledTask, state: Alon
   }
 
   if (accepted) {
-    await activateAfterScheduling(task);
+    await activateAfterScheduling(task, 'activate');
   } else {
     task.decline();
     writeTerminalOutput(noticePanel(`No sale solo. Si cambiás de idea: ${ACTIVATE_COMMAND}.`, 'muted'));

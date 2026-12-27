@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { win32 } from 'node:path';
 
 import { powerShellArguments, quotePowerShell } from '../../lib/shell/powershell';
@@ -55,14 +56,23 @@ function buildRegistration(name: string, wscript: string, runner: string): strin
 }
 
 export function windowsTask({ folder, suffix, system }: TaskOwner): PlatformTask {
-  const name = `ARCLI programadas${suffix}`;
+  // El Programador es uno para toda la computadora: sin esto, dos usuarios se pisan la tarea.
+  const user = createHash('sha256').update(system.home.toLowerCase()).digest('hex').slice(0, 8);
+  const name = `ARCLI programadas-${user}${suffix}`;
   const runner = win32.join(folder, 'correr.js');
   const schtasks = system.windowsProgram('System32', 'schtasks.exe');
-  const isLoaded = () => system.run(schtasks, ['/query', '/tn', name]).status === 0;
+  const query = () => system.run(schtasks, ['/query', '/tn', name, '/xml']);
+  const isRegistered = () => query().status === 0;
 
   return {
     files: (command) => [{ content: buildRunner(command), path: runner }],
-    isLoaded,
+    isLoaded() {
+      const { status, stdout } = query();
+
+      // Deshabilitada, la tarea o su horario, sigue en la lista y no corre. En UTF-16 vienen ceros en el medio.
+      return status === 0 && !/<Enabled>\s*false/i.test(stdout.replaceAll('\0', ''));
+    },
+    isRegistered,
     load() {
       const script = buildRegistration(name, system.windowsProgram('System32', 'wscript.exe'), runner);
       const powerShell = system.windowsProgram('System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -76,13 +86,13 @@ export function windowsTask({ folder, suffix, system }: TaskOwner): PlatformTask
     paths: [runner],
     registeredAs: `el Programador de tareas de Windows, como "${name}"`,
     unload() {
-      if (!isLoaded()) {
+      if (!isRegistered()) {
         return;
       }
 
       const result = system.run(schtasks, ['/delete', '/tn', name, '/f']);
 
-      if (result.status !== 0) {
+      if (result.status !== 0 || isRegistered()) {
         throw new TaskSystemError('schtasks', result);
       }
     },

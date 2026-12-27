@@ -3,12 +3,14 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { waitForConnection } from '../../../services/process/connection';
+import { waitForConnection } from '../../../services/arca/connection';
 import { installedArcli } from '../../../services/process/installed-arcli';
 import { notify } from '../../../services/process/notifier';
 import { openTaskSystem } from '../../../services/process/task-system';
 import { createFakeTaskSystem, type FakeTaskSystem } from '../../../testing/fake-task-system';
+import { stripAnsi } from '../../../ui';
 import { confirm } from '../../interactive/prompts';
+import { openStatusHeader } from '../../interactive/status-header';
 
 import { answering, arca, arcaIsDown, location, rows, run, seen, writeConfig } from './pendientes.fixture';
 import {
@@ -42,7 +44,7 @@ vi.mock('../../spinner', async (original) => ({
 vi.mock('../../../services/process/installed-arcli', () => ({ installedArcli: vi.fn() }));
 vi.mock('../../../services/process/task-system', () => ({ openTaskSystem: vi.fn() }));
 vi.mock('../../../services/process/notifier', () => ({ notify: vi.fn() }));
-vi.mock('../../../services/process/connection', () => ({ waitForConnection: vi.fn() }));
+vi.mock('../../../services/arca/connection', () => ({ waitForConnection: vi.fn() }));
 
 const ARCLI = { cliPath: '/opt/arcli/dist/cli/index.js', nodePath: '/opt/node' };
 
@@ -274,7 +276,166 @@ describe('activar y desactivar', () => {
   });
 });
 
+describe('una permitida que dejó de andar', () => {
+  const NOTICE = /no está activa: no van a salir solos.*arcli programadas activar/;
+  /** El menú del asistente. */
+  const header = () => {
+    const opened = openStatusHeader({});
+
+    opened.cancel();
+
+    return seen({ code: 0, stderr: '', stdout: opened.text() });
+  };
+
+  it('se avisa en el menú y después de emitir, también con --json', async () => {
+    await activar('--confirmar');
+    expect(header()).not.toMatch(NOTICE);
+    expect(seen(await run(...FC, '--emitir', '--testing'))).not.toMatch(NOTICE);
+
+    system.loaded = false;
+    expect(header()).toMatch(NOTICE);
+    expect(seen(await run(...FC, '--emitir', '--testing', '--pv', '4'))).toMatch(NOTICE);
+
+    const result = await run(...FE, '--emitir', '--testing', '--json');
+
+    expect(jsonOf(result)).toHaveProperty('cae');
+    expect(stripAnsi(result.stderr).replace(/[\s╏]+/g, ' ')).toMatch(NOTICE);
+  });
+
+  it('también al emitir uno que había quedado pendiente', async () => {
+    await activar('--confirmar');
+    arcaIsDown(['FECompUltimoAutorizado', 'FEDummy']);
+    await run(...FC, '--emitir', '--testing', '--dejar-pendiente');
+    expect(states()).toEqual(['sin-enviar']);
+
+    arca().respond(() => undefined);
+    system.loaded = false;
+
+    const result = await run('pendientes', 'reintentar', '--emitir', '--testing');
+
+    expect(result.code).toBe(0);
+    expect(seen(result)).toMatch(NOTICE);
+  });
+
+  it('sin permiso no se corre ningún programa, ni en el menú ni al emitir', async () => {
+    header();
+    await run(...FC, '--emitir', '--testing');
+    expect(system.commands).toEqual([]);
+  });
+
+  it('que no se pueda mirar no frena nada', async () => {
+    await activar('--confirmar');
+    vi.mocked(openTaskSystem).mockImplementation(() => {
+      throw new Error('sin permiso');
+    });
+    expect((await run(...FC, '--emitir', '--testing')).code).toBe(0);
+    expect(header()).not.toMatch(NOTICE);
+  });
+
+  it('al programar se arregla la que abre algo que no está, sin decir antes que no sale sola', async () => {
+    await activar('--confirmar');
+    system.programs.delete(ARCLI.nodePath);
+    system.programs.add('/nuevo/node');
+    vi.mocked(installedArcli).mockReturnValue({ ...ARCLI, nodePath: '/nuevo/node' });
+    answering(true);
+
+    const text = seen(await run(...FC, '--programar', '20/11/2026', '--testing'));
+
+    expect(text).toContain('Se actualizó la tarea');
+    expect(text).not.toContain('No sale solo');
+    expect(plist()).toContain('/nuevo/node');
+  });
+
+  it('desde npx no se puede activar, y programar no toca la que está', async () => {
+    await activar('--confirmar');
+
+    const before = plist();
+
+    vi.mocked(installedArcli).mockReturnValue({ ...ARCLI, cliPath: '/_npx/a/index.js', isTemporary: true });
+    answering(true);
+
+    expect((await activar('--confirmar')).stderr).toMatch(/npx/);
+    const scheduled = await run(...FC, '--programar', '20/11/2026', '--emitir', '--testing');
+
+    expect(scheduled.code).toBe(0);
+    expect(seen(scheduled)).not.toContain('npx');
+    expect(plist()).toBe(before);
+  });
+});
+
+it('la pregunta y el resultado de activar dicen cuántos ya tocan', async () => {
+  answering(true);
+  expect(seen(await activar('--confirmar'))).not.toContain('ya toca');
+  await run('programadas', 'desactivar');
+
+  await programada(FC, '18/11/2026');
+  await programada(FE, '19/11/2026');
+
+  const one = seen(await activar());
+
+  expect(one.match(/Hay 1 que ya toca: sale en la próxima hora, desde las 8\./g)).toHaveLength(2);
+
+  on(19);
+  expect(seen(await activar())).toContain('Hay 2 que ya tocan: salen en la próxima hora, desde las 8.');
+  // El del 18 pasó sus 3 días: ya no sale solo.
+  on(22);
+  expect(seen(await activar())).toContain('Hay 1 que ya toca');
+});
+
 describe('la vuelta de la tarea', () => {
+  /** A esa hora de Argentina, con la computadora en cualquier zona horaria. */
+  const at = (day: number, hour: number, minute = 0) =>
+    vi.setSystemTime(new Date(Date.UTC(2026, 10, day, hour + 3, minute)));
+
+  it('hasta las 7:59 no hace nada, ni al activarla; a las 8:00 sale', async () => {
+    await programada(FC);
+    await activar('--confirmar');
+
+    for (const [hour, minute] of [
+      [0, 10],
+      [7, 59],
+    ] as const) {
+      at(20, hour, minute);
+      expect(await laTarea()).toMatchObject({ code: 0, stderr: '', stdout: '' });
+    }
+
+    expect(arca().requests).toEqual([]);
+    expect(waitForConnection).not.toHaveBeenCalled();
+    expect(notified()).toEqual([]);
+    expect(existsSync(join(location().dataDirectory, 'programadas', 'vuelta.json'))).toBe(false);
+    expect(states()).toEqual(['programado']);
+
+    at(20, 8);
+    await laTarea();
+    expect(authorized()).toEqual([NEXT]);
+  });
+
+  it('el que quedó de ayer sale a las 8 de hoy, no al cambiar el día', async () => {
+    await programada(FC);
+    vi.mocked(waitForConnection).mockResolvedValue(false);
+    at(20, 23, 10);
+    await laTarea();
+    expect(notified()).toHaveLength(1);
+
+    vi.mocked(waitForConnection).mockClear().mockResolvedValue(true);
+    at(21, 0, 10);
+    await laTarea();
+    expect(waitForConnection).not.toHaveBeenCalled();
+    expect(states()).toEqual(['programado']);
+    expect(notified()).toHaveLength(1);
+
+    at(21, 8);
+    await laTarea();
+    expect(authorized()).toEqual([NEXT]);
+  });
+
+  it('a mano sale a cualquier hora', async () => {
+    await programada(FC);
+    at(20, 7, 59);
+    await correr();
+    expect(authorized()).toEqual([NEXT]);
+  });
+
   it('sale el día que toca, una sola vez y sin nadie, y avisa sin decir a quién', async () => {
     await programada(FC);
     await activar('--confirmar');
@@ -346,7 +507,7 @@ describe('la vuelta de la tarea', () => {
     on(21);
     await laTarea();
     await laTarea();
-    expect(notified().slice(1)).toEqual([expect.stringMatching(/^1 programado de otro día sin resolver\./)]);
+    expect(notified().slice(1)).toEqual([expect.stringMatching(/^1 programado sin resolver\./)]);
   });
 
   it('sin internet no se toca ninguno: siguen programados y salen cuando vuelve', async () => {
@@ -368,6 +529,16 @@ describe('la vuelta de la tarea', () => {
     expect((await laTarea()).code).toBe(0);
     expect(authorized()).toHaveLength(2);
     expect(notified()).toHaveLength(2);
+  });
+
+  it('se fija en el servidor del entorno de cada uno', async () => {
+    await programada(FC);
+    on(20);
+    vi.mocked(waitForConnection).mockImplementation((environment) => Promise.resolve(environment === 'produccion'));
+
+    await laTarea();
+    expect(vi.mocked(waitForConnection).mock.calls).toEqual([['testing']]);
+    expect(states()).toEqual(['programado']);
   });
 
   it('con internet y ARCA caída, va a los pendientes como siempre', async () => {

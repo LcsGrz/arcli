@@ -17,6 +17,7 @@ import {
 import { clientVoucherName } from '../clients/clients.presenter';
 import { type CertificateExpiryNotice, renewalGuideUrl } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
+import { TASK_FIRST_HOUR } from '../scheduled-task/task-hours';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
@@ -58,7 +59,7 @@ export const SCHEDULED_RUN_TITLE = 'Comprobantes programados';
 /** Si sale solo, por la tarea del sistema, o no: programar sin decirlo haría creer que sale. */
 function aloneText(pending: Pick<StoredPending, 'contexto'>, runsAlone: boolean): string {
   if (runsAlone) {
-    return 'Sale solo ese día, con la computadora prendida y tu sesión abierta.';
+    return `Sale solo ese día, desde las ${TASK_FIRST_HOUR}, con la computadora prendida y tu sesión abierta.`;
   }
 
   const day = dayOf(pending);

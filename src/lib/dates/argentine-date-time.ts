@@ -10,14 +10,20 @@ const ARGENTINE_DATE_TIME_PARTS = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric',
 });
 
+const argentineParts = (value: Date | string): Record<string, string> =>
+  Object.fromEntries(
+    ARGENTINE_DATE_TIME_PARTS.formatToParts(new Date(value)).map(({ type, value: part }) => [type, part]),
+  );
+
+/** La hora en Argentina, de 0 a 23. */
+export const argentineHour = (value: Date): number => Number(argentineParts(value).hour);
+
 /**
  * Un instante con día y hora en Argentina (`01/12/2026 09:14`), sin importar la zona horaria de la máquina: lo que se
  * guarda va en ISO UTC y quien lo lee está en Argentina (como el nombre de las copias, backup-files.ts).
  */
 export function formatArgentineDateTime(value: Date | string): string {
-  const parts = Object.fromEntries(
-    ARGENTINE_DATE_TIME_PARTS.formatToParts(new Date(value)).map(({ type, value: part }) => [type, part]),
-  );
+  const parts = argentineParts(value);
 
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
