@@ -2,6 +2,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
+import { readSheet } from '../../../testing/read-xlsx';
+
 import {
   EXPIRED,
   exportInvoice,
@@ -200,10 +202,25 @@ describe.each(LISTS)('$name', ({ args, name, seed }) => {
     expect(await exported(`${name}.json`, ...args)).toBe(`${stdout.trim()}\n`);
   });
 
-  it('no pisa un archivo que ya está; con --reemplazar, sí', async () => {
+  it('el .xlsx lleva las mismas filas y los mismos títulos que el .csv', async () => {
+    await seed();
+    await ok(...args, '--exportar', outPath(`${name}.XLSX`));
+
+    const [titles = {}, ...rows] = readSheet(readFileSync(outPath(`${name}.XLSX`)));
+    const [header, ...lines] = rowsOf(await exported(`${name}.csv`, ...args));
+
+    expect(
+      Object.values(titles)
+        .map((title) => title.replace('texto ', ''))
+        .join(';'),
+    ).toBe(header);
+    expect(rows).toHaveLength(lines.length);
+  });
+
+  it.each(['csv', 'xlsx'])('no pisa un .%s que ya está; con --reemplazar, sí', async (format) => {
     await seed();
 
-    const file = outPath(`${name}.csv`);
+    const file = outPath(`${name}.${format}`);
 
     writeFileSync(file, 'no me pises');
 
@@ -214,14 +231,14 @@ describe.each(LISTS)('$name', ({ args, name, seed }) => {
     expect(readFileSync(file, 'utf8')).toBe('no me pises');
 
     await ok(...args, '--exportar', file, '--reemplazar');
-    expect(readFileSync(file, 'utf8').startsWith(BOM)).toBe(true);
+    expect(readFileSync(file, 'utf8').startsWith(format === 'csv' ? BOM : 'PK')).toBe(true);
   });
 
   it('otra extensión o --reemplazar sin --exportar se rechazan sin escribir nada', async () => {
-    const wrong = await run(...args, '--exportar', outPath('lista.xlsx'));
+    const wrong = await run(...args, '--exportar', outPath('lista.xls'));
 
-    expect(seen(wrong)).toContain('tiene que terminar en .csv o .json');
-    expect(existsSync(outPath('lista.xlsx'))).toBe(false);
+    expect(seen(wrong)).toContain('tiene que terminar en .xlsx, .csv o .json');
+    expect(existsSync(outPath('lista.xls'))).toBe(false);
     expect(seen(await run(...args, '--reemplazar'))).toContain('`--reemplazar` va con `--exportar`');
   });
 });

@@ -22,7 +22,7 @@ export function createPendingsHelp(): string {
         'arcli pendientes --json',
         'arcli pendientes reintentar',
         'arcli pendientes descartar 1a2b3c4d',
-        'arcli pendientes --exportar pendientes.csv',
+        'arcli pendientes --exportar pendientes.xlsx',
       ]),
     ),
     '',

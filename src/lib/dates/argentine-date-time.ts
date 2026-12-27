@@ -28,24 +28,29 @@ const ISO_CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:/;
 
 /**
- * El día en Argentina (`28/11/2026`) de un instante, sin importar la zona horaria de la máquina: un `Date` o un ISO con
- * hora (`2026-11-28T15:00:00.000Z`). Una fecha sin hora (`2026-10-09`) que existe es ese día tal cual, sin pasar por
- * la zona. Cualquier otro texto (`2026-10`, `9/10/2026`, `2026-02-31`) queda igual.
+ * El día en Argentina, como fecha ARCA (`20261128`), de un instante, sin importar la zona horaria de la máquina: un
+ * `Date` o un ISO con hora (`2026-11-28T15:00:00.000Z`). Una fecha sin hora (`2026-10-09`) que existe es ese día tal
+ * cual, sin pasar por la zona. Cualquier otro texto (`2026-10`, `9/10/2026`, `2026-02-31`) no es un día.
  */
-export function formatArgentineDate(value: Date | string): string {
+export function toArgentineDay(value: Date | string): string | undefined {
   if (typeof value !== 'string') {
-    return formatArcaDateAsArgentineDate(formatDateAsArcaDate(value));
+    return formatDateAsArcaDate(value);
   }
 
   if (ISO_CALENDAR_DATE.test(value)) {
     const arcaDate = isoDateToArcaDate(value);
 
-    return isValidArcaDate(arcaDate) ? formatArcaDateAsArgentineDate(arcaDate) : value;
+    return isValidArcaDate(arcaDate) ? arcaDate : undefined;
   }
 
   const instant = ISO_INSTANT.test(value) ? new Date(value) : undefined;
 
-  return instant && !Number.isNaN(instant.getTime())
-    ? formatArcaDateAsArgentineDate(formatDateAsArcaDate(instant))
-    : value;
+  return instant && !Number.isNaN(instant.getTime()) ? formatDateAsArcaDate(instant) : undefined;
+}
+
+/** El día en Argentina (`28/11/2026`), con las reglas de `toArgentineDay`; un texto que no es un día queda igual. */
+export function formatArgentineDate(value: Date | string): string {
+  const day = toArgentineDay(value);
+
+  return day === undefined ? String(value) : formatArcaDateAsArgentineDate(day);
 }

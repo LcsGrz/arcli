@@ -16,7 +16,7 @@ export interface ExportOptions {
 
 export const registerExportOptions = (command: Command, write = 'escribirlos'): Command =>
   command
-    .option('--exportar <archivo>', `${write} en un archivo .csv (para Excel) o .json`, pathOption)
+    .option('--exportar <archivo>', `${write} en un archivo .xlsx (Excel), .csv o .json`, pathOption)
     .option('--reemplazar', 'pisar el archivo de --exportar si ya existe');
 
 /** Commander le da a la lista los flags que conoce, aunque vayan en un subcomando: ahí no harían nada, sin avisar. */

@@ -257,7 +257,7 @@ describe('período anterior', () => {
 });
 
 describe('exportar', () => {
-  it('escribe lo mismo que el comando, lo muestra y vuelve a "¿Y ahora?"', async () => {
+  it('con Excel como primera opción, escribe lo mismo que el comando, lo muestra y vuelve a "¿Y ahora?"', async () => {
     await saveAll();
 
     const folder = join(location().dataDirectory, 'salida');
@@ -270,7 +270,7 @@ describe('exportar', () => {
     const file = join(folder, name);
     const written = readFileSync(file, 'utf8');
 
-    expect(name).toBe('resumen-2026-01-01-a-2026-11-18.csv');
+    expect(name).toBe('resumen-2026-01-01-a-2026-11-18.xlsx');
     expect(shown).toContain('--exportar');
     expect(nextActions()).toHaveLength(2);
 

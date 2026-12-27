@@ -1,9 +1,10 @@
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { addIssuer } from '../../../modules/config/add-issuer';
 import type { VoucherRecord } from '../../../modules/vouchers/voucher-record-store';
 import { openConfigFiles } from '../../../services/files/config-files';
+import { readSheet } from '../../../testing/read-xlsx';
 
 import {
   comprobantes,
@@ -401,17 +402,21 @@ describe('arcli comprobantes: el JSON', () => {
 });
 
 describe('arcli comprobantes --exportar: el archivo', () => {
-  it.each(['noviembre.xlsx', 'noviembre'])('%s no es .csv ni .json: error de entrada, sin escribir', async (name) => {
-    await seedThree();
+  it.each(['noviembre.xls', 'noviembre'])(
+    '%s no es .xlsx, .csv ni .json: error de entrada, sin escribir',
+    async (name) => {
+      await seedThree();
 
-    const error = await inputError(...NOVEMBER, '--exportar', exportPath(name));
+      const error = await inputError(...NOVEMBER, '--exportar', exportPath(name));
 
-    expect(error).toContain('.csv');
-    expect(error).toContain('.json');
-    expect(writtenEntries()).toEqual([]);
-  });
+      expect(error).toContain('.xlsx');
+      expect(error).toContain('.csv');
+      expect(error).toContain('.json');
+      expect(writtenEntries()).toEqual([]);
+    },
+  );
 
-  it.each(['noviembre.csv', 'noviembre.json'])(
+  it.each(['noviembre.xlsx', 'noviembre.csv', 'noviembre.json'])(
     '%s ya existe: no lo pisa y sugiere --reemplazar; con --reemplazar, sí',
     async (name) => {
       await seedThree();
@@ -424,7 +429,11 @@ describe('arcli comprobantes --exportar: el archivo', () => {
 
       await exportNovember(name, '--reemplazar');
 
-      expect(exported(name)).toContain('86000000000001');
+      const written = name.endsWith('.xlsx')
+        ? JSON.stringify(readSheet(readFileSync(exportPath(name))))
+        : exported(name);
+
+      expect(written).toContain('86000000000001');
       expect(writtenEntries()).toEqual([name]);
     },
   );

@@ -20,19 +20,21 @@ export interface WrittenExport {
 /** El archivo entero o nada, solo para el dueño (tiene datos de clientes); uno que ya está no se pisa sin pedirlo. */
 export function writeExportFile(
   file: string,
-  content: string,
+  content: Uint8Array | string,
   replace: boolean,
 ): { readonly kind: 'exists' | 'written' } & WrittenExport {
   const path = resolve(file);
-  const written = writeOwnerOnlyFiles(dirname(path), [{ data: Buffer.from(content), name: basename(path) }], {
-    replace,
-  });
+  const written = writeOwnerOnlyFiles(
+    dirname(path),
+    [{ data: typeof content === 'string' ? Buffer.from(content) : content, name: basename(path) }],
+    { replace },
+  );
 
   return { kind: written.kind, leftovers: written.kind === 'exists' ? [] : written.leftovers, path };
 }
 
 /** El archivo nuevo; uno que ya está no se pisa sin `--reemplazar`. */
-export function writeNewExport(file: string, content: string, replace: boolean): WrittenExport {
+export function writeNewExport(file: string, content: Uint8Array | string, replace: boolean): WrittenExport {
   const written = writeExportFile(file, content, replace);
 
   if (written.kind === 'exists') {
@@ -46,8 +48,8 @@ export function writeNewExport(file: string, content: string, replace: boolean):
   return written;
 }
 
-export const exportFileText = (format: ExportFormat, { csv, json }: ExportContent): string =>
-  format === 'csv' ? csv() : `${renderJson(json())}\n`;
+export const exportFileData = (format: ExportFormat, content: ExportContent): Uint8Array | string =>
+  format === 'json' ? `${renderJson(content.json())}\n` : content[format]();
 
 /**
  * Revisa `--exportar` y `--reemplazar` antes de abrir nada, y devuelve con qué escribir el archivo cuando estén los
@@ -67,7 +69,7 @@ export function exportWriter({
 
   const format = exportFormatOf(exportar);
 
-  return (content) => writeNewExport(exportar, exportFileText(format, content), reemplazar);
+  return (content) => writeNewExport(exportar, exportFileData(format, content), reemplazar);
 }
 
 /** Lo que se lee en lugar de la lista, que queda en el archivo. */

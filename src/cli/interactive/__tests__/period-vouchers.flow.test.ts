@@ -517,16 +517,14 @@ describe('más filtros', () => {
 });
 
 describe('exportar', () => {
-  it.each(['csv', 'json'])('en %s escribe lo mismo que el comando y muestra cómo repetirlo', async (format) => {
+  it.each([
+    ['xlsx', 'Excel (.xlsx)'],
+    ['csv', 'CSV'],
+    ['json', 'JSON'],
+  ] as const)('en %s escribe lo mismo que el comando y muestra cómo repetirlo', async (format, choice) => {
     await seedSample();
 
-    const screen = await assistant([
-      ...month,
-      [NEXT, 'Exportar'],
-      [FORMAT, format.toUpperCase()],
-      [FOLDER, outFolder()],
-      ...leave,
-    ]);
+    const screen = await assistant([...month, [NEXT, 'Exportar'], [FORMAT, choice], [FOLDER, outFolder()], ...leave]);
     const file = join(outFolder(), `comprobantes-2026-12-01-a-2026-12-31.${format}`);
 
     expect(screen.error).toBeUndefined();
