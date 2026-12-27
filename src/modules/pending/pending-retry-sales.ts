@@ -106,13 +106,17 @@ export function saleFrom(pending: StoredPending, options: SaleOptions): RetriedS
         async prepare(fecha) {
           const prepared = await sale.prepare(fecha);
 
-          assertAsScheduled(prepared.request, scheduled);
+          // Corrido ahora, o en un envío anterior: esa solicitud ya se controló.
+          assertAsScheduled(prepared.request, scheduled, prepared.vencimiento ?? dueDateOf(pending));
 
           return prepared;
         },
       }
     : sale;
 }
+
+const dueDateOf = ({ solicitud }: StoredPending): string | undefined =>
+  solicitud && ('CbteTipo' in solicitud ? solicitud.FchVtoPago : solicitud.Fecha_pago);
 
 /** Desde qué día se lee su entrada: el que se cargó o, programado, el que sale, que es con el que se mostró. */
 const loadedAtOf = ({ contexto, creadoEl }: StoredPending): Date =>

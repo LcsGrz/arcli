@@ -227,6 +227,108 @@ describe.each(STORES)('PendingStore en %s', (_name, open) => {
     });
   });
 
+  describe('uno que se repite', () => {
+    const repeating = (): NewPending => ({
+      ...queuedPending(),
+      contexto: {
+        descripcion: 'Abono',
+        programada: {
+          huella: 'h',
+          para: '2027-01-31',
+          serie: {
+            id: 'serie-1',
+            mes: 0,
+            primero: {
+              fecha: '2027-01-31',
+              servicioDesde: '2027-01-01',
+              servicioHasta: '2027-01-31',
+              vencimientoPago: '2027-02-10',
+            },
+          },
+          venta: 'v',
+        },
+      },
+      error: undefined,
+      fecha: '2027-01-31',
+    });
+    const daysOf = async (store: PendingStore) =>
+      (await store.listScheduled()).map(({ contexto, estado }) => [contexto?.programada?.para, estado]);
+
+    it.each(['toca', 'no-salio'] as const)(
+      'con `%s` deja programado el del mes que viene, con sus fechas',
+      async (name) => {
+        const { advance, apply, store } = setup();
+        const first = await store.create(repeating());
+
+        advance(MINUTE);
+        await apply(first, EVENTS[name]);
+
+        const [, next, ...more] = await store.listScheduled();
+
+        expect(more).toEqual([]);
+        expect(next).toEqual({
+          ...first,
+          contexto: {
+            descripcion: 'Abono',
+            programada: {
+              ...first.contexto!.programada,
+              para: '2027-02-28',
+              serie: { ...first.contexto!.programada!.serie, mes: 1 },
+            },
+          },
+          creadoEl: new Date(Date.parse(NOW) + MINUTE).toISOString(),
+          entrada: {
+            ...first.entrada,
+            fechaComprobante: '28/02/2027',
+            servicioDesde: '01/02/2027',
+            servicioHasta: '28/02/2027',
+            vencimientoPago: '10/03/2027',
+          },
+          fecha: '2027-02-28',
+          id: expect.stringMatching(/^[\da-f]{8}-[\da-f]{4}-8[\da-f]{3}-8[\da-f]{3}-[\da-f]{12}$/) as string,
+        });
+      },
+    );
+
+    it('nace uno solo, aunque se lo suelte dos veces a la vez y después se anote que no salió', async () => {
+      const { apply, store } = setup();
+      const first = await store.create(repeating());
+
+      await Promise.all([store.record(first, EVENTS.toca), store.record(first, EVENTS.toca)]);
+      await apply(first, EVENTS['no-salio']);
+      await expect(daysOf(store)).resolves.toEqual([
+        ['2027-01-31', 'sin-enviar'],
+        ['2027-02-28', 'programado'],
+      ]);
+    });
+
+    it('cancelado no deja ninguno', async () => {
+      const { apply, store } = setup();
+
+      await apply(await store.create(repeating()), EVENTS.descartado);
+      await expect(daysOf(store)).resolves.toEqual([]);
+    });
+
+    it('no se crea otro para el mismo mes: el que está queda como está', async () => {
+      const { apply, store } = setup();
+      // La misma serie dos veces: solo con una base cambiada a mano.
+      const [one, copy] = [await store.create(repeating()), await store.create(repeating())];
+
+      await apply(one, EVENTS.toca);
+
+      const next = (await store.listScheduled()).find(({ estado, id }) => estado === 'programado' && id !== copy.id)!;
+
+      await apply(next, EVENTS.descartado);
+      // Le toca igual: que ya esté el del mes que viene no lo frena.
+      await apply(copy, EVENTS.toca);
+      await expect(store.find(next.id)).resolves.toMatchObject({ estado: 'descartado' });
+      await expect(daysOf(store)).resolves.toEqual([
+        ['2027-01-31', 'sin-enviar'],
+        ['2027-01-31', 'sin-enviar'],
+      ]);
+    });
+  });
+
   describe('qué cambio vale desde cada estado', () => {
     type Setup = ReturnType<typeof setup>;
 

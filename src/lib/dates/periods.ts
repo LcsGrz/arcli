@@ -1,8 +1,8 @@
 import {
-  calendarDateToArcaDate,
+  addMonthsToArcaDate,
   formatArcaDateAsArgentineDate,
+  formatDateAsArcaDate,
   lastDayOfArcaMonth,
-  toArgentineCalendarDate,
 } from './arca-date';
 
 /** Los meses en castellano, en minúscula: `MONTH_NAMES[0]` es enero. */
@@ -30,18 +30,16 @@ export interface MonthPeriod {
 /** Periodos de servicio para repetir una factura: el mes actual o el anterior, en formato DD/MM/YYYY. */
 export type ServicePeriod = MonthPeriod;
 
-/**
- * El mes de hoy (`monthsAgo` 0) o uno anterior, en fechas ARCA (yyyymmdd). "Hoy" es la fecha argentina; la cuenta del
- * mes se hace en UTC de punta a punta (`Date.UTC` resuelve el mes 0 y los negativos al año anterior).
- */
-export function monthArcaPeriod(now: Date, monthsAgo: number): MonthPeriod {
-  const today = toArgentineCalendarDate(now);
-  const first = new Date(Date.UTC(today.year, today.month - 1 - monthsAgo, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0));
-  const toArca = (value: Date) =>
-    calendarDateToArcaDate({ day: value.getUTCDate(), month: value.getUTCMonth() + 1, year: value.getUTCFullYear() });
+/** El mes de hoy (`monthsAgo` 0) o uno anterior, en fechas ARCA (yyyymmdd). "Hoy" es la fecha argentina. */
+export const monthArcaPeriod = (now: Date, monthsAgo: number): MonthPeriod =>
+  arcaMonth(addMonthsToArcaDate(formatDateAsArcaDate(now), -monthsAgo).slice(0, 6));
 
-  return { from: toArca(first), to: toArca(last) };
+/** Un período (yyyymmdd) `months` meses después. Un mes de punta a punta lo sigue siendo: febrero pasa a marzo entero. */
+export function addMonthsToArcaPeriod({ from, to }: MonthPeriod, months: number): MonthPeriod {
+  const end = addMonthsToArcaDate(to, months);
+  const isWhole = from.endsWith('01') && to === lastDayOfArcaMonth(to);
+
+  return { from: addMonthsToArcaDate(from, months), to: isWhole ? lastDayOfArcaMonth(end) : end };
 }
 
 /** `MM/AAAA` (como muestra ARCLI los períodos), `AAAA-MM` y `AAAAMM`. */

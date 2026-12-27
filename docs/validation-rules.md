@@ -43,6 +43,7 @@ Todas las de esta sección son **propias**: formato de los datos y combinaciones
 - `--revisar` y cualquiera de `--emitir`, `--previsualizar`, `--exportar-pdf` / `--pdf`, `--email`, `--guardar-cliente`, `--dejar-pendiente` y `--programar`, que solo sirven al emitir
 - `--dejar-pendiente` con `--previsualizar`, o sin nada que pida emitir
 - `--programar` con `--previsualizar`, `--dejar-pendiente`, `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--misma-moneda`, `--numero`, `--id-solicitud`, un lote, una fecha que ya pasó o, en moneda extranjera, sin `--cotizacion-moneda`
+- `--repetir` sin `--programar`, en una nota de crédito o débito, o con otro valor que `mensual`
 - `--concepto` y cualquiera de `--cs`, `--cp`, `--csp`
 - `--iva-receptor` o `--ir` y cualquier `--ir-*`
 - un alias y su flag largo con valores distintos (`--pv 3 --punto-venta 4`, `--ir cf --iva-receptor ri`); con el mismo valor, valen, aunque esté escrito de otra forma (`usd` y `USD`, `hoy` y la fecha de hoy)
@@ -479,6 +480,7 @@ Al emitir, o al programar, una venta igual a una que espera su día, la vista pr
 - **Igual** es el mismo CUIT y entorno, tipo, punto de venta, receptor, total y moneda, sin importar la fecha. Si la programada lleva ítems guardados, se compara con el total del día en que la programaste.
 - **Si la emitís igual y la programada tiene el receptor identificado,** cuando le toque no sale: queda en los pendientes para que decidas si es la misma.
 - **Si es a consumidor final sin documento,** la programada sale ese día igual: un precio fijo repetido es lo normal.
+- **Dos meses de la misma [serie](cli-reference.md#todos-los-meses)** no son la misma venta: salen los dos sin preguntar.
 - **Si pasó su día y no salió,** también avisa: si no se emitió, con el comando para descartarla; si puede estar emitida, con el que la revisa. Al reintentarla, una igual ya emitida la frena siempre, también a consumidor final, para que decidas si es la misma.
 
 ### Clientes (`arcli clientes`)

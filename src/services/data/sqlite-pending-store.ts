@@ -24,6 +24,7 @@ import {
   oldestFirst,
   scheduledOf,
 } from '../../modules/pending/pending-transitions';
+import { nextInSeries } from '../../modules/pending/scheduled-series';
 import type { LocalDataRecovery } from '../../modules/vouchers/voucher-record-store';
 
 import { openRecoveringDatabase } from './damaged';
@@ -154,16 +155,24 @@ export function openSqlitePendingStore(options: SqlitePendingStoreOptions): Pend
     }, retry);
   }
 
-  /** Lee el pendiente, decide y guarda, sin que otro escriba en el medio. */
+  /** Lee el pendiente, decide y guarda, sin que otro escriba en el medio. Si se repite, también el del mes que viene. */
   async function changeOne(
     ref: PendingRef,
     decide: (stored: StoredPending | undefined, now: Date, connection: SqliteConnection) => PendingOutcome,
   ): Promise<PendingOutcome> {
     const outcome = await write(openForChanging, (connection, now) => {
-      const decided = decide(findPending(connection, ref.id), now, connection);
+      const stored = findPending(connection, ref.id);
+      const decided = decide(stored, now, connection);
 
-      if (decided.kind === 'done') {
+      if (stored && decided.kind === 'done') {
+        const next = nextInSeries(stored, decided.pending, now);
+
         updatePending(connection, decided.pending, options.version);
+
+        // El id sale de la serie y del mes: si ya está, es ese.
+        if (next && !findPending(connection, next.id)) {
+          insertPending(connection, next, options.version);
+        }
       }
 
       return decided;

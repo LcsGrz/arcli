@@ -88,6 +88,29 @@ const SCHEDULED: StoredPending = {
   id: '3c4d5e6f-0000-4000-8000-000000000004',
   numero: undefined,
 };
+const REPEATING: StoredPending = {
+  ...SCHEDULED,
+  contexto: {
+    ...SCHEDULED.contexto,
+    programada: {
+      huella: '',
+      para: '2027-01-31',
+      serie: {
+        id: '4d5e6f7a-0000-4000-8000-000000000005',
+        mes: 0,
+        primero: {
+          fecha: '2027-01-31',
+          servicioDesde: '2027-01-01',
+          servicioHasta: '2027-01-31',
+          vencimientoPago: '2027-02-10',
+        },
+      },
+      venta: '',
+    },
+  },
+  fecha: '2027-01-31',
+  id: '4d5e6f7a-0000-4000-8000-000000000005',
+};
 const ACCEPTED = { from: '2026-11-19', to: '2026-12-09' };
 
 /** `emitted`: el comprobante de los que se emitieron al reintentar. */
@@ -148,10 +171,12 @@ export function buildPendingSamples(emitted: BillingExecutionResult): string[] {
     formatScheduleQuestionAsText(SCHEDULED, true),
     formatActivateQuestionAsText(TASK, 1),
     formatScheduledAsSavedText({ ...scope, pending: SCHEDULED }, true),
-    formatScheduledAsText([SCHEDULED], scope, aloneText(TASK, '2026-11-27T15:10:00.000Z')),
+    formatScheduledAsText([SCHEDULED, REPEATING], scope, aloneText(TASK, '2026-11-27T15:10:00.000Z')),
     formatActivatedAsText('activated', TASK, { due: 1, logPath: '/Users/ana/arcli/programadas/registro.log' }),
     formatDeactivatedAsText(true),
     formatScheduledDetailAsText({ ...scope, pending: SCHEDULED }),
     formatCancelQuestionAsText({ ...scope, pending: SCHEDULED }),
+    formatScheduleQuestionAsText(REPEATING, true),
+    formatCancelQuestionAsText({ ...scope, pending: REPEATING }),
   ];
 }

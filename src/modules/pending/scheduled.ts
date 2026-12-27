@@ -9,14 +9,12 @@ import {
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
-import type { VoucherRequest } from '../billing/voucher-request';
 import { isSameCurrency } from '../catalog/currency-codes';
 import { formatMoneyLabel } from '../catalog/labels';
-import type { ExportVoucherPayload } from '../export/export.types';
 import type { StoredItem } from '../items/item-store';
 import { sumItems, type VoucherItemInput } from '../vouchers/voucher-item';
 import { type ItemJson, itemsFromJson } from '../vouchers/voucher-item.json-input';
-import { toCents } from '../vouchers/voucher-record.values';
+import { isoDate, toCents } from '../vouchers/voucher-record.values';
 
 import {
   requestData,
@@ -35,11 +33,13 @@ import type {
   PendingRef,
   PendingStore,
   ScheduledData,
+  ScheduledSeries,
   SentPending,
   StoredPending,
 } from './pending-store';
 import { CUT_BEFORE_SENDING } from './pending-texts';
 import { decideEvent, storedKeyOf } from './pending-transitions';
+import { datesInSeries, datesOf, newSeries, withDates } from './scheduled-series';
 
 /*
  * Los comprobantes programados: se aprueban una vez, con la vista previa del día en que salen, y ese día los emite
@@ -53,26 +53,32 @@ const MAX_DAYS_LATE = 3;
 
 /**
  * El programado de un comprobante, desde lo que se iba a mandar ese día, que es lo que se mostró. No guarda la solicitud:
- * se rearma y tiene que dar lo mismo (`assertAsScheduled`).
+ * se rearma y tiene que dar lo mismo (`assertAsScheduled`). Si se repite, la entrada lleva escritas todas las fechas que se
+ * mostraron, para correrlas cada mes.
  */
-export function scheduledFrom(sent: SentPending, items: readonly VoucherItemInput[] = []): NewPending {
+export function scheduledFrom(
+  sent: SentPending,
+  { items = [], repeats = false }: { readonly items?: readonly VoucherItemInput[]; readonly repeats?: boolean } = {},
+): NewPending {
   const { contexto, entrada, solicitud, ...data } = sent;
   const { fecha, moneda, receptor = data.receptor, totalCentavos } = requestData(sent, solicitud);
   const prices = items.map(({ savedItem }) => (savedItem?.storedPrice ? savedItem.id : null));
   const hasPricesOfTheDay = prices.some((id) => id !== null);
+  const serie = repeats ? newSeries(solicitud) : undefined;
 
   return {
     ...data,
     contexto: {
       ...contexto,
       programada: {
-        huella: scheduledFingerprint(solicitud, hasPricesOfTheDay),
-        para: arcaDateToIsoDate(dateOf(solicitud)),
+        huella: scheduledFingerprint(solicitud, { hasPricesOfTheDay, repeats }),
+        para: datesOf(solicitud).fecha,
         ...(hasPricesOfTheDay ? { preciosDelDia: prices } : {}),
+        ...(serie ? { serie } : {}),
         venta: saleFingerprint(solicitud),
       },
     },
-    entrada,
+    entrada: serie ? withDates(entrada, sent.servicio, serie.primero) : entrada,
     fecha,
     moneda,
     origen: 'cola',
@@ -81,14 +87,34 @@ export function scheduledFrom(sent: SentPending, items: readonly VoucherItemInpu
   };
 }
 
-const dateOf = (request: ExportVoucherPayload | VoucherRequest) =>
-  'CbteTipo' in request ? request.CbteFch : request.Fecha_cbte;
+/**
+ * Rearmado ese día tiene que ser lo que se aprobó, salvo la fecha y los precios de los ítems guardados. Si se repite, la
+ * huella es la del primer mes, y el período y el vencimiento tienen que dar los de este por la cuenta. `movedDueDate`
+ * (yyyymmdd): el vencimiento, si hubo que correrlo porque quedaba antes que la fecha.
+ */
+export function assertAsScheduled(
+  request: SaleRequest,
+  { huella, preciosDelDia, serie }: ScheduledData,
+  movedDueDate?: string,
+): void {
+  const fingerprint = scheduledFingerprint(request, {
+    hasPricesOfTheDay: preciosDelDia !== undefined,
+    repeats: serie !== undefined,
+  });
 
-/** Rearmado ese día tiene que ser lo que se aprobó, salvo la fecha y los precios de los ítems guardados. */
-export function assertAsScheduled(request: SaleRequest, { huella, preciosDelDia }: ScheduledData): void {
-  if (scheduledFingerprint(request, preciosDelDia !== undefined) !== huella) {
+  if (fingerprint !== huella || (serie && !hasDatesOf(serie, request, movedDueDate))) {
     throw new InputValidationError('ya no quedaría igual a lo que viste al programarlo');
   }
+}
+
+function hasDatesOf(serie: ScheduledSeries, request: SaleRequest, movedDueDate: string | undefined): boolean {
+  const { servicioDesde, servicioHasta, vencimientoPago } = datesOf(request);
+  const due = datesInSeries(serie, serie.mes);
+  const moved = isoDate(movedDueDate);
+  const isDueDate = vencimientoPago === due.vencimientoPago;
+  const isMoved = moved !== undefined && vencimientoPago === moved && moved > (due.vencimientoPago ?? moved);
+
+  return servicioDesde === due.servicioDesde && servicioHasta === due.servicioHasta && (isDueDate || isMoved);
 }
 
 /** Lo escrito que no va con `--programar`. */

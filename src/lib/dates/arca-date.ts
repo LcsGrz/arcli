@@ -70,6 +70,14 @@ export function lastDayOfArcaMonth(arcaDate: string): string {
   return `${arcaDate.slice(0, 6)}${String(day).padStart(2, '0')}`;
 }
 
+/** La fecha ARCA (yyyymmdd) `months` meses despues; un dia que ese mes no tiene es el ultimo: `20260131` → `20260228`. */
+export function addMonthsToArcaDate(value: string, months: number): string {
+  const first = new Date(Date.UTC(Number(value.slice(0, 4)), Number(value.slice(4, 6)) - 1 + months, 1));
+  const month = calendarDateToArcaDate({ day: 1, month: first.getUTCMonth() + 1, year: first.getUTCFullYear() });
+
+  return minArcaDate(`${month.slice(0, 6)}${value.slice(6)}`, lastDayOfArcaMonth(month));
+}
+
 export function minArcaDate(...values: string[]): string {
   return values.reduce((earliest, value) => (value < earliest ? value : earliest));
 }

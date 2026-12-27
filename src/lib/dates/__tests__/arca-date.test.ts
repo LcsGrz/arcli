@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InputValidationError } from '../../errors/app-error';
 import {
   addDaysToArcaDate,
+  addMonthsToArcaDate,
   arcaDateToInstant,
   dayMonthYearToArcaDate,
   diffArcaDatesInDays,
@@ -37,6 +38,19 @@ describe('arca-date', () => {
     expect(addDaysToArcaDate('20260301', -1)).toBe('20260228');
     expect(addDaysToArcaDate('20270101', -1)).toBe('20261231');
     expect(addDaysToArcaDate('20261231', 1)).toBe('20270101');
+  });
+
+  it.each([
+    ['20270131', 1, '20270228'],
+    ['20270131', 2, '20270331'],
+    ['20270131', 3, '20270430'],
+    ['20280131', 1, '20280229'],
+    ['20261215', 1, '20270115'],
+    ['20261231', 14, '20280229'],
+    ['20270115', -1, '20261215'],
+    ['20270115', 0, '20270115'],
+  ])('%s, %i meses después, es %s', (date, months, expected) => {
+    expect(addMonthsToArcaDate(date, months)).toBe(expected);
   });
 
   it('picks the earliest ARCA date', () => {

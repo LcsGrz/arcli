@@ -188,16 +188,18 @@ export const assertSchedulableBilling = (input: BillingCommandInput): void =>
 export function scheduledFromBilling(options: {
   readonly config: PendingConfig;
   readonly input: BillingCommandInput;
+  /** Todos los meses. */
+  readonly repeats: boolean;
   readonly request: UnnumberedVoucherRequest;
   readonly today: string;
   readonly voucherKind: VoucherKindDefinition;
 }): NewPending {
-  const { config, request, today, voucherKind } = options;
+  const { config, repeats, request, today, voucherKind } = options;
   const input = withFixedDates(options.input, voucherKind, today);
   // El número se pide al emitir, y el programado no lo guarda.
   const sent = pendingFromBilling({ config, input, request: { ...request, CbteDesde: 1, CbteHasta: 1 } });
 
-  return scheduledFrom(sent, input.items);
+  return scheduledFrom(sent, { items: input.items, repeats });
 }
 
 /**

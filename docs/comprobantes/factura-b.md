@@ -226,6 +226,16 @@ Ej.: `--email compras@ejemplo.com`
 
 Ej.: `--json`
 
+### Todos los meses
+
+Con `--programar`: [cómo funciona](../cli-reference.md#todos-los-meses).
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--repetir <cada-cuánto>` |  | Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual` |
+
+Ej.: `--programar 26/12 --repetir mensual`
+
 ### Desde un archivo
 
 La planilla para completar se crea con `arcli planilla` ([cómo se usa](../lotes-y-json.md#desde-una-planilla)).

@@ -102,6 +102,8 @@ const hashOf = (content: unknown): string => createHash('sha256').update(JSON.st
 
 /** Lo que puede cambiar entre que se programa y sale: el número, la fecha y el vencimiento, que no puede quedar antes. */
 const FIELDS_OF_THE_DAY = [...NUMBER_FIELDS, 'CbteFch', 'FchVtoPago', 'Fecha_cbte', 'Fecha_pago'];
+/** Y el período, en uno que se repite: se controla aparte, por la cuenta de los meses (`assertAsScheduled`). */
+const PERIOD_FIELDS = ['FchServDesde', 'FchServHasta'];
 /** Y los importes, con el precio de un ítem guardado. */
 const AMOUNT_FIELDS = [
   ...['ImpIVA', 'ImpNeto', 'ImpOpEx', 'ImpTotConc', 'ImpTotal', 'ImpTrib', 'Iva'],
@@ -112,10 +114,16 @@ const AMOUNT_FIELDS = [
  * La huella de lo que se mostró al programarlo: si ese día da otra, no es lo que se aprobó. Con precios del día cambian los
  * importes, pero no las alícuotas.
  */
-export const scheduledFingerprint = (request: SaleRequest, hasPricesOfTheDay: boolean): string =>
-  hasPricesOfTheDay
-    ? hashOf([fingerprint(request, new Set([...FIELDS_OF_THE_DAY, ...AMOUNT_FIELDS])), ivaRateIdsOf(request)])
-    : fingerprint(request, new Set(FIELDS_OF_THE_DAY));
+export function scheduledFingerprint(
+  request: SaleRequest,
+  { hasPricesOfTheDay, repeats }: { readonly hasPricesOfTheDay: boolean; readonly repeats: boolean },
+): string {
+  const ignored = [...FIELDS_OF_THE_DAY, ...(repeats ? PERIOD_FIELDS : [])];
+
+  return hasPricesOfTheDay
+    ? hashOf([fingerprint(request, new Set([...ignored, ...AMOUNT_FIELDS])), ivaRateIdsOf(request)])
+    : fingerprint(request, new Set(ignored));
+}
 
 const ivaRateIdsOf = (request: SaleRequest): readonly number[] =>
   'CbteTipo' in request ? (request.Iva ?? []).map(({ Id }) => Id).sort((a, b) => a - b) : [];

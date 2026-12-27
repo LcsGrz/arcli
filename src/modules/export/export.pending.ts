@@ -171,11 +171,15 @@ export const assertSchedulableExport = (input: ExportVoucherInput): void =>
     saveClient: input.saveClient,
   });
 
-/** El programado, desde lo que se resolvió para el día en que sale (`now`). */
-export function scheduledFromExport(input: ExportVoucherInput, resolved: ResolvedExportVoucher, now: Date): NewPending {
+/** El programado, desde lo que se resolvió para el día en que sale (`now`). Con `repeats`, todos los meses. */
+export function scheduledFromExport(
+  input: ExportVoucherInput,
+  resolved: ResolvedExportVoucher,
+  { now, repeats }: { readonly now: Date; readonly repeats: boolean },
+): NewPending {
   const sent = pendingFromExport(withFixedDates(input, now), resolved);
 
-  return scheduledFrom(sent, input.items);
+  return scheduledFrom(sent, { items: input.items, repeats });
 }
 
 const NOTHING_UNSENT: UnsentExport = { unsent: [] };

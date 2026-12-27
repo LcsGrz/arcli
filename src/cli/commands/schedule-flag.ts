@@ -9,16 +9,47 @@ import { systemClock } from '../../services/time/system-clock';
 import { isInteractiveTerminal } from '../interactive-terminal';
 
 import { LEAVE_PENDING_FLAG } from './leave-pending-flag';
-import { SCHEDULE_FLAG } from './schedule-flag.texts';
+import { REPEAT_FLAG, SCHEDULE_FLAG } from './schedule-flag.texts';
 import { isWritten } from './written-flag';
 
 export interface Schedule {
   /** El de ese día: con él se lee y se muestra el comprobante, así las fechas se cuentan desde ahí. */
   readonly clock: Clock;
+  /** Todos los meses. */
+  readonly repeats: boolean;
+}
+
+const MONTHLY = 'mensual';
+
+/** Si se pidió `--repetir`. Una nota ajusta un comprobante: no se repite. */
+function readRepeatFlag(command: Command, isNote: boolean): boolean {
+  if (!isWritten(command, REPEAT_FLAG)) {
+    return false;
+  }
+
+  if (isNote) {
+    throw new InputValidationError(`\`${REPEAT_FLAG}\` no va con notas de crédito ni de débito.`);
+  }
+
+  if (!isWritten(command, SCHEDULE_FLAG)) {
+    throw new InputValidationError(`\`${REPEAT_FLAG}\` va con \`${SCHEDULE_FLAG}\`, que dice qué día sale el primero.`);
+  }
+
+  const { repetir } = command.optsWithGlobals<{ readonly repetir: string }>();
+
+  if (repetir.trim().toLowerCase() !== MONTHLY) {
+    throw new InputValidationError(
+      `"${repetir}" no es válido en \`${REPEAT_FLAG}\`: por ahora se repite solo todos los meses, con \`${MONTHLY}\`.`,
+    );
+  }
+
+  return true;
 }
 
 /** Para cuándo se pidió. Con un flag que no emite, o con una fecha que ya pasó, es un error de entrada. */
-export function readScheduleFlag(command: Command): Schedule | undefined {
+export function readScheduleFlag(command: Command, isNote: boolean): Schedule | undefined {
+  const repeats = readRepeatFlag(command, isNote);
+
   if (!isWritten(command, SCHEDULE_FLAG)) {
     return undefined;
   }
@@ -39,7 +70,7 @@ export function readScheduleFlag(command: Command): Schedule | undefined {
     );
   }
 
-  return { clock: { now: () => arcaDateToInstant(para) } };
+  return { clock: { now: () => arcaDateToInstant(para) }, repeats };
 }
 
 /**

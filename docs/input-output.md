@@ -2022,6 +2022,9 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
   "total": 15000,
   "moneda": "PES",
   "preciosDelDia": false,
+  "repetir": null,
+  "serie": null,
+  "proximas": [],
   "creadoEl": "2026-12-20T15:00:00.000Z",
   "error": null,
   "vistaPrevia": {},
@@ -2030,6 +2033,8 @@ Un comando de comprobante con `--programar <fecha> --emitir --json` lo guarda si
 ```
 
 `vistaPrevia` es el JSON de `--previsualizar`, como va a salir ese día. En `avisos` van los de la vista previa, si ya hay [una igual programada](validation-rules.md#una-venta-igual-a-una-programada), si el certificado vence antes y, sin la tarea de `programadas activar`, que no sale solo. `preciosDelDia` es `true` si lleva ítems guardados: el total es el de hoy y puede cambiar.
+
+Con [`--repetir mensual`](cli-reference.md#todos-los-meses), `repetir` es `"mensual"`; `serie`, un id que es el mismo todos los meses (el `id` cambia), y `proximas`, los tres que siguen a este, con las fechas en ISO: `{ "fecha": "2027-02-28", "servicioDesde": "2027-02-01", "servicioHasta": "2027-02-28", "vencimientoPago": "2027-03-10" }`. Lo que el comprobante no lleva va en `null`. `proximas` está vacío si no se repite o si ese ya pasó su día.
 
 `emisor` es de quién es el comprobante, igual en todos estos comandos y siempre, porque miran todos tus CUIT: `alias` y `razonSocial` van en `null` si no los cargaste. Con más de un CUIT es el mismo que va en `vistaPrevia` y en `comprobante`.
 

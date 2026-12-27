@@ -11,7 +11,7 @@ import { amountOption, countryCuitOption, cuitOption, integerOption, pathOption,
 import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { EXPORT_REVIEW_FLAG_DESCRIPTION, REVIEW_FLAG } from './review-flag';
-import { SCHEDULE_FLAG, SCHEDULE_FLAG_DESCRIPTION } from './schedule-flag.texts';
+import { REPEAT_FLAG, REPEAT_FLAG_DESCRIPTION, SCHEDULE_FLAG, SCHEDULE_FLAG_DESCRIPTION } from './schedule-flag.texts';
 
 function exportTypeOption(value: string): ExportType {
   const parsed = parseStrictInteger(value);
@@ -204,6 +204,7 @@ const EXPORT_OPTIONS: readonly ExportOptionDefinition[] = [
   { description: 'emitir realmente en ARCA', flags: '--emitir' },
   { description: LEAVE_PENDING_FLAG_DESCRIPTION, flags: LEAVE_PENDING_FLAG },
   { description: SCHEDULE_FLAG_DESCRIPTION, flags: `${SCHEDULE_FLAG} <fecha>` },
+  { description: REPEAT_FLAG_DESCRIPTION, flags: `${REPEAT_FLAG} <cada-cuánto>` },
 ];
 
 function optionsFor(kind: ExportVoucherKind): readonly ExportOptionDefinition[] {
@@ -247,7 +248,8 @@ export function registerExportOptions(
       option.argParser(definition.parser);
     }
 
-    if (options.hidden || definition.hidden) {
+    // En una nota, `--repetir` se registra sin mostrarlo: el error dice que no va.
+    if (options.hidden || definition.hidden || (option.long === REPEAT_FLAG && isExportNote(kind))) {
       option.hideHelp();
     }
 

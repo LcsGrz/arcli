@@ -1739,6 +1739,7 @@ arcli pendientes reintentar
 ```bash
 arcli fc --monto 15000 --cs --cfinal --programar 26/12
 arcli fc --monto 15000 --cs --cfinal --programar 26/12/2026 --emitir --json
+arcli fc --monto 15000 --cs --cfinal --programar 26/12 --repetir mensual
 arcli programadas
 arcli programadas ver 1a2b3c4d
 arcli programadas cancelar 1a2b3c4d
@@ -1770,6 +1771,30 @@ Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--em
 - **Una sola vez:** se puede correr varias veces, o en dos ventanas a la vez.
 - **No va con** `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste.
 - **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió, o si queda uno de otro día sin resolver: sin enviar, sin confirmar o para revisar. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
+
+### Todos los meses
+
+`--repetir mensual`, junto con `--programar`, lo repite todos los meses hasta que lo canceles: un abono, un alquiler, una cuota. Va en facturas, recibos, FCE y exportación. No va en notas de crédito o débito, y por ahora `mensual` es el único valor.
+
+```bash
+arcli fc --monto 15000 --cs --dni 12345678 --ir-cf --programar 31/01/2027 --sd mes-actual --sh mes-actual --vto +10 --repetir mensual
+```
+
+`mes-actual` y `+10` se cuentan desde el día en que sale el primero. Antes de preguntar se ven ese y las fechas de los tres que siguen. Con el ejemplo:
+
+| Sale el    | Período                 | Vence el   |
+| ---------- | ----------------------- | ---------- |
+| 31/01/2027 | 01/01/2027 a 31/01/2027 | 10/02/2027 |
+| 28/02/2027 | 01/02/2027 a 28/02/2027 | 10/03/2027 |
+| 31/03/2027 | 01/03/2027 a 31/03/2027 | 10/04/2027 |
+| 30/04/2027 | 01/04/2027 a 30/04/2027 | 10/05/2027 |
+
+- **Las fechas se cuentan desde el primero.** Si un mes no tiene ese día, va el último: el 31 pasa a 28 de febrero y vuelve a 31 en marzo. Un período de meses enteros sigue siendo de meses enteros.
+- **Lo demás no cambia:** receptor, importe, ítems y textos quedan como los aprobaste. Si la descripción nombra el mes ("Abono enero"), va a decir enero siempre: ponela sin el mes. Para cambiar el importe, cancelalo y programalo de nuevo.
+- **Hay uno solo programado por vez:** cuando le toca a uno, queda programado el del mes que viene. En `arcli programadas` ves ese, y cuándo es el siguiente.
+- **Si uno no sale,** queda en los pendientes con el motivo, y el del mes que viene sale igual.
+- **Si la computadora estuvo apagada varios meses,** los que se perdieron quedan en los pendientes, uno por mes, y no se emite ninguno atrasado sin preguntarte.
+- **Para cortarlo,** `arcli programadas cancelar <id>`: no sale ninguno más, y los que ya salieron no cambian. El id es el del que sigue, y cambia cada mes.
 
 ### Que salgan solos
 

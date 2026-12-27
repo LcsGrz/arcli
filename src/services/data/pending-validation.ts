@@ -26,6 +26,17 @@ const summary = {
 const error = z.strictObject({ codigo: nonEmpty.optional(), texto: nonEmpty });
 const hallazgo = z.strictObject({ ...summary, cae: digits.optional(), diferencias: z.array(nonEmpty).optional() });
 
+const serie = z.strictObject({
+  id: nonEmpty,
+  mes: z.number().int().min(0),
+  primero: z.strictObject({
+    fecha: z.iso.date(),
+    servicioDesde: z.iso.date().optional(),
+    servicioHasta: z.iso.date().optional(),
+    vencimientoPago: z.iso.date().optional(),
+  }),
+});
+
 const common = {
   ...summary,
   atajo: nonEmpty.optional(),
@@ -42,6 +53,7 @@ const common = {
           huella: nonEmpty,
           para: z.iso.date(),
           preciosDelDia: z.array(nonEmpty.nullable()).optional(),
+          serie: serie.optional(),
           venta: nonEmpty,
         })
         .optional(),

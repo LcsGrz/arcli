@@ -11,7 +11,7 @@ import type { BillingExecutionResult } from '../../modules/billing/billing.types
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { buildVoucherReview } from '../../modules/billing/voucher-review';
 import type { VoucherShortcut } from '../../modules/catalog/voucher-kind.types';
-import { getVoucherKindByShortcut } from '../../modules/catalog/voucher-kind-map';
+import { getVoucherKindByShortcut, isNote } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { canCompleteSavedClientFromPadron } from '../../modules/clients/saved-client';
 import { type ArcliConfig, isPadronLookupEnabled } from '../../modules/config/config.schemas';
@@ -324,7 +324,7 @@ export async function executeBillingCommand(
     // Antes de leer nada: con un flag de emisión es un error de entrada.
     const reviewing = readReviewFlag(command);
     const leavesPending = readLeavePendingFlag(command);
-    const schedule = readScheduleFlag(command);
+    const schedule = readScheduleFlag(command, voucherKind !== undefined && isNote(voucherKind));
     const clock = schedule?.clock ?? systemClock;
     const runtime = dependencies.resolveRuntime(globalOptions);
     // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o

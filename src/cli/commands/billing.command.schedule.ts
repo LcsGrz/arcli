@@ -28,6 +28,7 @@ export function scheduleBilling(
     pending: scheduledFromBilling({
       config,
       input,
+      repeats: schedule.repeats,
       request: preview.payload,
       today: formatDateAsArcaDate(schedule.clock.now()),
       voucherKind: expected(billingVoucherKind(withVoucherType(input, config)), 'el tipo del comprobante'),
