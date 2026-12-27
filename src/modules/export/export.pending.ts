@@ -166,12 +166,12 @@ export function assertSchedulableExport(input: ExportVoucherInput, repeats: bool
   assertSchedulable({
     date: input.voucherDate,
     email: input.email,
-    isForeign,
     number: input.voucherNumber ?? input.requestId,
     officialRate: input.sameCurrency === true || (input.exchangeRate === undefined && isForeign),
     pdf: input.pdf,
     repeats,
     saveClient: input.saveClient,
+    writtenRate: input.exchangeRate !== undefined,
   });
 }
 

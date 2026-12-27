@@ -4,6 +4,7 @@ import { arcaDateToInstant, formatArcaDateAsArgentineDate, formatDateAsArcaDate 
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import type { Clock } from '../../lib/time/clock';
+import type { MonthlyRate } from '../../modules/billing/billing.currency';
 import type { EmitDecisionSource } from '../../modules/emission/emit-decision';
 import { systemClock } from '../../services/time/system-clock';
 import { isInteractiveTerminal } from '../interactive-terminal';
@@ -15,6 +16,8 @@ import { isWritten } from './written-flag';
 export interface Schedule {
   /** El de ese día: con él se lee y se muestra el comprobante, así las fechas se cuentan desde ahí. */
   readonly clock: Clock;
+  /** Si se repite: la cotización de la vista previa es la de hoy, de referencia. */
+  readonly monthlyRate?: MonthlyRate;
   /** Todos los meses. */
   readonly repeats: boolean;
 }
@@ -70,7 +73,11 @@ export function readScheduleFlag(command: Command, isNote: boolean): Schedule | 
     );
   }
 
-  return { clock: { now: () => arcaDateToInstant(para) }, repeats };
+  return {
+    clock: { now: () => arcaDateToInstant(para) },
+    monthlyRate: repeats ? { referenceDay: formatDateAsArcaDate(now) } : undefined,
+    repeats,
+  };
 }
 
 /**

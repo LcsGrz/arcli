@@ -1,4 +1,6 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
+import { isForeignCurrency } from '../billing/billing.currency';
+import { formatCurrencyLabel } from '../catalog/labels';
 
 import { cancelScheduledCommand, shortId } from './pending-commands';
 import type { StoredPending } from './pending-store';
@@ -13,3 +15,14 @@ export const seriesGoesOnText = (following: StoredPending | undefined): string[]
         `Se sigue repitiendo todos los meses: el próximo es del ${formatArgentineDate(following.contexto.programada.para)}. Para que no salga ninguno más, ${cancelScheduledCommand(shortId(following))}.`,
       ]
     : [];
+
+/** Si se repite en otra moneda, lo aprobado es el total en esa moneda: nunca se dice uno en pesos. */
+export function monthlyRateLines({ contexto, moneda }: Pick<StoredPending, 'contexto' | 'moneda'>): string[] {
+  const currency = isForeignCurrency({ currencyCode: moneda }) ? formatCurrencyLabel(moneda) : undefined;
+
+  return contexto?.programada?.serie && currency
+    ? [
+        `El total es en ${currency.charAt(0).toLowerCase()}${currency.slice(1)}: cada mes va la cotización oficial de ARCA de ese momento.`,
+      ]
+    : [];
+}

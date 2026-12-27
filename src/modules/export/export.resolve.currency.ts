@@ -5,6 +5,8 @@ import {
   assertCurrencyInTable,
   describeExchangeRateRange,
   isExchangeRateInRange,
+  type MonthlyRate,
+  monthlyRateNotice,
   officialExchangeRateWarning,
 } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
@@ -149,11 +151,12 @@ async function checkWrittenExchangeRate(options: {
 /** La moneda, contra su tabla, y su cotizacion: la de ARCA o la escrita, comparada. */
 export async function resolveExportMoney(options: {
   readonly gateway: ExportPreviewGateway;
+  readonly monthlyRate?: MonthlyRate;
   readonly request: ExportRequest;
   readonly started: StartedExportTables;
   readonly tables: ExportTableReader;
 }) {
-  const { gateway, request, started, tables } = options;
+  const { gateway, monthlyRate, request, started, tables } = options;
   const { exportType, input, today, voucherDate, voucherKind } = request;
   const currency = resolveExportCurrency(input);
   // Una moneda extranjera que no esta en la tabla es error de entrada (1590), antes de buscar su cotizacion; los pesos
@@ -172,7 +175,8 @@ export async function resolveExportMoney(options: {
     exportType,
     isNote: isExportNote(voucherKind),
     sameCurrency: currency.fields.CanMisMonExt === 'S',
-    today,
+    // Al programarlo, la de hoy: ARCA todavia no tiene la de ese dia.
+    today: monthlyRate?.referenceDay ?? today,
     voucherDate,
   });
   const quotation = currency.needsQuotation
@@ -199,6 +203,20 @@ export async function resolveExportMoney(options: {
           tables,
         });
   const exchangeRate = quotation?.rate ?? currency.fields.Moneda_ctz;
+  let quotationWarnings: string[] = [];
+
+  if (quotation) {
+    quotationWarnings = monthlyRate
+      ? [monthlyRateNotice(monthlyRate, quotation.rate)]
+      : exportQuotationWarnings({
+          // El codigo como se escribio, como en A, B y C.
+          currencyCode: requestedCurrency.toUpperCase(),
+          exportType,
+          quotation,
+          quotationDate,
+          voucherDate,
+        });
+  }
 
   return {
     currency: {
@@ -210,16 +228,7 @@ export async function resolveExportMoney(options: {
     exchangeRateWarnings,
     isLocalCurrency,
     officialQuotation: quotation !== undefined,
-    quotationWarnings: quotation
-      ? exportQuotationWarnings({
-          // El codigo como se escribio, como en A, B y C.
-          currencyCode: requestedCurrency.toUpperCase(),
-          exportType,
-          quotation,
-          quotationDate,
-          voucherDate,
-        })
-      : [],
+    quotationWarnings,
     requestedCurrency,
   };
 }

@@ -123,7 +123,6 @@ function hasDatesOf(serie: ScheduledSeries, request: SaleRequest, movedDueDate: 
 interface Unschedulable {
   readonly date?: string;
   readonly email?: unknown;
-  readonly isForeign: boolean;
   /** Lleva la cotización que dé ARCA ese día. */
   readonly officialRate: boolean;
   readonly number?: number;
@@ -131,21 +130,24 @@ interface Unschedulable {
   /** Todos los meses. */
   readonly repeats: boolean;
   readonly saveClient?: unknown;
+  /** Se escribió la cotización. */
+  readonly writtenRate: boolean;
 }
 
 /**
  * Lo que ese día no saldría como se escribió: se rechaza al programar. La cotización de ARCA cambia todos los días, así que
- * el total en pesos no sería el que se aprobó.
+ * el total en pesos no sería el que se aprobó. Si se repite es al revés: lo aprobado es el total en la moneda, y una
+ * cotización escrita quedaría vieja al mes siguiente (en una E de servicios, ARCA pide la del día hábil anterior: 2053, WSFEX).
  */
 export function assertSchedulable({
   date,
   email,
-  isForeign,
   number,
   officialRate,
   pdf,
   repeats,
   saveClient,
+  writtenRate,
 }: Unschedulable): void {
   if (date) {
     throw new InputValidationError(
@@ -183,16 +185,15 @@ export function assertSchedulable({
     );
   }
 
-  // La cotización de un mes no sirve para otro. En una E de servicios, ARCA pide la del día hábil anterior (2053, WSFEX).
-  if (repeats && isForeign) {
+  if (repeats && writtenRate) {
     throw new InputValidationError(
-      '`--repetir` todavía no va en moneda extranjera: la cotización quedaría fija todos los meses.',
+      '`--repetir` no va con `--cotizacion-moneda`: cada mes va la oficial de ARCA de ese momento.',
       undefined,
-      'Programalo mes a mes, sin `--repetir`, con la cotización de cada uno. Si el comprobante es en pesos, pasá `--moneda PES`.',
+      'Sacá `--cotizacion-moneda` (o `cotizacionMoneda` del archivo). Para fijarla vos, programalo mes a mes, sin `--repetir`.',
     );
   }
 
-  if (officialRate) {
+  if (officialRate && !repeats) {
     throw new InputValidationError(
       'Para programar en moneda extranjera hay que escribir la cotización: la de ARCA de ese día no va a ser la que ves ahora.',
       undefined,

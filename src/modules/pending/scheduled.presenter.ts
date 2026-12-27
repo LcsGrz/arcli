@@ -38,7 +38,7 @@ import { isDoubtful } from './pending-transitions';
 import { orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
 import { upcomingDates } from './scheduled-series';
-import { seriesGoesOnText } from './scheduled-series.presenter';
+import { monthlyRateLines, seriesGoesOnText } from './scheduled-series.presenter';
 
 /* Cómo se ven los comprobantes programados y lo que pasó al emitirlos, en texto y en el `--json`. */
 
@@ -96,10 +96,10 @@ function datesText(
 }
 
 /** Antes de confirmar: qué días sale y con qué fechas, para que se apruebe eso. */
-const repetitionLines = (pending: Pick<StoredPending, 'contexto' | 'servicio'>): string[] =>
+const repetitionLines = (pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>): string[] =>
   serieOf(pending)
     ? [
-        `${REPEATS_TEXT}, igual salvo las fechas, hasta que lo canceles. Los que siguen:`,
+        `${REPEATS_TEXT}, igual salvo las fechas${monthlyRateLines(pending).length > 0 ? ' y la cotización' : ''}, hasta que lo canceles. Los que siguen:`,
         ...upcomingOf(pending).map((dates) => `${uiSymbol('bullet')} ${datesText(dates, pending.servicio)}`),
       ]
     : [];
@@ -140,12 +140,13 @@ export const notAloneNotice = ({ pending }: ScheduledIn): string => aloneText(pe
 
 /** Lo que se muestra debajo de la vista previa, antes de preguntar. Sin `runsAlone`, se pregunta después. */
 export const formatScheduleQuestionAsText = (
-  pending: Pick<StoredPending, 'contexto' | 'servicio'>,
+  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
   runsAlone?: boolean,
 ): string =>
   attentionPanel('Programar', [
     `Sale con fecha ${formatArgentineDate(dayOf(pending))}, con los datos de arriba y sin volver a preguntarte.`,
     ...repetitionLines(pending),
+    ...monthlyRateLines(pending),
     ...noMarginLines(pending),
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
     ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
@@ -179,7 +180,12 @@ function stateText(pending: StoredPending): string {
     case 'enviando':
       return 'Se está enviando a ARCA.';
     case 'programado':
-      return ['Programado.', nextText(pending), hasPricesOfTheDay(pending) ? PRICES_OF_THE_DAY_TEXT : undefined]
+      return [
+        'Programado.',
+        nextText(pending),
+        ...monthlyRateLines(pending),
+        hasPricesOfTheDay(pending) ? PRICES_OF_THE_DAY_TEXT : undefined,
+      ]
         .filter(Boolean)
         .join(' ');
     case 'a-revisar':

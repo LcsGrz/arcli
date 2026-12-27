@@ -1,7 +1,7 @@
 Reglas
 1. Usá --emitir o --previsualizar, no los dos.
 2. Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf, --email, --guardar-cliente, --dejar-pendiente ni --programar.
-3. Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. No va con --fecha, --email, --exportar-pdf, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita.
+3. Con --programar <fecha> queda aprobado para ese día y no se emite ahora: sale solo con arcli programadas activar, o al correr arcli programadas correr. No va con --fecha, --email, --exportar-pdf, --guardar-cliente ni un lote, y en moneda extranjera necesita la cotización escrita, salvo con --repetir.
 4. Con --email el PDF se genera siempre: no va con --sin-pdf. Se manda solo si ARCA dio el CAE, desde la cuenta de arcli email configurar.
 5. Una sola identidad del receptor: --cuit, --cuil, --dni, --pasaporte o --consumidor-final.
 6. Un solo IVA receptor: --iva-receptor o un flag --ir-*.
@@ -11,7 +11,7 @@ Reglas
 10. Fechas: además de D/M/YYYY, hoy, ayer, mañana, +N y -N (días desde hoy). En desde y hasta (--sd/--sh, --pd/--ph) también mes-actual y mes-pasado: el día 1 en desde y el último día en hasta.
 11. Con --item (repetible) en lugar de --monto, el PDF detalla cada renglón y el total es la suma. En A y B, el precio va con IVA incluido.
 12. IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional. Con --item va una sola alícuota, sin --exento ni --nogravado.
-13. Con --programar y --repetir mensual sale todos los meses, con las fechas de cada uno, hasta que lo canceles. No va en moneda extranjera: la cotización quedaría fija.
+13. Con --programar y --repetir mensual sale todos los meses, con las fechas de cada uno, hasta que lo canceles. En moneda extranjera cada mes va la cotización oficial de ARCA: no va con --cotizacion-moneda.
 14. Con --item (repetible) en lugar de --monto, el PDF detalla cada renglón y el total es la suma.
 15. Asociado: la factura, el recibo u otra nota de la misma letra con --ac o --at y --ar, más --apv si es de otro punto de venta y --acuit si es de otro CUIT, o un período con --periodo-desde y --periodo-hasta.
 16. FCE: necesita CBU (--cbu, --cuenta, la cuenta habitual de --cliente o la predeterminada de la config); --transferencia es sca por defecto.

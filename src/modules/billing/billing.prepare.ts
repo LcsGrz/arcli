@@ -3,7 +3,7 @@ import type { FceObligationGateway } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
 import { itemsDescriptionWarning } from '../vouchers/voucher-item';
 
-import { exchangeRateWarnings } from './billing.currency';
+import { exchangeRateWarnings, isForeignCurrency, type MonthlyRate, monthlyRateNotice } from './billing.currency';
 import { DUE_DAY_DEPRECATION_WARNING, DUE_DAY_FILE_DEPRECATION_WARNING } from './billing.date-range';
 import { emptyVoucherDateWarning } from './billing.dates';
 import { passportWithoutNameWarnings } from './billing.passport-name';
@@ -71,7 +71,7 @@ export async function prepareBillingInput(
   input: BillingCommandInput,
   gateways: BillingPreparationGateways,
   runtime: BillingRuntime,
-  { namesOptions = true }: { readonly namesOptions?: boolean } = {},
+  { monthlyRate, namesOptions = true }: { readonly monthlyRate?: MonthlyRate; readonly namesOptions?: boolean } = {},
 ): Promise<PreparedBillingInput> {
   service.assertLocalFields(input, runtime);
 
@@ -101,7 +101,9 @@ export async function prepareBillingInput(
         : []),
       ...ignoredHabitualWarnings(resolved),
       ...passportWithoutNameWarnings(resolved, { namesOptions }),
-      ...exchangeRateWarnings(resolved),
+      ...(monthlyRate && isForeignCurrency(resolved) && resolved.exchangeRate !== undefined
+        ? [monthlyRateNotice(monthlyRate, resolved.exchangeRate)]
+        : exchangeRateWarnings(resolved)),
       ...exchangeRateRange,
       ...padron.warnings,
     ],

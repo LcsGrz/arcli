@@ -399,7 +399,7 @@ export const OPTIONS = {
       [
         '',
         '--repetir <cada-cuánto>',
-        'Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual`. Solo en pesos',
+        'Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual`. En moneda extranjera, con la cotización oficial de cada mes',
       ],
     ],
     text: 'Con `--programar`: [cómo funciona](../cli-reference.md#todos-los-meses).',

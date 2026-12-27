@@ -428,7 +428,7 @@ describe('la computadora apagada', () => {
 describe('sale lo que se aprobó', () => {
   it('con otra config, cada mes sale con lo que se vio', async () => {
     await mensual([...FC, ...ENERO, '--pv', '4'], '31/1/2027');
-    writeConfig({ facturacion: { conceptoArca: 'productos' }, puntoVentaPorDefecto: 9 });
+    writeConfig({ conceptoPorDefecto: 'productos', puntoVentaPorDefecto: 9 });
 
     for (const date of ['31/1/2027', '28/2/2027']) {
       el(date);
@@ -739,27 +739,7 @@ describe('lo que se ve', () => {
   });
 });
 
-const FOREIGN = /`--repetir` todavía no va en moneda extranjera: la cotización quedaría fija.*mes a mes/;
-
-it('un ítem guardado en dólares: tampoco se repite', async () => {
-  await run('items', 'agregar', 'Abono', '--precio', '10', '--alias', 'abono', '--moneda', 'DOL');
-
-  const args = ['fc', '--item', '@abono|1', '--cs', '--cfinal', '--moneda', 'DOL', '--cm', '1400'];
-
-  expect(seen(await programar(args, '31/1/2027', '--repetir', 'mensual'))).toMatch(FOREIGN);
-  expect(rows()).toEqual([]);
-});
-
-const IN_DOLLARS = ['--programar', '31/1/2027', '--repetir', 'mensual', '--moneda', 'DOL'] as const;
-
 it.each([
-  [[...FC, ...IN_DOLLARS, '--cotizacion-moneda', '1400'], FOREIGN],
-  // Antes que pedir la cotización: escribirla no alcanza.
-  [[...FC, ...IN_DOLLARS], FOREIGN],
-  [[...FC, ...IN_DOLLARS, '--misma-moneda'], FOREIGN],
-  [[...FE_WITHOUT_CURRENCY, ...IN_DOLLARS, '--cotizacion-moneda', '1400'], FOREIGN],
-  // Sin moneda, una E va en dólares.
-  [[...FE_WITHOUT_CURRENCY, ...IN_DOLLARS.slice(0, 4)], FOREIGN],
   [[...FC, '--repetir', 'mensual'], /`--repetir` va con `--programar`/],
   [[...FC, '--programar', '31/1/2027', '--repetir', 'semanal'], /"semanal".*`mensual`/],
   [[...FC, '--revisar', '--repetir', 'mensual'], /`--repetir` va con `--programar`/],

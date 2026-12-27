@@ -1,3 +1,5 @@
+import { formatArcaDateAsArgentineDate } from '../lib/dates/arca-date';
+
 import { FEX_OK, fieldsToXml, readTag, SENT_VOUCHERS, VOUCHER_QUERIES } from './arca-soap';
 
 /**
@@ -18,6 +20,7 @@ const NOT_NEXT = { FECAESolicitar: 10_016, FEXAuthorize: 1535 } as const;
 /** El vencimiento de pago de una factura FCE (201, 206 y 211) es anterior a su fecha o a hoy (WSFEv1 v4.8). */
 const DUE_DATE_PASSED = 10_164;
 const FCE_INVOICES: ReadonlySet<number> = new Set([201, 206, 211]);
+const SERVICES_EXPORT = '2';
 
 type Emission = keyof typeof NOT_NEXT;
 
@@ -43,6 +46,12 @@ export interface ArcaLedger {
   answer(operation: string, xml: string, rejection?: number): string | undefined;
   /** Otro programa emitio ese numero: `voucher`, con los nombres de la consulta, su fecha y su CAE. */
   keep(service: 'wsfe' | 'wsfex', key: VoucherKey, voucher: Readonly<Record<string, unknown>>): void;
+  /**
+   * Las cotizaciones del dolar que publico ARCA, por dia (`yyyymmdd`). Desde ahora contesta con ellas y rechaza la
+   * emision en dolares con otra. En A, B y C sin `CanMisMonExt`, y en la E de bienes, ARCA acepta un rango: aca es mas
+   * estricto a proposito, para que se note cual se mando.
+   */
+  quote(rates: Readonly<Record<string, number>>): void;
   /** Desde ahora, repetir una A, B o C ya autorizada da el mismo CAE en lugar de un rechazo. En la E es siempre asi. */
   repeatCae(): void;
 }
@@ -132,12 +141,80 @@ function rejected(operation: Emission, { number, requestId }: ArcaEmission, code
     : `<FEXAuthorizeResult><FEXResultAuth><Id>${requestId}</Id><Cbte_nro>${number}</Cbte_nro><Cae></Cae><Resultado>R</Resultado></FEXResultAuth><FEXErr><ErrCode>${code}</ErrCode><ErrMsg>${text}</ErrMsg></FEXErr></FEXAuthorizeResult>`;
 }
 
+/** Lo ultimo publicado antes de `day` o, con `includesDay`, hasta ese dia. */
+function lastQuotation(rates: Readonly<Record<string, number>>, day: string, includesDay: boolean) {
+  const date = Object.keys(rates)
+    .filter((published) => published < day || (includesDay && published === day))
+    .toSorted()
+    .at(-1);
+
+  return date === undefined ? undefined : { date, rate: rates[date]! };
+}
+
 /** `today`, el dia de ARCA (`yyyymmdd`): sin el, no controla el vencimiento de pago. */
 export function createArcaLedger(today: () => string = () => ''): ArcaLedger {
   const kept = new Map<string, Kept>();
   const authorizations: Array<ArcaEmission & { readonly cae: string }> = [];
   const received: ArcaEmission[] = [];
   let repeats = false;
+  let rates: Readonly<Record<string, number>> | undefined;
+
+  const earliest = (date: string) => (date < today() ? date : today());
+
+  /** El rechazo de una en dolares con una cotizacion que no es la que corresponde. */
+  function rateRejection(operation: Emission, xml: string, { date }: ArcaEmission): number | undefined {
+    const [currency, rate] =
+      operation === 'FECAESolicitar' ? (['MonId', 'MonCotiz'] as const) : (['Moneda_Id', 'Moneda_ctz'] as const);
+
+    if (!rates || readTag(xml, currency) !== 'DOL') {
+      return undefined;
+    }
+
+    const isSameCurrency = readTag(xml, 'CanMisMonExt') === 'S';
+    const isService = readTag(xml, 'Tipo_expo') === SERVICES_EXPORT;
+    const isBilling = operation === 'FECAESolicitar';
+    // En A, B y C, solo con `CanMisMonExt` cuenta la fecha del comprobante: si no, la vigente.
+    const day = isBilling && !isSameCurrency ? today() : earliest(date);
+
+    if (Number(readTag(xml, rate)) === lastQuotation(rates, day, !isBilling && !isSameCurrency && !isService)?.rate) {
+      return undefined;
+    }
+
+    if (isBilling) {
+      return isSameCurrency ? 10_038 : 10_119;
+    }
+
+    return isService ? 2053 : isSameCurrency ? 1604 : 1667;
+  }
+
+  function quotationAnswer(operation: string, xml: string): string | undefined {
+    if (!rates) {
+      return undefined;
+    }
+
+    if (operation === 'FEXGetPARAM_MON_CON_COTIZACION') {
+      const found = lastQuotation(rates, earliest(readTag(xml, 'Fecha_CTZ')), true);
+      const row = found
+        ? `<ClsFEXResponse_Mon_CON_Cotizacion><Mon_Id>DOL</Mon_Id><Mon_ctz>${found.rate}</Mon_ctz><Fecha_ctz>${formatArcaDateAsArgentineDate(found.date)}</Fecha_ctz></ClsFEXResponse_Mon_CON_Cotizacion>`
+        : '';
+
+      return `<${operation}Result><FEXResultGet>${row}</FEXResultGet>${FEX_OK}</${operation}Result>`;
+    }
+
+    if (operation !== 'FEParamGetCotizacion') {
+      return undefined;
+    }
+
+    // Pedida a un dia, solo la de ese; sin dia, la vigente, que es la del dia habil anterior.
+    const day = readTag(xml, 'FchCotiz');
+    const found = day ? rates[day] && { date: day, rate: rates[day] } : lastQuotation(rates, today(), false);
+
+    return `<${operation}Result>${
+      found
+        ? `<ResultGet><MonId>DOL</MonId><MonCotiz>${found.rate}</MonCotiz><FchCotiz>${found.date}</FchCotiz></ResultGet>`
+        : '<Errors><Err><Code>602</Code><Msg>Sin Resultados</Msg></Err></Errors>'
+    }</${operation}Result>`;
+  }
 
   const keyOf = (emission: Emission, { number, pointOfSale, type }: VoucherKey) =>
     [emission, type, pointOfSale, number].join(' ');
@@ -208,6 +285,12 @@ export function createArcaLedger(today: () => string = () => ''): ArcaLedger {
       return rejected(operation, emission, DUE_DATE_PASSED);
     }
 
+    const wrongRate = rateRejection(operation, xml, emission);
+
+    if (wrongRate !== undefined) {
+      return rejected(operation, emission, wrongRate);
+    }
+
     const cae = `75${String(authorizations.length + 1).padStart(12, '0')}`;
 
     authorizations.push({ ...emission, cae });
@@ -229,7 +312,7 @@ export function createArcaLedger(today: () => string = () => ''): ArcaLedger {
       }
 
       if (!isNumbered(operation)) {
-        return undefined;
+        return quotationAnswer(operation, xml);
       }
 
       if (isEmission(operation)) {
@@ -263,6 +346,9 @@ export function createArcaLedger(today: () => string = () => ''): ArcaLedger {
         requestId: Number(voucher.Id ?? 0),
         xml: fieldsToXml(voucher),
       });
+    },
+    quote: (published) => {
+      rates = published;
     },
     received,
     repeatCae: () => {

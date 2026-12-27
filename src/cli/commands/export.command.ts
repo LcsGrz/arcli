@@ -257,6 +257,7 @@ export async function executeExportCommand(
       ],
       gateway,
       input: plan.input,
+      monthlyRate: schedule?.monthlyRate,
       savedWarnings: savedWarningsFor(runtime),
       onRead: (soFar) => {
         read = soFar;

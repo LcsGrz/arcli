@@ -38,3 +38,31 @@ it.each(Object.entries(REQUESTS))('%s: la huella no depende del orden de las cla
 
   expect(saleFingerprint(other)).toBe(saleFingerprint(request));
 });
+
+/** Los campos de la moneda en cada servicio, en dólares. */
+const IN_DOLLARS: ReadonlyArray<readonly [string, SaleRequest, SaleRequest, SaleRequest]> = [
+  [
+    'wsfe',
+    { ...REQUESTS.wsfe, MonCotiz: 1450, MonId: 'DOL' },
+    { ...REQUESTS.wsfe, MonCotiz: 1500, MonId: 'DOL' },
+    { ...REQUESTS.wsfe, MonCotiz: 1450, MonId: '060' },
+  ],
+  [
+    'wsfex',
+    { ...REQUESTS.wsfex, Moneda_ctz: 1450, Moneda_Id: 'DOL' },
+    { ...REQUESTS.wsfex, Moneda_ctz: 1500, Moneda_Id: 'DOL' },
+    { ...REQUESTS.wsfex, Moneda_ctz: 1450, Moneda_Id: '060' },
+  ],
+];
+
+it.each(IN_DOLLARS)('%s: solo si se repite, la cotización no cambia la huella; la moneda, siempre', (...all) => {
+  const [, request, withOtherRate, withOtherCurrency] = all;
+
+  for (const hasPricesOfTheDay of [false, true]) {
+    const of = (sale: SaleRequest, repeats: boolean) => scheduledFingerprint(sale, { hasPricesOfTheDay, repeats });
+
+    expect(of(withOtherRate, true)).toBe(of(request, true));
+    expect(of(withOtherRate, false)).not.toBe(of(request, false));
+    expect(of(withOtherCurrency, true)).not.toBe(of(request, true));
+  }
+});

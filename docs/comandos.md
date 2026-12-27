@@ -109,7 +109,7 @@ Sirven en casi todos los comandos.
 | `--revisar`                     | Revisa el comprobante o el lote, sin emitir ni preguntar                                                         |
 | `--dejar-pendiente`             | Al emitir, si ARCA no contesta, lo guarda para después; si contesta, se emite                                    |
 | `--programar <fecha>`           | Lo deja aprobado para ese día; sale solo con `arcli programadas activar`, o al correr `arcli programadas correr` |
-| `--repetir mensual`             | Con `--programar`, sale todos los meses hasta que lo canceles. No va en notas ni en moneda extranjera            |
+| `--repetir mensual`             | Con `--programar`, sale todos los meses hasta que lo canceles. No va en notas                                    |
 | `--testing` \| `--produccion`   | El entorno, si no es el de la config                                                                             |
 | `--json` \| `--bruto`           | Salida en JSON para scripts e IAs; `--bruto` suma la respuesta cruda de ARCA                                     |
 | `--debug`                       | Cuenta en stderr qué hace ARCLI, sin datos privados, para reportar un problema                                   |

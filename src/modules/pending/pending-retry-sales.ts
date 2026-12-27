@@ -122,6 +122,8 @@ const dueDateOf = ({ solicitud }: StoredPending): string | undefined =>
 const loadedAtOf = ({ contexto, creadoEl }: StoredPending): Date =>
   contexto?.programada ? arcaDateToInstant(isoDateToArcaDate(contexto.programada.para)) : new Date(creadoEl);
 
+const isRepeating = ({ contexto }: StoredPending) => contexto?.programada?.serie !== undefined;
+
 const foreignRate = (currency: string, rate: number) => (currency === 'PES' ? undefined : rate);
 
 /** Con la fecha en que se mandó. */
@@ -182,9 +184,10 @@ function redateBilling(
 function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   const { clock, gateways, runtime } = options;
   const loadedAt = loadedAtOf(pending);
+  const repeats = isRepeating(pending);
   const kind = expected(getVoucherKindByArcaType(pending.tipo), 'el tipo de comprobante del pendiente');
   const resolved = resolveBillingInput({
-    defaults: billingDefaultsFromConfig(runtime.config),
+    defaults: billingDefaultsFromConfig(runtime.config, { repeats }),
     file: parseBillingJsonInput(defined({ ...pending.entrada, guardarCliente: undefined })),
     flags: { emitir: true },
     now: loadedAt,
@@ -225,6 +228,7 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
     const [item] = await previewBilling({
       clock,
       gateways,
+      monthlyRate: repeats ? {} : undefined,
       plan: { inputIndexes: [1], inputs: [redated], invalidItems: [], isBatch: false, total: 1 },
       runtime,
     });
@@ -313,6 +317,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   const { clock, gateways, records, runtime } = options;
   const gateway = gateways.exportation;
   const loadedAt = loadedAtOf(pending);
+  const monthlyRate = isRepeating(pending) ? {} : undefined;
   const voucherKind = expected(getExportVoucherKindByArcaType(pending.tipo), 'el tipo de comprobante del pendiente');
   const request = pending.solicitud as ExportVoucherPayload | undefined;
   const resolved = resolveExportInput({
@@ -335,7 +340,14 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
 
   /** La guardada, con los nombres de las tablas de ARCA, que no se guardan. Se arma con el día en que se cargó. */
   async function asSent(sent: ExportVoucherPayload) {
-    const preview = await previewExport({ clock: { now: () => loadedAt }, gateway, input, records, runtime });
+    const preview = await previewExport({
+      clock: { now: () => loadedAt },
+      gateway,
+      input,
+      monthlyRate,
+      records,
+      runtime,
+    });
 
     return { input, ...preview, resolved: { ...preview.resolved, payload: sent } };
   }
@@ -348,7 +360,10 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
     const { input: redated, vencimiento } = redateExport(input, loadedAt, fecha);
 
     return {
-      ready: { input: redated, ...(await previewExport({ clock, gateway, input: redated, records, runtime })) },
+      ready: {
+        input: redated,
+        ...(await previewExport({ clock, gateway, input: redated, monthlyRate, records, runtime })),
+      },
       vencimiento,
     };
   }

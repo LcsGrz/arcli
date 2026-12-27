@@ -1769,12 +1769,12 @@ Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--em
 - **Si se corta mientras corre,** termina el que se estaba mandando y los demás siguen programados: salen la próxima vez que lo corras.
 - **Si el certificado está vencido** o falta algo de la config de un CUIT, los suyos siguen programados y los de los otros salen. Lo mismo si no se puede leer lo guardado de uno: se avisa y se sigue. Al programar y en la lista se avisa si el certificado vence antes.
 - **Una sola vez:** se puede correr varias veces, o en dos ventanas a la vez.
-- **No va con** `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste.
+- **No va con** `--fecha`, `--email`, `--exportar-pdf`, `--guardar-cliente`, `--numero`, `--id-solicitud` ni un lote. En moneda extranjera hace falta `--cotizacion-moneda`: la de ARCA de ese día no sería la que viste. Con [`--repetir`](#todos-los-meses) es al revés: va la de cada mes.
 - **Código de salida de `correr`:** `0` si salieron todos o no había ninguno; `2` si ARCA rechazó alguno; `1` si alguno no salió, o si queda uno de otro día sin resolver: sin enviar, sin confirmar o para revisar. El formato está en [Entrada y salida](input-output.md#comprobantes-programados-programadas).
 
 ### Todos los meses
 
-`--repetir mensual`, junto con `--programar`, lo repite todos los meses hasta que lo canceles: un abono, un alquiler, una cuota. Va en facturas, recibos, FCE y exportación. No va en notas de crédito o débito, ni por ahora en moneda extranjera: la cotización quedaría fija, así que se programa mes a mes. `mensual` es el único valor.
+`--repetir mensual`, junto con `--programar`, lo repite todos los meses hasta que lo canceles: un abono, un alquiler, una cuota. Va en facturas, recibos, FCE y exportación. No va en notas de crédito o débito. `mensual` es el único valor.
 
 ```bash
 arcli fc --monto 15000 --cs --dni 12345678 --ir-cf --programar 31/01/2027 --sd mes-actual --sh mes-actual --vto +10 --repetir mensual
@@ -1791,6 +1791,7 @@ arcli fc --monto 15000 --cs --dni 12345678 --ir-cf --programar 31/01/2027 --sd m
 
 - **Las fechas se cuentan desde el primero.** Si un mes no tiene ese día, va el último: el 31 pasa a 28 de febrero y vuelve a 31 en marzo. Un período de meses enteros sigue siendo de meses enteros.
 - **El último día del mes no tiene margen.** Los 3 días para emitir tarde no pasan de mes: si sale el 28, 29, 30 o 31 y la computadora está apagada ese día, puede no emitirse y quedar en los pendientes. Para tener margen, programalo hasta el 25.
+- **En moneda extranjera,** lo que aprobás es el total en esa moneda. Cada mes va la cotización oficial de ARCA de ese momento, así que el importe en pesos cambia; la de la vista previa es la de hoy, de referencia. Por eso no va con `--cotizacion-moneda`, y la de la config no se usa. Si ARCA no la informa ese día, el comprobante no sale con otra: queda en los pendientes. Si con la cotización de un mes una Factura B a consumidor final pasa el importe desde el que hay que identificarlo, ese mes tampoco sale.
 - **Lo demás no cambia:** receptor, importe, ítems y textos quedan como los aprobaste. Si la descripción nombra el mes ("Abono enero"), va a decir enero siempre: ponela sin el mes. Para cambiar el importe, cancelalo y programalo de nuevo.
 - **Hay uno solo programado por vez:** cuando le toca a uno, queda programado el del mes que viene. En `arcli programadas` ves ese, y cuándo es el siguiente.
 - **Si uno no sale,** queda en los pendientes con el motivo, y el del mes que viene sale igual. Descartarlo no corta la serie: si lo cargás de nuevo con `--repetir`, cancelá antes la que sigue, o vas a tener dos.

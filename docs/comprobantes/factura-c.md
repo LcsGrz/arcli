@@ -224,7 +224,7 @@ Con `--programar`: [cómo funciona](../cli-reference.md#todos-los-meses).
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--repetir <cada-cuánto>` |  | Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual`. Solo en pesos |
+| `--repetir <cada-cuánto>` |  | Lo repite hasta que lo canceles, con las fechas de cada mes: `mensual`. En moneda extranjera, con la cotización oficial de cada mes |
 
 Ej.: `--programar 26/12 --repetir mensual`
 
