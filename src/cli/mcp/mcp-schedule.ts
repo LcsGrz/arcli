@@ -4,6 +4,7 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
 import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
+import { formatMoneyLabel } from '../../modules/catalog/labels';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { ACTIVATE_COMMAND } from '../../modules/pending/pending-commands';
 import type { ScheduleQuestionJson } from '../../modules/pending/scheduled.presenter';
@@ -13,6 +14,7 @@ import { SHOW_SCHEDULED_COMMAND } from '../commands/billing-shortcuts.command';
 
 import { answer, errorAnswer, maybeSent, type McpAnswer, personTerminal, readJson } from './mcp-answer';
 import { sameIssuerNote } from './mcp-issuers';
+import { amountText, type ScheduleSummary } from './mcp-summary';
 import { type ChangeRow, lineText, ownJson, type ReadArcli, row } from './mcp-tool';
 import { fields, listOf, text, texts } from './shown-fields';
 import type { VoucherInput } from './voucher-flags';
@@ -71,28 +73,41 @@ export const lookAtSchedule = (asked: Asked, voucher: VoucherInput, read: ReadAr
     shown: ownJson<ScheduleLook>(),
   });
 
+/** Lo que se guarda, también si la descripción o la condición de venta salen del cliente guardado o de la configuración. */
+export const scheduledComprobante = (
+  comprobante: VoucherInput,
+  { condicionVenta, descripcion }: ScheduleLook,
+): VoucherInput => ({
+  ...comprobante,
+  condicionVenta: comprobante.condicionVenta === null ? null : (condicionVenta ?? comprobante.condicionVenta),
+  descripcion: descripcion ?? comprobante.descripcion,
+});
+
 /** Para la pregunta: `para el 05/01/2027`. */
 export const scheduleText = ({ repetir }: ScheduleInput, { dia }: ScheduleLook): string =>
-  repetir === undefined ? `para el ${dia}` : `para todos los meses, desde el ${dia},`;
+  repetir === undefined ? `para el ${dia}` : `para todos los meses, desde el ${dia}`;
 
-/** Lo del comprobante que va arriba de todo: hay programas de IA que muestran solo los primeros renglones. */
-const FIRST_ROWS: readonly string[] = ['Importe total', 'Receptor', 'Número de documento', 'Aviso'];
+/** El total aprobado. Si se repite en otra moneda, sin la cotización: la de la vista previa es de referencia. */
+export const scheduleAmount = (solicitud: UnnumberedVoucherRequest, { cadaMes }: ScheduleLook): string =>
+  cadaMes === null ? amountText(solicitud) : formatMoneyLabel(solicitud.ImpTotal, solicitud.MonId);
 
-/**
- * Primero cuánto, a quién, lo que puede cambiar la decisión y si sale solo; después, que ahora no se emite y cuándo sale; al
- * final, el resto.
- */
-export const scheduleRows = (
-  { dia, salenSolas, seRepite, siguen }: ScheduleLook,
-  voucher: readonly ChangeRow[],
-): ChangeRow[] => [
-  ...FIRST_ROWS.flatMap((first) => voucher.filter(({ dato }) => dato === first)),
-  ...row('Sale solo', salenSolas ? 'sí, con la computadora prendida' : 'no, hasta que lo actives'),
+export const scheduleSummary = ({ cadaMes, dia, salenSolas, seRepite }: ScheduleLook): ScheduleSummary => ({
+  alone: salenSolas ? 'sale solo' : 'no sale solo: hay que activarlo',
+  repeats:
+    seRepite === null
+      ? undefined
+      : [
+          `todos los meses desde el ${dia}, hasta que lo canceles`,
+          ...(cadaMes === null ? [] : ['cotización oficial de cada mes']),
+        ],
+});
+
+/** En el detalle, antes que los datos del comprobante: que ahora no se emite, qué día sale y las fechas de los que siguen. */
+export const scheduleRows = ({ dia, seRepite, siguen }: ScheduleLook): ChangeRow[] => [
   ...row('Ahora', 'no se emite nada'),
   ...row('Sale el', dia),
   ...row('Se repite', seRepite),
   ...siguen.flatMap((dates) => row('Después', dates)),
-  ...voucher.filter(({ dato }) => !FIRST_ROWS.includes(dato)),
 ];
 
 export const scheduleNotes = ({ cadaMes, notas, siguen }: ScheduleLook): readonly string[] => [

@@ -1896,6 +1896,8 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
       "total": 1234.35,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:39:56.000Z",
+      "comprobantesAsociados": [],
+      "periodoAsociado": null,
       "hallazgo": null,
       "error": { "codigo": null, "texto": "socket hang up" }
     }
@@ -1904,17 +1906,19 @@ Los errores son `LOCAL_DATA_ERROR` (con `detalles.motivo`) y `LOCAL_DATA_RESTORE
 }
 ```
 
-| Campo                      | Tipo             | Descripción                                                                                                                                               |
-| -------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pendientes[].estado`      | `string`         | `sin-confirmar` (se envió y no se sabe), `a-revisar` (lo tiene que mirar una persona) o `sin-enviar` (no está emitido)                                    |
-| `pendientes[].motivo`      | `string \| null` | En `a-revisar`: `dudoso` (ARCA tiene uno que puede ser este, o se emitió una venta igual) o `rechazado`                                                   |
-| `pendientes[].numero`      | `number \| null` | El número con que se envió; `null` si nunca se envió o si lo ocupó otro comprobante                                                                       |
-| `pendientes[].idSolicitud` | `number \| null` | En la `E`, el de la solicitud                                                                                                                             |
-| `pendientes[].receptor`    | `string \| null` | El documento en A, B y C, o el nombre en la `E`; `null` si no está identificado o, en una nota `E` sin enviar, si no se sabe                              |
-| `pendientes[].total`       | `number \| null` | En `moneda`, con el código de ARCA (`PES`, `DOL`); `moneda` es `null` en una nota `E` sin enviar que toma la del asociado                                 |
-| `pendientes[].hallazgo`    | `object \| null` | Lo que ARCA mostró en su número, si no era este o puede serlo: `numero`, `cae`, `fecha`, `receptor`, `total` y `moneda`, cada uno en `null` si no se sabe |
-| `pendientes[].error`       | `object \| null` | Lo último que falló                                                                                                                                       |
-| `avisos`                   | `string[]`       | Si hay pendientes en el otro entorno                                                                                                                      |
+| Campo                                | Tipo             | Descripción                                                                                                                                                                     |
+| ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pendientes[].estado`                | `string`         | `sin-confirmar` (se envió y no se sabe), `a-revisar` (lo tiene que mirar una persona) o `sin-enviar` (no está emitido)                                                          |
+| `pendientes[].motivo`                | `string \| null` | En `a-revisar`: `dudoso` (ARCA tiene uno que puede ser este, o se emitió una venta igual) o `rechazado`                                                                         |
+| `pendientes[].numero`                | `number \| null` | El número con que se envió; `null` si nunca se envió o si lo ocupó otro comprobante                                                                                             |
+| `pendientes[].idSolicitud`           | `number \| null` | En la `E`, el de la solicitud                                                                                                                                                   |
+| `pendientes[].receptor`              | `string \| null` | El documento en A, B y C, o el nombre en la `E`; `null` si no está identificado o, en una nota `E` sin enviar, si no se sabe                                                    |
+| `pendientes[].total`                 | `number \| null` | En `moneda`, con el código de ARCA (`PES`, `DOL`); `moneda` es `null` en una nota `E` sin enviar que toma la del asociado                                                       |
+| `pendientes[].comprobantesAsociados` | `object[]`       | Los que ajusta una nota: `atajo`, `numero`, `puntoVenta` y `tipoArca` (`null` en una nota sin enviar, si no se sabe si es el A común o el sujeto a retención); `[]` si no tiene |
+| `pendientes[].periodoAsociado`       | `object \| null` | `desde` y `hasta` (`YYYY-MM-DD`) de una nota por período, en lugar de un comprobante                                                                                            |
+| `pendientes[].hallazgo`              | `object \| null` | Lo que ARCA mostró en su número, si no era este o puede serlo: `numero`, `cae`, `fecha`, `receptor`, `total` y `moneda`, cada uno en `null` si no se sabe                       |
+| `pendientes[].error`                 | `object \| null` | Lo último que falló                                                                                                                                                             |
+| `avisos`                             | `string[]`       | Si hay pendientes en el otro entorno                                                                                                                                            |
 
 `arcli pendientes descartar <id...> --confirmar --json`, siempre en stdout, con un resultado por pendiente:
 

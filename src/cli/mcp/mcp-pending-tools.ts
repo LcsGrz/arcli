@@ -4,24 +4,24 @@ import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/d
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
+import { upperFirst } from '../../lib/text/title-case';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../../modules/catalog/currency-codes';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
-import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
-import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
+import { getVoucherKindByArcaType, voucherKindsOf } from '../../modules/catalog/voucher-kind-map';
 import { isExportVoucherType, namedVoucherKind } from '../../modules/catalog/voucher-types';
 import type { ArcliEnvironment } from '../../modules/config/config.schemas';
 import { shortId } from '../../modules/pending/pending-commands';
 import { invoicedElsewhereText, MISSING_EMIT, type RetryReason } from '../../modules/pending/pending-retry.presenter';
-import { documentText } from '../../modules/pending/pendings.presenter';
-import { repeatedSalesQuestion } from '../../modules/pending/repeated-sale.presenter';
+import { documentText, joinParts } from '../../modules/pending/pendings.presenter';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
+import { arcaDate } from '../../modules/vouchers/voucher-record.values';
 import type { ScriptResult } from '../../services/process/run-node-script';
 import { systemClock } from '../../services/time/system-clock';
-import { formatEmissionQuestion } from '../emission-texts';
 
 import { answer, errorAnswer, type McpAnswer, personTerminal, readJson } from './mcp-answer';
 import { sameIssuerNote } from './mcp-issuers';
 import { listScheduledCommand } from './mcp-schedule';
+import { associatedText, emissionQuestion, EMIT_LABEL, shortText } from './mcp-summary';
 import {
   type ChangeRow,
   defineConfirmedTool,
@@ -31,14 +31,7 @@ import {
   type Review,
   row,
 } from './mcp-tool';
-import {
-  EMIT_LABEL,
-  ENVIRONMENT_TEXT,
-  issuedVoucher,
-  type PendingJson,
-  readPendingList,
-  sentRequest,
-} from './mcp-voucher-tools';
+import { issuedVoucher, type PendingJson, readPendingList, sentRequest } from './mcp-voucher-tools';
 import {
   clientsChoice,
   fields,
@@ -49,6 +42,7 @@ import {
   texts,
   withoutPrivateData,
 } from './shown-fields';
+import { ENVIRONMENT_TEXT } from './shown-voucher';
 
 /*
  * Los comprobantes pendientes: la lista, y seguir uno. Todo sale de `arcli pendientes` y `arcli pendientes reintentar` con
@@ -247,6 +241,37 @@ export const totalText = ({ moneda, total }: Pick<Sale, 'moneda' | 'total'>): st
 export const receiverText = ({ receptor, tipoArca }: Pick<PendingJson, 'receptor' | 'tipoArca'>): string | undefined =>
   receptor === null ? (isExportVoucherType(tipoArca) ? undefined : 'Consumidor final') : documentText(receptor);
 
+/** Sobre qué va una nota, como en el cuadro de emitir. */
+const pendingAssociatedText = ({ comprobantesAsociados, periodoAsociado }: PendingJson) =>
+  associatedText({
+    CbtesAsoc: comprobantesAsociados.map(({ atajo, numero, puntoVenta, tipoArca }) => ({
+      Nro: numero,
+      PtoVta: puntoVenta,
+      Tipo: tipoArca ?? voucherKindsOf(atajo ?? undefined)[0]?.arcaType ?? 0,
+    })),
+    PeriodoAsoc: periodoAsociado
+      ? {
+          FchDesde: arcaDate(periodoAsociado.desde ?? undefined),
+          FchHasta: arcaDate(periodoAsociado.hasta ?? undefined),
+        }
+      : undefined,
+  });
+
+/** Lo que ARCLI no puede saber (`invoicedElsewhereText`), para el resumen. */
+const INVOICED_ELSEWHERE = 'No aceptes si ya lo facturaste por otro lado';
+
+/** A quién; y si no se sabe eso o el importe, que se mire en el detalle. */
+function summaryReceiver(pending: PendingJson): string {
+  const receiver = receiverText(pending);
+  const unknown = [totalText(pending) ? [] : 'importe', receiver ? [] : 'receptor'].flat();
+
+  return joinParts([
+    unknown.length > 0 ? `${upperFirst(unknown.join(' y '))}: mirá el detalle` : undefined,
+    pendingAssociatedText(pending),
+    receiver && `Para ${shortText(receiver)}`,
+  ]);
+}
+
 /** Los dos, dato por dato, para compararlos. */
 function comparedRows(pending: PendingJson): ChangeRow[] {
   const { hallazgo, puntoVenta, tipoArca } = pending;
@@ -270,21 +295,40 @@ function comparedRows(pending: PendingJson): ChangeRow[] {
   ];
 }
 
+/**
+ * La cotización y el vencimiento que se corre: el `--json` los dice solo en el mensaje. Empieza con el nombre del receptor,
+ * que puede decir cualquier cosa: por eso se lee desde el final, que es siempre de ARCLI.
+ */
+function messageData(message: string) {
+  const [, rate, dueDate] =
+    /: no está emitido y se puede emitir(?:, con cotización ([\d.,]*\d))?\.(?: Va con fecha [\d/]+\.)?(?: El vencimiento de pago pasa al ([\d/]+)\.)? Falta `--emitir`\.$/.exec(
+      message,
+    ) ?? [];
+
+  return { dueDate, rate };
+}
+
 /** El cuadro de uno que se puede emitir, con la fecha nueva si la suya venció. */
 function emitReview(asked: Asked, pending: PendingJson, message: string, newDate: string | undefined): Review {
   const { entorno, id } = asked;
   const kind = namedVoucherKind(pending.tipoArca);
   const before = dateText(pending);
+  const total = totalText(pending);
+  const { dueDate, rate } = messageData(message);
 
   return {
     accept: EMIT_LABEL,
     answerOf: (result) => retryAnswer(asked, result, { pending }),
     command: retryArgs(asked),
     notes: [message.replace(` ${MISSING_EMIT}`, ''), invoicedElsewhereText()],
-    question: formatEmissionQuestion(formatVoucherWithArticle(kind), entorno),
+    question: emissionQuestion(kind, entorno, {
+      amount: total && rate && pending.moneda !== ARCA_LOCAL_CURRENCY_CODE ? `${total} (cotización ${rate})` : total,
+      isRepeated: false,
+    }),
     rows: [
       ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
       ...row('Comprobante', kind.displayName),
+      ...row('Nota', pendingAssociatedText(pending)),
       ...(pending.numero === null
         ? row('Punto de venta', String(pending.puntoVenta))
         : row('Número', formatVoucherNumber(pending.puntoVenta, pending.numero))),
@@ -292,7 +336,7 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
         ? row('Fecha', before)
         : [{ ahora: newDate, dato: 'Fecha', ...(before ? { antes: before } : {}) }]),
       ...row('Receptor', receiverText(pending)),
-      ...row('Importe total', totalText(pending)),
+      ...row('Importe total', total),
       ...(pending.motivo === 'rechazado' ? row('Rechazo anterior de ARCA', pending.error?.texto) : []),
     ],
     save: {
@@ -304,6 +348,18 @@ function emitReview(asked: Asked, pending: PendingJson, message: string, newDate
       environment: entorno,
       shown: retried,
     },
+    seeAll: 'comando',
+    summary: [
+      joinParts([
+        pending.motivo === 'rechazado' ? 'ARCA ya lo rechazó antes' : undefined,
+        summaryReceiver(pending),
+        pending.numero === null
+          ? `punto de venta ${pending.puntoVenta}`
+          : `N° ${formatVoucherNumber(pending.puntoVenta, pending.numero)}`,
+        dueDate && `vencimiento de pago ${dueDate}`,
+      ]),
+      joinParts([`Fecha ${newDate ?? before}${newDate && before ? ` (antes ${before})` : ''}`, INVOICED_ELSEWHERE]),
+    ],
     undone: { entorno, emitido: isUnissued(pending) ? 'no' : 'no-se-sabe', pendiente: id },
   };
 }
@@ -313,19 +369,21 @@ function otherSaleReview(asked: Asked, pending: PendingJson): Review {
   const { entorno, id } = asked;
   const kind = namedVoucherKind(pending.tipoArca);
   const byHand = retryArgs(asked, '--es-otra-venta');
+  const number = pending.hallazgo?.numero ?? null;
 
   return {
     accept: 'Es otra venta, emitirla',
     // Con el sí deja de ser dudoso, salvo que ARCA no acepte su fecha: el flag va solo ahí.
     answerOf: (result) => retryAnswer(asked, result, { dateCommand: byHand, pending }),
     command: ['pendientes', 'descartar', shortId({ id }), `--${entorno}`],
-    commandNote: `Si es otra venta, pedilo de nuevo para que lo marque en el cuadro; en la terminal es \`${commandText(byHand)}\`.`,
+    commandNote: `Si es otra venta, pedilo de nuevo para que lo acepte en el cuadro; en la terminal es \`${commandText(byHand)}\`.`,
     commandUse: 'Si es la misma venta, ya está emitida: para sacarla de los pendientes',
     notes: ['Si es la misma venta, ya está emitida: no la emitas de nuevo.', invoicedElsewhereText()],
-    question: `ARCA tiene un comprobante emitido que puede ser este. ${repeatedSalesQuestion(1).message} ${formatEmissionQuestion(formatVoucherWithArticle(kind), entorno)}`,
+    question: emissionQuestion(kind, entorno, { amount: totalText(pending), isRepeated: true }),
     rows: [
       ...row('Entorno', ENVIRONMENT_TEXT[entorno]),
       ...row('Comprobante', kind.displayName),
+      ...row('Nota', pendingAssociatedText(pending)),
       ...comparedRows(pending),
     ],
     save: {
@@ -333,6 +391,11 @@ function otherSaleReview(asked: Asked, pending: PendingJson): Review {
       environment: entorno,
       shown: retried,
     },
+    seeAll: 'comando',
+    summary: [
+      `ARCA tiene una que puede ser esta${number === null ? '' : `, N° ${formatVoucherNumber(pending.puntoVenta, number)}`}. Aceptá solo si es otra.`,
+      joinParts([summaryReceiver(pending), `Fecha ${dateText(pending)}`, INVOICED_ELSEWHERE]),
+    ],
     undone: { entorno, emitido: 'no-se-sabe', pendiente: id },
   };
 }

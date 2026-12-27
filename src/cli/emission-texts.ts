@@ -9,7 +9,7 @@ export const CANCELLED = 'Cancelado.';
 export const CANCELLED_NOTICE = `${CANCELLED} ${NOTHING_EMITTED_NOTICE}`;
 
 /** Dónde y, con más de un CUIT, con cuál. */
-function whereText(environment: 'produccion' | 'testing'): string {
+export function whereText(environment: 'produccion' | 'testing'): string {
   const issuer = shownIssuer();
   const where = environment === 'produccion' ? 'PRODUCCIÓN' : 'testing';
 
@@ -20,9 +20,16 @@ function whereText(environment: 'produccion' | 'testing'): string {
 export const formatEmissionQuestion = (subject: string, environment: 'produccion' | 'testing'): string =>
   `¿Emitimos ${subject} ${whereText(environment)}?`;
 
-/** La misma, con `--programar`: lo que se aprueba sale ese día sin volver a preguntar. `subject`: qué y para cuándo, si no está a la vista. */
-export const formatScheduleQuestion = (environment: 'produccion' | 'testing', subject?: string): string =>
-  `¿${subject === undefined ? 'Lo programamos' : `Programamos ${subject}`} ${whereText(environment)}?`;
+/** La misma, con `--programar`: lo que se aprueba sale ese día sin volver a preguntar. */
+export const formatScheduleQuestion = (environment: 'produccion' | 'testing'): string =>
+  `¿Lo programamos ${whereText(environment)}?`;
 
-export const formatCancelScheduledQuestion = (subject: string, environment: 'produccion' | 'testing'): string =>
-  `¿Cancelamos ${subject} ${whereText(environment)}?`;
+/**
+ * Para el cuadro de `arcli mcp`, en un renglón que se puede cortar por la derecha: el entorno va primero, y con el importe.
+ * `when`: qué día sale, si es uno programado.
+ */
+export const formatShortQuestion = (
+  verb: 'Cancelamos' | 'Emitimos' | 'Programamos',
+  environment: 'produccion' | 'testing',
+  { amount, subject, when }: { readonly amount: string | undefined; readonly subject: string; readonly when?: string },
+): string => `¿${[verb, whereText(environment), subject, amount && `por ${amount}`, when].filter(Boolean).join(' ')}?`;

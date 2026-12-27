@@ -17,6 +17,8 @@ exit: 0
       "total": 1234.35,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:39:56.000Z",
+      "comprobantesAsociados": [],
+      "periodoAsociado": null,
       "hallazgo": null,
       "error": {
         "codigo": null,
@@ -36,6 +38,8 @@ exit: 0
       "total": 100.5,
       "moneda": "DOL",
       "creadoEl": "2026-11-18T14:44:57.000Z",
+      "comprobantesAsociados": [],
+      "periodoAsociado": null,
       "hallazgo": {
         "numero": 7,
         "cae": "75123456789012",
@@ -62,6 +66,8 @@ exit: 0
       "total": 1000,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:49:58.000Z",
+      "comprobantesAsociados": [],
+      "periodoAsociado": null,
       "hallazgo": null,
       "error": {
         "codigo": "ARCA_UNAVAILABLE",
@@ -81,6 +87,8 @@ exit: 0
       "total": 1234.35,
       "moneda": "PES",
       "creadoEl": "2026-11-18T14:54:59.000Z",
+      "comprobantesAsociados": [],
+      "periodoAsociado": null,
       "hallazgo": null,
       "error": null
     }

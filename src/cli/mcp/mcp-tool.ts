@@ -11,8 +11,8 @@ import type { McpAnswer } from './mcp-answer';
 
 /**
  * Cuánto puede hacer sin preguntar. `directo`: consulta o arma una vista previa. `con-confirmacion`: guarda algo, y
- * antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA (mcp-confirmation.ts). `emite`: lo mismo,
- * con un comprobante.
+ * antes la persona ve qué cambia y lo confirma en un cuadro del programa de IA o en una ventana (mcp-confirmation.ts).
+ * `emite`: lo mismo, con un comprobante.
  */
 export type McpToolLevel = McpTool['level'];
 
@@ -70,6 +70,13 @@ export interface ReviewedChange {
   readonly question: string;
   readonly rows: readonly ChangeRow[];
   readonly save: ArcliCall;
+  /**
+   * Dónde se ve todo antes de confirmar, si no entra en la ventana: `chat`, en la vista previa; `comando`, al correr
+   * `command`, que lo muestra y pregunta. Sin esto, `command` lleva los datos escritos.
+   */
+  readonly seeAll?: 'chat' | 'comando';
+  /** Hasta dos renglones, pegados a la pregunta: con ella tienen que alcanzar para decidir (mcp-summary.ts). */
+  readonly summary: readonly string[];
   /** Cómo se dice que no se hizo, si no es `guardado: false`. */
   readonly undone?: object;
   /** De qué versión de lo guardado salió, si las filas no alcanzan para saber que cambió. */
@@ -87,6 +94,8 @@ interface McpToolBase {
 }
 
 export interface DirectTool extends McpToolBase {
+  /** Arma la respuesta con lo que contestó el comando, si hace falta correr otros. Sin esto, es esa. */
+  readonly complete?: (input: unknown, data: object, read: ReadArcli) => Promise<object>;
   readonly level: 'directo';
   /** Falla con un `InputValidationError` si los datos no son los de la herramienta. */
   readonly prepare: (input: unknown) => ArcliCall;
@@ -133,23 +142,29 @@ function strictInput<Shape extends z.ZodRawShape>(name: string, shape: Shape) {
   };
 }
 
+type DirectInput<Shape extends z.ZodRawShape> = Input<Shape> & { readonly entorno: ArcliEnvironment };
+
 export function defineTool<Shape extends z.ZodRawShape>({
   command,
+  complete,
   input: shape,
   ...tool
-}: Omit<DirectTool, 'input' | 'level' | 'prepare'> & {
-  readonly command: (input: Input<Shape>) => Pick<ArcliCall, 'args' | 'file' | 'shown'>;
+}: Omit<DirectTool, 'complete' | 'input' | 'level' | 'prepare'> & {
+  readonly command: (input: DirectInput<Shape>) => Pick<ArcliCall, 'args' | 'file' | 'shown'>;
+  readonly complete?: (input: DirectInput<Shape>, data: object, read: ReadArcli) => Promise<object>;
   readonly input: Shape;
 }): DirectTool {
-  const { input, parse } = strictInput(tool.name, { entorno: environment, ...shape });
+  const { input, parse: parseShape } = strictInput(tool.name, { entorno: environment, ...shape });
+  // Con `Shape` genérico, TypeScript no resuelve la forma del objeto ya con `entorno`.
+  const parse = (value: unknown) => parseShape(value) as unknown as DirectInput<Shape>;
 
   return {
     ...tool,
+    complete: complete && ((value, data, read) => complete(parse(value), data, read)),
     input,
     level: 'directo',
     prepare: (value) => {
-      // Con `Shape` genérico, TypeScript no resuelve la forma del objeto ya con `entorno`.
-      const data = parse(value) as unknown as Input<Shape> & { readonly entorno: ArcliEnvironment };
+      const data = parse(value);
       const { args, ...call } = command(data);
 
       return { ...call, args: [...args, `--${data.entorno}`, '--json'], environment: data.entorno };

@@ -27,7 +27,8 @@ if (homedir() !== home) {
 // thread `os.homedir()` no ve el `process.env` del worker. ARCLI_CONFIG_DIR la lee `dataDirectory()` en cada
 // llamada, de donde salen la config y los cachés (TEST-14).
 process.env.ARCLI_CONFIG_DIR = join(home, 'arcli');
-// La tarea del sistema y las notificaciones: tampoco en el `arcli` que lance un test (system-guard.ts).
+// La tarea del sistema, las notificaciones y la ventana para confirmar: tampoco en el `arcli` que lance un test
+// (system-guard.ts).
 process.env[NO_SYSTEM_VARIABLE] = '1';
 // Sin la variable (un test que la vacia), la carpeta de siempre no se resuelve: falla.
 vi.mock('env-paths', () => ({

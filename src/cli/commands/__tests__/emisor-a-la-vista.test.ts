@@ -196,8 +196,10 @@ describe('el cuadro de `arcli mcp`', () => {
     await connect(YES);
 
     expect((await emit()).data).toMatchObject({ emisor: EMISOR, emitido: 'si' });
-    expect(shownMessages()[0]?.split('\n').slice(0, 4)).toEqual([
-      `¿Emitimos la factura C en testing con ${LABEL}?`,
+    expect(shownMessages()[0]?.split('\n').slice(0, 6)).toEqual([
+      `¿Emitimos en testing con ${LABEL} la factura C por $ 1.000?`,
+      expect.stringMatching(/^Para Consumidor final · /),
+      expect.stringMatching(/^Fecha /),
       '',
       `Emisor: ${LABEL}`,
       'Entorno: testing. Es de prueba, sin validez fiscal',

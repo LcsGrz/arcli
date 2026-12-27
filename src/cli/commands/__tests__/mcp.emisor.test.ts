@@ -13,6 +13,7 @@ import {
   onRun,
   ranCommands,
   rawCall,
+  shownHeads,
   shownMessages,
   tools,
   useMcpClient,
@@ -158,7 +159,11 @@ describe.each(ERAS)('dos pedidos a la vez con distinto CUIT (%s)', (era) => {
     for (const [index, { cuit }] of expected.entries()) {
       const message = shownMessages().find((each) => isAbout(each, `${index + 1}.000`));
 
-      expect(message).toContain(cuit === ESTUDIO ? `Emisor: ${LABEL}` : 'Emisor: ana (20-11111111-2)');
+      const label = cuit === ESTUDIO ? LABEL : 'ana (20-11111111-2)';
+
+      expect(message).toContain(`Emisor: ${label}`);
+      // En la pregunta, que es lo que siempre se ve.
+      expect(message?.startsWith(`¿Emitimos en testing con ${label} la factura C por $ `)).toBe(true);
     }
   });
 });
@@ -294,6 +299,8 @@ describe('cada herramienta trabaja con el CUIT pedido', () => {
     expect((await ask('agregar_cliente', { ...client, emisor: ESTUDIO })).data).toMatchObject({ guardado: true });
     expect(shownMessages()).toHaveLength(2);
     shownMessages().forEach((message) => expect(message).toContain(`Emisor: ${LABEL}`));
+    // Claude Code no llega a esa fila: también está en el segundo renglón.
+    expect(shownHeads().map(([, second]) => second?.startsWith(`Con ${LABEL} · `))).toEqual([true, true]);
 
     const items = async (emisor?: string) => (await ask('items', { emisor, entorno: 'testing' })).data.items;
     const edit = (emisor?: string) =>
@@ -339,6 +346,19 @@ describe('cada herramienta trabaja con el CUIT pedido', () => {
 
     expect((await emit(1000, 'estudio')).data.comando).toMatch(new RegExp(`^arcli fc --emisor ${ESTUDIO} `));
     expect((await emit(1000)).data.comando).toMatch(new RegExp(`^arcli fc --emisor ${ANA} `));
+
+    const { data } = await ask('previsualizar_comprobante', {
+      comprobante: { ...SALE, montoTotal: 1000 },
+      emisor: 'estudio',
+      entorno: 'testing',
+      tipo: 'fc',
+    });
+
+    expect(data).toMatchObject({
+      comando: expect.stringMatching(new RegExp(`^arcli fc --emisor ${ESTUDIO} `)),
+      datos: expect.arrayContaining([{ dato: 'Importe total', valor: '$ 1.000' }]),
+      emisor: { cuit: ESTUDIO },
+    });
   });
 });
 
@@ -413,6 +433,7 @@ it('lo que vale para todos los CUIT no nombra uno en el cuadro', async () => {
   expect((await change('asistente.comandoEquivalente', 'false')).data).toMatchObject({ guardado: true });
   expect((await change('puntoVenta', '8')).data).toMatchObject({ guardado: true });
   expect(shownMessages().map((message) => message.includes('Emisor:'))).toEqual([false, false, true]);
+  expect(shownHeads().map(([, second]) => second?.startsWith('Con '))).toEqual([false, false, true]);
 });
 
 describe('la lista de CUIT', () => {
