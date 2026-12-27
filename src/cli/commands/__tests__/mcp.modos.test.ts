@@ -511,6 +511,16 @@ describe.each(ERAS)('con el diálogo (%s)', (era) => {
   );
 });
 
+it('con el config.json roto va el diálogo, aunque diga `chat`', async () => {
+  writeFileSync(join(location().dataDirectory, 'config.json'), '{ "mcp": { "confirmacion": "chat" }, ');
+  await connect(YES);
+
+  // Sin el código del chat: lo que sigue falla por la config, no por la forma de confirmar.
+  expect((await ask('emitir_comprobante', withCode(EMIT, 'x'))).data.error).toMatch(/no confirma por chat/);
+  expect((await ask('emitir_comprobante', EMIT)).data).not.toHaveProperty('codigoConfirmacion');
+  expect(emissions()).toEqual([]);
+});
+
 describe('la IA no puede cambiar cómo se confirma', () => {
   it.each(['dialogo', 'chat', 'comando'])('con `%s`', async (mode) => {
     confirmBy(mode);
@@ -604,6 +614,16 @@ describe('lo que le llega a la IA', () => {
     expect(JSON.stringify(await askByChat('emitir_comprobante', { ...EMIT, comprobante }))).toContain(
       'Remera / algodón',
     );
+  });
+
+  it.each(['chat', 'comando'])('con `%s`, un ítem que se llama "Aviso" no se toma por un aviso', async (mode) => {
+    await run('items', 'agregar', 'Aviso', '--precio', '1000');
+    confirmBy(mode);
+    await connect(undefined);
+
+    const { data } = await ask('cambiar_precios', { porcentaje: 10, sentido: 'aumentar' });
+
+    expect(data).toMatchObject({ avisos: [], datos: [{ antes: '$ 1.000', dato: 'Aviso', valor: '$ 1.100' }] });
   });
 
   it('los avisos van aparte', async () => {

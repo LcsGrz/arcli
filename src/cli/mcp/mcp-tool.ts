@@ -39,17 +39,18 @@ export type ReadArcli = <Shown extends object>(call: ArcliCall<Shown>) => Promis
 export interface ChangeRow {
   readonly ahora: string;
   readonly antes?: string;
+  /** Es un aviso de ARCLI. Aparte de `dato`, que puede ser el nombre de un ítem. */
+  readonly aviso?: boolean;
   readonly dato: string;
 }
 
 /** Un dato del cuadro, si se sabe. */
 export const row = (dato: string, ahora: string | null | undefined): ChangeRow[] => (ahora ? [{ ahora, dato }] : []);
 
-const NOTICE = 'Aviso';
-
 /** Los avisos de ARCLI, entre los datos del cuadro. */
-export const noticeRows = (avisos: readonly string[]): ChangeRow[] => avisos.flatMap((aviso) => row(NOTICE, aviso));
-export const isNoticeRow = ({ dato }: ChangeRow): boolean => dato === NOTICE;
+export const noticeRows = (avisos: readonly string[]): ChangeRow[] =>
+  avisos.flatMap((text) => row('Aviso', text)).map((each) => ({ ...each, aviso: true }));
+export const isNoticeRow = ({ aviso = false }: ChangeRow): boolean => aviso;
 
 /** Lo que cambia de algo guardado. */
 export const editedRows = (changes: readonly SavedChangeText[]): ChangeRow[] =>
