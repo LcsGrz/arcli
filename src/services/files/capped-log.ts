@@ -1,7 +1,6 @@
 import {
-  appendFileSync,
   closeSync,
-  existsSync,
+  constants,
   fchmodSync,
   ftruncateSync,
   mkdirSync,
@@ -9,7 +8,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  writeFileSync,
   writeSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -70,18 +68,26 @@ export function openCappedLog(path: string, maxBytes: number): (line: string) =>
  */
 export function appendCappedLog(path: string, lines: readonly string[], maxBytes: number): void {
   const added = `${lines.join('\n')}\n`;
-  const saved = existsSync(path) ? readFileSync(path) : Buffer.alloc(0);
+  // Abierto una sola vez, para leer y escribir el mismo archivo. Sin O_APPEND: en Windows no deja truncar.
+  const file = openSync(path, constants.O_RDWR | constants.O_CREAT, OWNER_ONLY);
 
-  if (saved.byteLength + Buffer.byteLength(added) <= maxBytes) {
-    appendFileSync(path, added, { mode: OWNER_ONLY });
+  try {
+    const saved = readFileSync(file);
 
-    return;
+    if (saved.byteLength + Buffer.byteLength(added) <= maxBytes) {
+      writeSync(file, added, saved.byteLength);
+
+      return;
+    }
+
+    const last = saved.subarray(-Math.floor(maxBytes / 2)).toString('utf8');
+
+    ftruncateSync(file, 0);
+    // Desde la primera línea entera.
+    writeSync(file, `${last.slice(last.indexOf('\n') + 1)}${added}`, 0);
+  } finally {
+    closeSync(file);
   }
-
-  const last = saved.subarray(-Math.floor(maxBytes / 2)).toString('utf8');
-
-  // Desde la primera línea entera.
-  writeFileSync(path, `${last.slice(last.indexOf('\n') + 1)}${added}`, { mode: OWNER_ONLY });
 }
 
 const SESSION_LOG = /^debug-(\d+)\.log$/;
