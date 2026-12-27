@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AppError } from '../../../lib/errors/app-error';
+import { AppError, ConfigurationError } from '../../../lib/errors/app-error';
 import type { StoredPending } from '../../pending/pending-store';
 import type { ScheduledRun } from '../../pending/scheduled.presenter';
 import { reportTaskRun } from '../task-run';
@@ -96,6 +96,12 @@ it('si no se pudo leer lo guardado no dice que hay uno esperando', () => {
 
   expect(lines).toEqual(['No se pudieron leer los comprobantes programados.', 'Miralo con arcli programadas.']);
   expect(log).toEqual([expect.stringContaining('La base está dañada.')]);
+});
+
+it('un motivo sin punto final no se pega con lo que sigue', () => {
+  const failure = { count: 1, error: new ConfigurationError('La ruta del certificado no existe: .../no/existe.crt') };
+
+  expect(report([runOf(0, 0, { failure })]).log[0]).toContain('no existe: .../no/existe.crt. Sigue programado.');
 });
 
 it('solo la falta de conexión promete que se prueba cada hora', () => {

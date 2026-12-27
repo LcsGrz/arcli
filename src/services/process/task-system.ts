@@ -13,7 +13,6 @@ import { assertSystemAllowed } from './system-guard';
 /** El sistema de verdad. Leer se puede siempre; lo que cambia algo o corre un programa, no desde un test. */
 export function openTaskSystem(): TaskSystem {
   return {
-    configHome: process.env.XDG_CONFIG_HOME || undefined,
     exists: existsSync,
     home: homedir(),
     pause: (ms) => pause(ms),

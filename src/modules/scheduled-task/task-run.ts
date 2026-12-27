@@ -4,6 +4,7 @@ import type { ErrorCode } from '../../lib/errors/error-codes';
 import { serializeError } from '../../lib/errors/serialize-error';
 import { formatCuit } from '../../lib/identity/format-cuit';
 import { fieldsOf } from '../../lib/objects/fields-of';
+import { asSentence } from '../../lib/text/title-case';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { describeLocalSave, urgentLocalSaveNotices } from '../local-data/local-save.presenter';
 import { resultsOf, retryLocalSaves, retryMessage, retryVoucherNotices } from '../pending/pending-retry.presenter';
@@ -219,7 +220,7 @@ export function reportFailedTaskRun(
   const { codigo, error: message, sugerencia } = serializeError(error);
   const key = `${FAILED_KEY}/${codigo}`;
   const isNew = !alreadySaid.includes(key);
-  const falla = [`${NOT_EMITTED}: ${message}`, sugerencia].filter(Boolean).join(' ');
+  const falla = [`${NOT_EMITTED}: ${asSentence(message)}`, sugerencia].filter(Boolean).join(' ');
 
   return {
     log: isNew ? [`${formatArgentineDateTime(now)} ${falla}`] : [],

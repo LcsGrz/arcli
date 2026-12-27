@@ -60,7 +60,8 @@ function cronLine({ command, environment }: TaskCommand): string {
 }
 
 export function linuxTask({ suffix, system }: TaskOwner): PlatformTask {
-  const folder = posix.join(system.configHome ?? posix.join(system.home, '.config'), 'systemd', 'user');
+  // Sin mirar `XDG_CONFIG_HOME`: la de la terminal puede no ser la de systemd, que acá busca siempre.
+  const folder = posix.join(system.home, '.config', 'systemd', 'user');
   const name = `arcli-programadas${suffix}`;
   const timer = `${name}.timer`;
   const paths = [posix.join(folder, timer), posix.join(folder, `${name}.service`)] as const;
@@ -112,6 +113,8 @@ export function linuxTask({ suffix, system }: TaskOwner): PlatformTask {
 
       // La marca de la última vez que guarda `Persistent`.
       systemctl('clean', '--what=state', timer);
+      // Si la última vuelta terminó mal, quedaría entre los que fallaron. Si no, no hay nada que limpiar.
+      systemctl('reset-failed', `${name}.service`);
     },
   };
 }

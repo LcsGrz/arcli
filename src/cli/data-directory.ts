@@ -10,12 +10,13 @@ export function customDataDirectory(): string | undefined {
   return custom ? resolve(custom) : undefined;
 }
 
-/** Las variables con las que otro proceso usa esta misma carpeta. */
-export function dataDirectoryEnvironment(): Readonly<Record<string, string>> {
-  const custom = customDataDirectory();
-
-  return custom === undefined ? {} : { ARCLI_CONFIG_DIR: custom };
-}
+/**
+ * Las variables con las que otro proceso usa esta misma carpeta. También la de siempre, ya resuelta: en Linux sale de
+ * `XDG_CONFIG_HOME`, que puede estar solo en la terminal o solo en systemd.
+ */
+export const dataDirectoryEnvironment = (): Readonly<Record<string, string>> => ({
+  ARCLI_CONFIG_DIR: resolve(dataDirectory()),
+});
 
 /**
  * Carpeta de datos de ARCLI: la config, los tickets, los certificados y los cachés. Es el unico lugar

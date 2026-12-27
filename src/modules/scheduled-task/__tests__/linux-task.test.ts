@@ -46,12 +46,12 @@ TimeoutStopSec=120
   ]);
 });
 
-it('con XDG_CONFIG_HOME, en esa carpeta', async () => {
+it('una XDG_CONFIG_HOME de la terminal no cambia dónde la busca systemd', async () => {
   const system = createFakeTaskSystem('linux');
   const { task } = taskOn('linux', {}, Object.assign(system, { configHome: '/otra' }));
 
   await task.activate();
-  expect(task.status().path).toBe('/otra/systemd/user/arcli-programadas.timer');
+  expect(task.status().path).toBe(`${FOLDER}/arcli-programadas.timer`);
 });
 
 it('sin systemd no instala nada: lo explica y da la línea de cron', async () => {
@@ -85,9 +85,20 @@ it('sacarla borra también la marca de la última vez', async () => {
     'systemctl --user is-active --quiet arcli-programadas.timer',
     'systemctl --user show --property=Version',
     'systemctl --user clean --what=state arcli-programadas.timer',
+    // Si la última vuelta terminó mal, no queda entre los que fallaron.
+    'systemctl --user reset-failed arcli-programadas.service',
     'systemctl --user daemon-reload',
   ]);
   expect([...system.files.keys()]).toEqual(['/datos/programadas/tarea.json']);
+});
+
+it('que no haya nada que limpiar no frena sacarla', async () => {
+  const { system, task } = taskOn('linux');
+
+  await task.activate();
+  system.fails = /clean|reset-failed/;
+
+  expect(await task.deactivate()).toBe(true);
 });
 
 it('sin poder hablar con systemd no dice que la sacó', async () => {

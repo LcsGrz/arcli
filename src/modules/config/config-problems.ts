@@ -2,7 +2,7 @@ import { ZodError } from 'zod';
 
 import { ConfigurationError, InputIssuesError } from '../../lib/errors/app-error';
 import { parseZodInput } from '../../lib/json/zod-issues';
-import { upperFirst } from '../../lib/text/title-case';
+import { asSentence, upperFirst } from '../../lib/text/title-case';
 
 import { arcliConfigSchema } from './config.schemas';
 import { describeConfigIssues } from './config-issues';
@@ -91,7 +91,7 @@ function describeReason(mensaje: string, path: string): string {
   const reason = mensaje.startsWith(subject) ? mensaje.slice(subject.length) : mensaje;
   const text = reason.replace(/^\p{Lu}(?=\p{Ll})/u, (letter) => letter.toLowerCase());
 
-  return text.endsWith('.') ? text : `${text}.`;
+  return asSentence(text);
 }
 
 /** Cada problema con sus claves publicas: "`cuit`: el CUIT debe tener 11 digitos." */

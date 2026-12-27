@@ -3,8 +3,6 @@
  * los tests usan uno falso (`src/testing/fake-task-system.ts`).
  */
 export interface TaskSystem {
-  /** `XDG_CONFIG_HOME`, si está definida. */
-  readonly configHome?: string;
   readonly home: string;
   readonly platform: NodeJS.Platform;
   /** El número de usuario; en Windows no hay. */

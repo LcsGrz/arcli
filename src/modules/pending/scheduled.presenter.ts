@@ -4,6 +4,7 @@ import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { serializeError } from '../../lib/errors/serialize-error';
 import { issuerLabel, type NamedIssuer, serializeRunIssuer } from '../../lib/identity/run-issuer';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
+import { asSentence } from '../../lib/text/title-case';
 import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
   bold,
@@ -243,7 +244,7 @@ export function runFailureNotices({ failure, ...scope }: ScheduledRun): string[]
       : `No se pudo emitir ${count === 1 ? 'un comprobante programado' : `${count} comprobantes programados`}`;
   const left = count === undefined ? '' : count === 1 ? ' Sigue programado.' : ' Siguen programados.';
 
-  return [`${what} de ${scopeText(scope)}: ${message}${left}${sugerencia ? ` ${sugerencia}` : ''}`];
+  return [`${what} de ${scopeText(scope)}: ${asSentence(message)}${left}${sugerencia ? ` ${sugerencia}` : ''}`];
 }
 
 /** Qué se sabe de uno que pasó su día sin resolverse. */

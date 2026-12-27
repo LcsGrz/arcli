@@ -1,5 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
-import { lowerFirst } from '../../lib/text/title-case';
+import { asSentence, lowerFirst } from '../../lib/text/title-case';
 import { toLocalDataAppError } from '../local-data/local-data-app-errors';
 import { describeBackupFailure, type LocalSaveNotice, recoveryText } from '../local-data/local-save.presenter';
 
@@ -32,7 +32,7 @@ export function describeClientVouchersFailure(error: unknown): string {
   const known = toLocalDataAppError(error, 'read');
   // El mensaje ya dice qué base (`La base de comprobantes de testing está dañada.`), sin el error entre paréntesis.
   const message = known instanceof Error ? known.message.trim() : String(known);
-  const reason = /[.!?]$/.test(message) ? message : `${message}.`;
+  const reason = asSentence(message);
   const suggestion = known instanceof AppError && known.suggestion ? ` ${known.suggestion}` : '';
 
   return `${reason} La ficha sale sin sus últimos comprobantes.${suggestion}`;
