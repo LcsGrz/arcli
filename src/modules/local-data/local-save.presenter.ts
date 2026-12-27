@@ -308,6 +308,16 @@ function pendingNotices({ cae, pending }: LocalSaveSubject): string[] {
     : [];
 }
 
+/** De `describeLocalSave`, los que hay que mirar ya: está emitido y acá no figura así, o puede estar dos veces en ARCA. */
+export function urgentLocalSaveNotices(subject: LocalSaveSubject): string[] {
+  const reason = unsaved(subject.report);
+
+  return [
+    ...(reason ? [failureNotice(subject, reason)] : []),
+    ...(subject.pending?.closing ? pendingNotices(subject) : []),
+  ];
+}
+
 /** Los avisos de un comprobante, para sus `avisos` del `--json`. Sin nada que avisar, vacío. */
 export function describeLocalSave(subject: LocalSaveSubject): string[] {
   const reason = unsaved(subject.report);

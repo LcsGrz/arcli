@@ -236,3 +236,13 @@ describe.each(Object.keys(PATHS) as Platform[])('%s', (platform) => {
     expect(task.answered()).toBe(false);
   });
 });
+
+it.each(['darwin', 'linux', 'win32'] as const)(
+  'en %s, un ARCLI_EMISOR de la computadora no la deja en un solo CUIT',
+  async (platform) => {
+    const { system, task } = taskOn(platform);
+
+    await task.activate();
+    expect([...system.files.values()].join('\n')).toMatch(/ARCLI_EMISOR(?:<\/key>\s*<string><\/string>|="|"\) = "")/);
+  },
+);

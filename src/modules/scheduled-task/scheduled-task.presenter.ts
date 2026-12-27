@@ -1,10 +1,12 @@
 import { formatArgentineDateTime } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
+import { lowerFirst } from '../../lib/text/title-case';
 import { attentionPanel, noticePanel } from '../../ui/components';
 import { ACTIVATE_COMMAND, DEACTIVATE_COMMAND, RUN_SCHEDULED_COMMAND } from '../pending/pending-commands';
 
 import { type ActivateOutcome, runsAlone, type TaskStatus } from './scheduled-task';
 import { TASK_FIRST_HOUR } from './task-hours';
+import type { TaskMemory } from './task-run';
 
 /* Cómo se cuenta que los programados salen solos, o que no. */
 
@@ -80,6 +82,18 @@ export function taskNotices({ active, allowed, missing }: TaskStatus): string[] 
     ? [`La tarea que emite los programados ${problem}: no van a salir solos. Se arregla con ${ACTIVATE_COMMAND}.`]
     : [];
 }
+
+/** Por qué la última vuelta no pudo emitir alguno, hasta que una sale bien. Sin la tarea no hay vuelta que esperar. */
+export const lastRunNotices = (
+  { allowed }: TaskStatus,
+  memory: Pick<TaskMemory, 'fallas' | 'ultimaVez'> | undefined,
+): string[] =>
+  allowed && memory
+    ? memory.fallas.map(
+        (text) =>
+          `Cuando ARCLI miró por última vez, el ${formatArgentineDateTime(memory.ultimaVez)}, ${lowerFirst(text)}`,
+      )
+    : [];
 
 /** Al pie de la lista: si salen solos y, si corrió, cuándo fue la última vez. */
 export function aloneText(status: TaskStatus, lastRun: string | undefined): string {

@@ -28,6 +28,8 @@ it('el LaunchAgent, con una ruta con espacios, acentos, comillas, & y %', async 
   <dict>
     <key>ARCLI_CONFIG_DIR</key>
     <string>/Users/José/a &amp; b</string>
+    <key>ARCLI_EMISOR</key>
+    <string></string>
     <key>NO_UPDATE_NOTIFIER</key>
     <string>1</string>
     <key>ARCLI_TAREA</key>

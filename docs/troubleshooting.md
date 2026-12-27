@@ -812,6 +812,7 @@ arcli acceso-directo ~/Documentos
 - **Mirá** `arcli programadas`: dice si salen solos, cuándo miró ARCLI por última vez y qué pasó con cada uno.
 - **"No salen solos":** falta `arcli programadas activar`.
 - **"abre … que ya no está" o "no está activa":** se actualizó o se movió Node o ARCLI, o algo sacó la tarea. Corré `arcli programadas activar` de nuevo.
+- **"Cuando ARCLI miró por última vez… no se pudo emitir":** dice el motivo. Al arreglarlo, sale en la vuelta que sigue. Si a mano anda y a la tarea le falta conexión, puede ser un proxy definido en `.zshrc` o `.bashrc`, que no le llega.
 - **Todavía no son las 8, hora argentina:** solos salen desde esa hora.
 - **La computadora estaba apagada o con la sesión cerrada:** sale cuando la abrís, hasta 3 días después y en el mismo mes.
 - **Quedó en los pendientes:** ARCA no contestó o lo rechazó, y no se vuelve a mandar solo. `arcli pendientes reintentar`.

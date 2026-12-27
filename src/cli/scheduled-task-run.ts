@@ -1,4 +1,4 @@
-import type { ScheduledRun } from '../modules/pending/scheduled.presenter';
+import type { BindRun, ScheduledRun } from '../modules/pending/scheduled.presenter';
 import { TASK_VARIABLE } from '../modules/scheduled-task/scheduled-task';
 import { reportFailedTaskRun, reportTaskRun } from '../modules/scheduled-task/task-run';
 import { readTaskMemory, saveTaskRun } from '../services/files/task-run-files';
@@ -13,8 +13,8 @@ import { taskFolder } from './scheduled-task';
 export interface TaskRun {
   /** La vuelta falló entera. Después de `done`, nada. */
   failed(error: unknown): Promise<void>;
-  /** Lo que pasó con cada CUIT. Nunca falla: no cambia el resultado ni el código de salida. */
-  done(runs: readonly ScheduledRun[]): Promise<void>;
+  /** Lo que pasó con cada CUIT; `bind`: con los comandos de los textos para el suyo. Nunca falla: no cambia el resultado ni el código de salida. */
+  done(runs: readonly ScheduledRun[], bind: BindRun): Promise<void>;
 }
 
 /** `undefined` si lo corre la persona, que ve el resultado en la terminal. */
@@ -53,7 +53,8 @@ export function openTaskRun(): TaskRun | undefined {
   const context = () => ({ memory: readTaskMemory(taskFolder()), now: systemClock.now() });
 
   return {
-    done: (runs) => report(() => reportTaskRun(runs, { ...context(), hasManyIssuers: allIssuers().length > 1 })),
+    done: (runs, bind) =>
+      report(() => reportTaskRun(runs, { ...context(), bind, hasManyIssuers: allIssuers().length > 1 })),
     async failed(error) {
       // El sistema la cortó: el proceso termina ya, y la próxima vuelta sigue.
       if (!(error instanceof ResentSignalError)) {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { readTaskMemory, saveTaskRun, taskLogPath } from '../task-run-files';
 
-const MEMORY = { avisado: ['a'], dia: '20261120', ultimaVez: '2026-11-20T15:00:00.000Z' };
+const MEMORY = { avisado: ['a'], dia: '20261120', fallas: ['No se pudo.'], ultimaVez: '2026-11-20T15:00:00.000Z' };
 
 let folder = '';
 

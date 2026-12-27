@@ -1786,10 +1786,13 @@ Los cuatro primeros miran todos tus CUIT, en testing y en producción. Con `--em
 - **Si no se llega a ARCA no se toca ninguno:** siguen programados y prueba de nuevo a la hora. Si ARCA contesta pero falla, quedan en los pendientes, como al correrlo a mano.
 - **Te avisa con una notificación** qué se emitió o qué no: tipo, número y total, nunca a quién. Con varios CUIT, también con cuál. Lo que sigue sin resolver lo recuerda una vez por día. Si el sistema no la muestra, el comprobante sale igual.
 - **En macOS la notificación sale a nombre de Editor de Scripts,** el programa del sistema que la muestra. Se permite o se silencia con ese nombre, en Ajustes del Sistema > Notificaciones.
+- **Si no pudo emitir** (falta el certificado, no hay conexión), `arcli programadas` dice por qué, hasta que una vuelta salga bien.
+- **Vale para todos tus CUIT,** aunque tengas `ARCLI_EMISOR` definida en la computadora.
+- **Las variables de `.zshrc` o `.bashrc` no le llegan,** como las de un proxy o los certificados de una empresa: tienen que estar definidas para todo el sistema.
 - **Lo que hizo** queda en `programadas/registro.log`, en la [carpeta de datos](configuration.md#ubicación-del-archivo), sin claves ni datos de tus clientes y con un tope de tamaño.
 - **No lleva claves:** la tarea guarda solo las rutas de ARCLI y de Node, y la de la carpeta de datos si usás `ARCLI_CONFIG_DIR`.
 - **Si actualizás o movés Node o ARCLI** y esas rutas ya no están, lo avisan `arcli programadas`, el menú del asistente y cada comprobante que emitís. Lo mismo si la tarea dejó de estar. Se arregla con `arcli programadas activar`, o solo la próxima vez que programes en una terminal.
-- **Desde `npx` no se puede activar:** npm borra esa copia cuando quiere. [Instalá ARCLI](instalar.md) primero.
+- **Desde `npx`, `pnpm dlx` o `bunx` no se puede activar:** es una copia que se borra sola. [Instalá ARCLI](instalar.md) primero.
 - **Antes de desinstalar ARCLI,** `arcli programadas desactivar`. Si ya lo desinstalaste, [sacala a mano](troubleshooting.md#sacar-la-tarea-a-mano).
 - **Si decís que no,** no se vuelve a preguntar: queda como hasta ahora, y se puede activar cuando quieras.
 - **Sin terminal o con `--json`,** `--programar` nunca crea la tarea: avisa que no sale solo.

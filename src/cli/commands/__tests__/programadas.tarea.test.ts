@@ -12,7 +12,7 @@ import { stripAnsi } from '../../../ui';
 import { confirm } from '../../interactive/prompts';
 import { openStatusHeader } from '../../interactive/status-header';
 
-import { answering, arca, arcaIsDown, location, rows, run, seen, writeConfig } from './pendientes.fixture';
+import { answering, arca, arcaIsDown, location, readConfig, rows, run, seen, writeConfig } from './pendientes.fixture';
 import {
   arcaRejects,
   authorized,
@@ -550,6 +550,59 @@ describe('la vuelta de la tarea', () => {
     expect(states()).toEqual(['sin-enviar']);
     expect(emissions()).toEqual([]);
     expect(notified()).toEqual([expect.stringContaining('no se emitió')]);
+  });
+
+  it('el motivo de la que falló se ve en la lista hasta que una vuelta sale bien', async () => {
+    const noCertificate = { cert: { testing: '/no/esta.crt' } };
+    const { cert } = readConfig();
+
+    await programada(FC);
+    await activar('--confirmar');
+    on(20);
+    writeConfig(noCertificate);
+
+    expect((await laTarea()).code).toBe(1);
+    // No se arregla solo: no promete que se prueba cada hora.
+    expect(notified()).toEqual(['1 programado no pudo salir.\nMiralo con arcli programadas.']);
+
+    const why =
+      /ARCLI miró por última vez, el 20\/11\/2026 12:00, no se pudo emitir un comprobante programado.*esta\.crt/;
+
+    expect((await lista()).avisos).toEqual([expect.stringMatching(why)]);
+    expect(seen(await run('programadas'))).toMatch(why);
+
+    writeConfig({ cert });
+    await laTarea();
+    expect(authorized()).toEqual([NEXT]);
+    expect((await lista()).avisos).toEqual([]);
+  });
+
+  it('sin conexión, la lista también lo dice', async () => {
+    await programada(FC);
+    await activar('--confirmar');
+    on(20);
+    vi.mocked(waitForConnection).mockResolvedValue(false);
+    await laTarea();
+
+    expect((await lista()).avisos).toEqual([expect.stringMatching(/No hay conexión con ARCA/)]);
+    await run('programadas', 'desactivar');
+    expect((await lista()).avisos).toEqual([]);
+  });
+
+  it.each([
+    ['sin certificado', () => writeConfig({ cert: { testing: '/no/esta.crt' } })],
+    ['sin conexión', () => vi.mocked(waitForConnection).mockResolvedValue(false)],
+  ])('al que se le pasó el plazo deja de esperar aunque no se pueda emitir: %s', async (_name, breakIt) => {
+    await programada(FC);
+    await programada(FE, '24/11/2026');
+    on(24);
+    breakIt();
+
+    expect((await laTarea()).code).toBe(1);
+    expect(states()).toEqual(['sin-enviar', 'programado']);
+    expect((await lista()).programadas[0].error).toMatchObject({ codigo: 'a-destiempo' });
+    expect(emissions()).toEqual([]);
+    expect(notified()[0]).toMatch(/^Factura C .*: no se emitió\.\n1 programado /);
   });
 
   it('que la notificación falle no cambia el resultado ni el código', async () => {

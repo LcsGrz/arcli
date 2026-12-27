@@ -227,6 +227,8 @@ export interface ScheduledRun extends ScheduledScope {
   readonly reports: readonly RetryReport[];
 }
 
+export const UNREAD_SCHEDULED = 'No se pudieron leer los comprobantes programados';
+
 /** Los que siguen programados porque ese CUIT no se pudo usar, con el motivo. */
 export function runFailureNotices({ failure, ...scope }: ScheduledRun): string[] {
   if (!failure) {
@@ -237,7 +239,7 @@ export function runFailureNotices({ failure, ...scope }: ScheduledRun): string[]
   const { error: message, sugerencia } = serializeError(error);
   const what =
     count === undefined
-      ? 'No se pudieron leer los comprobantes programados'
+      ? UNREAD_SCHEDULED
       : `No se pudo emitir ${count === 1 ? 'un comprobante programado' : `${count} comprobantes programados`}`;
   const left = count === undefined ? '' : count === 1 ? ' Sigue programado.' : ' Siguen programados.';
 
@@ -295,11 +297,11 @@ const serializeRun = ({ environment, failure, issuer, notices, reports }: Schedu
   };
 };
 
+/** Arma algo de una vuelta con los comandos de sus textos para su CUIT. */
+export type BindRun = <T extends object>(run: ScheduledRun, part: () => T) => T;
+
 /** El `--json` de todos juntos. `bind`: lo de cada uno, antes de juntarlos. */
-export function serializeScheduledRuns(
-  runs: readonly ScheduledRun[],
-  bind: <T extends object>(run: ScheduledRun, part: () => T) => T,
-): Record<string, unknown> {
+export function serializeScheduledRuns(runs: readonly ScheduledRun[], bind: BindRun): Record<string, unknown> {
   const parts = runs.map((run) => bind(run, () => serializeRun(run)));
   const sum = (key: 'emitidos' | 'sinEmitir' | 'yaEmitidos') => parts.reduce((total, part) => total + part[key], 0);
 

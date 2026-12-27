@@ -13,14 +13,19 @@ const MAX_LOG_BYTES = 256 * 1024;
 
 export const taskLogPath = (folder: string): string => join(folder, 'registro.log');
 
+const texts = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((text) => typeof text === 'string') : [];
+
 /** Lo de la última vuelta de la tarea. Roto o sin leer, como si no hubiera. */
 export function readTaskMemory(folder: string): TaskMemory | undefined {
   try {
     const path = join(folder, MEMORY);
-    const { avisado, dia, ultimaVez } = fieldsOf(existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined);
+    const { avisado, dia, fallas, ultimaVez } = fieldsOf(
+      existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined,
+    );
 
     return typeof dia === 'string' && typeof ultimaVez === 'string' && !Number.isNaN(Date.parse(ultimaVez))
-      ? { avisado: Array.isArray(avisado) ? avisado.filter((key) => typeof key === 'string') : [], dia, ultimaVez }
+      ? { avisado: texts(avisado), dia, fallas: texts(fallas), ultimaVez }
       : undefined;
   } catch {
     return undefined;

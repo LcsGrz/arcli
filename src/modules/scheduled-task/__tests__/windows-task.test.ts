@@ -48,6 +48,7 @@ it('el lanzador es ASCII y no pone ninguna ruta en la línea, donde un % se reem
       'var shell = new ActiveXObject("WScript.Shell");',
       'var variables = shell.Environment("Process");',
       'variables("ARCLI_CONFIG_DIR") = "C:\\\\Jos\\u00e9";',
+      'variables("ARCLI_EMISOR") = "";',
       'variables("NO_UPDATE_NOTIFIER") = "1";',
       'variables("ARCLI_TAREA") = "1";',
       'variables("ARCLI_TAREA_0") = "C:\\\\Program Files\\\\nodejs\\\\node.exe";',

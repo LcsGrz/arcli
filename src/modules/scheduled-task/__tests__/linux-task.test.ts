@@ -30,6 +30,7 @@ Description=Emite los comprobantes programados de ARCLI
 [Service]
 Type=oneshot
 Environment="ARCLI_CONFIG_DIR=/home/José/100%% \\"x\\"\\\\y"
+Environment="ARCLI_EMISOR="
 Environment="NO_UPDATE_NOTIFIER=1"
 Environment="ARCLI_TAREA=1"
 # Con ":" un "$" de una ruta queda como es.
@@ -65,7 +66,7 @@ it('sin systemd no instala nada: lo explica y da la línea de cron', async () =>
     code: 'SCHEDULED_TASK_ERROR',
     message: expect.stringContaining('systemd') as string,
     suggestion: expect.stringContaining(
-      `10 * * * * ARCLI_CONFIG_DIR='/a b' NO_UPDATE_NOTIFIER=1 ARCLI_TAREA=1 /usr/bin/node '/home/José "Pepe" & Cía'\\''s 100\\% $HOME/arcli/dist/cli/index.js' programadas correr`,
+      `10 * * * * ARCLI_CONFIG_DIR='/a b' ARCLI_EMISOR='' NO_UPDATE_NOTIFIER=1 ARCLI_TAREA=1 /usr/bin/node '/home/José "Pepe" & Cía'\\''s 100\\% $HOME/arcli/dist/cli/index.js' programadas correr`,
     ) as string,
   });
   expect(system.files.size).toBe(0);

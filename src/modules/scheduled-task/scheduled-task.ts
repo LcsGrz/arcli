@@ -105,7 +105,8 @@ export function openScheduledTask(options: ScheduledTaskOptions): ScheduledTask 
       : {
           command: [...programs, 'programadas', 'correr'],
           // Sin nada para hoy no se conecta a nada, tampoco para ver si hay una versión nueva.
-          environment: { ...environment, NO_UPDATE_NOTIFIER: '1', [TASK_VARIABLE]: '1' },
+          // Una `ARCLI_EMISOR` de toda la computadora la dejaría en un solo CUIT: vacía, vale para todos.
+          environment: { ...environment, ARCLI_EMISOR: '', NO_UPDATE_NOTIFIER: '1', [TASK_VARIABLE]: '1' },
         };
   const readSaved = () => parseSaved(system.read(savedPath));
   const save = (saved: SavedTask) => system.write(savedPath, `${JSON.stringify(saved, null, 2)}\n`);
@@ -149,9 +150,9 @@ export function openScheduledTask(options: ScheduledTaskOptions): ScheduledTask 
 
     if (arcli.isTemporary) {
       throw new InputValidationError(
-        'Este ARCLI lo abrió npx, y npm lo puede borrar en cualquier momento: la tarea dejaría de andar sin avisar.',
+        'Este ARCLI es una copia temporal, como la de npx, pnpm dlx o bunx, y se puede borrar en cualquier momento: la tarea dejaría de andar sin avisar.',
         undefined,
-        'Instalalo con `npm install -g arcli` y activala con ese.',
+        'Instalalo, por ejemplo con `npm install -g arcli`, y activala con ese.',
       );
     }
 

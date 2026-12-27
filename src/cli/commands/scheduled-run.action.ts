@@ -15,6 +15,7 @@ import type { RetryResult } from '../../modules/pending/pending-retry.types';
 import { notEmitted } from '../../modules/pending/pending-retry-results';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import {
+  aboutToRun,
   dueScheduled,
   hasPricesOfTheDay,
   leftBefore,
@@ -74,12 +75,16 @@ const reportsOf = (results: readonly RetryResult[]): RetryReport[] =>
 /** Los que tocan hoy, los de antes sin resolver y cuándo es el próximo. Los que no se pueden leer no frenan a los demás. */
 async function findDue(command: Command) {
   const groups: DueGroup[] = [];
+  const late: DueGroup[] = [];
   const next: string[] = [];
   const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
   const earlier: ScheduledRun[] = [...failed];
 
   for (const { found: scheduled, scope } of read) {
-    const due = dueScheduled(scheduled, systemClock.now());
+    const now = systemClock.now();
+    const due = dueScheduled(scheduled, now);
+    const onTime = aboutToRun(scheduled, now);
+    const tooLate = due.filter((pending) => !onTime.includes(pending));
     const left = leftBefore(scheduled);
 
     next.push(
@@ -89,16 +94,40 @@ async function findDue(command: Command) {
     );
     groups.push(
       ...(['wsfe', 'wsfex'] as const)
-        .map((service) => ({ due: due.filter(({ servicio }) => servicio === service), scope }))
+        .map((service) => ({ due: onTime.filter(({ servicio }) => servicio === service), scope }))
         .filter((group) => group.due.length > 0),
     );
+
+    if (tooLate.length > 0) {
+      late.push({ due: tooLate, scope });
+    }
 
     if (left.length > 0) {
       earlier.push({ ...scope, left, notices: [], reports: [] });
     }
   }
 
-  return { earlier, groups, next: next.sort()[0], scopes: read.map(({ scope }) => scope) };
+  return { earlier, groups, late, next: next.sort()[0], scopes: read.map(({ scope }) => scope) };
+}
+
+/**
+ * Los que pasaron su último día quedan en la cola, para que los decida la persona. Va aparte y primero: no se mandan, así
+ * que no hacen falta el certificado ni la conexión, y si faltan no pueden dejarlos esperando para siempre.
+ */
+async function leaveLate({ due, scope }: DueGroup): Promise<ScheduledRun> {
+  const results: RetryResult[] = [];
+
+  for (const pending of due) {
+    const prepared = await prepareScheduled(pending, {
+      items: [],
+      now: systemClock.now(),
+      store: scope.pendings.store,
+    });
+
+    results.push(...('result' in prepared ? [prepared.result] : []));
+  }
+
+  return { ...scope, notices: [], reports: reportsOf(results) };
 }
 
 /** Lo que hace falta para emitirlos. Si algo falta (el certificado vencido, los ítems), falla antes de sacar ninguno. */
@@ -285,7 +314,7 @@ async function splitByConnection(groups: readonly DueGroup[]) {
 
 async function runDue(command: Command, task: TaskRun | undefined): Promise<void> {
   const json = resolveOutputJson(command);
-  const { earlier, groups, next, scopes } = await findDue(command);
+  const { earlier, groups, late, next, scopes } = await findDue(command);
   const finish = async (hasSent: boolean) => {
     for (const { pendings } of scopes) {
       await pendings.writeNotices();
@@ -296,12 +325,22 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
     }
   };
 
+  const left: ScheduledRun[] = [];
+
+  for (const group of late) {
+    left.push(await leaveLate(group));
+  }
+
   const { offline, online } = task ? await splitByConnection(groups) : { offline: [], online: groups };
-  const notSent = [...earlier, ...withoutConnection(offline)];
+  const notSent = [...earlier, ...left, ...withoutConnection(offline)];
 
   if (online.length === 0) {
-    await task?.done(notSent);
+    await task?.done(notSent, withOwnIssuer);
     await deliver(notSent, next, json);
+
+    if (left.length > 0) {
+      await finish(false);
+    }
 
     return;
   }
@@ -337,7 +376,7 @@ async function runDue(command: Command, task: TaskRun | undefined): Promise<void
     progress.show('Emitiendo los comprobantes programados en ARCA...');
     await guardEmission<ScheduledRun>({ json, onCut: progress.stop }, emitAll, async ({ results }) => {
       progress.stop();
-      await task?.done(results);
+      await task?.done(results, withOwnIssuer);
 
       try {
         await deliver(results, next, json);

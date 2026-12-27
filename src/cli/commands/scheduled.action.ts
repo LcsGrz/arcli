@@ -16,7 +16,7 @@ import {
   unknownScheduledError,
 } from '../../modules/pending/scheduled.presenter';
 import { runsAlone } from '../../modules/scheduled-task/scheduled-task';
-import { aloneText, taskNotices } from '../../modules/scheduled-task/scheduled-task.presenter';
+import { aloneText, lastRunNotices, taskNotices } from '../../modules/scheduled-task/scheduled-task.presenter';
 import { readTaskMemory } from '../../services/files/task-run-files';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { writeCommandOutput } from '../command-output';
@@ -37,8 +37,9 @@ export async function listScheduled(command: Command): Promise<void> {
   const all: ScheduledIn[] = [];
   const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
   const status = currentScheduledTask().status();
-  const alone = aloneText(status, readTaskMemory(taskFolder())?.ultimaVez);
-  const notices = [...taskNotices(status), ...failed.flatMap(runFailureNotices)];
+  const memory = readTaskMemory(taskFolder());
+  const alone = aloneText(status, memory?.ultimaVez);
+  const notices = [...taskNotices(status), ...lastRunNotices(status, memory), ...failed.flatMap(runFailureNotices)];
 
   for (const { found, scope } of read) {
     if (found.length === 0) {

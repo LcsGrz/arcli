@@ -80,6 +80,9 @@ export function writeConfig(changes: Record<string, unknown> = {}): void {
   writeFileSync(join(directory, 'config.json'), JSON.stringify(config), 'utf8');
 }
 
+/** Lo último de `writeConfig`. */
+export const readConfig = (): Readonly<Record<string, unknown>> => config;
+
 /** La cola como la vería otro ARCLI, con el reloj `agoMs` atrás. */
 export const queue = (agoMs = 0, environment?: ArcliEnvironment): PendingStore =>
   openSqlitePendingStore({

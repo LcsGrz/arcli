@@ -11,6 +11,9 @@ const UPDATE_COMMANDS: Readonly<Record<PackageManager, string>> = {
   yarn: 'yarn global add arcli@latest',
 };
 
+/** Con `/` y en minusculas. */
+const PNPM_STORE = /\/\.pnpm\/|\/store\/v\d+\/links\//;
+
 /**
  * Carpetas donde cada gestor deja los paquetes globales (o su cache de `dlx`), con `/` y en minusculas:
  * `~/.bun/install/global`, `~/Library/pnpm/global/5/.pnpm/...`, `~/.config/yarn/global` y, en Windows,
@@ -19,10 +22,21 @@ const UPDATE_COMMANDS: Readonly<Record<PackageManager, string>> = {
  */
 const PATH_PATTERNS: ReadonlyArray<readonly [PackageManager, RegExp]> = [
   ['bun', /\/\.bun\//],
-  ['pnpm', /\/\.pnpm\/|\/pnpm\/(global|dlx)\/|\/pnpm-global\//],
+  ['pnpm', PNPM_STORE],
+  ['pnpm', /\/pnpm\/(global|dlx)\/|\/pnpm-global\//],
   ['yarn', /\/yarn\/(data\/)?global\//],
   ['npm', /\/lib\/node_modules\/|\/npm\/node_modules\//],
 ];
+
+/** Las copias de `npx`, `pnpm dlx` y `bunx`: el gestor las borra cuando quiere. */
+const TEMPORARY = /\/_npx\/|\/pnpm(-cache)?\/dlx\/|\/\.?bunx-/;
+
+const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
+
+export const isTemporaryCopy = (path: string): boolean => TEMPORARY.test(normalize(path));
+
+/** Si está en el almacén de pnpm, en una carpeta de esa versión: `.pnpm/arcli@2.9.0` o, desde pnpm 11, `store/v11/links`. */
+export const isInPnpmStore = (path: string): boolean => PNPM_STORE.test(normalize(path));
 
 /**
  * Con que gestor se instalo arcli. Primero mira la ruta real del ejecutable (sirve para los globales, que no tienen
@@ -34,7 +48,7 @@ export function detectPackageManager(signals: {
   readonly scriptPath?: string;
   readonly userAgent?: string;
 }): PackageManager {
-  const path = signals.scriptPath?.replaceAll('\\', '/').toLowerCase();
+  const path = signals.scriptPath && normalize(signals.scriptPath);
   const fromPath = path ? PATH_PATTERNS.find(([, pattern]) => pattern.test(path))?.[0] : undefined;
 
   if (fromPath) {

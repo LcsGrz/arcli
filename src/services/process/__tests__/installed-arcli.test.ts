@@ -59,8 +59,83 @@ describe.skipIf(process.platform === 'win32')('la ruta de Node', () => {
   });
 });
 
-it('desde el caché de npx, lo dice', () => {
-  const cached = join(folder, '_npx', 'a1b2', 'node_modules', 'arcli');
+/** Las rutas de una instalación de verdad con cada pnpm: el archivo, el enlace y con cuál lo abre su `arcli`. */
+describe.skipIf(process.platform === 'win32')('con pnpm va el enlace, que no lleva la versión', () => {
+  const CLI = 'arcli/dist/cli/index.js';
+  const install = (real: string, link: string) => {
+    mkdirSync(join(folder, real, 'arcli', 'dist', 'cli'), { recursive: true });
+    writeFileSync(join(folder, real, CLI), '');
+    mkdirSync(join(folder, link, '..'), { recursive: true });
+    rmSync(join(folder, link), { force: true });
+    symlinkSync(join(folder, real, 'arcli'), join(folder, link));
+  };
+
+  it.each([
+    ['9', (_version: string) => `global/5/node_modules/${CLI}`],
+    ['10', (version: string) => `global/5/.pnpm/arcli@${version}/node_modules/${CLI}`],
+  ])('pnpm %s', (_name, openedAs) => {
+    const link = 'global/5/node_modules/arcli';
+
+    for (const version of ['2.9.0', '2.11.0']) {
+      install(`global/5/.pnpm/arcli@${version}/node_modules`, link);
+      process.argv[1] = join(folder, openedAs(version));
+      expect(installedArcli()).toMatchObject({ cliPath: join(folder, link, 'dist/cli/index.js') });
+      expect(installedArcli().isTemporary).toBeUndefined();
+    }
+  });
+
+  it('con `.pnpm` adentro de node_modules', () => {
+    install('app/node_modules/.pnpm/arcli@2.9.0/node_modules', 'app/node_modules/arcli');
+    process.argv[1] = join(folder, 'app/node_modules/.pnpm/arcli@2.9.0/node_modules', CLI);
+    expect(installedArcli().cliPath).toBe(join(folder, 'app/node_modules', CLI));
+  });
+
+  it('pnpm 11: el archivo está en su almacén', () => {
+    install('store/v11/links/@/arcli/2.9.0/e630/node_modules', 'global/v11/535b/node_modules/arcli');
+    process.argv[1] = join(folder, 'global/v11/535b/node_modules', CLI);
+    expect(installedArcli().cliPath).toBe(join(folder, 'global/v11/535b/node_modules', CLI));
+    expect(installedArcli().isTemporary).toBeUndefined();
+
+    // `pnpm dlx` lo abre directo del almacén, y sin nada que lo enlace pnpm lo borra.
+    process.argv[1] = join(folder, 'store/v11/links/@/arcli/2.9.0/e630/node_modules', CLI);
+    expect(installedArcli().isTemporary).toBe(true);
+  });
+
+  it('un enlace que apunta a otro ARCLI no sirve', () => {
+    install('global/5/.pnpm/arcli@2.9.0/node_modules', 'global/5/node_modules/arcli');
+    install('global/5/.pnpm/arcli@2.11.0/node_modules', 'global/5/node_modules/arcli');
+
+    const opened = join(folder, 'global/5/.pnpm/arcli@2.9.0/node_modules', CLI);
+
+    process.argv[1] = opened;
+    expect(installedArcli().cliPath).toBe(opened);
+  });
+});
+
+it('con npm y bun sigue yendo el archivo, que no lleva la versión', () => {
+  const real = join(folder, 'lib', 'node_modules', 'arcli');
+
+  mkdirSync(real, { recursive: true });
+  writeFileSync(join(real, 'index.js'), '');
+  process.argv[1] = join(real, 'index.js');
+  expect(installedArcli().cliPath).toBe(join(real, 'index.js'));
+
+  if (process.platform !== 'win32') {
+    mkdirSync(join(folder, 'bin'));
+    symlinkSync(join(real, 'index.js'), join(folder, 'bin', 'arcli'));
+    process.argv[1] = join(folder, 'bin', 'arcli');
+    expect(installedArcli().cliPath).toBe(join(real, 'index.js'));
+  }
+});
+
+it.each([
+  ['npx', '_npx/a1b2/node_modules/arcli'],
+  ['pnpm dlx', 'pnpm/dlx/xtag/1a2b-17/node_modules/arcli'],
+  ['pnpm dlx en Windows', 'pnpm-cache/dlx/xtag/1a2b-17/node_modules/arcli'],
+  ['bunx', '.bun/install/cache/.bunx-501/arcli@2.9.0/node_modules/arcli'],
+  ['bunx, en la carpeta temporal', 'bunx-501-arcli@2.9.0/node_modules/arcli'],
+])('desde el caché de %s, lo dice', (_name, path) => {
+  const cached = join(folder, path);
 
   mkdirSync(cached, { recursive: true });
   writeFileSync(join(cached, 'index.js'), '');
