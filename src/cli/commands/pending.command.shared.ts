@@ -168,5 +168,5 @@ export function writeDiscardResult(report: DiscardReport, surface?: Surface): vo
     writeTerminalOutput(formatDiscardAsText(report, surface));
   }
 
-  writePendingNotices(discardNotices(report));
+  writePendingNotices(discardNotices(report, surface));
 }

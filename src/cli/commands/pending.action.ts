@@ -137,7 +137,7 @@ export async function discardPendings(ids: readonly string[], confirmed: boolean
       serializeDiscards(reports, environment, [
         ...warnings,
         ...repeatedIdsNotice(repeated),
-        ...reports.flatMap(discardNotices),
+        ...reports.flatMap((report) => discardNotices(report)),
       ]),
     );
   }

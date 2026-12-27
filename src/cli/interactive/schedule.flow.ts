@@ -1,8 +1,12 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { RELATIVE_DAY_WORDS_TEXT } from '../../lib/dates/date-input-text';
 import { parseDateInputAsArcaDate } from '../../lib/dates/relative-date';
+import { AppError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
+import { formatShellCommand } from '../../lib/shell/shell-argument';
 import { isNote } from '../../modules/catalog/voucher-kind-map';
+import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { voucherEmailFlags, type VoucherEmailInput } from '../../modules/email/email-request';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import type { NewPending } from '../../modules/pending/pending-store';
@@ -12,12 +16,14 @@ import { noticePanel, writeTerminalOutput, writeTerminalRaw } from '../../ui';
 import type { CliArcaRuntime } from '../arca-runtime';
 import { readScheduleDay } from '../commands/schedule-flag';
 import { REPEAT_FLAG, SCHEDULE_FLAG } from '../commands/schedule-flag.texts';
+import { configToEmail } from '../commands/scheduled-email';
 import { isPromptCancellation } from '../prompt-cancellation';
 import { SCHEDULE_YES_LABEL, scheduleVoucher } from '../schedule';
 
 import { actionChoice } from './action-choice';
 import { copyCommandKey } from './copy-command-key';
 import { chooseOne, chooseStep } from './prompts';
+import { askRecipients, type EmailRecipientRef } from './send-email';
 import { showAssistantError } from './show-assistant-error';
 import { dateStep } from './steps/date';
 
@@ -30,8 +36,14 @@ import { dateStep } from './steps/date';
 export interface ClosingSchedule<P> {
   /** Tira lo que `--programar` rechaza, sin nombrar flags; con `repeats`, también lo de `--repetir`. */
   readonly assert: (repeats: boolean) => Promise<void> | void;
-  /** El comprobante como sale ese día (`yyyymmdd`): lo que se muestra y lo que se guarda. */
-  readonly prepare: (day: string, repeats: boolean) => Promise<{ readonly pending: NewPending; readonly previewed: P }>;
+  /** El comprobante como sale ese día (`yyyymmdd`), con su email si va: lo que se muestra y lo que se guarda. */
+  readonly prepare: (
+    day: string,
+    repeats: boolean,
+    to: readonly string[] | undefined,
+  ) => Promise<{ readonly pending: NewPending; readonly previewed: P }>;
+  /** A quién se le factura y el email que ya traía (el de un archivo). */
+  readonly recipient: () => Promise<{ readonly client: EmailRecipientRef; readonly written?: readonly string[] }>;
   readonly runtime: CliArcaRuntime;
 }
 
@@ -47,6 +59,51 @@ interface ScheduleState {
   /** `dd/mm/aaaa`. */
   readonly day?: string;
   readonly repeats?: boolean;
+  /** Se manda por email cuando salga. */
+  readonly sends?: boolean;
+  readonly to?: readonly string[];
+}
+
+/** La entrada con lo elegido sobre el email: con direcciones lleva su PDF; sin ellas, se saca el que traía. */
+export function withEmail<I extends VoucherEmailInput & { readonly pdf?: boolean }>(
+  input: I,
+  to: readonly string[] | undefined,
+): I {
+  if (to) {
+    return { ...input, email: to, pdf: true };
+  }
+
+  return input.email ? { ...input, email: undefined, emailSubject: undefined, pdf: undefined } : input;
+}
+
+/** La config lista para mandar, completando lo que falte; `undefined` si no se completa, y se dice. */
+async function readyToEmail(runtime: CliArcaRuntime): Promise<ArcliConfig | undefined> {
+  try {
+    // La lista vacía solo dice que se pide email: a quién se pregunta después.
+    return await configToEmail(runtime, { email: [] }, 'volver');
+  } catch (error) {
+    if (isPromptCancellation(error)) {
+      throw error;
+    }
+
+    const code = error instanceof AppError ? error.code : undefined;
+    const missing =
+      code === 'PDF_ISSUER_INCOMPLETE'
+        ? 'completar tus datos (el email lleva el PDF)'
+        : code === 'EMAIL_NOT_CONFIGURED'
+          ? 'configurar tu email'
+          : undefined;
+
+    if (missing) {
+      writeTerminalOutput(
+        noticePanel(`Para mandarlo hay que ${missing}. Elegí "No" para programarlo sin email.`, 'warning'),
+      );
+    } else {
+      await showAssistantError(error);
+    }
+
+    return undefined;
+  }
 }
 
 /** Lo que rechaza `assert`, o nada. */
@@ -76,7 +133,44 @@ function validateDay(value: string): string | true {
   }
 }
 
-function scheduleSteps(repeatable: boolean): Array<WizardStep<ScheduleState>> {
+/** "¿Se lo mandamos?" y a quién, con lo mismo que se pregunta al mandar uno recién emitido. */
+function emailSteps<P>({ recipient, runtime }: ClosingSchedule<P>): Array<WizardStep<ScheduleState>> {
+  return [
+    {
+      name: 'email',
+      run: async (_state, { previous }) => {
+        const sends = await chooseStep(
+          '¿Se lo mandamos por email cuando salga?',
+          [actionChoice('cross', 'No', false), actionChoice('check', 'Sí', true)],
+          previous?.sends ?? Boolean((await recipient()).written),
+        );
+
+        return sends === BACK ? BACK : { sends };
+      },
+    },
+    {
+      name: 'direccion',
+      run: async (_state, { previous }) => {
+        const config = await readyToEmail(runtime);
+
+        if (!config) {
+          return BACK;
+        }
+
+        const { client, written } = await recipient();
+        const to = await askRecipients(config, client, runtime.environment, {
+          escapeLabel: 'volver',
+          written: previous?.to ?? written,
+        });
+
+        return to === BACK ? BACK : { to };
+      },
+      skip: ({ sends }) => !sends,
+    },
+  ];
+}
+
+function scheduleSteps<P>(schedule: ClosingSchedule<P>, repeatable: boolean): Array<WizardStep<ScheduleState>> {
   return [
     dateStep<ScheduleState>({
       date: fieldLens('day'),
@@ -88,19 +182,36 @@ function scheduleSteps(repeatable: boolean): Array<WizardStep<ScheduleState>> {
     {
       name: 'repite',
       run: async (_state, { previous }) => {
-        const repeats = await chooseStep(
-          '¿Se repite?',
-          [
-            { name: 'Solo una vez', value: false },
-            { name: 'Todos los meses', value: true },
-          ],
-          previous?.repeats ?? false,
-        );
+        let marked = previous?.repeats ?? false;
 
-        return repeats === BACK ? BACK : { repeats };
+        for (;;) {
+          const repeats = await chooseStep(
+            '¿Se repite?',
+            [
+              { name: 'Solo una vez', value: false },
+              { name: 'Todos los meses', value: true },
+            ],
+            marked,
+          );
+
+          if (repeats === BACK) {
+            return BACK;
+          }
+
+          // Lo que no va con lo elegido se dice acá y se vuelve a preguntar.
+          const rejected = await rejectionOf(() => schedule.assert(repeats));
+
+          if (!rejected) {
+            return { repeats };
+          }
+
+          await showAssistantError(rejected);
+          marked = repeats;
+        }
       },
       skip: () => !repeatable,
     },
+    ...emailSteps(schedule),
   ];
 }
 
@@ -148,19 +259,26 @@ export async function scheduleFromAssistant<P>(options: ScheduleOptions<P>): Pro
 
   let isSaved = false;
   let isDeclined = false;
-  const state = await runWizard<ScheduleState>(scheduleSteps(repeatable), {}, undefined, {
-    confirm: async ({ day, repeats = false }) => {
+  const state = await runWizard<ScheduleState>(scheduleSteps(schedule, repeatable), {}, undefined, {
+    confirm: async ({ day, repeats = false, sends, to: answered }) => {
       const date = readScheduleDay(requireStepValue(day, 'day'), systemClock.now());
+      const to = sends ? requireStepValue(answered, 'to') : undefined;
+      // El "email" de un archivo no se saca con un flag: sin email, ningún comando diría lo mismo.
+      const isExpressible = to !== undefined || (await schedule.recipient()).written === undefined;
       const command =
-        equivalentCommand &&
-        (() =>
-          `${equivalentCommand()} ${SCHEDULE_FLAG} ${formatArcaDateAsArgentineDate(date)}${repeats ? ` ${REPEAT_FLAG} ${MONTHLY}` : ''}`);
+        equivalentCommand && isExpressible
+          ? () =>
+              [
+                equivalentCommand(),
+                SCHEDULE_FLAG,
+                formatArcaDateAsArgentineDate(date),
+                ...(repeats ? [REPEAT_FLAG, MONTHLY] : []),
+                ...(to ? [formatShellCommand(voucherEmailFlags({ email: to }), process.platform)] : []),
+              ].join(' ')
+          : undefined;
 
       try {
-        // Lo que no va con lo elegido en "¿Se repite?" se dice acá y se vuelve a preguntar.
-        await schedule.assert(repeats);
-
-        const prepared = await schedule.prepare(date, repeats);
+        const prepared = await schedule.prepare(date, repeats, to);
         const answer = await scheduleVoucher<Answer>({
           ask: askToSchedule(command),
           asks: true,

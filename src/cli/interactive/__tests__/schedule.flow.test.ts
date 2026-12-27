@@ -8,9 +8,11 @@ import { openTaskSystem } from '../../../services/process/task-system';
 import { createFakeTaskSystem } from '../../../testing/fake-task-system';
 import { readPendingRows } from '../../../testing/pending-database';
 import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
-import { BEFORE_MIDNIGHT, CLOCK_ASSISTANT_CONFIG, setClock } from '../../__tests__/clock.fixture';
+import { BEFORE_MIDNIGHT, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, setClock } from '../../__tests__/clock.fixture';
 import { dataDirectory } from '../../data-directory';
 import { openLocalItems } from '../../local-clients';
+import { createProgram } from '../../program';
+import { runEmailSetup } from '../email.flow';
 import { SCHEDULE_LABEL } from '../emission-prompt';
 import { runFileLoadFlow } from '../file-load.flow';
 import { createInteractiveSession } from '../session';
@@ -25,14 +27,16 @@ import {
   NO_OPTIONALS,
   noteFlow,
   over,
+  productionInvoiceFlow,
   receiptFlow,
   runAssistant,
   runCommand,
+  SERVICES,
   TO_INVOICE,
   useOnePathFixture,
 } from './one-path.fixture';
 import type { Steps } from './one-path.prompts';
-import { rejecting } from './script';
+import { KEEP, rejecting } from './script';
 
 /*
  * "No, programar para otro día": lo guardado tiene que ser lo mismo que guarda el comando equivalente que se muestra, y
@@ -56,6 +60,7 @@ vi.mock('../prompts', async (original) =>
 );
 vi.mock('../../../services/process/installed-arcli', () => ({ installedArcli: () => ({}) }));
 vi.mock('../../../services/process/task-system', () => ({ openTaskSystem: vi.fn() }));
+vi.mock('../email.flow', () => ({ runEmailSetup: vi.fn() }));
 
 const profile = useOnePathFixture();
 
@@ -89,10 +94,13 @@ function takeRows(): unknown[] {
   return found;
 }
 
+const EMAIL_QUESTION = /por email cuando salga/;
+
 const schedule = (date: string, repeats?: boolean): Steps => [
   [/Emitimos/, SCHEDULE_LABEL],
   [/Qué día sale/, date],
   ...(repeats === undefined ? [] : [[/Se repite/, repeats ? 'Todos los meses' : 'Solo una vez'] as const]),
+  [EMAIL_QUESTION, 'No'],
   [/Lo programamos/, 'Sí, programarlo'],
 ];
 
@@ -164,6 +172,40 @@ const FAMILIES: ReadonlyArray<
     },
   ],
 ];
+
+const TO = 'cliente@ficticia.test';
+const SENDER = 'ana@ficticia.test';
+
+/** Con la cuenta de email configurada (`email: true`) y, sin `emisor`, sin los datos del PDF. */
+function writeEmailConfig({ email = true, emisor = true } = {}): void {
+  const claveArchivo = join(profile.configDirectory, 'email.clave');
+
+  writeFileSync(claveArchivo, 'contraseña-ficticia\n', { mode: 0o600 });
+  profile.writeConfig(
+    profile.configWith(profile.healthy, {
+      ...CLOCK_ASSISTANT_CONFIG,
+      ...(emisor
+        ? { emisor: { domicilio: 'Calle 123', inicioActividades: '20200301', razonSocial: 'Ana Gomez' } }
+        : {}),
+      ...(email ? { email: { claveArchivo, servidor: 'smtp.ficticia.test', usuario: SENDER } } : {}),
+    }),
+  );
+}
+
+/** Los mismos pasos, diciendo que sí al email y escribiendo (o dejando) la dirección. */
+const byEmail = (steps: Steps, address: string = TO): Steps =>
+  steps.flatMap((step) =>
+    step[0] === EMAIL_QUESTION
+      ? ([
+          [EMAIL_QUESTION, 'Sí'],
+          [ADDRESS, address],
+        ] as const)
+      : [step],
+  );
+
+const ADDRESS = /^Email \(/;
+
+const emails = () => rows().map((row) => row.contexto?.programada?.email);
 
 /** El comando equivalente del día programado: el último que se mostró. */
 function shownCommand(output: readonly string[], shortcut: string): string[] {
@@ -413,7 +455,9 @@ describe('volver y lo que no se puede', () => {
         rejecting('+5', ['09/11/2026', /Tiene que ser hoy o un día posterior/], ['ayer', /hoy o un día posterior/]),
       ],
       [/Se repite/, 'Solo una vez'],
+      [EMAIL_QUESTION, 'No'],
       [/Lo programamos/, BACK],
+      [EMAIL_QUESTION, BACK],
       [/Se repite/, BACK],
       [/Qué día sale/, BACK],
       DO_NOT_EMIT,
@@ -427,7 +471,7 @@ describe('volver y lo que no se puede', () => {
   });
 
   it('con "No" vuelve a "¿Emitimos?" con la factura como estaba', async () => {
-    const steps: Steps = [...FC_STEPS, ...schedule('+5', false).slice(0, 3), [/Lo programamos/, 'No'], DO_NOT_EMIT];
+    const steps: Steps = [...FC_STEPS, ...schedule('+5', false).slice(0, 4), [/Lo programamos/, 'No'], DO_NOT_EMIT];
     const assistant = await runAssistant(invoiceFlow, { steps });
 
     expect(assistant.error).toBeUndefined();
@@ -453,5 +497,186 @@ describe('volver y lo que no se puede', () => {
 
     expect(assistant.error).toBeUndefined();
     expect(rows()).toEqual([]);
+  });
+});
+
+describe('con el email', () => {
+  beforeEach(() => writeEmailConfig());
+
+  it.each(FAMILIES)('%s: la misma fila que el comando, con `--email`', async (_name, { flow, shortcut, steps }) => {
+    const withEmail = byEmail(steps);
+    const assistant = await runAssistant(flow, { steps: withEmail });
+
+    expect(assistant.error).toBeUndefined();
+    expect(assistant.asked).toHaveLength(withEmail.length);
+    expect(assistant.requests).toEqual([]);
+
+    const stored = takeRows();
+    const args = shownCommand(allOutput(assistant), shortcut);
+
+    expect(stored).toHaveLength(1);
+    expect(JSON.stringify(stored)).toContain(`"email":{"para":["${TO}"]}`);
+    expect(args).toContain('--email');
+    expect(args).toContain(TO);
+
+    const exactInput = !['fe', 'ncc'].includes(shortcut);
+
+    await runCommand(args, { steps: [] });
+    expect(comparable(takeRows(), exactInput)).toEqual(comparable(stored, exactInput));
+  });
+
+  it('dice a quién se manda antes de confirmar y en testing propone la propia', async () => {
+    const assistant = await runAssistant(invoiceFlow, {
+      steps: byEmail([...FC_STEPS, ...schedule('+5', false)], KEEP),
+    });
+    const shown = stripVTControlCharacters(allOutput(assistant).join('')).replaceAll(/[\s│╏┃╎]+/g, ' ');
+
+    expect(assistant.error).toBeUndefined();
+    expect(shown).toContain(`Cuando salga se manda por email a ${SENDER}, con su PDF.`);
+    expect(emails()).toEqual([{ para: [SENDER] }]);
+  });
+
+  it('en producción propone la de la ficha del cliente', async () => {
+    await createProgram().parseAsync(
+      ['node', 'arcli', 'clientes', 'agregar', '--cuit', String(CLIENT_CUIT), '--nombre', 'ACME SA', '--ir-ri'].concat(
+        '--email',
+        TO,
+      ),
+    );
+
+    const steps = byEmail(
+      [...FA_STEPS.slice(0, 3), [/¿Usamos sus datos\?/, 'Sí'], ...SERVICES, NO_OPTIONALS, ...schedule('+5', false)],
+      KEEP,
+    );
+    const assistant = await runAssistant(productionInvoiceFlow, { steps });
+
+    expect(assistant.error).toBeUndefined();
+    expect(
+      readPendingRows({ cuit: PROFILE_CUIT, dataDirectory: dataDirectory(), environment: 'produccion' })[0]?.contexto
+        ?.programada?.email,
+    ).toEqual({ para: [TO] });
+  });
+
+  it('con Esc vuelve de la dirección a la pregunta, y de ahí a "¿Se repite?"', async () => {
+    const steps: Steps = [
+      ...FC_STEPS,
+      [/Emitimos/, SCHEDULE_LABEL],
+      [/Qué día sale/, '+5'],
+      [/Se repite/, 'Solo una vez'],
+      [EMAIL_QUESTION, 'Sí'],
+      [ADDRESS, BACK],
+      [EMAIL_QUESTION, 'Sí'],
+      [ADDRESS, TO],
+      [/Lo programamos/, BACK],
+      [ADDRESS, KEEP],
+      [/Lo programamos/, 'Sí, programarlo'],
+    ];
+    const assistant = await runAssistant(invoiceFlow, { steps });
+
+    expect(assistant.error).toBeUndefined();
+    expect(assistant.asked).toHaveLength(steps.length);
+    expect(emails()).toEqual([{ para: [TO] }]);
+  });
+
+  it.each([
+    ['sin el email configurado', { email: false }, /todavía no está configurado/, /configurar tu email/],
+    ['sin los datos del emisor', { emisor: false }, /Domicilio comercial/, /completar tus datos/],
+  ])('%s y sin completarlo, vuelve a la pregunta sin perder lo cargado', async (_name, config, asked, notice) => {
+    writeEmailConfig(config);
+
+    const steps: Steps = [
+      ...FC_STEPS,
+      [/Emitimos/, SCHEDULE_LABEL],
+      [/Qué día sale/, '+5'],
+      [/Se repite/, 'Solo una vez'],
+      [EMAIL_QUESTION, 'Sí'],
+      ...('emisor' in config
+        ? [[/Razón social/, 'Ana Gomez'] as const, [asked, BACK] as const]
+        : [[asked, 'Ahora no'] as const]),
+      [EMAIL_QUESTION, 'No'],
+      [/Lo programamos/, 'Sí, programarlo'],
+    ];
+    const assistant = await runAssistant(invoiceFlow, { steps });
+
+    expect(assistant.error).toBeUndefined();
+    expect(assistant.asked).toHaveLength(steps.length);
+    expect(stripVTControlCharacters(allOutput(assistant).join('')).replaceAll(/[\s│╏┃╎]+/g, ' ')).toMatch(notice);
+    expect(emails()).toEqual([undefined]);
+    expect(runEmailSetup).not.toHaveBeenCalled();
+  });
+
+  it('sin el email configurado, se configura ahí y se programa con el email', async () => {
+    writeEmailConfig({ email: false });
+    vi.mocked(runEmailSetup).mockImplementationOnce(() => {
+      writeEmailConfig();
+
+      return Promise.resolve();
+    });
+
+    const steps: Steps = [
+      ...FC_STEPS,
+      [/Emitimos/, SCHEDULE_LABEL],
+      [/Qué día sale/, '+5'],
+      [/Se repite/, 'Solo una vez'],
+      [EMAIL_QUESTION, 'Sí'],
+      [/todavía no está configurado/, 'Sí, configurarlo'],
+      [ADDRESS, TO],
+      [/Lo programamos/, 'Sí, programarlo'],
+    ];
+    const assistant = await runAssistant(invoiceFlow, { steps });
+
+    expect(assistant.error).toBeUndefined();
+    expect(assistant.asked).toHaveLength(steps.length);
+    expect(emails()).toEqual([{ para: [TO] }]);
+  });
+
+  const FILE = {
+    asunto: 'Va {numero}',
+    concepto: 'servicios',
+    email: TO,
+    ivaReceptor: 'consumidor-final',
+    montoTotal: 1500,
+  };
+  const fileSteps = (answers: Steps): Steps => {
+    const path = join(profile.temporaryDirectory('arcli-archivo-'), 'factura.json');
+
+    writeFileSync(path, JSON.stringify(FILE));
+
+    return [
+      [/Qué comprobante querés emitir/, 'Facturas'],
+      [/Qué factura/, 'Factura C'],
+      [/archivo/i, path],
+      [/Emitimos/, SCHEDULE_LABEL],
+      [/Qué día sale/, '+5'],
+      [/Se repite/, 'Solo una vez'],
+      ...answers,
+      [/Lo programamos/, 'Sí, programarlo'],
+    ];
+  };
+  const loadFile = (steps: Steps) => runAssistant(() => runFileLoadFlow(createInteractiveSession({})), { steps });
+
+  it('el email de un archivo se propone y queda igual que con el comando', async () => {
+    const assistant = await loadFile(
+      fileSteps([
+        [EMAIL_QUESTION, 'Sí'],
+        [ADDRESS, KEEP],
+      ]),
+    );
+
+    expect(assistant.error).toBeUndefined();
+    expect(emails()).toEqual([{ asunto: 'Va {numero}', para: [TO] }]);
+
+    const stored = takeRows();
+
+    await runCommand(shownCommand(allOutput(assistant), 'fc'), { steps: [] });
+    expect(takeRows()).toEqual(stored);
+  });
+
+  it('sacarle el email a un archivo no tiene comando equivalente, y no lo guarda', async () => {
+    const assistant = await loadFile(fileSteps([[EMAIL_QUESTION, 'No']]));
+
+    expect(assistant.error).toBeUndefined();
+    expect(emails()).toEqual([undefined]);
+    expect(stripVTControlCharacters(allOutput(assistant).join(''))).not.toContain('--programar');
   });
 });

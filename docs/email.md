@@ -70,7 +70,8 @@ Se manda el día que [sale](cli-reference.md#comprobantes-programados), con su P
 - **Sale una sola vez.** Si falla, el comprobante ya está emitido y ARCLI no insiste: lo dicen el resultado, la notificación y el registro, con el `arcli email enviar` para mandarlo.
 - **Si el comprobante no sale ese día** o queda sin confirmar, cuando lo resuelvas el email no se manda solo. ARCLI dice con qué comando mandarlo.
 - **Si la computadora se apaga justo después de emitirlo,** el email puede no salir, y no se repite: mandalo con `arcli email enviar`.
-- **Desde el modo interactivo y desde un programa de IA** todavía no se puede programar con email.
+- **En el [modo interactivo](modo-interactivo.md#programar-para-otro-día),** al programar pregunta si lo mandás por email y a qué dirección.
+- **Desde un programa de IA** todavía no se puede programar con email.
 
 ### Mandar uno ya emitido
 
@@ -89,7 +90,7 @@ Manda la factura C número 125 con su PDF y el mismo asunto y cuerpo que al emit
 
 ### Desde el modo interactivo
 
-En **Configuración → Email** ves cómo está, lo configurás y mandás uno de prueba. Al emitir con PDF, [pregunta si lo mandás](modo-interactivo.md#email), y en **Consultas → Mis comprobantes** está **Mandar por email** para uno ya emitido; sin el email configurado, las dos ofrecen abrir un borrador o configurarlo. En producción propone la dirección de la ficha del cliente; en testing, la tuya si el email está configurado (sin cuenta, el campo arranca vacío), y podés cambiarla.
+En **Configuración → Email** ves cómo está, lo configurás y mandás uno de prueba. Al [programar uno para otro día](#uno-programado) podés pedir que salga por email. Al emitir con PDF, [pregunta si lo mandás](modo-interactivo.md#email), y en **Consultas → Mis comprobantes** está **Mandar por email** para uno ya emitido; sin el email configurado, las dos ofrecen abrir un borrador o configurarlo. En producción propone la dirección de la ficha del cliente; en testing, la tuya si el email está configurado (sin cuenta, el campo arranca vacío), y podés cambiarla.
 
 ### El asunto y el cuerpo
 

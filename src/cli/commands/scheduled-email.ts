@@ -25,13 +25,15 @@ import { attachExportPdf } from './export.command.pdf';
 export async function configToEmail(
   { config, outputJson }: Pick<CliArcaRuntime, 'config' | 'outputJson'>,
   { email }: VoucherEmailInput,
+  /** Qué pasa con Esc al pedir tus datos. */
+  escape = 'no programarlo',
 ): Promise<ArcliConfig> {
   if (!email) {
     return config;
   }
 
   const asks = !outputJson && isInteractiveTerminal();
-  const issuer = asks ? await completeIssuer(config, 'no programarlo') : config;
+  const issuer = asks ? await completeIssuer(config, escape) : config;
 
   // Solo para que falle si falta algún dato: la letra no cambia cuáles hacen falta.
   resolvePdfIssuer(issuer, 'c');

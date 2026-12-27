@@ -483,10 +483,18 @@ export const scheduledEmailCommandText = (pending: StoredPending, environment: A
   `mandalo con \`${issuedPendingCommand(pending, environment, 'email enviar', { flags: ['--email', '<dirección>'] }) ?? 'arcli email enviar'}\`. A quién iba está en \`arcli programadas ver ${shortId(pending)}\`.`;
 
 /** Se había programado con email y se resolvió de otra forma: solo sale al emitirlo ese día. */
-export const unsentEmailNotice = (pending: StoredPending, environment: ArcliEnvironment): string[] =>
+export const unsentEmailNotice = (
+  pending: StoredPending,
+  environment: ArcliEnvironment,
+  surface: Surface = 'comando',
+): string[] =>
   pending.contexto?.programada?.email
     ? [
-        `${voucherLabel(pending)}: el email que pediste al programarlo no se mandó ahora. Si no le llegó, ${scheduledEmailCommandText(pending, environment)}`,
+        `${voucherLabel(pending)}: el email que pediste al programarlo no se mandó ahora. Si no le llegó, ${
+          surface === 'asistente'
+            ? 'mandalo desde "Consultas" → "Mis comprobantes", con "Mandar por email".'
+            : scheduledEmailCommandText(pending, environment)
+        }`,
       ]
     : [];
 
@@ -511,7 +519,10 @@ export function localSaveOfPending(
 }
 
 /** Los avisos de uno que se confirmó recién: el guardado, el cliente, y si puede ser de otro programa. */
-export function discardNotices({ environment, requested, result }: DiscardReport): string[] {
+export function discardNotices(
+  { environment, requested, result }: DiscardReport,
+  surface: Surface = 'comando',
+): string[] {
   if (!('pending' in requested) || result.kind !== 'ya-emitido' || !result.recovered) {
     return [];
   }
@@ -528,7 +539,7 @@ export function discardNotices({ environment, requested, result }: DiscardReport
     ...(recovered.unidentifiedReceiver ? [`${voucherLabel(pending)}. ${UNIDENTIFIED_RECEIVER_NOTICE}`] : []),
     ...(save ? describeLocalSave(save) : []),
     ...unsavedClientNotice(pending),
-    ...unsentEmailNotice(pending, environment),
+    ...unsentEmailNotice(pending, environment, surface),
   ];
 }
 

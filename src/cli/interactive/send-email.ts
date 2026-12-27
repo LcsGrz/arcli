@@ -1,5 +1,6 @@
 import { InputValidationError } from '../../lib/errors/app-error';
-import { isPassportDocumentType } from '../../modules/catalog/arca-codes';
+import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import { documentTypeCode, isPassportDocumentType } from '../../modules/catalog/arca-codes';
 import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
 import { buildEmailStatus } from '../../modules/email/email-account';
 import { resolveVoucherEmail } from '../../modules/email/email-request';
@@ -27,6 +28,16 @@ export interface EmailRecipientRef {
   /** Sin `clientId`: el cliente con que quedó guardado el comprobante del que se copia (nota E, "Repetir" E). */
   readonly savedClientId?: () => Promise<string | undefined>;
 }
+
+/** El receptor de un comprobante de A, B, C, FCE o un recibo. */
+export const billingRecipient = ({
+  documentNumber,
+  documentType,
+  savedClient,
+}: BillingCommandInput): EmailRecipientRef => ({
+  clientId: savedClient?.id,
+  document: documentNumber ? { number: documentNumber, typeCode: documentTypeCode(documentType) } : undefined,
+});
 
 export const savedConfig = (): ArcliConfig => withConfigService((service) => service.getConfig());
 
@@ -102,17 +113,25 @@ export async function askRecipients(
   config: ArcliConfig,
   client: EmailRecipientRef,
   environment: ArcliEnvironment,
+  {
+    escapeLabel = 'no mandarlo',
+    written: already,
+  }: {
+    readonly escapeLabel?: string;
+    /** Lo que ya se escribió: se propone eso. */ readonly written?: readonly string[];
+  } = {},
 ): Promise<Back | readonly string[]> {
   if (environment === 'testing') {
     writeTerminalOutput(noticePanel('Es de testing, sin validez fiscal: el email lo aclara.', 'warning'));
   }
 
   const proposed =
-    environment === 'testing'
+    already ??
+    (environment === 'testing'
       ? [buildEmailStatus(config, nodeLocalFiles).sender ?? '']
-      : await savedEmails(config, client);
+      : await savedEmails(config, client));
   const written = await askTextStep('Email (si son varios, separados por coma):', {
-    escapeLabel: 'no mandarlo',
+    escapeLabel,
     previousAnswer: proposed.join(', '),
     validate: validateRecipients,
   });

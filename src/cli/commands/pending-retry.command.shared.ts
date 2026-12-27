@@ -250,6 +250,10 @@ export function writeRetryReport(
   }: { readonly notices?: readonly string[]; readonly surface?: Surface; readonly title?: string } = {},
 ): void {
   writeTerminalOutput(formatRetryAsText(reports, environment, title, surface));
-  writePendingNotices([...notices, ...retryVoucherNotices(reports), ...retryLeftUndoneNotices(reports, environment)]);
+  writePendingNotices([
+    ...notices,
+    ...retryVoucherNotices(reports),
+    ...retryLeftUndoneNotices(reports, environment, surface),
+  ]);
   writeLocalSaveNotices(retryLocalSaves(resultsOf(reports), environment));
 }
