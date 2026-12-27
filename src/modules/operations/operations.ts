@@ -42,6 +42,7 @@ export const OPERATIONS = [
   'emisores-listar',
   'emisores-ver',
   'emisores-agregar',
+  'emisores-alias',
   'emisores-usar',
   'emisores-eliminar',
   'certificado-estado',

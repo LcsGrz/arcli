@@ -3,8 +3,9 @@ import { existsSync } from 'node:fs';
 
 import { ConfigurationError, InputValidationError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
-import { addIssuer } from '../../modules/config/add-issuer';
+import { addIssuer, checkNewIssuer } from '../../modules/config/add-issuer';
 import { type ArcliConfig, type ArcliEnvironment, MISSING_CUIT_MESSAGE } from '../../modules/config/config.schemas';
+import { setIssuerAlias } from '../../modules/config/issuer-alias';
 import { type ConfigFiles, readRootConfig } from '../../modules/config/issuer-config-store';
 import {
   hasSavedData,
@@ -21,7 +22,9 @@ import {
   UnknownIssuerError,
 } from '../../modules/config/issuers';
 import {
+  type CopiedClients,
   formatAddedIssuerAsText,
+  formatIssuerAliasAsText,
   formatIssuerAsText,
   formatIssuerRemovalAsText,
   formatIssuersAsText,
@@ -32,6 +35,7 @@ import {
   keptScheduledNotice,
   type ListedIssuer,
   serializeAddedIssuer,
+  serializeIssuerAlias,
   serializeIssuerDetail,
   serializeIssuers,
   serializeRemovedIssuer,
@@ -59,6 +63,7 @@ import { openIssuerConfig } from '../config-service';
 import { dataDirectory } from '../data-directory';
 import { askTextStep, chooseOne } from '../interactive/prompts';
 import { isInteractiveTerminal } from '../interactive-terminal';
+import { copyLocalClients } from '../local-clients';
 import { openLocalData, readLocalData, withLocalDataWaiting } from '../local-data';
 import { openLocalPendings } from '../local-records';
 import { resolveOutputJson } from '../output-json';
@@ -67,6 +72,15 @@ import { resolveOutputJson } from '../output-json';
  * `arcli emisores`: los CUIT de esta instalación. No consulta ARCA. Las reglas están en src/modules/config (add-issuer,
  * use-issuer y remove-issuer) y lo que se borra, en src/services/files/issuer-folders.ts.
  */
+
+export interface AddIssuerOptions {
+  readonly alias?: string;
+  readonly copiarDe?: string;
+}
+
+export interface IssuerAliasOptions {
+  readonly sinAlias?: boolean;
+}
 
 export interface RemoveIssuerOptions {
   readonly conDatos?: boolean;
@@ -162,7 +176,10 @@ const countScheduled = (cuit: string, environment: ArcliEnvironment): Promise<nu
 async function savedDataOf(cuit: string, scan: IssuerFilesScan, json: boolean): Promise<IssuerSavedData> {
   const localData = openLocalData({ cuit }, { quiet: json });
 
-  return summarizeSavedData(await withLocalDataWaiting(localData, () => readLocalData(localData)), scan);
+  return summarizeSavedData(await withLocalDataWaiting(localData, () => readLocalData(localData)), scan, {
+    produccion: await countScheduled(cuit, 'produccion'),
+    testing: await countScheduled(cuit, 'testing'),
+  });
 }
 
 async function detailOf(context: IssuersContext, issuer: Issuer): Promise<IssuerDetail> {
@@ -189,25 +206,38 @@ export async function viewIssuer(ref: string | undefined, command: Command): Pro
   });
 }
 
+/** Antes de sumarlo: si se corta, el CUIT todavía no está y el mismo comando lo termina. */
+async function copyFrom(configured: SavedIssuers, ref: string, input: Issuer, json: boolean): Promise<CopiedClients> {
+  const { cuit } = checkNewIssuer(configured, input);
+  const from = findIssuer(configured.issuers, ref, 'Revisá `--copiar-de`. ');
+
+  return { from, result: await copyLocalClients(from.cuit, cuit, json) };
+}
+
 export async function addIssuerCommand(
   cuit: string,
-  { alias }: { readonly alias?: string },
+  { alias, copiarDe }: AddIssuerOptions,
   command: Command,
 ): Promise<void> {
   const context = createContext(command);
-  const { inUse, issuers } = requireConfigured(context);
+  const configured = requireConfigured(context);
+  const { inUse, issuers } = configured;
   const kept = keptCuits(context);
+  const copied =
+    copiarDe === undefined ? undefined : await copyFrom(configured, copiarDe, { alias, cuit }, context.json);
   const added = addIssuer(context.files, { alias, cuit });
   const detail = await detailOf({ ...context, configured: { inUse, issuers: [...issuers, added] } }, added);
-  // Uno que quedó a medio agregar tiene una config recién creada: eso no es recuperar nada.
+  // Uno que quedó a medio agregar tiene una config recién creada y, con `--copiar-de`, lo que se copió: eso no es
+  // recuperar nada.
+  const own = copied?.result.kind === 'copiado' ? { ...detail.data, clientes: 0, items: 0 } : detail.data;
   const recovered =
     kept.includes(added.cuit) &&
-    (hasSavedData(detail.data) || detail.issuer.name !== undefined || detail.config.puntoVentaPorDefecto !== undefined);
+    (hasSavedData(own) || detail.issuer.name !== undefined || detail.config.puntoVentaPorDefecto !== undefined);
   const current = findIssuer(issuers, inUse);
 
   writeCommandOutput(context.json, {
-    json: () => serializeAddedIssuer(detail, recovered),
-    text: () => formatAddedIssuerAsText(detail, current, recovered),
+    json: () => serializeAddedIssuer(detail, recovered, copied),
+    text: () => formatAddedIssuerAsText(detail, current, recovered, copied),
   });
 }
 
@@ -220,6 +250,35 @@ export function useIssuerCommand(ref: string, command: Command): void {
   writeCommandOutput(context.json, {
     json: () => serializeUsedIssuer(issuer, notices),
     text: () => formatUsedIssuerAsText(issuer, changed, notices),
+  });
+}
+
+export function issuerAliasCommand(
+  ref: string,
+  alias: string | undefined,
+  { sinAlias = false }: IssuerAliasOptions,
+  command: Command,
+): void {
+  if (alias !== undefined && sinAlias) {
+    throw new InputValidationError('Un alias nuevo y `--sin-alias` juntos no: o se cambia o se saca.');
+  }
+
+  // Sin el dato no se saca: puede ser alguien que lo quería ver, o un script con la variable vacía.
+  if (alias === undefined && !sinAlias) {
+    throw new InputValidationError(
+      'Falta el alias nuevo: no se cambió nada.',
+      undefined,
+      'Escribilo después del CUIT, como `arcli emisores alias <CUIT> estudio`. Para sacar el que tiene, `--sin-alias`; para verlo, `arcli emisores`.',
+    );
+  }
+
+  const context = createContext(command);
+  const { inUse } = requireConfigured(context);
+  const changed = setIssuerAlias(context.files, ref, alias);
+
+  writeCommandOutput(context.json, {
+    json: () => serializeIssuerAlias(changed, inUse),
+    text: () => formatIssuerAliasAsText(changed),
   });
 }
 
@@ -325,22 +384,16 @@ export async function removeIssuerCommand(
   }
 
   if (!removesData) {
-    const { pendientes } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
-    const [produccion, testing] = [
-      await countScheduled(issuer.cuit, 'produccion'),
-      await countScheduled(issuer.cuit, 'testing'),
-    ];
-    // Los programados están en la misma base, pero nunca se mandaron: se dicen aparte.
-    const sent = {
-      produccion: (pendientes.produccion ?? 0) - produccion,
-      testing: (pendientes.testing ?? 0) - testing,
-    };
+    const { pendientes, programadas } = await savedDataOf(issuer.cuit, folders.scan(issuer.cuit, []), json);
 
     removeIssuer(files, issuer.cuit);
     writeRemoved(json, {
       issuer,
       left: [],
-      notices: [...keptPendingsNotice(issuer.cuit, sent), ...keptScheduledNotice(issuer.cuit, produccion + testing)],
+      notices: [
+        ...keptPendingsNotice(issuer.cuit, pendientes),
+        ...keptScheduledNotice(issuer.cuit, (programadas.produccion ?? 0) + (programadas.testing ?? 0)),
+      ],
     });
 
     return;
@@ -360,7 +413,7 @@ export async function removeIssuerCommand(
 
   // Se avisa antes de preguntar. La comprobación que vale, con las bases tomadas, la hace `removeIssuerAndData`.
   for (const environment of ['produccion', 'testing'] as const) {
-    const open = data.pendientes[environment];
+    const open = (data.pendientes[environment] ?? 0) + (data.programadas[environment] ?? 0);
 
     if (open) {
       throw new OpenPendingsError({ cuit: issuer.cuit, environment, listed, open });

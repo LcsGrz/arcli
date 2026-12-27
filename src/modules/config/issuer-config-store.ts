@@ -28,9 +28,13 @@ export const CONFIG_COPY_FILE_NAME = 'config.antes-de-varios-cuit.json';
  * el final, aunque otro proceso cambie cuál está en uso.
  */
 export interface IssuerSelection {
+  /** Con más de uno, para mostrarlo. */
+  alias?: string;
   cuit?: string;
   /** Si al leer la config había más de uno: ahí se dice cuál es. */
   hasOthers?: boolean;
+  /** La razón social de su config, para mostrarla. */
+  name?: string;
   /** `--emisor` o `ARCLI_EMISOR`; sin definir, el que está en uso. */
   readonly requested?: string;
 }
@@ -59,7 +63,15 @@ export class IssuerConfigStore implements ConfigStore {
     const root = readRootConfig(this.files);
     const issuer = this.openIssuer(root);
 
-    return issuer ? withUserSettings(readIssuerFile(issuer), root) : root;
+    if (!issuer) {
+      return root;
+    }
+
+    const stored = readIssuerFile(issuer);
+
+    this.selection.name = businessName(stored);
+
+    return withUserSettings(stored, root);
   }
 
   /** Siempre con el turno del config.json de la raíz: nadie suma un CUIT ni cambia la lista en el medio. */
@@ -120,13 +132,22 @@ export class IssuerConfigStore implements ConfigStore {
 
     this.selection.cuit ??= requested === undefined ? saved.inUse : findIssuer(saved.issuers, requested).cuit;
 
-    const { cuit } = findIssuer(saved.issuers, this.selection.cuit);
+    const { alias, cuit } = findIssuer(saved.issuers, this.selection.cuit);
     const store = this.files.issuer(cuit);
 
     this.issuerPath = store.path;
+    this.selection.alias = alias;
 
     return { cuit, store };
   }
+}
+
+/** Como está guardada: la config la valida quien la lee. */
+function businessName({ emisor }: StoredConfig): string | undefined {
+  const name: unknown =
+    typeof emisor === 'object' && emisor !== null && 'razonSocial' in emisor ? emisor.razonSocial : undefined;
+
+  return typeof name === 'string' && name.trim() !== '' ? name.trim() : undefined;
 }
 
 /** También con uno solo, si antes hubo más: lo guardado con ese CUIT sigue en su carpeta. */

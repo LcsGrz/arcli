@@ -1,4 +1,5 @@
 import { arcaDateToInstant, isoDateToArcaDate } from '../lib/dates/arca-date';
+import { runIssuer } from '../lib/identity/run-issuer';
 import { exportCertificateView } from '../modules/config/certificate-expiry';
 import type { ArcliEnvironment } from '../modules/config/config.schemas';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
@@ -14,6 +15,7 @@ import { attentionNoticesPanel, noticePanel, writeTerminalError, writeTerminalJs
 import { type CliArcaRuntime, loadArcaRuntime } from './arca-runtime';
 import { confirmBelow } from './confirm-below';
 import { EmissionCancelledError } from './emission-cancelled';
+import { formatScheduleQuestion } from './emission-texts';
 import { isPromptCancellation } from './interactive/prompts';
 import { openLocalPendings } from './local-records';
 
@@ -65,7 +67,7 @@ export async function scheduleVoucher(options: {
     }
   }
 
-  if (asks && !(await askToSchedule(pending))) {
+  if (asks && !(await askToSchedule(pending, environment))) {
     writeTerminalOutput(noticePanel('No se programó nada.', 'muted'));
 
     return;
@@ -75,7 +77,7 @@ export async function scheduleVoucher(options: {
   const stored = await pendings.store.create(pending).catch((error: unknown) => {
     throw toLocalDataAppError(error, 'read', { base: 'pendientes', environment });
   });
-  const scheduled = { environment, issuer: { cuit: String(runtime.cuit) }, pending: stored };
+  const scheduled = { environment, issuer: runIssuer() ?? { cuit: String(runtime.cuit) }, pending: stored };
 
   if (outputJson) {
     writeTerminalJson({
@@ -90,9 +92,14 @@ export async function scheduleVoucher(options: {
   await pendings.writeNotices();
 }
 
-async function askToSchedule(pending: NewPending): Promise<boolean> {
+async function askToSchedule(pending: NewPending, environment: ArcliEnvironment): Promise<boolean> {
   try {
-    return await confirmBelow(formatScheduleQuestionAsText(pending), '¿Lo programamos?', 'Sí, programarlo', 'No');
+    return await confirmBelow(
+      formatScheduleQuestionAsText(pending),
+      formatScheduleQuestion(environment),
+      'Sí, programarlo',
+      'No',
+    );
   } catch (error) {
     throw isPromptCancellation(error) ? new EmissionCancelledError() : error;
   }

@@ -28,9 +28,9 @@ import {
   leftInQueueNotices,
   runFailureNotices,
   runHasRejection,
+  SCHEDULED_RUN_TITLE,
   scheduledNotEmittedError,
   type ScheduledRun,
-  scheduledRunTitle,
   serializeScheduledRuns,
 } from '../../modules/pending/scheduled.presenter';
 import { systemClock } from '../../services/time/system-clock';
@@ -169,12 +169,12 @@ async function emitGroup(
 /** Lo de un CUIT que no se pudo usar, y lo que le quedó de otros días. */
 const earlierNotices = (run: ScheduledRun) => [...runFailureNotices(run), ...leftBeforeNotices(run)];
 
-/** Los comandos de los textos de cada uno llevan su CUIT, no el del último. */
-function withOwnIssuer<T extends object>({ issuer }: ScheduledRun, value: T): T {
+/** Los comandos de los textos de cada uno, y el `emisor` de lo emitido, llevan su CUIT y no el del último. */
+function withOwnIssuer<T extends object>({ issuer }: ScheduledRun, part: () => T): T {
   continueWithIssuer(issuer.cuit);
 
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- es el mismo valor: solo cambian los textos
-  return JSON.parse(JSON.stringify(value, issuerFlagReplacer)) as T;
+  return JSON.parse(JSON.stringify(part(), issuerFlagReplacer)) as T;
 }
 
 async function deliver(runs: readonly ScheduledRun[], next: string | undefined, json: boolean): Promise<void> {
@@ -216,7 +216,7 @@ async function deliver(runs: readonly ScheduledRun[], next: string | undefined, 
       } else {
         writeRetryReport(run.reports, run.environment, {
           notices: [...run.notices, ...leftInQueueNotices(run.reports, run.environment)],
-          title: scheduledRunTitle(run),
+          title: SCHEDULED_RUN_TITLE,
         });
       }
     }

@@ -2,7 +2,7 @@ import { formatArcaDateAsArgentineDate, isoDateToArcaDate } from '../../lib/date
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { serializeError } from '../../lib/errors/serialize-error';
-import { formatCuit } from '../../lib/identity/format-cuit';
+import { issuerLabel } from '../../lib/identity/run-issuer';
 import { formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { attentionPanel, listingPanel, noticePanel, sheetPanel } from '../../ui/components';
 import {
@@ -17,7 +17,7 @@ import {
 import { clientVoucherName } from '../clients/clients.presenter';
 import { type CertificateExpiryNotice, renewalGuideUrl } from '../config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
-import { type Issuer, issuerLabel } from '../config/issuers';
+import type { Issuer } from '../config/issuers';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
@@ -52,9 +52,8 @@ const dayOf = ({ contexto }: Pick<StoredPending, 'contexto'>) => contexto?.progr
 const scopeText = ({ environment, issuer }: ScheduledScope) =>
   `${issuerLabel(issuer)} ${uiSymbol('separator')} ${formatEnvironmentLabel(environment)}`;
 
-/** El título del resultado de `correr`: el entorno lo suma `formatRetryAsText`. */
-export const scheduledRunTitle = ({ issuer }: ScheduledScope): string =>
-  `Comprobantes programados ${uiSymbol('separator')} ${issuerLabel(issuer)}`;
+/** El título del resultado de `correr`: el entorno y, con varios, el CUIT los suma `formatRetryAsText`. */
+export const SCHEDULED_RUN_TITLE = 'Comprobantes programados';
 
 /** Mientras no haya una tarea del sistema: programar sin decirlo haría creer que sale solo. */
 function notAutomaticText(pending: Pick<StoredPending, 'contexto'>): string {
@@ -76,7 +75,7 @@ export const formatScheduleQuestionAsText = (pending: Pick<StoredPending, 'conte
 
 export const formatScheduledAsSavedText = ({ environment, issuer, pending }: ScheduledIn): string =>
   noticePanel(
-    `Quedó programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}), con el CUIT ${formatCuit(issuer.cuit)} en ${formatEnvironmentLabel(environment)}. ${notAutomaticText(pending)} Para sacarlo: ${cancelScheduledCommand(shortId(pending))}.`,
+    `Quedó programado para el ${formatArgentineDate(dayOf(pending))} (${shortId(pending)}), con ${issuerLabel(issuer)} en ${formatEnvironmentLabel(environment)}. ${notAutomaticText(pending)} Para sacarlo: ${cancelScheduledCommand(shortId(pending))}.`,
     'success',
   );
 
@@ -282,9 +281,9 @@ const serializeRun = ({ environment, failure, issuer, notices, reports }: Schedu
 /** El `--json` de todos juntos. `bind`: lo de cada uno, antes de juntarlos. */
 export function serializeScheduledRuns(
   runs: readonly ScheduledRun[],
-  bind: <T extends object>(run: ScheduledRun, part: T) => T,
+  bind: <T extends object>(run: ScheduledRun, part: () => T) => T,
 ): Record<string, unknown> {
-  const parts = runs.map((run) => bind(run, serializeRun(run)));
+  const parts = runs.map((run) => bind(run, () => serializeRun(run)));
   const sum = (key: 'emitidos' | 'sinEmitir' | 'yaEmitidos') => parts.reduce((total, part) => total + part[key], 0);
 
   return {
