@@ -78,9 +78,14 @@ export function registerScheduledCommand(program: Command): void {
   )
     .option('--confirmar', 'activarlo sin preguntar (sin terminal o con --json, hace falta)')
     .addHelpText('after', createActivateScheduledHelp())
-    .action(async (options: { readonly confirmar?: boolean }, command: Command) =>
-      (await import('./scheduled-task.action')).activateScheduledTask(options.confirmar === true, command),
-    );
+    .action(async (options: { readonly confirmar?: boolean }, command: Command) => {
+      // Se cargan al correrlo: la salida trae consigo la config y lo guardado.
+      const { resolveOutputJson } = await import('../output-json');
+
+      await (
+        await import('./scheduled-task.action')
+      ).activateScheduledTask(options.confirmar === true, resolveOutputJson(command));
+    });
 
   configureSpanishHelp(activateCommand);
 
@@ -88,9 +93,11 @@ export function registerScheduledCommand(program: Command): void {
     scheduledCommand.command('desactivar').description('sacar esa tarea; los programados quedan guardados'),
   )
     .addHelpText('after', createDeactivateScheduledHelp())
-    .action(async (_options: unknown, command: Command) =>
-      (await import('./scheduled-task.action')).deactivateScheduledTask(command),
-    );
+    .action(async (_options: unknown, command: Command) => {
+      const { resolveOutputJson } = await import('../output-json');
+
+      await (await import('./scheduled-task.action')).deactivateScheduledTask(resolveOutputJson(command));
+    });
 
   configureSpanishHelp(deactivateCommand);
 }

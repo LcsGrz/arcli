@@ -86,6 +86,7 @@ arcli ncc -m 150000 --cs --consumidor-final --ac fc --apv 3 --ar 14 --afecha 10/
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✎ No, editar datos
@@ -146,6 +147,7 @@ arcli ncc -m 50000 --cs --consumidor-final --ac fc --apv 3 --ar 14 --afecha 10/1
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✕ No, dejar sin emitir

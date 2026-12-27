@@ -746,7 +746,15 @@ describe('"No, editar datos" en Repetir E (TUI-29 PR 3)', () => {
 
 describe('la E, sus notas y Repetir E ofrecen "No, editar datos" (TUI-29 PR 3, criterio 11)', () => {
   // Reemplazan a los tres de `emission-edit.notes-repeat.test.ts` que fijaban que no se ofrecia (criterio 14 de PR 2b).
-  const OFFERED = [['Sí, emitir ahora', 'Sí, emitir y generar el PDF', 'No, editar datos', 'No, dejar sin emitir']];
+  const OFFERED = [
+    [
+      'Sí, emitir ahora',
+      'Sí, emitir y generar el PDF',
+      'No, programar para otro día',
+      'No, editar datos',
+      'No, dejar sin emitir',
+    ],
+  ];
 
   it('factura E', async () => {
     await walk([...facturaE, NO_EMIT], exportInvoice);

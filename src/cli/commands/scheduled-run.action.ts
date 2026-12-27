@@ -42,6 +42,7 @@ import { systemClock } from '../../services/time/system-clock';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import { continueWithIssuer } from '../config-service';
+import { getGlobalOptions } from '../global-options';
 import { guardEmission, isCutting } from '../interruption';
 import { openLocalItems } from '../local-clients';
 import { LOCAL_RECORDS_WAITING_TEXT, writeLocalSaveNoticesAfterJson } from '../local-records';
@@ -82,7 +83,7 @@ async function findDue(command: Command) {
   const groups: DueGroup[] = [];
   const late: ScheduledRun[] = [];
   const next: string[] = [];
-  const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
+  const { failed, read } = await readScopes(openScopes(getGlobalOptions(command)), (store) => store.listScheduled());
   const earlier: ScheduledRun[] = [...failed];
 
   for (const { found, scope } of read) {

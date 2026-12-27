@@ -140,10 +140,8 @@ const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
 
 const ITEMS_SEARCH = ['Ítems > Buscar un ítem'];
 
-const ONLY_COMMANDS_SCHEDULED = {
-  en: [],
-  excepcion: 'docs/architecture.md: Los comprobantes se programan solo con los comandos, por ahora',
-};
+/** El botón del menú, que está si hay programados o la tarea está activa. */
+const SCHEDULED_SCREEN = ['Programados'];
 
 const ISSUERS = ['Configuración > Tus CUIT'];
 
@@ -242,13 +240,16 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'pendientes-exportar': { en: PENDINGS_SCREEN },
   'pendientes-reintentar': { en: PENDINGS_SCREEN },
   previsualizar: { en: EMISSION_SCREENS },
-  'programadas-activar': ONLY_COMMANDS_SCHEDULED,
-  'programadas-cancelar': ONLY_COMMANDS_SCHEDULED,
-  'programadas-correr': ONLY_COMMANDS_SCHEDULED,
-  'programadas-desactivar': ONLY_COMMANDS_SCHEDULED,
-  'programadas-listar': ONLY_COMMANDS_SCHEDULED,
-  'programadas-ver': ONLY_COMMANDS_SCHEDULED,
-  'programar-comprobante': ONLY_COMMANDS_SCHEDULED,
+  'programadas-activar': { en: SCHEDULED_SCREEN },
+  'programadas-cancelar': { en: SCHEDULED_SCREEN },
+  'programadas-correr': {
+    en: [],
+    excepcion: 'docs/architecture.md: `arcli programadas correr` está solo en los comandos',
+  },
+  'programadas-desactivar': { en: SCHEDULED_SCREEN },
+  'programadas-listar': { en: SCHEDULED_SCREEN },
+  'programadas-ver': { en: SCHEDULED_SCREEN },
+  'programar-comprobante': { en: EMISSION_SCREENS },
   'repetir-comprobante': { en: ['Repetir un comprobante anterior'] },
   'revisar-comprobantes': {
     en: [],

@@ -19,8 +19,11 @@ export const COMMANDS_WITHOUT_ISSUER: ReadonlySet<string> = new Set([
   'temas',
 ]);
 
-/** La tarea es una sola para todos los CUIT: `--emisor` no la cambia, y decirlo haría pensar que sí. */
-const FOR_ALL_ISSUERS = /^arcli programadas (?:des)?activar(?=\s|$)/;
+/**
+ * La tarea es una sola para todos los CUIT, y `correr`, que es lo que corre, sin `--emisor` los emite todos: agregarlo
+ * haría pensar que son de uno solo.
+ */
+const FOR_ALL_ISSUERS = /^arcli programadas (?:(?:des)?activar|correr)(?=\s|$)/;
 
 /** Su `--emisor` es un dato del comprobante: el propio va antes del comando. */
 const ISSUER_BEFORE_COMMAND = 'constatar';

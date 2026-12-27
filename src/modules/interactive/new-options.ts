@@ -25,6 +25,7 @@ const NEW_OPTION_SINCE = {
   monotributo: '2.6.0',
   'notas-e': '2.5.0',
   'notas-sobre-notas': '2.6.0',
+  programados: '2.11.0',
   recibo: '2.3.0',
   'recibos-a-b': '2.6.0',
   'repetir-e': '2.5.0',

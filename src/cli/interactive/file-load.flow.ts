@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import { AppError } from '../../lib/errors/app-error';
 import { describeFileError, errorText } from '../../lib/files/file-error';
 import { rowOf } from '../../lib/text/batch-place';
+import type { Clock } from '../../lib/time/clock';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
@@ -25,6 +26,7 @@ import { type BillingFile, readBillingFile } from '../billing-file';
 import { applyEmitDecision } from '../commands/billing.command.interactive-preview';
 import { loadBillingSourcePlan } from '../commands/billing.command.parser';
 import { deliverBillingOutcome } from '../commands/billing.command.shared';
+import { batchScheduleError } from '../commands/schedule-flag';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
@@ -37,7 +39,7 @@ import { voucherEmailWarner } from '../voucher-email';
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
 import { chooseDataToEdit, closeWithEmission } from './emission-closing';
-import { askEmission, EDIT_DATA } from './emission-prompt';
+import { askEmission, EDIT_DATA, SCHEDULE } from './emission-prompt';
 import { equivalentCommandPanel } from './equivalent-command-panel';
 import { askEdits, editableRows, fileEdits, toJsonKeys } from './file-load-edits';
 import { createEmissionIssuer, type IssuerMemo } from './issuer';
@@ -111,7 +113,12 @@ function validateFilePath(path: string, { shortcut }: VoucherKindDefinition): st
 }
 
 /** Como `--cargar`: los clientes guardados de la clave `cliente`, los valores por defecto de la config y las reglas. */
-function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | 'savedClients'>, read: BillingFile) {
+function loadPlan(
+  session: InteractiveSession,
+  file: Pick<LoadedFile, 'kind' | 'savedClients'>,
+  read: BillingFile,
+  clock: Clock = systemClock,
+) {
   const { config, environment } = session.runtime;
 
   return loadBillingSourcePlan(
@@ -124,7 +131,7 @@ function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | '
       list: file.savedClients.list,
       padron: canCompleteSavedClientFromPadron(environment, isPadronLookupEnabled(config)),
     },
-    systemClock,
+    clock,
   );
 }
 
@@ -407,9 +414,15 @@ async function reviewAndEmitBatch(
         plan,
         'volver',
         // Con el comando arriba, la tecla c lo copia, como en un comprobante suelto.
-        { ...(command === undefined ? {} : { copyCommand: () => command }), editable: false },
+        { ...(command === undefined ? {} : { copyCommand: () => command }), editable: false, schedulable: true },
       ),
     );
+
+    // Un lote no se programa: se dice por qué, con el texto del comando, y se sigue en la vista.
+    if (choice === SCHEDULE) {
+      await showAssistantError(batchScheduleError(false));
+      continue;
+    }
 
     // Sin `editable` no se ofrece "No, editar datos": en el lote se edita desde la vista.
     if (choice === BACK || choice === EDIT_DATA) {
@@ -554,6 +567,15 @@ async function emitSingle(
         rows: file.plan.rows,
         equivalentCommand: edited ? undefined : () => fileCommand(session, file),
         pdf: shown.input.pdf,
+        // Lo del archivo, leído de nuevo como ese día.
+        planAt: (clock) => {
+          const source = file.sources.get(shown.index);
+
+          return loadPlan(session, file, { rows: file.plan.rows, source }, clock).then((plan) => ({
+            ...plan,
+            inputs: plan.inputs.map((input) => withSavedLinks({ ...shown, input }, shown.input.items).input),
+          }));
+        },
         preview: () => Promise.resolve(shown),
         savedClients: file.savedClients,
       }),

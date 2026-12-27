@@ -36,6 +36,7 @@ import { createAssistantSalesPoints } from './point-of-sale';
 import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
 import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
+import { hasScheduled, runScheduledFlow } from './scheduled.flow';
 import { createInteractiveSession, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 import { formatShortIssuer, openStatusHeader, type StatusHeader } from './status-header';
@@ -53,6 +54,7 @@ type MenuOption =
   | 'nota-credito'
   | 'nota-debito'
   | 'pendientes'
+  | 'programados'
   | 'recibo'
   | 'repetir'
   | 'salir';
@@ -115,7 +117,10 @@ async function resolveSession(
 
 /** Devuelve si la opcion corrio: sin una sesion, no. */
 async function runOption(
-  option: Exclude<MenuOption, 'actualizar' | 'clientes' | 'config' | 'emisor' | 'items' | 'pendientes' | 'salir'>,
+  option: Exclude<
+    MenuOption,
+    'actualizar' | 'clientes' | 'config' | 'emisor' | 'items' | 'pendientes' | 'programados' | 'salir'
+  >,
   options: GlobalCliOptions,
   salesPoints: SalesPointsCache,
   /** "Estado de ARCA" en Consultas ya mostro como esta ARCA. */
@@ -196,7 +201,7 @@ function issuerChoices(): Array<Choice<MenuOption>> {
 }
 
 /** Las opciones del menu, sin la de actualizar. */
-function menuChoices(): Array<Choice<MenuOption> | Separator> {
+function menuChoices(scheduled: boolean): Array<Choice<MenuOption> | Separator> {
   const issuer = issuerChoices();
 
   return [
@@ -228,6 +233,19 @@ function menuChoices(): Array<Choice<MenuOption> | Separator> {
       },
       'cargar-archivo',
     ),
+    // Después de lo de emitir, que es lo más usado.
+    ...(scheduled
+      ? [
+          markIfNew(
+            {
+              description: 'Los que salen otro día o todos los meses',
+              name: 'Programados',
+              value: 'programados' as const,
+            },
+            'programados',
+          ),
+        ]
+      : []),
     markIfNew(
       {
         // En una línea de 80 columnas: así el menú entero entra en una terminal de 80x24 con la barra viva (TUI-49).
@@ -431,15 +449,18 @@ async function runAssistant(
   await nextTurn();
 
   // Cuenta los pendientes y empieza a verificar los que están sin confirmar, sin esperarlo.
+  let scheduled = false;
   const menu = async () => {
     await watch.refresh();
+    scheduled = await hasScheduled(options);
 
-    return [...pendingChoices(watch), ...menuChoices()];
+    return [...pendingChoices(watch), ...menuChoices(scheduled)];
   };
   const first = await menu();
   // La primera vez, si no entra lo que falta, se espera a npm como a ARCA: despues, recien en el proximo menu. Con el
   // botón de los pendientes no hace falta: el menú se dibuja de nuevo cuando contesta.
-  const waitsForUpdate = first.length === menuChoices().length && !liveListFits(menuChoices(), header.possibleTexts());
+  const waitsForUpdate =
+    first.length === menuChoices(scheduled).length && !liveListFits(menuChoices(scheduled), header.possibleTexts());
   let headerIsLive = await prepareHeader(header, first);
 
   if (waitsForUpdate) {
@@ -491,7 +512,7 @@ async function runAssistant(
     // La que ya se sabe es una opcion mas; la que llega despues aparece con el menu abierto, si entra.
     const update = updateQuery.value() ?? undefined;
     const pending = pendingChoices(watch);
-    const choices = menuChoices();
+    const choices = menuChoices(scheduled);
     const updateMayArrive = updateQuery.value() === undefined;
     // Con el botón de los pendientes abajo, la versión nueva no entra como opción viva: el menú se dibuja de nuevo.
     const updateIsLive = updateMayArrive && pending.length === 0 && liveListFits(choices, header.possibleTexts());
@@ -573,6 +594,8 @@ async function runAssistant(
         next = (await runAndReopenHeader(() => runConfigMenu(options))) ?? undefined;
       } else if (option === 'pendientes') {
         await runPendingsFlow(options, watch);
+      } else if (option === 'programados') {
+        await runScheduledFlow(options);
       } else if (option === 'clientes') {
         // La agenda es local: no pide el certificado hasta emitir o consultar el padrón (revisión de #367).
         await runClientsMenu(options, salesPoints);

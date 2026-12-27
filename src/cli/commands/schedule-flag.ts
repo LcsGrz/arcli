@@ -65,7 +65,14 @@ export function readScheduleFlag(command: Command, isNote: boolean): Schedule | 
 
   const { programar } = command.optsWithGlobals<{ readonly programar: string }>();
   const now = systemClock.now();
-  const para = parseDateInputAsArcaDate(programar, 'day', now);
+  const para = readScheduleDay(programar, now);
+
+  return { clock: clockOfDay(para), monthlyRate: monthlyRateFor(repeats, now), repeats };
+}
+
+/** El día en que sale, `yyyymmdd`, escrito como las demás fechas. Uno que ya pasó es un error de entrada. */
+export function readScheduleDay(value: string, now: Date): string {
+  const para = parseDateInputAsArcaDate(value, 'day', now);
 
   if (para < formatDateAsArcaDate(now)) {
     throw new InputValidationError(
@@ -73,12 +80,23 @@ export function readScheduleFlag(command: Command, isNote: boolean): Schedule | 
     );
   }
 
-  return {
-    clock: { now: () => arcaDateToInstant(para) },
-    monthlyRate: repeats ? { referenceDay: formatDateAsArcaDate(now) } : undefined,
-    repeats,
-  };
+  return para;
 }
+
+/** Lo que se repite va con la cotización oficial de cada mes: la de la vista previa, de `now`, es de referencia. */
+export const monthlyRateFor = (repeats: boolean, now: Date): MonthlyRate | undefined =>
+  repeats ? { referenceDay: formatDateAsArcaDate(now) } : undefined;
+
+/** El reloj de ese día: con él se lee y se muestra lo programado. */
+export const clockOfDay = (day: string): Clock => ({ now: () => arcaDateToInstant(day) });
+
+/** `--programar` con un array, aunque tenga un solo comprobante. */
+export const batchScheduleError = (namesOptions = true): InputValidationError =>
+  new InputValidationError(
+    namesOptions
+      ? `\`${SCHEDULE_FLAG}\` va con un solo comprobante: con un lote, programalos de a uno.`
+      : 'Se programa de a un comprobante: cargá un archivo con uno solo, sin lista.',
+  );
 
 /**
  * Si hay que preguntar. `--emitir` (o `"emitir": true` del archivo) es el permiso; el `emitir` de la config no alcanza: es
@@ -93,9 +111,7 @@ export function asksToSchedule(
   json: boolean,
 ): boolean {
   if (isBatch) {
-    throw new InputValidationError(
-      `\`${SCHEDULE_FLAG}\` va con un solo comprobante: con un lote, programalos de a uno.`,
-    );
+    throw batchScheduleError();
   }
 
   if (modeSource !== 'default' && emit) {

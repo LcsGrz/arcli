@@ -176,6 +176,7 @@ arcli fe --receptor-nombre 'ACME LLC' --receptor-domicilio '123 Main St' --pais-
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✕ No, dejar sin emitir

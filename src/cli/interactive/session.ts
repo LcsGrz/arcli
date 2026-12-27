@@ -1,6 +1,9 @@
+import { expected } from '../../lib/objects/expected';
 import { type BatchRows, rowOf } from '../../lib/text/batch-place';
+import type { Clock } from '../../lib/time/clock';
 import type { ReadAssociated } from '../../modules/billing/billing.associated-lookup';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
+import { assertSchedulableBilling } from '../../modules/billing/billing.pending';
 import {
   type BillingPreviewItem,
   previewBilling,
@@ -11,7 +14,7 @@ import type { BillingCommandInput } from '../../modules/billing/billing.schemas'
 import { BillingService } from '../../modules/billing/billing.service';
 import type { BillingExecutionResult, BillingGateway } from '../../modules/billing/billing.types.internal';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
-import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
+import { ARCA_LOCAL_CURRENCY_CODE, resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import { buildEquivalentCommand } from '../../modules/interactive/equivalent-command';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
@@ -28,6 +31,8 @@ import { systemClock } from '../../services/time/system-clock';
 import { type CliArcaRuntime, loadArcaRuntime } from '../arca-runtime';
 import { createBillingGateways } from '../billing-gateways';
 import { formatBillingOutputs } from '../commands/billing.command.output';
+import { scheduledBillingPending } from '../commands/billing.command.schedule';
+import { batchScheduleError, clockOfDay, monthlyRateFor } from '../commands/schedule-flag';
 import { recordEmission } from '../emitted-vouchers';
 import { openLocalClients, type SavedClientsAccess, writeSavedClientNotices } from '../local-clients';
 import { batchIdFor, openLocalPendings, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
@@ -47,6 +52,7 @@ import { offerPdf } from './pdf.flow';
 import { createAssistantSalesPoints } from './point-of-sale';
 import { writeSavedClientUseNotices } from './saved-clients';
 import { itemsUseStore } from './saved-items';
+import type { ClosingSchedule } from './schedule.flow';
 
 export interface InteractiveSession {
   readonly arca: ArcaClient;
@@ -192,31 +198,12 @@ export async function previewAndEmit(
           savedClient,
         }),
       pdf: entry.pdf,
+      planAt: () => Promise.resolve({ ...SINGLE, inputs: [asCommandStores(entry)] }),
       preview: async () => {
         // La última defensa antes de emitir: un precio guardado en otra moneda no sale (`hasOtherCurrencyPrice`).
         assertSavedItemCurrencies(entry.items, resolveBillingCurrencyCode(entry.currencyCode));
 
-        const [item] = await waitForArca(
-          'Consultando ARCA...',
-          () =>
-            previewBilling({
-              associated,
-              clock: systemClock,
-              gateways: assistantPreviewGateways(session),
-              savedWarnings: savedWarningsFor(runtime),
-              namesOptions: false,
-              plan: { ...SINGLE, inputs: [entry] },
-              runtime,
-            }),
-          { pending: true },
-        );
-
-        // Con una sola entrada, la vista previa devuelve un solo item.
-        if (!item) {
-          throw new Error('La vista previa del asistente terminó sin resultado.');
-        }
-
-        return item;
+        return previewSingle(session, { ...SINGLE, inputs: [entry] }, systemClock, associated);
       },
       unsentAfterPreview: (error) =>
         unsentAfterBillingPreview(error, {
@@ -229,6 +216,81 @@ export async function previewAndEmit(
     }),
     context,
   );
+}
+
+/** En pesos, como los deja el comando (`ARS` es `PES`): se guarda igual que con el equivalente. */
+function asCommandStores(entry: BillingCommandInput): BillingCommandInput {
+  const isLocal =
+    entry.currencyCode !== undefined && resolveBillingCurrencyCode(entry.currencyCode) === ARCA_LOCAL_CURRENCY_CODE;
+
+  return isLocal ? { ...entry, currencyCode: ARCA_LOCAL_CURRENCY_CODE } : entry;
+}
+
+/** La vista previa de un solo comprobante del asistente, con el reloj del día en que sale. */
+async function previewSingle(
+  session: InteractiveSession,
+  plan: PreviewBillingOptions['plan'],
+  clock: Clock,
+  associated?: ReadAssociated,
+  /** Al programar uno que se repite (`monthlyRateFor`). */
+  monthlyRate?: PreviewBillingOptions['monthlyRate'],
+): Promise<BillingPreviewItem> {
+  const [item] = await waitForArca(
+    'Consultando ARCA...',
+    () =>
+      previewBilling({
+        associated,
+        clock,
+        gateways: assistantPreviewGateways(session),
+        monthlyRate,
+        savedWarnings: savedWarningsFor(session.runtime, plan.rows),
+        namesOptions: false,
+        plan,
+        runtime: session.runtime,
+      }),
+    { pending: true },
+  );
+
+  // Con una sola entrada, la vista previa devuelve un solo item.
+  if (!item) {
+    throw new Error('La vista previa del asistente terminó sin resultado.');
+  }
+
+  return item;
+}
+
+/**
+ * Lo que hace `--programar` en A, B, C, FCE y recibos (`scheduleBilling`), con la entrada del asistente leída con el
+ * reloj de ese día (`planAt`).
+ */
+function billingSchedule(
+  session: InteractiveSession,
+  planAt: (clock: Clock) => Promise<PreviewBillingOptions['plan']>,
+  /** `--programar` no admite un array, ni de uno. */
+  isBatch: boolean,
+): ClosingSchedule<BillingPreviewItem> {
+  const { config } = session.runtime;
+
+  return {
+    runtime: session.runtime,
+    // Como el comando: sobre lo escrito, sin lo que la vista previa completa (la cotización de ARCA).
+    assert: async (repeats) => {
+      if (isBatch) {
+        throw batchScheduleError(false);
+      }
+
+      const { inputs } = await planAt(systemClock);
+
+      assertSchedulableBilling(expected(inputs[0], 'la entrada a programar'), repeats, false);
+    },
+    prepare: async (day, repeats) => {
+      const clock = clockOfDay(day);
+      const monthlyRate = monthlyRateFor(repeats, systemClock.now());
+      const previewed = await previewSingle(session, await planAt(clock), clock, undefined, monthlyRate);
+
+      return { pending: scheduledBillingPending(previewed, { config, day, repeats }), previewed };
+    },
+  };
 }
 
 /** Lo que consulta la vista previa de A, B, C y FCE en el asistente, con los gateways de la sesion. */
@@ -258,6 +320,8 @@ export function billingEmissionClosing(
     readonly rows?: BatchRows;
     readonly equivalentCommand?: () => string;
     readonly pdf: boolean | undefined;
+    /** La entrada leída con el reloj de otro día, para programarla. */
+    readonly planAt: (clock: Clock) => Promise<PreviewBillingOptions['plan']>;
     readonly preview: () => Promise<BillingPreviewItem>;
     readonly savedClients?: SavedClientsAccess;
     /** Ver `EmissionClosing.leavePending`. */
@@ -336,5 +400,6 @@ export function billingEmissionClosing(
     receiver: (_result, { input }, written) => clientDataFromBillingInput(input, systemClock.now(), written),
     preview: options.preview,
     runtime,
+    schedule: billingSchedule(session, options.planAt, batch),
   };
 }

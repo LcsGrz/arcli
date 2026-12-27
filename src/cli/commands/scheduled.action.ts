@@ -16,13 +16,14 @@ import {
   unknownScheduledError,
 } from '../../modules/pending/scheduled.presenter';
 import { followingOf } from '../../modules/pending/scheduled-series';
-import { runsAlone } from '../../modules/scheduled-task/scheduled-task';
+import { runsAlone, type TaskStatus } from '../../modules/scheduled-task/scheduled-task';
 import { aloneText, lastRunNotices, taskNotices } from '../../modules/scheduled-task/scheduled-task.presenter';
 import { readTaskMemory } from '../../services/files/task-run-files';
 import { writeTerminalJson, writeTerminalOutput } from '../../ui';
 import { writeCommandOutput } from '../command-output';
 import { continueWithIssuer } from '../config-service';
 import { confirmUnless } from '../confirm-below';
+import { getGlobalOptions } from '../global-options';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { resolveOutputJson } from '../output-json';
 import { certificateNotices } from '../schedule';
@@ -33,26 +34,50 @@ import { type OpenScope, openScopes, readScope, readScopes } from './scheduled.c
 
 /* `arcli programadas`, `ver` y `cancelar`: lo guardado en esta computadora. No consultan ARCA. `correr`, en scheduled-run.action.ts. */
 
-export async function listScheduled(command: Command): Promise<void> {
-  const json = resolveOutputJson(command);
-  const all: ScheduledIn[] = [];
-  const { failed, read } = await readScopes(openScopes(command), (store) => store.listScheduled());
+export interface ScheduledList {
+  /** Si salen solos, al pie de cada lista. */
+  readonly alone: string;
+  readonly groups: ReadonlyArray<{ readonly found: readonly StoredPending[]; readonly scope: OpenScope }>;
+  readonly memory: ReturnType<typeof readTaskMemory>;
+  readonly notices: string[];
+  readonly status: TaskStatus;
+}
+
+/** Lo programado de cada CUIT y entorno, con lo que se dice de todo: lo usan `arcli programadas` y el asistente. */
+export async function readScheduled(
+  scopes: readonly OpenScope[],
+  /** Corre lo de un CUIT con su config, para que los comandos de sus textos lleven el suyo. */
+  inIssuer: <T>(cuit: string, run: () => T) => T,
+): Promise<ScheduledList> {
+  const { failed, read } = await readScopes(scopes, (store) => store.listScheduled());
   const status = currentScheduledTask().status();
   const memory = readTaskMemory(taskFolder());
   const alone = aloneText(status, memory?.ultimaVez);
   const notices = [...taskNotices(status), ...lastRunNotices(status, memory), ...failed.flatMap(runFailureNotices)];
+  const groups = read.filter(({ found }) => found.length > 0);
 
-  for (const { found, scope } of read) {
-    if (found.length === 0) {
-      continue;
-    }
+  for (const { found, scope } of groups) {
+    inIssuer(scope.issuer.cuit, () => notices.push(...firstCertificateNotices(found, scope)));
+  }
 
-    // Los comandos de los textos llevan el CUIT de este.
-    continueWithIssuer(scope.issuer.cuit);
+  return { alone, groups, memory, notices, status };
+}
+
+export async function listScheduled(command: Command): Promise<void> {
+  const json = resolveOutputJson(command);
+  const all: ScheduledIn[] = [];
+  const { alone, groups, notices, status } = await readScheduled(openScopes(getGlobalOptions(command)), (cuit, run) => {
+    continueWithIssuer(cuit);
+
+    return run();
+  });
+
+  for (const { found, scope } of groups) {
     all.push(...found.map((pending) => ({ environment: scope.environment, issuer: scope.issuer, pending })));
-    notices.push(...firstCertificateNotices(found, scope));
 
     if (!json) {
+      // Los comandos de los textos llevan el CUIT de este.
+      continueWithIssuer(scope.issuer.cuit);
       writeTerminalOutput(formatScheduledAsText(found, scope, alone));
     }
   }
@@ -90,7 +115,7 @@ interface FoundScheduled {
 
 /** El de ese id, en cualquiera de los CUIT y entornos. */
 async function findScheduled(command: Command, typed: string): Promise<FoundScheduled> {
-  const { failed, read } = await readScopes(openScopes(command), async (store) => {
+  const { failed, read } = await readScopes(openScopes(getGlobalOptions(command)), async (store) => {
     const { requested } = await findRequestedPendings(
       {
         findByStart: async (start) =>
@@ -132,9 +157,15 @@ export async function viewScheduled(id: string, command: Command): Promise<void>
   }
 }
 
-export async function cancelScheduled(id: string, confirmed: boolean, command: Command): Promise<void> {
-  const json = resolveOutputJson(command);
-  const { notices, scheduled } = await findScheduled(command, id);
+/**
+ * Lo saca de los programados, sin preguntar: la pregunta la hace quien llama. Si ya pasó su día o cambió mientras tanto,
+ * el error dice cómo quedó.
+ */
+export async function discardScheduled(
+  scheduled: OpenScope & ScheduledIn,
+  confirm: () => Promise<boolean>,
+  typed = scheduled.pending.id,
+): Promise<ScheduledIn | undefined> {
   const { pending, pendings } = scheduled;
   const notCancellable = async (now: StoredPending) =>
     notCancellableError({ ...scheduled, pending: now }, await followingOf(now, pendings.store));
@@ -143,14 +174,9 @@ export async function cancelScheduled(id: string, confirmed: boolean, command: C
     throw await notCancellable(pending);
   }
 
-  await confirmUnless(
-    { canAsk: !json && isInteractiveTerminal(), confirmed },
-    formatCancelQuestionAsText(scheduled),
-    '¿Lo cancelamos?',
-    'Sí, cancelarlo',
-    'No, dejarlo programado',
-    cancelConfirmationError,
-  );
+  if (!(await confirm())) {
+    return undefined;
+  }
 
   const { estado, hallazgo, motivo } = pending;
   // Solo si sigue programado: si mientras tanto le tocó, ya pasó a la cola.
@@ -159,10 +185,41 @@ export async function cancelScheduled(id: string, confirmed: boolean, command: C
   );
 
   if (outcome.kind !== 'done') {
-    throw outcome.kind === 'not-found' ? unknownScheduledError(id, false) : await notCancellable(outcome.pending);
+    throw outcome.kind === 'not-found' ? unknownScheduledError(typed, false) : await notCancellable(outcome.pending);
   }
 
-  const cancelled = { ...scheduled, pending: outcome.pending };
+  return { ...scheduled, pending: outcome.pending };
+}
+
+/** Lo que se pregunta antes de cancelarlo (también en el asistente). */
+export const cancelQuestion = (scheduled: ScheduledIn): [panel: string, message: string, yes: string, no: string] => [
+  formatCancelQuestionAsText(scheduled),
+  '¿Lo cancelamos?',
+  'Sí, cancelarlo',
+  'No, dejarlo programado',
+];
+
+export async function cancelScheduled(id: string, confirmed: boolean, command: Command): Promise<void> {
+  const json = resolveOutputJson(command);
+  const { notices, scheduled } = await findScheduled(command, id);
+  const cancelled = await discardScheduled(
+    scheduled,
+    async () => {
+      await confirmUnless(
+        { canAsk: !json && isInteractiveTerminal(), confirmed },
+        ...cancelQuestion(scheduled),
+        cancelConfirmationError,
+      );
+
+      return true;
+    },
+    id,
+  );
+
+  // Con `confirmUnless` siempre se sigue o se tira.
+  if (!cancelled) {
+    return;
+  }
 
   writeCommandOutput(json, {
     json: () => ({ ...serializeScheduled(cancelled), avisos: notices }),
@@ -173,5 +230,5 @@ export async function cancelScheduled(id: string, confirmed: boolean, command: C
     writePendingNotices(notices);
   }
 
-  await pendings.writeNotices();
+  await scheduled.pendings.writeNotices();
 }

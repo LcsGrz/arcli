@@ -230,6 +230,7 @@ describe('previewAndEmit', () => {
         [
           { name: '✓ Sí, emitir ahora', short: 'Sí, emitir ahora', value: 'emitir' },
           { name: '✓ Sí, emitir y generar el PDF', short: 'Sí, emitir y generar el PDF', value: 'emitir-con-pdf' },
+          { name: '✎ No, programar para otro día', short: 'No, programar para otro día', value: 'programar' },
           { name: '✕ No, dejar sin emitir', short: 'No, dejar sin emitir', value: false },
         ],
         pdf === 'siempre' ? 'emitir-con-pdf' : 'emitir',

@@ -96,6 +96,7 @@ arcli fa -m 1210 --cs --cliente acme --testing --emitir
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✕ No, dejar sin emitir

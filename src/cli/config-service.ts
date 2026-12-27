@@ -139,8 +139,15 @@ export function readIssuerConfigIfPossible(cuit: string): ArcliConfig | undefine
   }
 }
 
-/** Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. */
-export const issuersOfRun = (): readonly NamedIssuer[] => listIssuers(currentRun().selection.requested);
+/**
+ * Los CUIT de un comando que los recorre: el que se pidió o, sin pedir ninguno, todos. Cambiar de CUIT en el asistente no
+ * cuenta como pedirlo (`chosen`).
+ */
+export const issuersOfRun = (): readonly NamedIssuer[] => {
+  const { chosen, selection } = currentRun();
+
+  return listIssuers(chosen ? selection.requested : undefined);
+};
 
 /** Todos, también con `--emisor`. */
 export const allIssuers = (): readonly NamedIssuer[] => listIssuers(undefined);

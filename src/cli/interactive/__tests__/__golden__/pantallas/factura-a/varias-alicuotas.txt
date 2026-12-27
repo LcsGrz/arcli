@@ -167,6 +167,7 @@ arcli fa -m 1889,50 --csp --cuit 30709965812 --ir responsable-inscripto --alicuo
   arranca en: ✓ Sí, emitir ahora
   > ✓ Sí, emitir ahora
   · ✓ Sí, emitir y generar el PDF
+  · ✎ No, programar para otro día
   · ✎ No, editar datos
   · ✕ No, dejar sin emitir
   = ✕ No, dejar sin emitir

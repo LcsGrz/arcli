@@ -123,6 +123,8 @@ function hasDatesOf(serie: ScheduledSeries, request: SaleRequest, movedDueDate: 
 interface Unschedulable {
   readonly date?: string;
   readonly email?: unknown;
+  /** Sin nombres de flags: el asistente dice qué cambiar con "No, editar datos". */
+  readonly namesOptions?: boolean;
   /** Lleva la cotización que dé ARCA ese día. */
   readonly officialRate: boolean;
   readonly number?: number;
@@ -142,6 +144,7 @@ interface Unschedulable {
 export function assertSchedulable({
   date,
   email,
+  namesOptions = true,
   number,
   officialRate,
   pdf,
@@ -151,7 +154,9 @@ export function assertSchedulable({
 }: Unschedulable): void {
   if (date) {
     throw new InputValidationError(
-      '`--programar` no va con `--fecha`: el comprobante lleva la fecha del día en que sale.',
+      namesOptions
+        ? '`--programar` no va con `--fecha`: el comprobante lleva la fecha del día en que sale.'
+        : 'Con una fecha elegida no se puede programar: el comprobante lleva la del día en que sale. Sacala con "No, editar datos".',
     );
   }
 
@@ -163,33 +168,37 @@ export function assertSchedulable({
 
   if (email) {
     throw new InputValidationError(
-      '`--programar` todavía no manda el email.',
+      namesOptions ? '`--programar` todavía no manda el email.' : 'Al programar todavía no se manda el email.',
       undefined,
-      'Sacá `--email` y, cuando salga, mandalo con `arcli email enviar`.',
+      `${namesOptions ? 'Sacá `--email`' : 'Sacá el email con "No, editar datos"'} y, cuando salga, mandalo con \`arcli email enviar\`.`,
     );
   }
 
   if (pdf) {
     throw new InputValidationError(
-      '`--programar` todavía no genera el PDF.',
+      namesOptions ? '`--programar` todavía no genera el PDF.' : 'Al programar todavía no se genera el PDF.',
       undefined,
-      'Sacá `--exportar-pdf` y, cuando salga, generalo con `arcli pdf generar`.',
+      `${namesOptions ? 'Sacá `--exportar-pdf`' : 'Sacá el PDF con "No, editar datos"'} y, cuando salga, generalo con \`arcli pdf generar\`.`,
     );
   }
 
   if (saveClient) {
     throw new InputValidationError(
-      '`--programar` no va con `--guardar-cliente`: el receptor se guarda cuando sale el comprobante.',
+      `${namesOptions ? '`--programar` no va con `--guardar-cliente`' : 'Al programar no se guarda el cliente'}: el receptor se guarda cuando sale el comprobante.`,
       undefined,
-      'Guardalo ahora con `arcli clientes agregar`, o sacá `--guardar-cliente`.',
+      namesOptions
+        ? 'Guardalo ahora con `arcli clientes agregar`, o sacá `--guardar-cliente`.'
+        : 'Guardalo ahora desde "Clientes", o sacá esa opción con "No, editar datos".',
     );
   }
 
   if (repeats && writtenRate) {
     throw new InputValidationError(
-      '`--repetir` no va con `--cotizacion-moneda`: cada mes va la oficial de ARCA de ese momento.',
+      `${namesOptions ? '`--repetir` no va con `--cotizacion-moneda`' : 'Con una cotización escrita no se puede repetir'}: cada mes va la oficial de ARCA de ese momento.`,
       undefined,
-      'Sacá `--cotizacion-moneda` (o `cotizacionMoneda` del archivo). Para fijarla vos, programalo mes a mes, sin `--repetir`.',
+      namesOptions
+        ? 'Sacá `--cotizacion-moneda` (o `cotizacionMoneda` del archivo). Para fijarla vos, programalo mes a mes, sin `--repetir`.'
+        : 'Elegí "Solo una vez", o sacá la cotización con "No, editar datos".',
     );
   }
 
@@ -197,7 +206,9 @@ export function assertSchedulable({
     throw new InputValidationError(
       'Para programar en moneda extranjera hay que escribir la cotización: la de ARCA de ese día no va a ser la que ves ahora.',
       undefined,
-      'Pasala con `--cotizacion-moneda` (no va con `--misma-moneda`). Si el comprobante es en pesos, pasá `--moneda PES`.',
+      namesOptions
+        ? 'Pasala con `--cotizacion-moneda` (no va con `--misma-moneda`). Si el comprobante es en pesos, pasá `--moneda PES`.'
+        : 'Escribila con "No, editar datos". Si el comprobante es en pesos, cambiá ahí la moneda.',
     );
   }
 }

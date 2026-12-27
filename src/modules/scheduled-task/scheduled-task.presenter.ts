@@ -95,10 +95,10 @@ export const lastRunNotices = (
       )
     : [];
 
-/** Al pie de la lista: si salen solos y, si corrió, cuándo fue la última vez. */
-export function aloneText(status: TaskStatus, lastRun: string | undefined): string {
+/** Al pie de la lista: si salen solos y, si corrió, cuándo fue la última vez. `activate`: cómo se activa ahí. */
+export function aloneText(status: TaskStatus, lastRun: string | undefined, activate = `: ${ACTIVATE_COMMAND}`): string {
   if (!runsAlone(status)) {
-    return `No salen solos: los que tocan hoy los emitís con ${RUN_SCHEDULED_COMMAND}. Para que salgan solos: ${ACTIVATE_COMMAND}.`;
+    return `No salen solos: los que tocan hoy los emitís con ${RUN_SCHEDULED_COMMAND}. Para que salgan solos${activate}.`;
   }
 
   return `Salen solos ese día, desde las ${TASK_FIRST_HOUR}.${lastRun ? ` ARCLI miró por última vez el ${formatArgentineDateTime(lastRun)}.` : ''}`;

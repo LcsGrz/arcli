@@ -17,6 +17,7 @@ import { type CliArcaRuntime, loadArcaRuntime } from './arca-runtime';
 import { confirmBelow } from './confirm-below';
 import { EmissionCancelledError } from './emission-cancelled';
 import { formatScheduleQuestion } from './emission-texts';
+import { equivalentCommandPanel } from './interactive/equivalent-command-panel';
 import { isPromptCancellation } from './interactive/prompts';
 import { isInteractiveTerminal } from './interactive-terminal';
 import { openLocalPendings } from './local-records';
@@ -47,8 +48,14 @@ export function certificateNotices(
  * `--programar`, igual en A, B, C, FCE, recibos y la E: muestra la vista previa del día en que sale, pregunta si nadie lo
  * aprobó con `--emitir` y lo guarda. No emite nada.
  */
-export async function scheduleVoucher(options: {
+export async function scheduleVoucher<A = never>(options: {
+  /** En el asistente, la pregunta: con lo que devuelve que no sea sí o no (Esc), no se guarda ni se dice nada. */
+  readonly ask?: (panel: string, question: string) => Promise<A | boolean>;
   readonly asks: boolean;
+  /** El comando equivalente del asistente, entre la vista previa y la pregunta. */
+  readonly command?: string | undefined;
+  /** Apenas quedó guardado: lo que falle después ya no lo deshace. */
+  readonly onSaved?: () => void;
   readonly pending: NewPending;
   /** La vista previa: en texto se escribe, y en el `--json` va en `vistaPrevia`. */
   readonly preview: {
@@ -57,8 +64,8 @@ export async function scheduleVoucher(options: {
     readonly warnings: readonly string[] | undefined;
   };
   readonly runtime: CliArcaRuntime;
-}): Promise<void> {
-  const { asks, pending, preview, runtime } = options;
+}): Promise<A | undefined> {
+  const { asks, command, pending, preview, runtime } = options;
   const { environment, outputJson } = runtime;
   const notices = certificateNotices(environment, pending);
 
@@ -67,6 +74,10 @@ export async function scheduleVoucher(options: {
 
     if (notices.length > 0) {
       writeTerminalError(() => attentionNoticesPanel('Avisos', notices));
+    }
+
+    if (command !== undefined) {
+      writeTerminalOutput(equivalentCommandPanel(command));
     }
   }
 
@@ -77,16 +88,29 @@ export async function scheduleVoucher(options: {
   // Lo que se decide o se arregla después de guardarlo se dice ahí.
   const runsAlone = alone === 'yes' ? true : alone === 'no' ? false : undefined;
 
-  if (asks && !(await askToSchedule(pending, environment, runsAlone))) {
-    writeTerminalOutput(noticePanel('No se programó nada.', 'muted'));
+  if (asks) {
+    const panel = formatScheduleQuestionAsText(pending, runsAlone);
+    const question = formatScheduleQuestion(environment);
+    const answer = await (options.ask ?? askToSchedule)(panel, question);
 
-    return;
+    if (answer !== true) {
+      if (answer !== false) {
+        return answer;
+      }
+
+      writeTerminalOutput(noticePanel('No se programó nada.', 'muted'));
+
+      return undefined;
+    }
   }
 
   const pendings = openLocalPendings(runtime);
   const stored = await pendings.store.create(pending).catch((error: unknown) => {
     throw toLocalDataAppError(error, 'read', { base: 'pendientes', environment });
   });
+
+  options.onSaved?.();
+
   const issuer = {
     alias: runIssuer()?.alias,
     cuit: String(runtime.cuit),
@@ -109,20 +133,15 @@ export async function scheduleVoucher(options: {
   if (canAsk) {
     await settleTaskAfterScheduling(task, alone);
   }
+
+  return undefined;
 }
 
-async function askToSchedule(
-  pending: NewPending,
-  environment: ArcliEnvironment,
-  runsAlone: boolean | undefined,
-): Promise<boolean> {
+export const SCHEDULE_YES_LABEL = 'Sí, programarlo';
+
+async function askToSchedule(panel: string, question: string): Promise<boolean> {
   try {
-    return await confirmBelow(
-      formatScheduleQuestionAsText(pending, runsAlone),
-      formatScheduleQuestion(environment),
-      'Sí, programarlo',
-      'No',
-    );
+    return await confirmBelow(panel, question, SCHEDULE_YES_LABEL, 'No');
   } catch (error) {
     throw isPromptCancellation(error) ? new EmissionCancelledError() : error;
   }

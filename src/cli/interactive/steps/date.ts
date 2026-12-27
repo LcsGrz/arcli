@@ -21,6 +21,8 @@ export interface DateStepDef<S> {
   readonly validate: (state: S, retry: boolean, failed?: S) => (value: string) => string | true;
   /** Enter la deja sin fecha (como sin el flag), en lugar de ser un error del validador. */
   readonly optional?: boolean;
+  /** Lo que se puede escribir además de la fecha, si no vale todo. */
+  readonly inputHelp?: string;
   /** Lo que escribe ademas de la fecha. */
   readonly write?: (date: string | undefined, state: S) => Partial<S>;
   readonly dependsOn?: readonly WizardDependency[];
@@ -42,7 +44,7 @@ export function dateStep<S>(def: DateStepDef<S>): WizardStep<S> {
       const answer = await askTextStep(typeof def.message === 'string' ? def.message : def.message(state), {
         answered: (value) => (value ? completeDateInput(value, new Date()) : value),
         // Lo que se puede escribir ademas de la fecha (TUI-18): el mismo texto que los errores de fecha.
-        inputHelp: RELATIVE_DAY_WORDS_TEXT,
+        inputHelp: def.inputHelp ?? RELATIVE_DAY_WORDS_TEXT,
         previousAnswer: previous ? def.date.get(previous as S) : undefined,
         validate: def.validate(state, error !== undefined, failedState),
       });

@@ -26,12 +26,13 @@ import { ReportedError } from '../reported-error';
 
 import { actionChoice } from './action-choice';
 import { emitWaitingForArca } from './arca-wait';
-import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions } from './emission-prompt';
+import { askEmission, EDIT_DATA, type EditData, type EmissionPromptOptions, SCHEDULE } from './emission-prompt';
 import { equivalentCommandPanel } from './equivalent-command-panel';
 import { createEmissionIssuer, type EmissionIssuer, type IssuerMemo } from './issuer';
 import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
 import { BACK_CHOICE, chooseManyStep, chooseOne } from './prompts';
+import { type ClosingSchedule, scheduleFromAssistant } from './schedule.flow';
 import { showAssistantError } from './show-assistant-error';
 
 /**
@@ -44,7 +45,7 @@ async function confirmEmission(
   question: string,
   plan: EmissionConfirmationPlan,
   options: EmissionPromptOptions,
-): Promise<Back | EditData | EmissionChoice | false> {
+): Promise<Back | EditData | EmissionChoice | typeof SCHEDULE | false> {
   const answer = await askEmission(question, plan, 'volver', options);
 
   if (answer === false) {
@@ -108,6 +109,8 @@ async function decideEmission(
   context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
   onReopenReturn: () => void,
   copyCommand: (() => string) | undefined,
+  /** "No, programar para otro día": BACK vuelve a "¿Emitimos?". */
+  schedule: (() => Promise<Back | undefined>) | undefined,
 ): Promise<Back | EmissionChoice | false | { readonly edit: readonly string[] }> {
   let marking = context.reopen?.marked;
   let reopened = marking !== undefined;
@@ -130,8 +133,20 @@ async function decideEmission(
       confirmEmission(question, plan, {
         ...(copyCommand ? { copyCommand } : {}),
         editable: context.editable.length > 0,
+        schedulable: schedule !== undefined,
       }),
     );
+
+    if (choice === SCHEDULE) {
+      // La lista de datos no se vuelve a abrir sola.
+      marking = undefined;
+
+      if ((await schedule?.()) === BACK) {
+        continue;
+      }
+
+      return false;
+    }
 
     if (choice !== EDIT_DATA) {
       return choice;
@@ -300,6 +315,8 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
   readonly preview: () => Promise<P>;
   /** Ver `rejectedAsBack`. */
   readonly queryErrors?: boolean;
+  /** "No, programar para otro día" en "¿Emitimos?" (`scheduleFromAssistant`). */
+  readonly schedule?: ClosingSchedule<P>;
   /**
    * Los datos del receptor de lo emitido (`clientDataFromBillingInput`, `clientDataFromExportResult`), con lo escrito
    * para el PDF. Sin esto, no se avisa a `onEmitted`.
@@ -495,6 +512,32 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
   const issuer = createEmissionIssuer(runtime.config, [{ email: previewed.preview.email, pdf }], context.issuerMemo);
+  const scheduling = closing.schedule;
+  const schedule =
+    scheduling &&
+    (async (): Promise<Back | undefined> => {
+      let shownAnother = false;
+      const answer = await scheduleFromAssistant<P>({
+        equivalentCommand: isEquivalentCommandShown(runtime.config) ? closing.equivalentCommand : undefined,
+        format: (other) => closing.format(other.preview, { previewShown: false }),
+        schedule: {
+          ...scheduling,
+          prepare: (day, repeats) => {
+            shownAnother = true;
+
+            return scheduling.prepare(day, repeats);
+          },
+        },
+        voucherKind: previewed.preview.voucherKind,
+      });
+
+      // La vista previa de otro día quedó abajo: lo último en pantalla tiene que ser lo que se emite.
+      if (answer === BACK && shownAnother) {
+        showPreview();
+      }
+
+      return answer;
+    });
   const choice = await decideEmission(
     formatEmissionQuestion(label, runtime.environment),
     issuer,
@@ -504,6 +547,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
     // Con el comando equivalente arriba, "¿Emitimos?" lo copia con la tecla c. Sin comando (un comprobante de un
     // archivo que se editó), no se ofrece.
     isEquivalentCommandShown(runtime.config) ? closing.equivalentCommand : undefined,
+    schedule,
   );
 
   if (choice === BACK || typeof choice === 'object' || !choice) {

@@ -175,8 +175,9 @@ function withFixedDates(
 }
 
 /** Antes de consultar ARCA: lo que no se puede programar (`assertSchedulable`). */
-export const assertSchedulableBilling = (input: BillingCommandInput, repeats: boolean): void =>
+export const assertSchedulableBilling = (input: BillingCommandInput, repeats: boolean, namesOptions = true): void =>
   assertSchedulable({
+    namesOptions,
     date: input.billingDate,
     email: input.email,
     officialRate: input.sameCurrency || needsOfficialExchangeRate(input),
