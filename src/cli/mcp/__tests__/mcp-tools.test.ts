@@ -129,6 +129,7 @@ describe('la lista', () => {
       ...TOOLS.map(({ name }) => ({ level: 'directo', name })),
       { level: 'emite', name: 'emitir_comprobante' },
       { level: 'emite', name: 'reintentar_pendiente' },
+      { level: 'emite', name: 'editar_programada' },
       ...[
         'cancelar_programada',
         'importar_comprobantes',

@@ -31,7 +31,7 @@ export const isSameSale = (
 ): boolean => Number(sale.document ?? 0) === DocNro && Math.abs(sale.total ?? 0) === ImpTotal && sale.moneda === MonId;
 
 /** Las ventas iguales del mismo día ya emitidas y guardadas en esta computadora. */
-async function findIssued(
+export async function findIssued(
   tipo: string,
   solicitud: UnnumberedVoucherRequest,
   entorno: ArcliEnvironment,
@@ -108,7 +108,7 @@ export const ENVIRONMENT_TEXT: Readonly<Record<ArcliEnvironment, string>> = {
   testing: 'testing. Es de prueba, sin validez fiscal',
 };
 
-function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
+export function issuedRow(issued: readonly IssuedJson[]): ChangeRow[] {
   const last = issued.at(-1);
 
   return last

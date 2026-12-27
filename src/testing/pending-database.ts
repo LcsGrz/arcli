@@ -40,8 +40,9 @@ export const pendingDatabaseFile = ({ cuit, dataDirectory, environment = 'testin
   resolveLocalDataFiles(dataDirectory, cuit, environment).pending;
 
 /**
- * Lo que hay guardado en este momento, leído del archivo sin pasar por el store ni cambiar nada: sirve también mientras
- * ARCA (falso) recibe la solicitud. Sin base, ninguna fila.
+ * Lo que hay guardado en este momento, leído del archivo sin pasar por el store: sirve también mientras ARCA (falso)
+ * recibe la solicitud. Sin base, ninguna fila. No va en solo lectura: tras un corte, SQLite no podría deshacer lo que
+ * quedó a medias y fallaría.
  */
 export function readPendingRows(location: PendingDatabaseLocation): readonly PendingRow[] {
   const file = pendingDatabaseFile(location);
@@ -50,7 +51,7 @@ export function readPendingRows(location: PendingDatabaseLocation): readonly Pen
     return [];
   }
 
-  const database = new DatabaseSync(file, { readOnly: true });
+  const database = new DatabaseSync(file);
 
   try {
     const parse = (value: unknown) => (typeof value === 'string' ? (JSON.parse(value) as unknown) : null);

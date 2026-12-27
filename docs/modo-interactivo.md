@@ -308,7 +308,22 @@ En "¿Emitimos…?", **No, programar para otro día** hace lo mismo que [`--prog
 
 Lo que no se puede programar (una fecha ya elegida, el PDF sin email, la cotización sin escribir, un archivo con varios comprobantes) se dice ahí, con qué cambiar, y vuelve a "¿Emitimos…?". Si **Cargar un archivo** trae `"email"`, la pregunta arranca en **Sí** con esas direcciones escritas; con **No** se programa sin email y no muestra el comando equivalente, porque ninguno diría lo mismo.
 
-**Programados**, en el menú principal, tiene los de todos tus CUIT y entornos, también después de **Cambiar de CUIT** (si abriste ARCLI con `--emisor`, los del que esté en uso). Elegís uno para verlo entero y **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`. Cambiar uno sin cancelarlo está solo en `arcli programadas editar`.
+**Programados**, en el menú principal, tiene los de todos tus CUIT y entornos, también después de **Cambiar de CUIT** (si abriste ARCLI con `--emisor`, los del que esté en uso). Elegís uno para verlo entero, **Editarlo** o **Cancelarlo** (si se repite, no sale ninguno más), y con **Que salgan solos** o **Que no salgan solos** prendés o sacás la [tarea del sistema](cli-reference.md#que-salgan-solos), como `arcli programadas activar` y `desactivar`. Emitir a mano los que tocan sigue en `arcli programadas correr`.
+
+**Editar** abre "¿Qué querés cambiar?" con los datos de ese comprobante y su valor al lado. Elegís uno, lo cambiás con la misma pregunta que al emitirlo y volvés a la lista con el valor nuevo; con **Listo** ves la vista previa, qué cambia y el [comando equivalente](cli-reference.md#cambiar-uno-programado), y confirmás. Hasta que digas que sí sigue programado el de antes. Con Enter sobre un dato ya cambiado, queda el cambio; si volvés a escribir lo programado, deja de ser un cambio. Si dos cambios se pisan gana el último, y el de un dato que deja de ir (el período del servicio al pasar a productos) se descarta. Un cambio que no se puede se dice y los demás quedan.
+
+Solo aparecen los que van en ese comprobante:
+
+- **Primero:** el día en que sale, si se repite, el monto (o los ítems), el receptor (o el cliente, en la E) y el email.
+- **Factura, recibo y notas A, B y C:** concepto, período del servicio, vencimiento del pago, moneda, alícuota, importe exento y no gravado (en A y B), descripción, condición de venta y punto de venta. Con ítems no hay exento, no gravado ni descripción; en una nota sobre un comprobante, la moneda y la alícuota salen de él.
+- **FCE:** además, la cuenta donde te pagan y la modalidad de transferencia. Las notas por período suman el período asociado.
+- **E:** el cliente, moneda y cómo te pagan, forma de pago, actividad de WSFEX, fecha de pago (en servicios y otros), idioma, observaciones, observaciones comerciales y punto de venta. Una nota E ofrece menos, porque sale de su asociado: ni cliente, ni si se repite, ni moneda, ni fecha de pago.
+
+**Cliente**, en la E, junta todo lo del receptor: elegís uno guardado, o escribís el nombre, el domicilio, el país, su CUIT (si ARCA no publica uno) y el ID impositivo, con lo actual ya escrito. Si cambia el país, el ID impositivo del anterior no queda, y lo mismo con `arcli programadas editar --pais-destino`.
+
+En moneda extranjera, lo que sale una sola vez lleva la cotización escrita, también si dejás la que se propone: se pregunta al cambiar **Moneda** o al pasar a **Solo una vez**. En una E de servicios ARCA solo acepta la suya. Lo que se repite usa la oficial de cada mes.
+
+El comprobante asociado, el asunto del email y, en la E, qué exportás, el incoterm y su descripción y los permisos de embarque se cambian con `arcli programadas editar`, como la anulación de una nota FCE (`--anulacion`). Lo que no tiene opción para sacarlo (el exento, por ejemplo) se saca cancelando y programando de nuevo.
 
 ## Emitir recibo
 

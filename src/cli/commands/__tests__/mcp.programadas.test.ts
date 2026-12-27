@@ -28,7 +28,7 @@ import {
   YES,
 } from './mcp.fixture';
 import { location, queue, rows, run, writeConfig } from './pendientes.fixture';
-import { arcaLedger, emissions, unconfirmed, useRetryCommand } from './pendientes.reintentar.fixture';
+import { arcaLedger, emissions, FE, unconfirmed, useRetryCommand } from './pendientes.reintentar.fixture';
 import { addOtherIssuer, correr, lista, on, OTHER_CUIT, programada } from './programadas.fixture';
 
 /**
@@ -1015,5 +1015,360 @@ describe('cancelar', () => {
     expect(data).not.toMatchObject({ cancelada: 'si' });
     expect(data.error).toMatch(/ya está emitido/);
     expect((await queue().find(String(id)))?.estado).toBe('emitido');
+  });
+});
+
+const edit = (id: unknown, changes: object = {}) =>
+  ask('editar_programada', { entorno: 'testing', id: String(id), ...changes });
+
+/** Dos iguales: una se cambia desde la IA y la otra con el comando, y tienen que quedar igual. */
+async function expectSameEdit(args: readonly string[], changes: object, flags: readonly string[]) {
+  const byTool = await programada(args);
+  const byCommand = await programada(args);
+
+  await connect(YES);
+
+  const { data, isError } = await edit(byTool.id, changes);
+
+  expect(isError, JSON.stringify(data)).toBe(false);
+  expect(data).toMatchObject({ cambiada: 'si', emitido: 'no' });
+
+  const result = await run('programadas', 'editar', String(byCommand.id), ...flags, '--emitir', '--testing');
+
+  expect(result.code, result.stderr).toBe(0);
+
+  const saved = (id: unknown) => comparable(rows().find((row) => row.id === id)!);
+
+  expect(saved(byTool.id)).toEqual(saved(byCommand.id));
+}
+
+const MONTHLY_ARGS = [
+  'fc',
+  '-m',
+  '1000',
+  '--cs',
+  '--cfinal',
+  '--servicio-desde',
+  '01/11/2026',
+  '--servicio-hasta',
+  '30/11/2026',
+  '--vencimiento',
+  '10/12/2026',
+  '--repetir',
+  'mensual',
+];
+
+describe.each(ERAS)('editar una programada desde la IA (%s)', (era) => {
+  it('el cuadro dice qué cambia, de quién, cuánto y qué día en los tres primeros renglones; con no, nada', async () => {
+    const { id } = await programada(SALE_ARGS);
+    const before = rows();
+
+    await connect(NO, era);
+
+    const { data } = await edit(id, { comprobante: { montoTotal: 2000 } });
+
+    expect(shownHeads()).toEqual([
+      [
+        '¿Cambiamos en testing la factura C que sale el 20/11/2026?',
+        'Total: $ 1.000 → $ 2.000',
+        'Para Consumidor final · total $ 2.000 · sale el 20/11/2026',
+      ],
+    ]);
+    expect(shownForms()[0]).toMatchObject({ accept: 'Sí, cambiarla' });
+    expect(shownMessages()[0]).toContain('Total\n  Antes: $ 1.000\n  Ahora: $ 2.000');
+    expect(shownMessages()[0]).toContain('Concepto: Servicios');
+    expect(data).toMatchObject({
+      cambiada: 'no',
+      comando: `arcli programadas editar ${String(id).slice(0, 8)} --monto 2000 --testing`,
+      motivo: 'rechazado',
+    });
+    expect(writing()).toEqual([]);
+    expect(rows()).toEqual(before);
+  });
+
+  it('con sí, una sola vez, y sigue sin emitir', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(YES, era);
+
+    const { data, isError } = await edit(id, { programar: '25/11/2026' });
+
+    expect(isError).toBe(false);
+    expect(data).toMatchObject({ cambiada: 'si', emitido: 'no', id, programadaPara: '2026-11-25', total: 1000 });
+    expect(writing()).toHaveLength(1);
+    expect(emissions()).toEqual([]);
+    expect(rows().map(({ estado }) => estado)).toEqual(['programado']);
+  });
+});
+
+function writeEmailConfig(): void {
+  const claveArchivo = join(location().dataDirectory, 'email.clave');
+
+  writeFileSync(claveArchivo, 'clave-ficticia', { mode: 0o600 });
+  writeConfig({
+    email: { claveArchivo, servidor: 'smtp.ficticia.test', usuario: 'yo@ficticia.test' },
+    emisor: { domicilio: 'Calle 1', inicioActividades: '20200301', razonSocial: 'Ana Ficticia' },
+  });
+}
+
+describe('editar una programada: queda igual que con el comando', () => {
+  it.each([
+    ['el importe', SALE_ARGS, { comprobante: { montoTotal: 1500.5 } }, ['--monto', '1500,5']],
+    ['el día', SALE_ARGS, { programar: '25/11/2026' }, ['--programar', '25/11/2026']],
+    ['que se repita', SALE_ARGS, { repetir: 'mensual' }, ['--repetir', 'mensual']],
+    ['que no se repita más', MONTHLY_ARGS, { repetir: 'no' }, ['--sin-repetir']],
+    [
+      'el receptor',
+      SALE_ARGS,
+      { comprobante: { ivaReceptor: 'consumidor-final', numeroDocumento: 30_123_456, tipoDocumento: 'dni' } },
+      ['--dni', '30123456', '--ir-cf'],
+    ],
+    [
+      'los ítems',
+      SALE_ARGS,
+      { comprobante: { items: [{ cantidad: 2, descripcion: 'Gorra', precioUnitario: 900 }] } },
+      ['--item', 'Gorra|2|900'],
+    ],
+    ['la descripción', SALE_ARGS, { comprobante: { descripcion: 'Honorarios' } }, ['--descripcion', 'Honorarios']],
+  ] as const)('%s', async (_name, args, changes, flags) => {
+    await expectSameEdit(args, changes, flags);
+  });
+
+  it('una que se repite avisa que vale para las que siguen', async () => {
+    const { id } = await programada(MONTHLY_ARGS);
+
+    await connect(NO);
+    await edit(id, { comprobante: { montoTotal: 2000 } });
+
+    expect(shownHeads()[0]![2]).toBe(
+      'Para Consumidor final · total $ 2.000 · sale el 20/11/2026 · vale para las que siguen',
+    );
+    expect(shownMessages()[0]).toContain('El cambio vale para este y para los que siguen.');
+  });
+
+  it('en una que se repite, las fechas de los que siguen no tapan el cambio de importe', async () => {
+    const { id } = await programada(MONTHLY_ARGS);
+
+    await connect(NO);
+    await edit(id, { comprobante: { montoTotal: 2000 }, programar: '25/11/2026' });
+
+    expect(shownHeads()[0]![1]).toMatch(/^Total: \$ 1\.000 → \$ 2\.000 · Sale el: 20\/11\/2026 → 25\/11\/2026 · Y /);
+  });
+
+  it('el email al que se manda no sale en el cuadro', async () => {
+    writeEmailConfig();
+
+    const { id } = await programada(SALE_ARGS, '20/11/2026', '--email', 'ana@ficticia.test');
+
+    await connect(NO);
+    await edit(id, { comprobante: { montoTotal: 2000 } });
+
+    expect(shownMessages()[0]).toContain('se manda por email, con su PDF.');
+    expect(shownMessages()[0]).not.toContain('ana@ficticia.test');
+  });
+
+  it('al cambiar el día, lo que se corre solo va contado: se ve el total que cambia', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(NO);
+    await edit(id, { comprobante: { montoTotal: 2000 }, programar: '25/11/2026' });
+
+    expect(shownHeads()[0]![1]).toMatch(
+      /^Total: \$ 1\.000 → \$ 2\.000 · Sale el: 20\/11\/2026 → 25\/11\/2026 · Y \d más: /,
+    );
+  });
+
+  it('una descripción larga se acorta para que no tape el otro cambio', async () => {
+    const { id } = await programada(SALE_ARGS);
+    const long = 'Honorarios por el asesoramiento contable de todo el segundo semestre';
+
+    await connect(NO);
+    await edit(id, { comprobante: { descripcion: long, montoTotal: 2000 } });
+
+    expect(shownHeads()[0]![1]).toMatch(/^Total: \$ 1\.000 → \$ 2\.000 · Descripción: .*…$/);
+    expect(shownMessages()[0]).toContain(long);
+  });
+
+  it('con un ítem guardado, el total se da como el de ese día', async () => {
+    await run('items', 'agregar', 'Remera', '--alias', 'remera', '--precio', '150');
+
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(NO);
+    await edit(id, { comprobante: { concepto: 'productos', items: [{ cantidad: 2, item: 'remera' }] } });
+
+    expect(shownHeads()[0]![2]).toBe(
+      'Para Consumidor final · total $ 300 · sale el 20/11/2026 · con el precio de ese día',
+    );
+  });
+
+  it('en dólares y todos los meses, el total va con la cotización de cada mes', async () => {
+    const { id } = await programada(MONTHLY_ARGS);
+
+    await connect(NO);
+    await edit(id, { comprobante: { codigoMoneda: 'DOL' } });
+
+    expect(shownHeads()[0]![2]).toContain('con la cotización oficial de cada mes');
+  });
+
+  it('"mañana" va al comando como el día que es', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(NO);
+
+    const { data } = await edit(id, { programar: 'mañana' });
+
+    expect(data.comando).toBe(`arcli programadas editar ${String(id).slice(0, 8)} --programar 19/11/2026 --testing`);
+  });
+
+  it.each([
+    ['que cambie a quién va', { ivaReceptor: 'consumidor-final', numeroDocumento: 30_123_456, tipoDocumento: 'dni' }],
+    [
+      'que cambie a quién va, con un nombre y la descripción',
+      {
+        descripcion: 'Honorarios',
+        ivaReceptor: 'consumidor-final',
+        numeroDocumento: 30_123_456,
+        tipoDocumento: 'dni',
+      },
+    ],
+  ])('si se manda por email, %s no se guarda desde la IA: se da el comando', async (_name, comprobante) => {
+    writeEmailConfig();
+
+    const { id } = await programada(SALE_ARGS, '20/11/2026', '--email', 'ana@ficticia.test');
+    const before = rows();
+
+    await connect(YES);
+
+    const { data } = await edit(id, { comprobante });
+
+    expect(data).toMatchObject({
+      guardado: false,
+      comando: expect.stringMatching(/^arcli programadas editar .*--dni 30123456 .*--testing$/),
+      mensaje: expect.stringContaining('se manda por email'),
+    });
+    expect(JSON.stringify(data)).not.toContain('ana@ficticia.test');
+    expect(shownForms()).toEqual([]);
+    expect(writing()).toEqual([]);
+    expect(rows()).toEqual(before);
+  });
+
+  it.each([
+    ['importeExento', { importeExento: 0 }],
+    ['importeNoGravado', { importeNoGravado: 0 }],
+    ['mismaMoneda', { mismaMoneda: false }],
+    ['alicuotas', { alicuotas: [] }],
+    ['items', { items: [] }],
+    ['numeroDocumento', { numeroDocumento: 30_123_456, tipoDocumento: 'consumidor-final' }],
+  ])('lo que no se puede decir es un error que nombra `%s`', async (key, comprobante) => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(YES);
+
+    const { data, isError } = await edit(id, { comprobante: { ...comprobante, montoTotal: 2000 } });
+
+    expect(isError).toBe(true);
+    expect(data).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR', error: expect.stringContaining(`\`${key}\``) });
+    expect(shownForms()).toEqual([]);
+    expect(writing()).toEqual([]);
+  });
+
+  it.each([
+    ['otra programada igual', () => programada(SALE_ARGS), '20/11/2026', 'Ya hay una venta igual programada'],
+    // La fecha es la del día en que sale: una ya emitida solo puede ser la misma si sale hoy.
+    ['una ya emitida igual', () => run(...SALE_ARGS, '--emitir'), '18/11/2026', 'Ya emitida, con esta fecha'],
+  ])('si queda igual a %s, pregunta si es otra venta', async (_name, already, day, head) => {
+    await already();
+
+    const { id } = await programada(['fc', '-m', '500', '--cs', '--cfinal'], day);
+
+    await connect(NO);
+    await edit(id, { comprobante: { montoTotal: 1000 } });
+
+    expect(shownForms()).toMatchObject([{ accept: 'Sí, es otra venta' }]);
+    expect(shownMessages()[0]).toContain(head);
+    expect(shownMessages()[0]).toContain('¿Es otra venta?');
+    expect(shownMessages()[0]).toContain(`¿Cambiamos en testing la factura C que sale el ${day}?`);
+    expect(writing()).toEqual([]);
+  });
+
+  it.each(['chat', 'comando'])('y por %s también lo pregunta', async (confirmacion) => {
+    await programada(SALE_ARGS);
+
+    const { id } = await programada(['fc', '-m', '500', '--cs', '--cfinal']);
+
+    writeConfig({ mcp: { confirmacion } });
+    await connect(YES);
+
+    const { data } = await edit(id, { comprobante: { montoTotal: 1000 } });
+
+    expect(JSON.stringify(data)).toContain('¿Es otra venta?');
+    expect(writing()).toEqual([]);
+  });
+
+  it('sin ningún cambio, lo dice y no pregunta', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(YES);
+
+    const { data } = await edit(id, { comprobante: { montoTotal: 1000 } });
+
+    expect(data).toMatchObject({ guardado: false, mensaje: expect.stringContaining('No se cambió nada') });
+    expect(shownForms()).toEqual([]);
+    expect(writing()).toEqual([]);
+  });
+
+  it('sin decir qué cambiar, es un error', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(YES);
+
+    expect((await edit(id)).data).toMatchObject({ codigo: 'INPUT_VALIDATION_ERROR' });
+    expect(shownForms()).toEqual([]);
+  });
+
+  it('una FCE o una E: se da el comando', async () => {
+    const { id } = await programada(FE);
+
+    await connect(YES);
+
+    const { data } = await edit(id, { programar: '25/11/2026' });
+
+    expect(data).toMatchObject({
+      guardado: false,
+      comando: `arcli programadas editar ${String(id).slice(0, 8)} --testing`,
+    });
+    expect(shownForms()).toEqual([]);
+    expect(writing()).toEqual([]);
+  });
+
+  it('una que ya salió: dice con qué CAE, y no pregunta', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    on(20);
+    await correr();
+    await connect(YES);
+
+    const { data, isError } = await edit(id, { comprobante: { montoTotal: 2000 } });
+
+    expect(isError).toBe(true);
+    expect(data.error).toMatch(/ya está emitido, con CAE \d+/);
+    expect(shownForms()).toEqual([]);
+    expect(writing()).toEqual([]);
+  });
+
+  it('si la cambian entre el cuadro y el sí, no guarda encima', async () => {
+    const { id } = await programada(SALE_ARGS);
+
+    await connect(async () => {
+      await run('programadas', 'editar', String(id), '--monto', '3000', '--emitir', '--testing');
+
+      return YES();
+    });
+
+    const { data } = await edit(id, { programar: '25/11/2026' });
+
+    expect(data).toMatchObject({ cambiada: 'no', motivo: 'cambio' });
+    expect(rows().map(({ contexto }) => contexto?.programada?.para)).toEqual(['2026-11-20']);
   });
 });

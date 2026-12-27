@@ -275,7 +275,12 @@ function resetSdk(): void {
   sdk.wsfex.getLastCmp.mockResolvedValue({ FEXGetLast_CMPResult: { ...OK, FEXResult_LastCMP: { Cbte_nro: 7 } } });
   sdk.wsfex.getLastId.mockResolvedValue(fex('FEXGetLast_ID', { Id: 41 }));
   sdk.wsfex.getParamActividades.mockResolvedValue(
-    fex('FEXGetPARAM_Actividades', { ClsFEXResponse_ActividadTipo: [{ Desc: 'CONSULTORES', Id: 620100 }] }),
+    fex('FEXGetPARAM_Actividades', {
+      ClsFEXResponse_ActividadTipo: [
+        { Desc: 'CONSULTORES', Id: 620100 },
+        { Desc: 'COMERCIO', Id: 479100 },
+      ],
+    }),
   );
   sdk.wsfex.getParamDstCuit.mockResolvedValue(
     fex('FEXGetPARAM_DST_CUIT', {
@@ -283,20 +288,38 @@ function resetSdk(): void {
     }),
   );
   sdk.wsfex.getParamDstPais.mockResolvedValue(
-    fex('FEXGetPARAM_DST_pais', { ClsFEXResponse_DST_pais: [{ DST_Codigo: 212, DST_Ds: 'ESTADOS UNIDOS' }] }),
+    fex('FEXGetPARAM_DST_pais', {
+      ClsFEXResponse_DST_pais: [
+        { DST_Codigo: 212, DST_Ds: 'ESTADOS UNIDOS' },
+        { DST_Codigo: 225, DST_Ds: 'URUGUAY' },
+      ],
+    }),
   );
   sdk.wsfex.getParamIdiomas.mockResolvedValue(
-    fex('FEXGetPARAM_Idiomas', { ClsFEXResponse_Idi: [{ Idi_Ds: 'Español', Idi_Id: 1 }] }),
+    fex('FEXGetPARAM_Idiomas', {
+      ClsFEXResponse_Idi: [
+        { Idi_Ds: 'Español', Idi_Id: 1 },
+        { Idi_Ds: 'Inglés', Idi_Id: 2 },
+      ],
+    }),
   );
   sdk.wsfex.getParamIncoterms.mockResolvedValue(
     fex('FEXGetPARAM_Incoterms', { ClsFEXResponse_Inc: [{ Inc_Ds: 'Free on Board', Inc_Id: 'FOB' }] }),
   );
   sdk.wsfex.getParamMon.mockResolvedValue(
-    fex('FEXGetPARAM_MON', { ClsFEXResponse_Mon: [{ Mon_Ds: 'Dolar Estadounidense', Mon_Id: 'DOL' }] }),
+    fex('FEXGetPARAM_MON', {
+      ClsFEXResponse_Mon: [
+        { Mon_Ds: 'Dolar Estadounidense', Mon_Id: 'DOL' },
+        { Mon_Ds: 'Euro', Mon_Id: '060' },
+      ],
+    }),
   );
   sdk.wsfex.getParamMonConCotizacion.mockResolvedValue(
     fex('FEXGetPARAM_MON_CON_COTIZACION', {
-      ClsFEXResponse_Mon_CON_Cotizacion: [{ Fecha_ctz: '09/11/2026', Mon_Id: 'DOL', Mon_ctz: 1450.25 }],
+      ClsFEXResponse_Mon_CON_Cotizacion: [
+        { Fecha_ctz: '09/11/2026', Mon_Id: 'DOL', Mon_ctz: 1450.25 },
+        { Fecha_ctz: '09/11/2026', Mon_Id: '060', Mon_ctz: 1700 },
+      ],
     }),
   );
   sdk.wsfex.getParamPtoVenta.mockResolvedValue(fex('FEXGetPARAM_PtoVenta', { ClsFEXResponse_PtoVenta: [] }));

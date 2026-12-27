@@ -143,11 +143,13 @@ function nextText(pending: StoredPending): string | undefined {
 const PRICES_OF_THE_DAY_TEXT = 'El precio de los ítems guardados es el de ese día: el total puede cambiar.';
 
 /** Antes de confirmar: a quién le llega sin que nadie lo mire. */
-const emailLines = (pending: Pick<StoredPending, 'contexto'>): string[] => {
+const emailLines = (pending: Pick<StoredPending, 'contexto'>, hidesAddresses = false): string[] => {
   const email = emailOf(pending);
 
   return email
-    ? [`${serieOf(pending) ? 'Cada uno' : 'Cuando salga'} se manda por email a ${email.para.join(', ')}, con su PDF.`]
+    ? [
+        `${serieOf(pending) ? 'Cada uno' : 'Cuando salga'} se manda por email${hidesAddresses ? '' : ` a ${email.para.join(', ')}`}, con su PDF.`,
+      ]
     : [];
 };
 
@@ -164,17 +166,29 @@ export const formatScheduleQuestionAsText = (
 function approvalLines(
   pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
   runsAlone: boolean | undefined,
+  inBox?: boolean,
 ): string[] {
   return [
     `Sale con fecha ${formatArgentineDate(dayOf(pending))}, con los datos de arriba y sin volver a preguntarte.`,
-    ...repetitionLines(pending),
+    // En un cuadro las fechas ya están entre los datos.
+    ...(inBox ? [] : repetitionLines(pending)),
     ...monthlyRateLines(pending),
     ...noMarginLines(pending),
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
-    ...emailLines(pending),
+    ...emailLines(pending, inBox),
     ...(runsAlone === undefined ? [] : [aloneText(pending, runsAlone)]),
   ];
 }
+
+/** Lo que se aprueba al cambiar uno. `inBox`: en el cuadro de `arcli mcp`, sin las direcciones de email. */
+export const editApprovalLines = (
+  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
+  runsAlone: boolean,
+  { inBox }: { readonly inBox?: boolean } = {},
+): string[] => [
+  ...(serieOf(pending) ? ['El cambio vale para este y para los que siguen. Los que ya salieron no cambian.'] : []),
+  ...approvalLines(pending, runsAlone, inBox),
+];
 
 /** Lo que se muestra antes de cambiar uno: qué cambia y lo que se aprueba. `changes`: `scheduledChangeLines`. */
 export const formatEditQuestionAsText = (
@@ -186,8 +200,7 @@ export const formatEditQuestionAsText = (
     'Qué cambia:',
     ...changes.map((line) => `${uiSymbol('bullet')} ${line}`),
     '',
-    ...(serieOf(pending) ? ['El cambio vale para este y para los que siguen. Los que ya salieron no cambian.'] : []),
-    ...approvalLines(pending, runsAlone),
+    ...editApprovalLines(pending, runsAlone),
   ]);
 
 export const formatEditedAsText = ({ pending }: ScheduledIn): string =>

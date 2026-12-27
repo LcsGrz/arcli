@@ -5,6 +5,7 @@ import { resolveBillingDateRange } from '../billing/billing.date-range';
 import { defaultPaymentDueDate, shouldSendPaymentDueDate } from '../billing/billing.dates';
 import { type BillingFlags, resolveBillingInput } from '../billing/billing.input';
 import { type BillingJsonInput, parseBillingJsonInput } from '../billing/billing.json-input';
+import type { BillingCommandInput } from '../billing/billing.schemas';
 import { getExportVoucherKindByArcaType, isExportNote } from '../catalog/export-kinds';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { resolveExportType } from '../export/export.catalogs';
@@ -12,7 +13,10 @@ import { exportTypeTakesPaymentDate } from '../export/export.dates';
 import type { ExportFlags } from '../export/export.input';
 import { type ExportJsonInput, readExportJsonInput } from '../export/export.json-input';
 import { withSavedItems } from '../export/export.pending';
+import { isSameExportCountry } from '../export/export.same';
+import { lineFromSaved } from '../interactive/saved-item-lines';
 import type { StoredItem } from '../items/item-store';
+import { voucherItemsOf } from '../items/saved-items';
 import type { VoucherItemInput } from '../vouchers/voucher-item';
 import { fromCents, isoDate } from '../vouchers/voucher-record.values';
 
@@ -124,6 +128,8 @@ function droppedByEdit(pending: StoredPending, edit: ScheduledEdit): ReadonlySet
   const kind = getVoucherKindByArcaType(tipo);
   const discards: ReadonlyArray<readonly [when: boolean, keys: Iterable<EntryKey>]> = [
     [flags.cliente !== undefined, RECEIVER_KEYS[servicio]],
+    // El ID impositivo es del país: con otro destino, el guardado no va (al cargar un archivo, sí).
+    [isOtherDestination(pending, edit), ['idImpositivo']],
     // La de una nota E sale de su asociado.
     [isOtherAssociated(pending, edit), ['actividad']],
     // Como al programarlo sin `--monto`: el total es la suma.
@@ -137,6 +143,14 @@ function droppedByEdit(pending: StoredPending, edit: ScheduledEdit): ReadonlySet
   ];
 
   return new Set(discards.flatMap(([when, keys]) => (when ? [...keys] : [])));
+}
+
+/** Si los flags dicen otro país de destino que el guardado. */
+function isOtherDestination({ entrada }: Pick<StoredPending, 'entrada'>, { flags }: ScheduledEdit): boolean {
+  const next = 'paisDestino' in flags ? flags.paisDestino : undefined;
+  const saved = entrada && 'paisDestino' in entrada ? entrada.paisDestino : undefined;
+
+  return next !== undefined && saved !== undefined && !isSameExportCountry(String(next), String(saved));
 }
 
 /** Si los flags dicen otro comprobante asociado que el guardado. */
@@ -206,6 +220,44 @@ export function relinkItems(
   });
 }
 
+/**
+ * Los ítems de lo programado como se escriben de nuevo, los guardados otra vez vinculados: con `--item "@…"` el que
+ * llevaba el precio de ese día lo sigue llevando.
+ */
+export function writtenScheduledItems(
+  pending: StoredPending,
+  stored: readonly StoredItem[],
+): VoucherItemInput[] | undefined {
+  const { contexto, entrada, servicio } = pending;
+  const { items } = servicio === 'wsfex' ? readExportJsonInput(entrada) : parseBillingJsonInput(entrada);
+
+  if (!items) {
+    return undefined;
+  }
+
+  const daily = contexto?.programada?.preciosDelDia;
+
+  return voucherItemsOf(items, stored).map((item, position) => {
+    const id = daily?.[position] ?? contexto?.itemsGuardados?.[position];
+    const saved = stored.find((candidate) => candidate.id === id);
+
+    if (!saved) {
+      return item;
+    }
+
+    const line = lineFromSaved(saved, stored);
+
+    // Con el precio de ese día, el de la lista; con uno escrito, el escrito, si sigue siendo ese ítem.
+    if (daily?.[position]) {
+      return { ...line, quantity: item.quantity };
+    }
+
+    return line.description === item.description && line.unit === item.unit
+      ? { ...item, savedItem: { commandRef: expected(line.savedItem, 'el ítem guardado').commandRef, id: saved.id } }
+      : item;
+  });
+}
+
 /** El que reemplaza a `before`: `after`, armado como uno nuevo, y si los dos se repiten, en la misma serie. */
 export function editedScheduled(before: StoredPending, after: QueuedPending): QueuedPending {
   const { contexto } = after;
@@ -220,6 +272,19 @@ export function editedScheduled(before: StoredPending, after: QueuedPending): Qu
     : after;
 }
 
+/** La entrada de A, B, C o FCE que da lo guardado, como se lee el día en que sale. */
+export function scheduledBillingInput(pending: Scheduled): BillingCommandInput {
+  const { shortcut } = expected(getVoucherKindByArcaType(pending.tipo), 'el tipo del programado');
+
+  return resolveBillingInput({
+    defaults: {},
+    file: parseBillingJsonInput(pending.entrada),
+    flags: { emitir: true },
+    now: arcaDateToInstant(isoDateToArcaDate(paraOf(pending))),
+    shortcut,
+  }).input;
+}
+
 /** Las fechas con que sale, también las que no se escribieron. */
 function effectiveDates(pending: Scheduled): ScheduledDates {
   const { entrada, servicio, tipo } = pending;
@@ -228,13 +293,7 @@ function effectiveDates(pending: Scheduled): ScheduledDates {
 
   if (servicio === 'wsfe') {
     const kind = expected(getVoucherKindByArcaType(tipo), 'el tipo del programado');
-    const { input } = resolveBillingInput({
-      defaults: {},
-      file: parseBillingJsonInput(entrada),
-      flags: { emitir: true },
-      now: arcaDateToInstant(day),
-      shortcut: kind.shortcut,
-    });
+    const input = scheduledBillingInput(pending);
     const { paymentDueDate, serviceEndDate, serviceStartDate } = resolveBillingDateRange(input, kind, day);
 
     return {
@@ -309,6 +368,18 @@ function factsOf(pending: Pick<StoredPending, 'moneda' | 'totalCentavos'> & Sche
     total: totalCentavos === undefined ? undefined : fromCents(totalCentavos),
     vencimientoPago: servicio === 'wsfe' ? vencimientoPago : undefined,
   };
+}
+
+/** Todo lo que tiene uno programado, sin lo que no dice nada. */
+export function scheduledFacts(
+  pending: Parameters<typeof factsOf>[0],
+  facts: readonly ScheduledFact[],
+): readonly ScheduledChange[] {
+  const values = factsOf(pending);
+
+  return facts
+    .map((dato) => ({ ahora: values[dato] ?? null, antes: null, dato }))
+    .filter(({ ahora }) => ahora !== null && ahora !== false && ahora !== '');
 }
 
 /** Qué cambia entre lo que estaba programado y lo que se va a guardar, en el orden de `facts`. */

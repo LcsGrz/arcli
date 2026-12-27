@@ -828,6 +828,7 @@ la persona a qué dirección antes de su sí. Sin el email configurado es `EMAIL
 - `arcli programadas editar <id> --monto 18000 --emitir`: cambia lo que le pases, con los flags de emitir, sin cancelarlo; `--sin-email` y
   `--sin-repetir` sacan. No cambia CUIT, entorno ni tipo. Es otra aprobación: decile qué cambia y esperá su sí. Da lo de `ver` más
   `cambios: [{dato, antes, ahora}]`, vacío si no cambió nada. Si se repite, vale para el que sigue y los de después.
+  En una E, otro `--pais-destino` saca el ID impositivo guardado: pasá el nuevo con `--id-impositivo`.
 - `arcli programadas cancelar <id> --confirmar`: con el sí de la persona.
 - **`arcli programadas correr` emite en ARCA** los que tocan hoy, cada uno con su CUIT y en su entorno, sin preguntar.
   `{emitidos, yaEmitidos, sinEmitir, resultados: [{emisor, entorno, id, resultado, motivo, cae, comprobante, mensaje}], fallas: [{emisor, entorno, programadas, codigo, error, sugerencia}], avisos}`.
@@ -1021,8 +1022,12 @@ con `reintentar_pendiente` y el id de `pendiente`.
 Con `programar` (el día) y, si se repite, `repetir: "mensual"`, `emitir_comprobante` no emite: lo deja programado, con el sí de la persona
 en ese cuadro o ventana. Contesta `emitido: "no"` y `programada`: `"si"` (con `id`, `programadaPara`, `proximas` y `salenSolas`), `"no"` o
 `"no-se-sabe"` (mirá `programadas`). **Con `"si"` está bien que no esté emitido: no lo emitas ni lo pidas de nuevo.** Si `salenSolas` es
-`false`, pasale `comando` a la persona: activarlo es de ella, y no hay herramienta. `cancelar_programada` (`entorno`, `id`) lo saca, con
-otro cuadro, y si se repite corta todos los que siguen. Contesta `cancelada`: `"si"` o `"no"`.
+`false`, pasale `comando` a la persona: activarlo es de ella, y no hay herramienta.
+
+`editar_programada` (`entorno`, `id` y solo lo que cambia: `comprobante`, `programar` o `repetir`, `"mensual"` o `"no"`) lo cambia sin
+cancelarlo, con el sí de la persona viendo qué cambia. Contesta `cambiada`: `"si"` o `"no"`. No emite. Las FCE, las E, el email al que
+se manda y a quién va uno que se manda por email los cambia la persona (contesta `guardado: false` con el `comando`). `cancelar_programada` (`entorno`, `id`) lo saca, con otro cuadro, y si se repite corta todos los que
+siguen. Contesta `cancelada`: `"si"` o `"no"`.
 
 `reintentar_pendiente` (`entorno`, `id`) consulta en ARCA y, si ya estaba emitido, da su `cae` sin mandar nada. Si no, la persona
 confirma en el cuadro, donde también contesta si va con fecha de hoy o si es otra venta: no se le pueden pasar. Contesta `emitido`,

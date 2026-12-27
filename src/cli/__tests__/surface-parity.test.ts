@@ -263,7 +263,7 @@ describe('comandos', () => {
       // `--programar`; el interno de `arcli mcp` toma los mismos flags y no emite.
       const others = [
         '__mirar-programado',
-        ...(flag === '--emitir' ? ['pendientes reintentar', 'programadas editar'] : []),
+        ...(flag === '--emitir' ? ['pendientes reintentar', 'programadas editar', 'programadas __mirar-edicion'] : []),
       ];
 
       expect(commands.paths.filter((path) => commands.flags.get(path)?.includes(flag)).sort()).toEqual(

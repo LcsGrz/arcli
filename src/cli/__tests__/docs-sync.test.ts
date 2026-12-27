@@ -39,7 +39,7 @@ function mentionsCommand(doc: string, path: string[]): boolean {
 }
 
 /** No se usan a mano: el primero lo llama el script de autocompletado en cada Tab, y los otros, `arcli mcp`. */
-const UNDOCUMENTED_COMMANDS = new Set(['__completar', '__guardar-precios', '__mirar-programado']);
+const UNDOCUMENTED_COMMANDS = new Set(['__completar', '__guardar-precios', '__mirar-programado', '__mirar-edicion']);
 
 /** Herramientas de desarrollo ocultas en la ayuda: van en docs/development.md, no en llms.txt. */
 const INTERNAL_COMMANDS = new Set(['storybook']);

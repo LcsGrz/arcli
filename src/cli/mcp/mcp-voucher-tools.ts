@@ -78,7 +78,7 @@ export function shortcutOf(kinds: ReadonlyArray<{ readonly displayName: string; 
  * Las claves de `--cargar`, sin las que emiten, guardan, mandan un email o hacen un PDF, ni las de la FCE, que llevan la cuenta bancaria.
  * Los textos libres salen en el PDF: en un renglón y sin caracteres invisibles, como se ven en el cuadro.
  */
-const voucherInput = billingJsonInputSchema
+export const voucherInput = billingJsonInputSchema
   .omit({
     aliasCbu: true,
     anulacion: true,
@@ -266,7 +266,7 @@ async function findUnconfirmed(
 }
 
 /** Lo que dice la casilla del sí si ya hay una igual que sale otro día, o si es para programar. */
-const OTHER_SALE_LABEL = 'Sí, es otra venta';
+export const OTHER_SALE_LABEL = 'Sí, es otra venta';
 
 const EMITS_BY_CONFIG =
   'muestra la vista previa y pregunta, pero si su configuración tiene `emitir true`, lo emite sin preguntar.';

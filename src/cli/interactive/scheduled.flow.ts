@@ -24,6 +24,8 @@ import type { GlobalCliOptions } from '../types';
 import { actionChoice } from './action-choice';
 import { SCHEDULE_LABEL } from './emission-prompt';
 import { chooseStep, fitPageSize } from './prompts';
+import { runScheduledEdit } from './scheduled-edit.flow';
+import { createInteractiveSession } from './session';
 import { showingErrors } from './show-assistant-error';
 
 /*
@@ -60,8 +62,8 @@ export async function hasScheduled(options: GlobalCliOptions): Promise<boolean> 
   }
 }
 
-/** Uno entero y, si todavía espera su día, cancelarlo. */
-async function showScheduled(scheduled: OpenScope & ScheduledIn): Promise<void> {
+/** Uno entero y, si todavía espera su día, cambiarlo o cancelarlo. */
+async function showScheduled(scheduled: OpenScope & ScheduledIn, options: GlobalCliOptions): Promise<void> {
   const { cuit } = scheduled.issuer;
 
   writeTerminalOutput(inIssuer(cuit, () => formatScheduledDetailAsText(scheduled)));
@@ -70,12 +72,23 @@ async function showScheduled(scheduled: OpenScope & ScheduledIn): Promise<void> 
     writeTerminalOutput(noticePanel('Ya pasó su día: se resuelve en "comprobantes pendientes".', 'muted'));
   }
 
-  const action = await chooseStep<'cancelar'>(
+  const action = await chooseStep<'cancelar' | 'editar'>(
     '¿Qué hacemos con este?',
-    scheduled.pending.estado === 'programado' ? [actionChoice('cross', 'Cancelarlo', 'cancelar' as const)] : [],
+    scheduled.pending.estado === 'programado'
+      ? [actionChoice('edit', 'Editar', 'editar' as const), actionChoice('cross', 'Cancelarlo', 'cancelar' as const)]
+      : [],
   );
 
   if (action === BACK) {
+    return;
+  }
+
+  if (action === 'editar') {
+    // Con la config de su CUIT y su entorno, hasta que termine.
+    await inIssuer(cuit, () =>
+      runScheduledEdit(createInteractiveSession({ ...options, [scheduled.environment]: true }), scheduled),
+    );
+
     return;
   }
 
@@ -161,7 +174,7 @@ export async function runScheduledFlow(options: GlobalCliOptions): Promise<void>
         const chosen = all[Number(choice)];
 
         if (chosen) {
-          await showScheduled(chosen);
+          await showScheduled(chosen, options);
         }
       }
     });

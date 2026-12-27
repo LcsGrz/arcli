@@ -157,7 +157,7 @@ Algunos programas no muestran cuadros de ARCLI, como el chat de Claude Desktop. 
 
 - **No** (en Windows, **Cancelar**) es la opción por defecto. Si la cerrás, no contestás en 10 minutos o cerrás el programa de IA, no se emite nada.
 - Algunos programas de IA esperan menos: si cancelan el pedido, la ventana se cierra. Pedíselo de nuevo.
-- Si no entra todo, la ventana te dice cuántos datos faltan y dónde verlos. No confirmes: los de un comprobante están en la vista previa que te muestra Claude; los de uno que se programa o se cancela, y los de un cambio de precios, en la terminal, con el comando que te pasa, que los muestra y te pregunta antes de hacerlo.
+- Si no entra todo, la ventana te dice cuántos datos faltan y dónde verlos. No confirmes: los de un comprobante están en la vista previa que te muestra Claude; los de uno que se programa, se cambia o se cancela, y los de un cambio de precios, en la terminal, con el comando que te pasa, que los muestra y te pregunta antes de hacerlo.
 - En Linux hace falta tener `zenity` y que el programa de IA le pase a ARCLI la variable `DISPLAY` o `WAYLAND_DISPLAY`.
 
 Vale también para lo que se guarda, como un cliente o un cambio en la configuración. Si la ventana no se puede abrir, por ejemplo porque entraste por SSH, no se hace nada y Claude te pasa el comando.
@@ -192,7 +192,7 @@ Revisalo bien: **ese día sale sin volver a preguntarte.** Para dejarlo, en Clau
 - **Para que salga solo,** tenés que activarlo vos, una sola vez, con [`arcli programadas activar`](cli-reference.md#que-salgan-solos). Claude no puede: te pasa el comando. El cuadro y la respuesta te dicen si sale solo. La computadora tiene que estar prendida.
 - **Todavía no está emitido:** no tiene CAE hasta que llega su día. Lo ves con "¿Qué facturas tengo programadas?".
 - **Para que no salga,** "Cancelá la factura programada de Acme". El cuadro te muestra cuál es. Si se repite, no sale ninguna más; las que ya salieron no cambian.
-- **Para cambiar algo,** cancelala y pedila de nuevo.
+- **Para cambiar algo,** "La programada de Acme que sea de 60.000" o "Pasala para el 10". Ves qué cambia, antes y ahora, y hasta que aceptes queda como estaba. Se cambian el importe, los ítems, el receptor, la descripción y los demás datos, el día y si se repite; si se repite, vale para las que siguen. Si el cambio la deja igual a otra, te pregunta si es otra venta. El email al que se manda, y a quién va cuando se manda por email, los cambiás vos, con [`arcli programadas editar`](cli-reference.md#cambiar-uno-programado).
 - **En moneda extranjera,** si se repite, lo que aprobás es el total en esa moneda y cada mes va la cotización oficial de ARCA. Una sola lleva la cotización que le digas.
 - **Con ítems guardados,** cada uno sale con el precio de ese día: el total puede cambiar, y el cuadro lo dice en el tercer renglón.
 - **No se repiten** las notas.

@@ -25,7 +25,12 @@ const CONCEPT_FLAGS: Record<BillingCommandInput['concept'], string> = {
 const isForeign = (currency: string | undefined): boolean =>
   Boolean(currency) && isForeignCurrency({ currencyCode: currency });
 
-function identityFlags(input: BillingCommandInput): string[] {
+type ReceiverFlagsInput = Pick<
+  BillingCommandInput,
+  'documentNumber' | 'documentType' | 'ivaCondition' | 'receiverAddress' | 'receiverName'
+>;
+
+function identityFlags(input: ReceiverFlagsInput): string[] {
   if (input.documentType === 'consumidor-final') {
     // `--consumidor-final` ya implica ese IVA receptor (y le gana al de la config): `--ir` solo si es otro.
     return input.ivaCondition === 'consumidor-final'
@@ -43,7 +48,7 @@ function identityFlags(input: BillingCommandInput): string[] {
  * Con un cliente guardado (CLIENTES-1 PR 4, P1 a): `--cliente acme` en lugar del documento, y la condición solo si se
  * cambió a mano (los flags ganan al cliente). El nombre y el domicilio, en `buildEquivalentCommand`.
  */
-function savedClientFlags(input: BillingCommandInput, client: SavedClientChoice): string[] {
+function savedClientFlags(input: ReceiverFlagsInput, client: SavedClientChoice): string[] {
   if (input.ivaCondition === client.ivaCondition) {
     return ['--cliente', client.ref];
   }
@@ -51,6 +56,21 @@ function savedClientFlags(input: BillingCommandInput, client: SavedClientChoice)
   return input.ivaCondition === 'consumidor-final'
     ? ['--cliente', client.ref, '--ir-cf']
     : ['--cliente', client.ref, '--ir', input.ivaCondition];
+}
+
+/**
+ * Los flags del receptor: el documento (o `--cliente`) y, con `--ir` el CLI no consulta el padrón, así que nombre y
+ * domicilio van explícitos para que el PDF salga igual. Con un cliente guardado, solo si no son los suyos.
+ */
+export function receiverFlags(input: ReceiverFlagsInput, client?: SavedClientChoice): string[] {
+  const flags = client ? savedClientFlags(input, client) : identityFlags(input);
+
+  if (input.receiverName && input.receiverName !== client?.name) flags.push('--receptor-nombre', input.receiverName);
+  if (input.receiverAddress && input.receiverAddress !== client?.address) {
+    flags.push('--receptor-domicilio', input.receiverAddress);
+  }
+
+  return flags;
 }
 
 /**
@@ -193,15 +213,9 @@ export function buildEquivalentCommand(input: BillingCommandInput, options: Equi
       formatArgentineAmountInput(input.totalAmount),
     ]),
     CONCEPT_FLAGS[input.concept],
-    ...(client ? savedClientFlags(input, client) : identityFlags(input)),
+    ...receiverFlags(input, client),
   ];
 
-  // Con `--ir` el CLI no consulta el padron: nombre y domicilio van explicitos para que el PDF salga igual. Con un
-  // cliente guardado, solo si no son los suyos.
-  if (input.receiverName && input.receiverName !== client?.name) parts.push('--receptor-nombre', input.receiverName);
-  if (input.receiverAddress && input.receiverAddress !== client?.address) {
-    parts.push('--receptor-domicilio', input.receiverAddress);
-  }
   if (input.pointOfSale) parts.push('--pv', String(input.pointOfSale));
   if (input.billingDate) parts.push('-f', input.billingDate);
   const habitual = client?.habitual;

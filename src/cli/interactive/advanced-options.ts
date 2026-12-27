@@ -6,6 +6,7 @@ import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS, saleConditionSchema } from 
 import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import {
   advancedInputFields,
+  type AdvancedOptionKey,
   type AdvancedOptions,
   type BillingOptionalQuestions,
   billingOptionals,
@@ -223,6 +224,28 @@ const QUESTIONS: BillingOptionalQuestions = {
 };
 
 const BILLING_OPTIONALS = billingOptionals(QUESTIONS);
+
+/** Las preguntas de un opcional sueltas, para "Editar" un programado; `undefined` si no va en ese comprobante. */
+export function billingOptionalSteps(
+  key: AdvancedOptionKey,
+  context: BillingOptionalsContext,
+):
+  | {
+      readonly describe: (current: AdvancedOptions) => string;
+      readonly label: string;
+      readonly steps: ReadonlyArray<WizardStep<AdvancedOptions>>;
+    }
+  | undefined {
+  const option = BILLING_OPTIONALS.find((each) => each.key === key);
+
+  return option?.available(context)
+    ? {
+        describe: (current: AdvancedOptions) => option.describe(current, context),
+        label: option.label,
+        steps: option.steps(context),
+      }
+    : undefined;
+}
 
 export interface BillingOptionalsStepDef<S> {
   /** Nombre del paso en el asistente del flujo. */

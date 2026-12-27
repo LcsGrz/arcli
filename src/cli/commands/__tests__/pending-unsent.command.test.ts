@@ -895,9 +895,10 @@ describe('dónde se documenta', () => {
     ]);
 
   it('lo tiene cada comando que emite', () => {
-    // `pendientes reintentar` no: lo que no sale sigue en la cola. `programadas editar` tampoco: no emite, aprueba.
+    // `pendientes reintentar` no: lo que no sale sigue en la cola. `programadas editar` tampoco: no emite, aprueba; y su
+    // interno de `arcli mcp`, que toma los mismos flags, solo lee.
     const emitting = flagsOf(createProgram()).filter(
-      ([name, flags]) => flags.includes('--emitir') && !['editar', 'reintentar'].includes(name),
+      ([name, flags]) => flags.includes('--emitir') && !['__mirar-edicion', 'editar', 'reintentar'].includes(name),
     );
 
     expect(emitting.length).toBeGreaterThan(20);

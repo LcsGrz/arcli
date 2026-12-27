@@ -8,6 +8,7 @@ import { billingDefaultsFromConfig } from '../../modules/billing/billing.default
 import { assertSchedulableBilling } from '../../modules/billing/billing.pending';
 import { previewBilling } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
+import type { UnnumberedVoucherRequest } from '../../modules/billing/voucher-request';
 import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes';
 import { getExportVoucherKindByArcaType, isExportNote } from '../../modules/catalog/export-kinds';
 import { getVoucherKindByArcaType, isNote } from '../../modules/catalog/voucher-kind-map';
@@ -39,6 +40,7 @@ import {
   keepsItems,
   keepsReceiver,
   relinkItems,
+  type ScheduledChange,
   scheduledChanges,
   type ScheduledEdit,
 } from '../../modules/pending/scheduled-edit';
@@ -57,6 +59,7 @@ import {
 import { createBillingGateways } from '../billing-gateways';
 import { whereText } from '../emission-texts';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
+import { equivalentCommandPanel } from '../interactive/equivalent-command-panel';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { savedClientsAccess } from '../local-clients';
 import { openLocalVoucherRecords } from '../local-records';
@@ -129,7 +132,7 @@ const OPPOSITES = [
 ] as const;
 
 /** Lo que se pidió cambiar. Uno que no va en ese comprobante es un error: salteado, parecería que cambió. */
-function readEdit(command: Command, pending: StoredPending): ScheduledEdit {
+export function readEdit(command: Command, pending: StoredPending): ScheduledEdit {
   const { applies, isNote: isNoteKind, readFlags } = kindOf(pending);
   const passed = findPassedOptions(command, editingOptions(command));
 
@@ -191,11 +194,11 @@ export async function editScheduledFromFlags(id: string, command: Command): Prom
     );
   }
 
-  await editScheduled(scheduled, edit, { asks, json, notices });
+  await saveEdit(scheduled, await draftEdit(scheduled, edit, json), { asks, json, notices });
 }
 
 /** Lo que ya salió, se canceló o cambió otro ARCLI no se puede cambiar: el error dice cómo está. */
-async function assertStillScheduled(scheduled: OpenScope & ScheduledIn, now: StoredPending): Promise<void> {
+export async function assertStillScheduled(scheduled: OpenScope & ScheduledIn, now: StoredPending): Promise<void> {
   if (now.estado !== 'programado') {
     throw await changedMeanwhile(scheduled, now);
   }
@@ -217,16 +220,21 @@ function dayOf({ contexto }: StoredPending, { day }: ScheduledEdit): string {
   return day ?? isoDateToArcaDate(para);
 }
 
-/**
- * Cambia uno programado: la vista previa entera, qué cambia, la pregunta si `asks`, y lo reemplaza si nadie lo tocó
- * mientras tanto.
- */
-async function editScheduled(
+/** Uno armado con lo pedido, todavía sin guardar. */
+export interface ScheduledDraft extends Armed {
+  readonly changes: readonly ScheduledChange[];
+  /** Cómo quedaría. */
+  readonly nuevo: QueuedPending;
+  readonly runtime: CliArcaRuntime;
+}
+
+/** Lo arma como uno nuevo, con sus reglas y su vista previa, sin guardar nada. */
+export async function draftEdit(
   scheduled: OpenScope & ScheduledIn,
   edit: ScheduledEdit,
-  { asks, json, notices }: { readonly asks: boolean; readonly json: boolean; readonly notices: readonly string[] },
-): Promise<void> {
-  const { environment, pending, pendings } = scheduled;
+  json: boolean,
+): Promise<ScheduledDraft> {
+  const { environment, pending } = scheduled;
   const day = dayOf(pending, edit);
   const repeats = edit.repeats ?? pending.contexto?.programada?.serie !== undefined;
   const schedule: Schedule = {
@@ -236,15 +244,44 @@ async function editScheduled(
   };
   // Su CUIT ya es el de la corrida (`findScheduled`).
   const runtime = resolveArcaRuntime({ [environment]: true, json }, { service: pending.servicio });
-  const { next, text, warnings } = await (pending.servicio === 'wsfe' ? armBilling : armExport)({
+  const armed = await (pending.servicio === 'wsfe' ? armBilling : armExport)({
     day,
     edit,
     pending,
     runtime,
     schedule,
   });
-  const nuevo = editedScheduled(pending, next);
-  const changes = scheduledChanges(pending, nuevo, SCHEDULED_FACTS);
+  const nuevo = editedScheduled(pending, armed.next);
+
+  return { ...armed, changes: scheduledChanges(pending, nuevo, SCHEDULED_FACTS), nuevo, runtime };
+}
+
+/** Qué cambia, un renglón por dato: antes y ahora. */
+const draftLines = (before: StoredPending, { changes, nuevo }: ScheduledDraft): readonly string[] =>
+  scheduledChangeLines(changes, { after: nuevo, before });
+
+/** Cómo se guarda. */
+interface SaveOptions<A> {
+  /** En el asistente, la pregunta: con lo que devuelve que no sea sí o no (Esc), no se guarda ni se dice nada. */
+  readonly ask?: (panel: string, question: string) => Promise<A | boolean>;
+  readonly asks: boolean;
+  /** El comando equivalente del asistente, entre la vista previa y la pregunta. */
+  readonly command?: string;
+  readonly json: boolean;
+  readonly notices: readonly string[];
+}
+
+/**
+ * La vista previa entera, qué cambia, la pregunta si `asks`, y lo reemplaza si nadie lo tocó mientras tanto. Sin
+ * cambios, lo dice y no guarda.
+ */
+export async function saveEdit<A = never>(
+  scheduled: OpenScope & ScheduledIn,
+  draft: ScheduledDraft,
+  { ask = askSaving, asks, command, json, notices }: SaveOptions<A>,
+): Promise<A | undefined> {
+  const { environment, pending, pendings } = scheduled;
+  const { changes, nuevo, runtime, warnings } = draft;
   const output = (now: StoredPending, avisos: readonly string[]) => ({
     ...serializeScheduled({ ...scheduled, pending: now }),
     datos: now.entrada ?? null,
@@ -261,32 +298,33 @@ async function editScheduled(
       writePendingNotices([...notices, ...warnings]);
     }
 
-    return;
+    return undefined;
   }
 
-  const certificate = showScheduledPreview(nuevo, { text }, runtime);
+  const certificate = showScheduledPreview(nuevo, draft, runtime);
   const alone = runsAlone(currentScheduledTask().status());
-  const panel = formatEditQuestionAsText(
-    nuevo,
-    scheduledChangeLines(changes, { after: nuevo, before: pending }),
-    alone,
-  );
+  const panel = formatEditQuestionAsText(nuevo, draftLines(pending, draft), alone);
+
+  if (!json && command !== undefined) {
+    writeTerminalOutput(equivalentCommandPanel(command));
+  }
 
   if (!asks) {
     if (!json) {
       writeTerminalOutput(panel);
     }
-  } else if (
-    !(await askToSchedule(
-      panel,
-      `¿Lo cambiamos ${whereText(environment)}?`,
-      'Sí, cambiarlo',
-      'No, dejarlo como estaba',
-    ))
-  ) {
-    writeTerminalOutput(noticePanel(`${NOTHING_CHANGED} Sigue programado como estaba.`, 'muted'));
+  } else {
+    const answer = await ask(panel, `¿Lo cambiamos ${whereText(environment)}?`);
 
-    return;
+    if (answer !== true) {
+      if (answer !== false) {
+        return answer;
+      }
+
+      writeTerminalOutput(noticePanel(`${NOTHING_CHANGED} Sigue programado como estaba.`, 'muted'));
+
+      return undefined;
+    }
   }
 
   const outcome = await readScope(scheduled, (store) => store.record(pending, { hecho: 'editado', nuevo }));
@@ -309,7 +347,14 @@ async function editScheduled(
   }
 
   await pendings.writeNotices();
+
+  return undefined;
 }
+
+export const SAVE_YES_LABEL = 'Sí, cambiarlo';
+export const SAVE_NO_LABEL = 'No, dejarlo como estaba';
+
+const askSaving = (panel: string, question: string) => askToSchedule(panel, question, SAVE_YES_LABEL, SAVE_NO_LABEL);
 
 interface ArmOptions {
   readonly day: string;
@@ -322,6 +367,8 @@ interface ArmOptions {
 /** Armado para el día en que sale, como al programar uno nuevo. */
 interface Armed {
   readonly next: QueuedPending;
+  /** Lo que se le mandaría a ARCA; en la E no hace falta afuera. */
+  readonly request?: UnnumberedVoucherRequest;
   /** La vista previa. */
   readonly text: () => string;
   readonly warnings: readonly string[];
@@ -394,6 +441,7 @@ async function armBilling(options: ArmOptions): Promise<Armed> {
 
   return {
     next: scheduledBillingPending(armed, { config, day, repeats }),
+    request: armed.preview.payload,
     text: () => formatBillingOutputs([armed.preview], { environment, raw: runtime.outputRaw }),
     warnings: armed.preview.warnings ?? [],
   };

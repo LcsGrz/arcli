@@ -29,7 +29,7 @@ export const formatScheduleQuestion = (environment: 'produccion' | 'testing'): s
  * `when`: qué día sale, si es uno programado.
  */
 export const formatShortQuestion = (
-  verb: 'Cancelamos' | 'Emitimos' | 'Programamos',
+  verb: 'Cambiamos' | 'Cancelamos' | 'Emitimos' | 'Programamos',
   environment: 'produccion' | 'testing',
   { amount, subject, when }: { readonly amount: string | undefined; readonly subject: string; readonly when?: string },
 ): string => `¿${[verb, whereText(environment), subject, amount && `por ${amount}`, when].filter(Boolean).join(' ')}?`;
