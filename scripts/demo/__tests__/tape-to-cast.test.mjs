@@ -47,7 +47,7 @@ describe.skipIf(process.platform === 'win32')('tape-to-cast.py', () => {
       .map((line) => JSON.parse(line));
     const seen = events.map((event) => event[2]).join('');
 
-    expect(header).toEqual({ height: 39, version: 2, width: 106 });
+    expect(header).toEqual({ height: 39, version: 2, width: 92 });
     expect(seen).toContain('hola\r\n');
     expect(seen).not.toContain('oculto');
     // Lo oculto no ocupa tiempo: queda lo tipeado y la ultima pausa.

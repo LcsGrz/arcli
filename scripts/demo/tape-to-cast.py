@@ -38,6 +38,9 @@ SETTINGS = {"Shell", "FontSize", "Width", "Height", "Padding", "TypingSpeed", "W
 # Lo que borra la pantalla (`clear`): lo oculto antes de esto no se ve y puede tener el prompt de la máquina.
 CLEAR = re.compile(r"\x1b\[[23]J")
 WINDOW_BAR_PX = 30
+# El ancho de las cajas de ARCLI (`CONTENT_WIDTH` en src/ui/theme/theme.ts): con más columnas sobra lugar a la derecha y
+# la demo se ve corrida en el sitio.
+MAX_COLUMNS = 92
 
 
 class TapeError(Exception):
@@ -96,13 +99,13 @@ def parse(source, name):
 
 
 def terminal_size(settings):
-    """Columnas y filas que entran en la ventana de VHS de esas medidas."""
+    """Columnas y filas que entran en la ventana de VHS de esas medidas, sin pasar el ancho de ARCLI."""
     font = float(settings.get("FontSize", 22))
     padding = 2 * float(settings.get("Padding", 60))
     bar = WINDOW_BAR_PX if "WindowBar" in settings else 0
     cols = int((float(settings.get("Width", 1200)) - padding) / (font * 0.6))
     rows = int((float(settings.get("Height", 600)) - padding - bar) / (font * 1.2))
-    return cols, rows
+    return min(cols, MAX_COLUMNS), rows
 
 
 class Terminal:
