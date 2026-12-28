@@ -24,7 +24,7 @@ const NO_SERVER_STATUS = 'ARCA no lo informa';
 
 export function formatParameterTablesAsText(): string {
   const rows = PARAMETER_TABLE_NAMES.map((name) => [name, PARAMETER_TABLES[name]] as const);
-  const allRows = [...rows, ['cotización <moneda>', 'Cotización oficial de ARCA, por ejemplo USD'] as const];
+  const allRows = [...rows, ['cotizacion <moneda>', 'Cotización oficial de ARCA, por ejemplo USD'] as const];
 
   return sheetPanel(
     'Tablas de ARCA',

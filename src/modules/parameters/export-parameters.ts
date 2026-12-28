@@ -1,8 +1,10 @@
+import { exportDestinationCountryChoices } from '../catalog/export-country';
+import type { ExportParameterTable } from '../catalog/export-tables';
 import type { ExportGateway } from '../export/export.gateway';
 import { acceptedExportUnits } from '../export/export.items';
 import type { ExportTypeEntry } from '../export/export.types';
 
-import { type ExportParameterTable, filterCurrentEntries, type ParameterEntry } from './parameters';
+import { filterCurrentEntries, type ParameterEntry } from './parameters';
 
 /** Las tablas de WSFEX que muestra `arcli parametros`: las que ya leen la vista previa y el asistente, y los tipos. */
 export interface ExportTablesGateway extends Pick<
@@ -21,7 +23,7 @@ function toEntry(row: ExportTableRow): ParameterEntry {
   return { description: row.name, id: String('code' in row ? row.code : row.id), validTo: row.validTo };
 }
 
-/** Una tabla de WSFEX, lo vigente a `today` (yyyymmdd). Las unidades, sin la que ARCLI no acepta. */
+/** Una tabla de WSFEX, lo vigente a `today` (yyyymmdd). Los paises y las unidades, sin los que ARCLI no acepta. */
 export async function readExportParameterTable(
   table: ExportParameterTable,
   gateway: ExportTablesGateway,
@@ -31,7 +33,7 @@ export async function readExportParameterTable(
     actividades: () => gateway.getActivities(),
     idiomas: () => gateway.getLanguages(),
     incoterms: () => gateway.getIncoterms(),
-    paises: () => gateway.getDestinationCountries(),
+    paises: async () => exportDestinationCountryChoices(await gateway.getDestinationCountries()),
     'tipos-exportacion': () => gateway.getExportTypes(),
     unidades: async () => acceptedExportUnits(await gateway.getUnits()),
   };

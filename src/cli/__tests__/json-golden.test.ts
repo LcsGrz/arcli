@@ -2772,7 +2772,7 @@ describe('factura E y sus notas', () => {
     return golden('error-fe-arca', [...FE, '--previsualizar', '--json']);
   });
 
-  it('un incoterm que no existe: los válidos, sin mandar a `parametros` (ARQ-22)', () =>
+  it('un incoterm que no existe: los válidos y su tabla', () =>
     golden('error-fe-incoterm', [...FE, '--tipo-expo', '1', '--incoterm', 'XXX', '--previsualizar', '--json']));
 
   it('ARCA_QUOTATION_ERROR sin cotizacion de aduana', () => {

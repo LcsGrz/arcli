@@ -1,4 +1,5 @@
 import { InputValidationError } from '../../lib/errors/app-error';
+import { exportTableHint } from '../catalog/export-tables';
 import { BILLS_EXPORT_TYPE, type ExportType } from '../catalog/export-values';
 
 import type { ExportIncoterm } from './export.types';
@@ -52,7 +53,7 @@ export function resolveExportIncoterm(
     throw new InputValidationError(
       `El incoterm "${trimmed}" no existe en la tabla de ARCA.`,
       undefined,
-      `Los válidos: ${incoterms.map((entry) => `\`${entry.code.trim()}\``).join(', ')}.`,
+      `Los válidos: ${incoterms.map((entry) => `\`${entry.code.trim()}\``).join(', ')}. ${exportTableHint('incoterms')}`,
     );
   }
 

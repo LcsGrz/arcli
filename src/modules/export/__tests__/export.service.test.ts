@@ -558,23 +558,25 @@ describe('ExportService.resolve', () => {
     expect(gateway.getQuotations).not.toHaveBeenCalled();
   });
 
-  // ARQ-22: el error ya dice los válidos o cómo buscarlos.
-  it.each<[string, Partial<ExportVoucherInput>, RegExp]>([
+  // La moneda y el CUIT de país no tienen tabla de exportación en `arcli parametros`.
+  it.each<[string, Partial<ExportVoucherInput>, RegExp, string?]>([
     [
       'moneda',
       { currencyCode: 'XYZ' },
       /: va el código de ARCA o su ISO\. Las más comunes de la E: `PES` \(ARS\), `DOL` \(USD\)\.$/,
     ],
-    ['incoterm', { incoterm: 'XXX' }, /^Los válidos: `/],
-    ['idioma', { language: 99 }, /^Los válidos: \d+ \(/],
-    ['país', { destinationCountry: 'Narnia' }, /`arcli` > "Emitir factura" > "Factura de exportación E"/],
+    ['incoterm', { incoterm: 'XXX' }, /^Los válidos: `/, 'incoterms'],
+    ['idioma', { language: 99 }, /^Los válidos: \d+ \(/, 'idiomas'],
+    ['actividad', { activity: 1 }, /^La tabla/, 'actividades'],
+    ['país', { destinationCountry: 'Narnia' }, /^La tabla/, 'paises'],
     ['CUIT de país', { clientCountryCuit: 1 }, /^Para "Brasil" la tabla de ARCA trae \d+: pasalo con `--cuit-pais`\.$/],
     [
       'unidad',
       { items: [{ description: 'x', quantity: 1, unit: 'xx', unitPrice: INPUT.amount as number }] },
       /^Las más comunes: \d/,
+      'unidades',
     ],
-  ])('%s inválido: la sugerencia dice los válidos y no manda a `parametros`', async (_name, override, hint) => {
+  ])('%s inválido: la sugerencia dice los válidos y su tabla de `parametros`', async (_name, override, hint, table) => {
     const note = { associatedVoucher: { number: 12 }, incoterm: undefined, voucherKind: EXPORT_CREDIT_NOTE_KIND };
 
     for (const input of [INPUT, { ...INPUT, ...note }]) {
@@ -584,7 +586,7 @@ describe('ExportService.resolve', () => {
         .catch((reason: unknown) => reason)) as AppError;
 
       expect(error).toMatchObject({ code: 'INPUT_VALIDATION_ERROR', suggestion: expect.stringMatching(hint) });
-      expect(`${error.message} ${error.suggestion}`).not.toContain('parametros');
+      expect(/arcli parametros ([\w-]+)/.exec(`${error.message} ${error.suggestion}`)?.[1]).toBe(table);
     }
   });
 
@@ -615,20 +617,10 @@ describe('ExportService.resolve', () => {
       'parecidos, sin tildes',
       'unidos',
       [{ code: 212, name: 'ESTADOS UNIDOS' }],
-      'Parecidos: ESTADOS UNIDOS (212). Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
+      'Parecidos: ESTADOS UNIDOS (212). La tabla completa: `arcli parametros paises`.',
     ],
-    [
-      'sin Argentina',
-      'argen',
-      [{ code: 200, name: 'ARGENTINA' }],
-      'Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
-    ],
-    [
-      'un código',
-      '999',
-      [{ code: 212, name: 'ESTADOS UNIDOS' }],
-      'Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
-    ],
+    ['sin Argentina', 'argen', [{ code: 200, name: 'ARGENTINA' }], 'La tabla completa: `arcli parametros paises`.'],
+    ['un código', '999', [{ code: 212, name: 'ESTADOS UNIDOS' }], 'La tabla completa: `arcli parametros paises`.'],
     ['sin tabla', 'unidos', [], undefined],
   ])('país inexistente, %s', async (_name, destinationCountry, countries, suggestion) => {
     const gateway = createGateway({ getDestinationCountries: vi.fn(async () => countries) });

@@ -106,7 +106,7 @@ describe('mapExportResponse', () => {
     ['La cotizacion no es valida', /--cotizacion-moneda/],
     ['Los permisos de embarque no son validos', /--permiso` y `--permiso-existente/],
     ['El CUIT del pais no es valido', /--cuit-pais/],
-  ])('"%s": no manda a `parametros`, que es de wsfe (ARQ-22)', async (Motivos_Obs, hint) => {
+  ])('"%s": una sola sugerencia, sin mandar a `parametros` (ARQ-22)', async (Motivos_Obs, hint) => {
     const { suggestions } = await emitWithExportAnswer(authorization({ Cae: '', Motivos_Obs, Resultado: 'R' }));
 
     // Una sola: el punto de venta propio, el del asociado y la secuencia no se pisan.

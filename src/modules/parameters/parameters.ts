@@ -1,6 +1,7 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { toArcaCurrencyCode } from '../catalog/currency-codes';
+import { EXPORT_PARAMETER_TABLES, type ExportParameterTable } from '../catalog/export-tables';
 
 /** Las tablas de WSFE: las de A, B, C, FCE y recibos. */
 const WSFE_PARAMETER_TABLES = {
@@ -15,22 +16,10 @@ const WSFE_PARAMETER_TABLES = {
   tributos: 'Tributos',
 } as const;
 
-/** Las de WSFEX: los codigos que van en los flags de la E. Se leen con `readExportParameterTable`. */
-const EXPORT_PARAMETER_TABLES = {
-  actividades: 'Actividades (exportación)',
-  idiomas: 'Idiomas (exportación)',
-  incoterms: 'Incoterms (exportación)',
-  paises: 'Países de destino (exportación)',
-  'tipos-exportacion': 'Tipos de exportación',
-  unidades: 'Unidades de medida (exportación)',
-} as const;
-
 /** Tablas de referencia de ARCA que se pueden consultar con `arcli parametros <tabla>`. */
 export const PARAMETER_TABLES = { ...WSFE_PARAMETER_TABLES, ...EXPORT_PARAMETER_TABLES } as const;
 
 export type WsfeParameterTable = keyof typeof WSFE_PARAMETER_TABLES;
-
-export type ExportParameterTable = keyof typeof EXPORT_PARAMETER_TABLES;
 
 export type ParameterTable = ExportParameterTable | WsfeParameterTable;
 

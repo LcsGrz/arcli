@@ -246,7 +246,7 @@ arcli parametros paises           # los códigos de país de la Factura E
 arcli parametros cotizacion USD   # la cotización oficial del día
 ```
 
-Tablas disponibles y lo que devuelve cada una: [estado y parámetros](cli-reference.md#comandos-arcli-estado-y-arcli-parametros).
+Tablas disponibles y lo que devuelve cada una: [estado y parámetros](cli-reference.md#comandos-arcli-estado-y-arcli-parametros). En `actividades`, ARCA manda algunos nombres con letras rotas: el código es lo que vale.
 
 ## Datos de un CUIT
 
