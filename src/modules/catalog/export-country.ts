@@ -2,7 +2,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { requireText } from '../../lib/text/require-text';
 import { normalizeSearchText, searchWords } from '../../lib/text/search';
 
-import { EXPORT_VOUCHER_KIND } from './export-kinds';
+import { exportTableHint } from './export-tables';
 
 /**
  * El código de Argentina en la tabla de países de ARCA (DST_pais): no es un destino ni un país del exterior.
@@ -48,7 +48,7 @@ export function resolveExportDestinationCountry(
 
 const MAX_SIMILAR_COUNTRIES = 5;
 
-/** Donde ver los paises, que no tienen comando: los que contienen lo escrito y el asistente. Sin tabla, nada. */
+/** Donde ver los paises: los que contienen lo escrito y la tabla. Sin tabla, nada. */
 function countriesHint(value: string, countries: readonly ExportCountry[]): string | undefined {
   if (countries.length === 0) {
     return undefined;
@@ -59,9 +59,9 @@ function countriesHint(value: string, countries: readonly ExportCountry[]): stri
     .filter(({ name }) => words.every((word) => normalizeSearchText(name).includes(word)))
     .slice(0, MAX_SIMILAR_COUNTRIES)
     .map(({ code, name }) => `${name.trim()} (${code})`);
-  const everywhere = `Están todos en el asistente: \`arcli\` > "Emitir factura" > "${EXPORT_VOUCHER_KIND.displayName}".`;
+  const table = exportTableHint('paises');
 
-  return similar.length > 0 ? `Parecidos: ${similar.join(', ')}. ${everywhere}` : everywhere;
+  return similar.length > 0 ? `Parecidos: ${similar.join(', ')}. ${table}` : table;
 }
 
 /** Los destinos que acepta `--pais-destino` (`resolveExportDestinationCountry`): la tabla de ARCA sin Argentina. */

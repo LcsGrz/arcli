@@ -1,0 +1,25 @@
+$ arcli parametros tipos-exportacion --json
+exit: 0
+--- stdout ---
+
+{
+  "entorno": "testing",
+  "tabla": "tipos-exportacion",
+  "valores": [
+    {
+      "descripcion": "Exportación definitiva de Bienes",
+      "detalle": null,
+      "id": "1",
+      "vigenteHasta": null
+    },
+    {
+      "descripcion": "Servicios",
+      "detalle": null,
+      "id": "2",
+      "vigenteHasta": "20301231"
+    }
+  ]
+}
+
+
+--- stderr ---

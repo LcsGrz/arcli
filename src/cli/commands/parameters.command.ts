@@ -8,7 +8,9 @@ export function registerParametersCommands(program: Command): void {
     .command('parametros')
     .argument('[tabla]', 'tabla a consultar; sin tabla lista las disponibles')
     .argument('[moneda]', 'solo para "cotizacion": código de moneda, por ejemplo USD')
-    .description('consultar tablas de ARCA: puntos de venta, tipos, alícuotas, monedas y cotización');
+    .description(
+      'consultar tablas de ARCA: puntos de venta, tipos, alícuotas, monedas, cotización y las de exportación',
+    );
 
   registerQueryOptions(parameters);
   configureSpanishHelp(parameters);

@@ -1,8 +1,9 @@
 import { parseStrictInteger } from '../../../lib/numbers/strict-integer';
 import { exportTextFieldError } from '../../../modules/catalog/export-texts';
-import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_UNSUPPORTED_UNIT_CODE } from '../../../modules/catalog/export-values';
+import { DEFAULT_EXPORT_UNIT_CODE } from '../../../modules/catalog/export-values';
 import { COMMON_UNITS, commonUnitKeywords, EXPORT_COMMON_UNIT_CODES } from '../../../modules/catalog/units';
 import {
+  acceptedExportUnits,
   exportItemsTotalProblem,
   exportItemUnitCode,
   isAmountOnlyUnit,
@@ -82,7 +83,7 @@ const unitKeywords = (id: number): string =>
  * importe. Se busca por nombre, por codigo o por las formas de una comun.
  */
 function unitRows(units: readonly ExportUnit[]) {
-  const listed = units.filter((entry) => entry.id !== EXPORT_UNSUPPORTED_UNIT_CODE);
+  const listed = acceptedExportUnits(units);
   const common = EXPORT_COMMON_UNIT_CODES.flatMap((code) => listed.filter(({ id }) => id === code));
   const rest = listed.filter(({ id }) => !EXPORT_COMMON_UNIT_CODES.includes(id));
 

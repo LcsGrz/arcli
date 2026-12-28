@@ -76,6 +76,7 @@ const sdk = vi.hoisted(() => ({
     getParamIncoterms: vi.fn(),
     getParamMon: vi.fn(),
     getParamMonConCotizacion: vi.fn(),
+    getParamTipoExpo: vi.fn(),
     getParamUMed: vi.fn(),
   },
 }));
@@ -2249,6 +2250,31 @@ describe('el certificado sin autorizar, en las consultas (ERR-7)', () => {
     });
   });
 
+  it.each([
+    ['actividades', 'getParamActividades'],
+    ['idiomas', 'getParamIdiomas'],
+    ['incoterms', 'getParamIncoterms'],
+    ['paises', 'getParamDstPais'],
+    ['tipos-exportacion', 'getParamTipoExpo'],
+    ['unidades', 'getParamUMed'],
+  ] as const)('parametros %s: WSFEX_SERVICE_NOT_AUTHORIZED, y las de wsfe siguen andando', async (table, method) => {
+    sdk.wsfex[method].mockRejectedValue(NOT_AUTHORIZED);
+    sdk.wsfe.getVoucherTypes.mockResolvedValue({ resultGet: { cbteTipo: [{ desc: 'Factura A', id: 1 }] } });
+
+    expect(await failure(['parametros', table])).toEqual({
+      codigo: 'WSFEX_SERVICE_NOT_AUTHORIZED',
+      detalles: null,
+      error: 'El certificado no está autorizado para el servicio wsfex (factura de exportación).',
+      sugerencia: expect.stringContaining('Autorizalo igual que wsfe'),
+    });
+
+    process.exitCode = 0;
+    sdk.wsfex[method].mockClear();
+
+    expect(await runCli(['parametros', 'comprobantes', '--json'])).toMatchObject({ code: 0 });
+    expect(Object.values(sdk.wsfex).flatMap((call) => call.mock.calls)).toEqual([]);
+  });
+
   it('ultimos fe y parametros: el error entero', async () => {
     sdk.wsaa.login.mockRejectedValue(NOT_AUTHORIZED);
     sdk.wsfe.getSalesPoints.mockRejectedValue(NOT_AUTHORIZED);
@@ -2747,7 +2773,7 @@ describe('factura E y sus notas', () => {
     return golden('error-fe-arca', [...FE, '--previsualizar', '--json']);
   });
 
-  it('un incoterm que no existe: los válidos, sin mandar a `parametros` (ARQ-22)', () =>
+  it('un incoterm que no existe: los válidos y su tabla', () =>
     golden('error-fe-incoterm', [...FE, '--tipo-expo', '1', '--incoterm', 'XXX', '--previsualizar', '--json']));
 
   it('ARCA_QUOTATION_ERROR sin cotizacion de aduana', () => {
@@ -3633,6 +3659,22 @@ describe('consultas y comandos sin dorado (REV-49)', () => {
     });
 
     return golden('parametros-comprobantes', ['parametros', 'comprobantes', '--json']);
+  });
+
+  it('parametros de una tabla de exportación: la misma forma', () => {
+    sdk.wsfex.getParamTipoExpo.mockResolvedValue({
+      FEXGetPARAM_Tipo_ExpoResult: {
+        FEXErr: { ErrCode: 0, ErrMsg: 'OK' },
+        FEXResultGet: {
+          ClsFEXResponse_Tex: [
+            { Tex_Ds: 'Exportación definitiva de Bienes', Tex_Id: 1, Tex_vig_desde: '20100101', Tex_vig_hasta: 'NULL' },
+            { Tex_Ds: 'Servicios', Tex_Id: 2, Tex_vig_desde: '20100101', Tex_vig_hasta: '20301231' },
+          ],
+        },
+      },
+    });
+
+    return golden('parametros-tipos-exportacion', ['parametros', 'tipos-exportacion', '--json']);
   });
 
   it('parametros cotizacion', () => golden('parametros-cotizacion', ['parametros', 'cotizacion', 'USD', '--json']));

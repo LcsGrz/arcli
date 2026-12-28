@@ -92,8 +92,7 @@ describe('los errores de agregar, enteros', () => {
       { paisDestino: 'Brasil' },
       {
         detalles: { campo: 'paisDestino' },
-        sugerencia:
-          'Por ejemplo, 212 para Estados Unidos. Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
+        sugerencia: 'Por ejemplo, 212 para Estados Unidos. La tabla completa: `arcli parametros paises`.',
       },
     ],
   ])('%s', async (_name, input, expected) => {

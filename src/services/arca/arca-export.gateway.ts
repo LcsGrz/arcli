@@ -16,6 +16,7 @@ import type {
   ExportIssuedVoucher,
   ExportLanguage,
   ExportQuotation,
+  ExportTypeEntry,
   ExportUnit,
   ExportVoucherPayload,
   ExportVoucherQuery,
@@ -27,7 +28,7 @@ import { readExportAnswer } from './authorization-answer';
 import { missingLastNumberError, missingLastRequestIdError } from './last-voucher';
 import { AUTHORIZE_SERVICE_SUGGESTION, notAuthorizedTitle, rethrowIfNotAuthorized } from './not-authorized';
 import type { SdkRequest } from './sdk-request';
-import { readLastNumber, readNumber, readOptionalText, readText } from './soap-values';
+import { readLastNumber, readNumber, readOptionalDate, readOptionalText, readText } from './soap-values';
 import { unreadableVoucherError, voucherQueryError } from './voucher-query-error';
 
 const NOT_AUTHORIZED_MESSAGE = notAuthorizedTitle('wsfex', 'factura de exportación');
@@ -373,6 +374,21 @@ export class ArcaExportGateway implements ExportGateway {
     });
   }
 
+  /** Los tipos de exportacion como los da ARCA, para mostrarlos: la E se valida contra `EXPORT_TYPES`. */
+  public async getExportTypes(): Promise<ExportTypeEntry[]> {
+    const data = (await this.read((service) => service.getParamTipoExpo({}))).FEXGetPARAM_Tipo_ExpoResult;
+
+    assertNoError(data, 'los tipos de exportación');
+
+    return asArray(data?.FEXResultGet?.ClsFEXResponse_Tex).flatMap((row) => {
+      const id = readNumber(row?.Tex_Id);
+
+      return id !== undefined && Number.isInteger(id)
+        ? [{ id, name: readText(row.Tex_Ds), validTo: readOptionalDate(row.Tex_vig_hasta) }]
+        : [];
+    });
+  }
+
   public async getIncoterms(): Promise<ExportIncoterm[]> {
     const data = (await this.read((service) => service.getParamIncoterms({}))).FEXGetPARAM_IncotermsResult;
 
@@ -381,7 +397,7 @@ export class ArcaExportGateway implements ExportGateway {
     return asArray(data?.FEXResultGet?.ClsFEXResponse_Inc).flatMap((row) => {
       const code = readText(row.Inc_Id);
 
-      return code ? [{ code, name: readText(row.Inc_Ds) }] : [];
+      return code ? [{ code, name: readText(row.Inc_Ds), validTo: readOptionalDate(row.Inc_vig_hasta) }] : [];
     });
   }
 
@@ -393,7 +409,9 @@ export class ArcaExportGateway implements ExportGateway {
     return asArray(data?.FEXResultGet?.ClsFEXResponse_Idi).flatMap((row) => {
       const id = Number(row.Idi_Id);
 
-      return Number.isInteger(id) ? [{ id, name: readText(row.Idi_Ds) }] : [];
+      return Number.isInteger(id)
+        ? [{ id, name: readText(row.Idi_Ds), validTo: readOptionalDate(row.Idi_vig_hasta) }]
+        : [];
     });
   }
 
@@ -409,13 +427,12 @@ export class ArcaExportGateway implements ExportGateway {
 
     return asArray(data?.FEXResultGet?.ClsFEXResponse_PtoVenta).flatMap((row) => {
       const number = readNumber(row?.Pve_Nro);
-      const closedOn = readText(row?.Pve_FchBaja);
 
       return number !== undefined && Number.isInteger(number) && number > 0
         ? [
             {
               blocked: readText(row.Pve_Bloqueado).toUpperCase() === 'S',
-              closedOn: /^\d{8}$/.test(closedOn) ? closedOn : undefined,
+              closedOn: readOptionalDate(row.Pve_FchBaja),
               number,
             },
           ]
@@ -431,7 +448,9 @@ export class ArcaExportGateway implements ExportGateway {
     return asArray(data?.FEXResultGet?.ClsFEXResponse_UMed).flatMap((row) => {
       const id = Number(row.Umed_Id);
 
-      return Number.isInteger(id) ? [{ id, name: readText(row.Umed_Ds) }] : [];
+      return Number.isInteger(id)
+        ? [{ id, name: readText(row.Umed_Ds), validTo: readOptionalDate(row.Umed_vig_hasta) }]
+        : [];
     });
   }
 
