@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
-import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { haveSameShortcut } from '../catalog/voucher-kind-map';
 import type { ExportVoucherPayload } from '../export/export.types';
 import { isoDate, toCents, withoutCredentials } from '../vouchers/voucher-record.values';
@@ -108,7 +107,7 @@ const sortedKeys = (_key: string, value: unknown): unknown =>
 const FIELDS_OF_THE_DAY = [...NUMBER_FIELDS, 'CbteFch', 'FchVtoPago', 'Fecha_cbte', 'Fecha_pago'];
 /** Y el período, en uno que se repite: se controla aparte, por la cuenta de los meses (`assertAsScheduled`). */
 const PERIOD_FIELDS = ['FchServDesde', 'FchServHasta'];
-/** Y la cotización, si es en moneda extranjera: cada mes va la oficial. La moneda no cambia. */
+/** Y la cotización, si va la oficial de ese día. La moneda no cambia. */
 const RATE_FIELDS = ['MonCotiz', 'Moneda_ctz'];
 /** Y los importes, con el precio de un ítem guardado. */
 const AMOUNT_FIELDS = [
@@ -122,20 +121,18 @@ const AMOUNT_FIELDS = [
  */
 export function scheduledFingerprint(
   request: SaleRequest,
-  { hasPricesOfTheDay, repeats }: { readonly hasPricesOfTheDay: boolean; readonly repeats: boolean },
+  {
+    hasPricesOfTheDay,
+    officialRate,
+    repeats,
+  }: { readonly hasPricesOfTheDay: boolean; readonly officialRate: boolean; readonly repeats: boolean },
 ): string {
-  const ignored = [
-    ...FIELDS_OF_THE_DAY,
-    ...(repeats ? [...PERIOD_FIELDS, ...(isForeignRequest(request) ? RATE_FIELDS : [])] : []),
-  ];
+  const ignored = [...FIELDS_OF_THE_DAY, ...(repeats ? PERIOD_FIELDS : []), ...(officialRate ? RATE_FIELDS : [])];
 
   return hasPricesOfTheDay
     ? hashOf([fingerprint(request, new Set([...ignored, ...AMOUNT_FIELDS])), ivaRateIdsOf(request)])
     : fingerprint(request, new Set(ignored));
 }
-
-const isForeignRequest = (request: SaleRequest): boolean =>
-  ('CbteTipo' in request ? request.MonId : request.Moneda_Id) !== ARCA_LOCAL_CURRENCY_CODE;
 
 const ivaRateIdsOf = (request: SaleRequest): readonly number[] =>
   'CbteTipo' in request ? (request.Iva ?? []).map(({ Id }) => Id).sort((a, b) => a - b) : [];

@@ -13,17 +13,8 @@ import { confirm } from '../../interactive/prompts';
 import { openStatusHeader } from '../../interactive/status-header';
 
 import { answering, arca, arcaIsDown, location, readConfig, rows, run, seen, writeConfig } from './pendientes.fixture';
-import {
-  arcaRejects,
-  authorized,
-  CTRL_C,
-  emissions,
-  FC,
-  FE,
-  NEXT,
-  useRetryCommand,
-} from './pendientes.reintentar.fixture';
-import { addOtherIssuer, correr, jsonOf, on, OTHER_CUIT, programada, states } from './programadas.fixture';
+import { arcaRejects, authorized, CTRL_C, emissions, FC, NEXT, useRetryCommand } from './pendientes.reintentar.fixture';
+import { addOtherIssuer, correr, FE, jsonOf, on, OTHER_CUIT, programada, states } from './programadas.fixture';
 
 /**
  * La tarea del sistema que emite los programados, con el programa entero y el sistema operativo en memoria: no se instala

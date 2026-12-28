@@ -321,7 +321,7 @@ const emitVoucher = defineConfirmedTool({
       when: look && scheduleText(asked, look),
     });
     const shown = {
-      // Sin los que ya dice el cuadro arriba: una igual programada, y que la cotización es la de cada mes.
+      // Sin los que ya dice el cuadro arriba: una igual programada, y que la cotización es la de cuando sale.
       avisos: avisos.filter((aviso) => !scheduledAlikeIn(aviso) && !isReferenceRateNotice(aviso)).length,
       issued,
       items: items.length,

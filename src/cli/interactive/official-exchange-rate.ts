@@ -137,6 +137,7 @@ export function exportExchangeRateLoader(gateway: Pick<ExportGateway, 'getQuotat
     const now = new Date();
 
     return resolveExportQuotationDate({
+      currencyCode: query.currencyCode,
       exportType: query.exportType,
       isNote: false,
       sameCurrency: query.sameCurrency ?? false,

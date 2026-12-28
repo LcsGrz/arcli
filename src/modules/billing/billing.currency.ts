@@ -86,20 +86,25 @@ export function officialExchangeRateWarning(options: {
   return `Sin \`--cm\` se usa la cotización oficial de ARCA para ${options.code} (${formatExchangeRate(options.rate)})${options.detail ?? ''}. Para usar otra, \`--cotizacion-moneda\`.`;
 }
 
-/** La cotizacion de uno que se repite todos los meses (`--repetir`): siempre la oficial de cuando sale cada uno. */
-export interface MonthlyRate {
+/**
+ * La cotizacion de uno programado que no la lleva escrita: la oficial de cuando sale. Asi va lo que se repite
+ * (`--repetir`) y donde ARCA no acepta otra (`assertSchedulable`).
+ */
+export interface OfficialRate {
   /** Al programarlo, hoy (`yyyymmdd`): la de la vista previa es la de este dia. Sin el, es la que se manda. */
   readonly referenceDay?: string;
+  /** Todos los meses. */
+  readonly repeats: boolean;
 }
 
-/** Como empieza `monthlyRateNotice` antes de aprobarlo. */
+/** Como empieza `officialRateNotice` antes de aprobarlo. */
 const REFERENCE_RATE_START = 'La cotización de la vista previa (';
 
-/** El aviso de `MonthlyRate`, igual en A, B y C y en la E, en lugar de los que dicen como escribir otra. */
-export const monthlyRateNotice = ({ referenceDay }: MonthlyRate, rate: number): string =>
+/** El aviso de `OfficialRate`, igual en A, B y C y en la E, en lugar de los que dicen como escribir otra. */
+export const officialRateNotice = ({ referenceDay, repeats }: OfficialRate, rate: number): string =>
   referenceDay
-    ? `${REFERENCE_RATE_START}${formatExchangeRate(rate)}) es la de hoy, de referencia: cada mes va la oficial de ARCA de ese momento.`
-    : `La cotización es la oficial de ARCA de este mes (${formatExchangeRate(rate)}).`;
+    ? `${REFERENCE_RATE_START}${formatExchangeRate(rate)}) es la de hoy, de referencia: ${repeats ? 'cada mes va la oficial de ARCA de ese momento' : 'ese día va la oficial de ARCA'}.`
+    : `La cotización es la oficial de ARCA de este ${repeats ? 'mes' : 'día'} (${formatExchangeRate(rate)}).`;
 
 /** Si `notice` es ese: la cotizacion es de referencia. */
 export const isReferenceRateNotice = (notice: string): boolean => notice.startsWith(REFERENCE_RATE_START);

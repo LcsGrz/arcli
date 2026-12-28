@@ -78,7 +78,7 @@ describe('resolveExportCurrency', () => {
 });
 
 describe('resolveExportQuotationDate', () => {
-  const base = { exportType: 2 as const, isNote: false, sameCurrency: false, today: '20261118' };
+  const base = { currencyCode: 'DOL', exportType: 2 as const, isNote: false, sameCurrency: false, today: '20261118' };
 
   it('en la factura de servicios es el dia anterior a la fecha del comprobante (error 2053)', () => {
     expect(resolveExportQuotationDate({ ...base, voucherDate: '20261116' })).toEqual({

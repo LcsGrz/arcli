@@ -14,17 +14,8 @@ import type { DeliveryInterruption } from '../../interruption';
 import { sendScheduledEmails, type SentRun } from '../scheduled-email';
 
 import { answering, arca, discard, location, plain, queue, rows, run, seen, writeConfig } from './pendientes.fixture';
-import {
-  emissions,
-  FC,
-  FC_ELSEWHERE,
-  FE,
-  jsonOf as retryJsonOf,
-  NEXT,
-  reintentar,
-  SERVICES,
-} from './pendientes.reintentar.fixture';
-import { addOtherIssuer, correr, type Json, lista, on, programada, states } from './programadas.fixture';
+import { emissions, FC, FC_ELSEWHERE, jsonOf as retryJsonOf, NEXT, reintentar } from './pendientes.reintentar.fixture';
+import { addOtherIssuer, correr, FE, type Json, lista, on, programada, SERVICES, states } from './programadas.fixture';
 import { authorizedNumbers as authorized, FAMILIES, useRepeatedSales } from './repeated-sale.fixture';
 
 /**

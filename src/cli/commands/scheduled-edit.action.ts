@@ -81,7 +81,7 @@ import { readExportFlags } from './export.command.flags';
 import { exportOptionFlags } from './export.command.options';
 import { loadExportSourcePlan } from './export.command.parser';
 import { writePendingNotices } from './pending.command.shared';
-import { assertMonthly, clockOfDay, monthlyRateFor, readScheduleDay, type Schedule } from './schedule-flag';
+import { assertMonthly, clockOfDay, officialRateFor, readScheduleDay, type Schedule } from './schedule-flag';
 import { REPEAT_FLAG, SCHEDULE_FLAG } from './schedule-flag.texts';
 import { findScheduled } from './scheduled.action';
 import { type OpenScope, readScope } from './scheduled.command.shared';
@@ -239,7 +239,7 @@ export async function draftEdit(
   const repeats = edit.repeats ?? pending.contexto?.programada?.serie !== undefined;
   const schedule: Schedule = {
     clock: clockOfDay(day),
-    monthlyRate: monthlyRateFor(repeats, systemClock.now()),
+    officialRate: officialRateFor(repeats, systemClock.now()),
     repeats,
   };
   // Su CUIT ya es el de la corrida (`findScheduled`).
@@ -400,7 +400,7 @@ function assertSubjectHasEmail({ flags }: ScheduledEdit, { email }: { readonly e
 
 async function armBilling(options: ArmOptions): Promise<Armed> {
   const { day, edit, pending, runtime, schedule } = options;
-  const { clock, monthlyRate, repeats } = schedule;
+  const { clock, officialRate, repeats } = schedule;
   const { config, environment } = runtime;
   const { file, saved } = await openEdit(options);
   const { shortcut } = expected(getVoucherKindByArcaType(pending.tipo), 'el tipo del programado');
@@ -431,7 +431,7 @@ async function armBilling(options: ArmOptions): Promise<Armed> {
       extraWarnings: certificateWarnings(runtime),
       gateways: createBillingGateways(new ArcaClientFactory().create(runtime)),
       inputWarnings: (written) => emailWarnings(written, true),
-      monthlyRate,
+      officialRate,
       plan: { ...plan, inputs: [input] },
       runtime,
       savedWarnings: savedWarningsFor(runtime, undefined, pending.id),
@@ -449,7 +449,7 @@ async function armBilling(options: ArmOptions): Promise<Armed> {
 
 async function armExport(options: ArmOptions): Promise<Armed> {
   const { edit, pending, runtime, schedule } = options;
-  const { clock, monthlyRate, repeats } = schedule;
+  const { clock, officialRate, repeats } = schedule;
   const { environment } = runtime;
   const { file, saved } = await openEdit(options);
   const plan = await loadExportSourcePlan(
@@ -471,7 +471,7 @@ async function armExport(options: ArmOptions): Promise<Armed> {
       extraWarnings: [...exportCertificateWarnings(runtime), ...plan.warnings, ...emailWarnings(input, true)],
       gateway: createExportVoucherGateway(runtime),
       input,
-      monthlyRate,
+      officialRate,
       records: openLocalVoucherRecords(runtime),
       runtime,
       savedWarnings: savedWarningsFor(runtime, undefined, pending.id),

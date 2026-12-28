@@ -180,7 +180,8 @@ export const assertSchedulableBilling = (input: BillingCommandInput, repeats: bo
     namesOptions,
     date: input.billingDate,
     email: input.email,
-    officialRate: input.sameCurrency || needsOfficialExchangeRate(input),
+    // Con `--misma-moneda` ARCA exige la suya (10038, WSFEv1 v4.8), y escrita ya es un error al leer la entrada.
+    missingRate: !input.sameCurrency && needsOfficialExchangeRate(input),
     pdf: input.pdf,
     repeats,
     saveClient: input.saveClient,

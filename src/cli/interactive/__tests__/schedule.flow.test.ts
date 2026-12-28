@@ -8,7 +8,7 @@ import { openTaskSystem } from '../../../services/process/task-system';
 import { createFakeTaskSystem } from '../../../testing/fake-task-system';
 import { readPendingRows } from '../../../testing/pending-database';
 import { PROFILE_CUIT } from '../../__tests__/arca-profile.fixture';
-import { BEFORE_MIDNIGHT, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, setClock } from '../../__tests__/clock.fixture';
+import { BEFORE_MIDNIGHT, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, sdk, setClock } from '../../__tests__/clock.fixture';
 import { dataDirectory } from '../../data-directory';
 import { openLocalItems } from '../../local-clients';
 import { createProgram } from '../../program';
@@ -25,6 +25,7 @@ import {
   FE_STEPS,
   invoiceFlow,
   NO_OPTIONALS,
+  NOTE_E_STEPS,
   noteFlow,
   over,
   productionInvoiceFlow,
@@ -338,14 +339,14 @@ describe('programar desde el asistente guarda lo mismo que su comando equivalent
   });
 });
 
-/** Factura C en dólares, cobrada en pesos a `rate`, o en dólares (sin cotización escrita). */
+/** Factura C en dólares, cobrada en pesos a `rate`, o sin escribir la cotización. */
 const usdSteps = (rate: string | undefined): Steps => [
   ...FC_STEPS.slice(0, -1),
   [/Agregamos/, ['Moneda extranjera']],
   [/Moneda del comprobante/, '(USD)'],
-  ...(rate === undefined
-    ? [[/Cómo te pagan/, 'En dólares'] as const]
-    : [[/Cómo te pagan/, 'En pesos'] as const, [/Cotización de USD/, rate] as const]),
+  [/Cómo te pagan/, 'En pesos'],
+  // Sin escribirla queda la oficial que se propone.
+  [/Cotización de USD/, rate ?? KEEP],
   [/Monto total en USD/, '10'],
 ];
 
@@ -392,6 +393,41 @@ describe('en moneda extranjera', () => {
     expect(comparable(takeRows(), false)).toEqual(comparable(stored, false));
   });
 
+  it('una nota E que no es de servicios, sin la cotización escrita: se dice antes de preguntar el día y sin flags', async () => {
+    const steps: Steps = [
+      ...NOTE_E_STEPS.slice(0, 5),
+      [/En qué moneda va la nota/, KEEP],
+      [/Cotización de USD/, KEEP],
+      ...NOTE_E_STEPS.slice(5, -1),
+      NO_OPTIONALS,
+      [/Emitimos/, SCHEDULE_LABEL],
+      DO_NOT_EMIT,
+    ];
+    const errors = vi.spyOn(process.stderr, 'write');
+    const assistant = await runAssistant(noteFlow('credito'), {
+      prepare: () => {
+        const answer = sdk.wsfex.getCmp.getMockImplementation()!;
+
+        sdk.wsfex.getCmp.mockImplementation(async (...args: unknown[]) => {
+          const found = structuredClone(await answer(...args)) as {
+            readonly FEXGetCMPResult: { readonly FEXResultGet: object };
+          };
+
+          Object.assign(found.FEXGetCMPResult.FEXResultGet, { Moneda_ctz: 1400, Moneda_Id: 'DOL', Tipo_expo: 4 });
+
+          return found;
+        });
+      },
+      steps,
+    });
+
+    expect(assistant.error).toBeUndefined();
+    expect(assistant.asked).toHaveLength(steps.length);
+    expect(shownOn(errors)).toContain('hay que escribir la cotización');
+    expect(shownOn(errors)).not.toContain('--');
+    expect(rows()).toEqual([]);
+  });
+
   it('con la cotización escrita no se puede repetir: se dice sin flags y no guarda', async () => {
     const steps: Steps = [...usdSteps('1420'), ...refusedRepetition('Todos los meses')];
     const errors = vi.spyOn(process.stderr, 'write');
@@ -402,6 +438,54 @@ describe('en moneda extranjera', () => {
     expect(shownOn(errors)).toContain('Con una cotización escrita no se puede repetir');
     expect(shownOn(errors)).not.toContain('--repetir');
     expect(rows()).toEqual([]);
+  });
+
+  it('cobrada en dólares, una sola vez: dice que va la oficial de ese día, y guarda lo mismo que el comando', async () => {
+    const steps: Steps = [
+      ...FC_STEPS.slice(0, -1),
+      [/Agregamos/, ['Moneda extranjera']],
+      [/Moneda del comprobante/, '(USD)'],
+      [/Cómo te pagan/, 'En dólares'],
+      [/Monto total en USD/, '10'],
+      ...schedule('+5', false),
+    ];
+    const assistant = await runAssistant(invoiceFlow, { steps });
+    const shown = stripVTControlCharacters(allOutput(assistant).join('')).replaceAll(/[\s│╏┃]+/g, ' ');
+
+    expect(assistant.error).toBeUndefined();
+    expect(shown).toContain('ese día va la cotización oficial de ARCA');
+
+    const stored = takeRows();
+
+    expect(stored[0]).toMatchObject({ entrada: { mismaMoneda: true }, estado: 'programado', moneda: 'DOL' });
+    await runCommand(shownCommand(allOutput(assistant), 'fc'), { steps: [] });
+    expect(takeRows()).toEqual(stored);
+  });
+
+  it('E de servicios, una sola vez: dice que va la oficial de ese día, y guarda lo mismo que el comando', async () => {
+    const steps: Steps = [
+      ...FE_STEPS.flatMap((step): Steps =>
+        String(step[0]) === String(/Moneda del comprobante/)
+          ? [
+              [step[0], '(USD)'],
+              [/Cómo te pagan/, 'En pesos'],
+            ]
+          : [step],
+      ),
+      ...schedule('+5', false),
+    ];
+    const assistant = await runAssistant(invoiceFlow, { steps });
+    const shown = stripVTControlCharacters(allOutput(assistant).join('')).replaceAll(/[\s│╏┃]+/g, ' ');
+
+    expect(assistant.error).toBeUndefined();
+    expect(shown).toContain('ese día va la cotización oficial de ARCA');
+
+    const stored = takeRows();
+
+    expect(stored[0]).toMatchObject({ estado: 'programado', moneda: 'DOL' });
+    expect(JSON.stringify(stored)).not.toContain('cotizacionMoneda');
+    await runCommand(shownCommand(allOutput(assistant), 'fe'), { steps: [] });
+    expect(comparable(takeRows(), false)).toEqual(comparable(stored, false));
   });
 
   it('con la cotización escrita guarda lo mismo que el comando', async () => {

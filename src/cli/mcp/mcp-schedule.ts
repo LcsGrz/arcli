@@ -30,7 +30,7 @@ export const scheduleInput = {
   programar: lineText(20)
     .optional()
     .describe(
-      'Solo si la persona pidió que salga otro día: qué día, DD/MM/AAAA. No se emite ahora: queda programado y sale ese día, con esa fecha (sin `fechaComprobante`). Las fechas del servicio y el vencimiento son las de ese primer comprobante.',
+      'Solo si la persona pidió que salga otro día: qué día, DD/MM/AAAA. No se emite ahora: queda programado y sale ese día, con esa fecha (sin `fechaComprobante`). Las fechas del servicio y el vencimiento son las de ese primer comprobante. En moneda extranjera necesita `cotizacionMoneda`, salvo con `mismaMoneda`: ahí va la oficial de ese día.',
     ),
   repetir: z
     .literal(MONTHLY, { error: `por ahora solo puede ser \`${MONTHLY}\`` })
@@ -88,21 +88,21 @@ export const scheduledComprobante = (
 export const scheduleText = ({ repetir }: ScheduleInput, { dia }: ScheduleLook): string =>
   repetir === undefined ? `para el ${dia}` : `para todos los meses, desde el ${dia}`;
 
-/** El total aprobado. Si se repite en otra moneda, sin la cotización: la de la vista previa es de referencia. */
-export const scheduleAmount = (solicitud: UnnumberedVoucherRequest, { cadaMes }: ScheduleLook): string =>
-  cadaMes === null ? amountText(solicitud) : formatMoneyLabel(solicitud.ImpTotal, solicitud.MonId);
+/** El total aprobado. Si va la cotización oficial de cuando sale, sin ella: la de la vista previa es de referencia. */
+export const scheduleAmount = (solicitud: UnnumberedVoucherRequest, { cotizacionOficial }: ScheduleLook): string =>
+  cotizacionOficial === null ? amountText(solicitud) : formatMoneyLabel(solicitud.ImpTotal, solicitud.MonId);
 
-/** Lo que suma al resumen. El total que se ve puede no ser el que sale: con ítems guardados, o en otra moneda si se repite. */
+/** Lo que suma al resumen. El total que se ve puede no ser el que sale: con ítems guardados, o con la cotización oficial. */
 export function scheduleSummary({
-  cadaMes,
+  cotizacionOficial,
   dia,
   preciosDelDia,
   salenSolas,
   seRepite,
-}: Pick<ScheduleLook, 'cadaMes' | 'dia' | 'preciosDelDia' | 'salenSolas' | 'seRepite'>): ScheduleSummary {
+}: Pick<ScheduleLook, 'cotizacionOficial' | 'dia' | 'preciosDelDia' | 'salenSolas' | 'seRepite'>): ScheduleSummary {
   const changing = joinWithAnd([
     ...(preciosDelDia ? ['el precio'] : []),
-    ...(cadaMes === null ? [] : ['la cotización oficial']),
+    ...(cotizacionOficial === null ? [] : ['la cotización oficial']),
   ]);
 
   return {
@@ -122,9 +122,9 @@ export const scheduleRows = ({ dia, seRepite, siguen }: ScheduleLook): ChangeRow
   ...siguen.flatMap((dates) => row('Después', dates)),
 ];
 
-export const scheduleNotes = ({ cadaMes, notas, siguen }: ScheduleLook): readonly string[] => [
+export const scheduleNotes = ({ cotizacionOficial, notas, siguen }: ScheduleLook): readonly string[] => [
   siguen.length === 0 ? 'Ese día no se te vuelve a preguntar.' : 'Ningún mes se te vuelve a preguntar.',
-  ...(cadaMes === null ? [] : [cadaMes]),
+  ...(cotizacionOficial === null ? [] : [cotizacionOficial]),
   ...notas,
 ];
 
@@ -171,7 +171,7 @@ export const listScheduledCommand = (entorno: ArcliEnvironment): string =>
 /** Si quedó programado, si no, o si no se sabe. Nunca dice que se emitió. */
 export function scheduleAnswer(
   entorno: ArcliEnvironment,
-  { cadaMes, salenSolas }: ScheduleLook,
+  { cotizacionOficial, salenSolas }: ScheduleLook,
   { stderr, stdout }: ScriptResult,
 ): McpAnswer {
   const { data: saved } = savedSchedule.safeParse(readJson(stdout));
@@ -191,7 +191,7 @@ export function scheduleAnswer(
               `Se repite todos los meses: el que sigue, el ${formatArgentineDate(next.fecha)}. Para cortarlo, \`cancelar_programada\`.`,
             ]
           : []),
-        ...(cadaMes === null ? [] : [cadaMes]),
+        ...(cotizacionOficial === null ? [] : [cotizacionOficial]),
         salenSolas ? 'Sale solo ese día, con la computadora prendida.' : activateNote(),
       ].join(' '),
       salenSolas,

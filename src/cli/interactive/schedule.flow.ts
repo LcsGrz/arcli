@@ -257,7 +257,7 @@ export function askToSave<N>(
 export async function scheduleFromAssistant<P>(options: ScheduleOptions<P>): Promise<Back | undefined> {
   const { equivalentCommand, format, schedule, voucherKind } = options;
 
-  // En moneda extranjera sin cotización escrita no va una sola vez, pero sí todos los meses.
+  // En moneda extranjera sin la cotización escrita, donde se puede elegir, no va una sola vez, pero sí todos los meses.
   const rejected = await rejectionOf(() => schedule.assert(false));
   const repeatable = !isNote(voucherKind);
 

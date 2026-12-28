@@ -5,11 +5,19 @@ import { expect, vi } from 'vitest';
 import { stripAnsi } from '../../../ui';
 
 import { location, rows, type Run, run } from './pendientes.fixture';
-import { emissions } from './pendientes.reintentar.fixture';
+import { emissions, FC, FE as FE_OF_SERVICES } from './pendientes.reintentar.fixture';
 
 /** Programar y correr con el programa entero. Hoy es el miércoles 18/11/2026. */
 
 export const OTHER_CUIT = '30709965812';
+
+/** `FE` de otros conceptos: en una de servicios la cotización no se escribe. */
+export const FE = [...FE_OF_SERVICES, '--tipo-expo', '4'];
+/** Una de cada servicio de ARCA. */
+export const SERVICES = [
+  { args: FC, name: 'fc' },
+  { args: FE, name: 'fe' },
+] as const;
 
 export type Json = Readonly<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
 

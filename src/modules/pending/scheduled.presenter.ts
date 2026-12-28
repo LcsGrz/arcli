@@ -39,8 +39,9 @@ import type { ScheduledDates, ScheduledEmail, StoredPending } from './pending-st
 import { isDoubtful } from './pending-transitions';
 import { joinParts, orNull, saleLine, shortLabel, statusText, totalLabel, voucherLabel } from './pendings.presenter';
 import { fullItems, hasPricesOfTheDay, lastDayToRun } from './scheduled';
+import { type RatedPending, takesOfficialRate } from './scheduled-rate';
 import { MONTHLY, upcomingDates } from './scheduled-series';
-import { monthlyRateLines, seriesGoesOnText } from './scheduled-series.presenter';
+import { officialRateLines, seriesGoesOnText } from './scheduled-series.presenter';
 
 /* Cómo se ven los comprobantes programados y lo que pasó al emitirlos, en texto y en el `--json`. */
 
@@ -53,6 +54,9 @@ export interface ScheduledScope {
 export interface ScheduledIn extends ScheduledScope {
   readonly pending: StoredPending;
 }
+
+/** Lo que hace falta para decir qué se aprueba. */
+type ApprovedPending = Pick<StoredPending, 'contexto'> & RatedPending;
 
 const dayOf = ({ contexto }: Pick<StoredPending, 'contexto'>) => contexto?.programada?.para ?? '';
 const scopeText = ({ environment, issuer }: ScheduledScope) =>
@@ -99,11 +103,11 @@ function datesText(
 }
 
 /** Qué se aprueba con uno que se repite. */
-const everyMonthText = (pending: Pick<StoredPending, 'contexto' | 'moneda'>): string =>
-  `todos los meses, igual salvo las fechas${monthlyRateLines(pending).length > 0 ? ' y la cotización' : ''}, hasta que lo canceles`;
+const everyMonthText = (pending: ApprovedPending): string =>
+  `todos los meses, igual salvo las fechas${officialRateLines(pending).length > 0 ? ' y la cotización' : ''}, hasta que lo canceles`;
 
 /** Antes de confirmar: qué días sale y con qué fechas, para que se apruebe eso. */
-const repetitionLines = (pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>): string[] =>
+const repetitionLines = (pending: ApprovedPending): string[] =>
   serieOf(pending)
     ? [
         `Se repite ${everyMonthText(pending)}. Los que siguen:`,
@@ -157,22 +161,16 @@ const emailLines = (pending: Pick<StoredPending, 'contexto'>, hidesAddresses = f
 export const notAloneNotice = ({ pending }: ScheduledIn): string => aloneText(pending, false);
 
 /** Lo que se muestra debajo de la vista previa, antes de preguntar. Sin `runsAlone`, se pregunta después. */
-export const formatScheduleQuestionAsText = (
-  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
-  runsAlone?: boolean,
-): string => attentionPanel('Programar', approvalLines(pending, runsAlone));
+export const formatScheduleQuestionAsText = (pending: ApprovedPending, runsAlone?: boolean): string =>
+  attentionPanel('Programar', approvalLines(pending, runsAlone));
 
 /** Lo que se aprueba con la vista previa. */
-function approvalLines(
-  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
-  runsAlone: boolean | undefined,
-  inBox?: boolean,
-): string[] {
+function approvalLines(pending: ApprovedPending, runsAlone: boolean | undefined, inBox?: boolean): string[] {
   return [
     `Sale con fecha ${formatArgentineDate(dayOf(pending))}, con los datos de arriba y sin volver a preguntarte.`,
     // En un cuadro las fechas ya están entre los datos.
     ...(inBox ? [] : repetitionLines(pending)),
-    ...monthlyRateLines(pending),
+    ...officialRateLines(pending),
     ...noMarginLines(pending),
     ...(hasPricesOfTheDay(pending) ? [PRICES_OF_THE_DAY_TEXT] : []),
     ...emailLines(pending, inBox),
@@ -182,7 +180,7 @@ function approvalLines(
 
 /** Lo que se aprueba al cambiar uno. `inBox`: en el cuadro de `arcli mcp`, sin las direcciones de email. */
 export const editApprovalLines = (
-  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
+  pending: ApprovedPending,
   runsAlone: boolean,
   { inBox }: { readonly inBox?: boolean } = {},
 ): string[] => [
@@ -192,7 +190,7 @@ export const editApprovalLines = (
 
 /** Lo que se muestra antes de cambiar uno: qué cambia y lo que se aprueba. `changes`: `scheduledChangeLines`. */
 export const formatEditQuestionAsText = (
-  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
+  pending: ApprovedPending,
   changes: readonly string[],
   runsAlone: boolean,
 ): string =>
@@ -216,8 +214,8 @@ export const formatNothingEditedAsText = ({ pending }: ScheduledIn): string =>
   );
 
 export interface ScheduleQuestionJson {
-  /** Si se repite en otra moneda, qué total se aprueba y con qué cotización va cada mes. */
-  readonly cadaMes: string | null;
+  /** Si va la oficial de cuando sale, qué total se aprueba y con qué cotización. */
+  readonly cotizacionOficial: string | null;
   /** Las que se van a guardar, también si salen de la configuración o del cliente guardado. */
   readonly condicionVenta: string | null;
   readonly descripcion: string | null;
@@ -234,11 +232,8 @@ export interface ScheduleQuestionJson {
 }
 
 /** Lo mismo en datos, para el cuadro de `arcli mcp`: el día, las fechas de los que siguen y lo que hay que saber antes del sí. */
-export const serializeScheduleQuestion = (
-  pending: Pick<StoredPending, 'contexto' | 'moneda' | 'servicio'>,
-  runsAlone: boolean,
-): ScheduleQuestionJson => ({
-  cadaMes: orNull(monthlyRateLines(pending)[0]),
+export const serializeScheduleQuestion = (pending: ApprovedPending, runsAlone: boolean): ScheduleQuestionJson => ({
+  cotizacionOficial: orNull(officialRateLines(pending)[0]),
   condicionVenta: orNull(pending.contexto?.condicionVenta),
   descripcion: orNull(pending.contexto?.descripcion),
   dia: formatArgentineDate(dayOf(pending)),
@@ -284,7 +279,7 @@ function stateText(pending: StoredPending): string {
       return [
         'Programado.',
         nextText(pending),
-        ...monthlyRateLines(pending),
+        ...officialRateLines(pending),
         hasPricesOfTheDay(pending) ? PRICES_OF_THE_DAY_TEXT : undefined,
       ]
         .filter(Boolean)
@@ -312,7 +307,11 @@ export function formatScheduledAsText(
   const indent = '  ';
   const width = panelContentWidth('wide') - indent.length;
   const blocks = pendings.map((pending) => {
-    const isPlain = pending.estado === 'programado' && !hasPricesOfTheDay(pending) && !serieOf(pending);
+    const isPlain =
+      pending.estado === 'programado' &&
+      !hasPricesOfTheDay(pending) &&
+      !serieOf(pending) &&
+      !takesOfficialRate(pending);
     const details = [saleWithoutDate(pending), ...(isPlain ? [] : [stateText(pending)])];
 
     return [

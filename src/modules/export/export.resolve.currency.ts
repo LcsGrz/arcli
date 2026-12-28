@@ -5,9 +5,9 @@ import {
   assertCurrencyInTable,
   describeExchangeRateRange,
   isExchangeRateInRange,
-  type MonthlyRate,
-  monthlyRateNotice,
   officialExchangeRateWarning,
+  type OfficialRate,
+  officialRateNotice,
 } from '../billing/billing.currency';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { isExportNote } from '../catalog/export-kinds';
@@ -151,12 +151,12 @@ async function checkWrittenExchangeRate(options: {
 /** La moneda, contra su tabla, y su cotizacion: la de ARCA o la escrita, comparada. */
 export async function resolveExportMoney(options: {
   readonly gateway: ExportPreviewGateway;
-  readonly monthlyRate?: MonthlyRate;
+  readonly officialRate?: OfficialRate;
   readonly request: ExportRequest;
   readonly started: StartedExportTables;
   readonly tables: ExportTableReader;
 }) {
-  const { gateway, monthlyRate, request, started, tables } = options;
+  const { gateway, officialRate, request, started, tables } = options;
   const { exportType, input, today, voucherDate, voucherKind } = request;
   const currency = resolveExportCurrency(input);
   // Una moneda extranjera que no esta en la tabla es error de entrada (1590), antes de buscar su cotizacion; los pesos
@@ -172,11 +172,12 @@ export async function resolveExportMoney(options: {
     table: isLocalCurrency ? [] : currencyTable.rows.map((entry) => entry.code),
   });
   const quotationDate = resolveExportQuotationDate({
+    currencyCode: currency.fields.Moneda_Id,
     exportType,
     isNote: isExportNote(voucherKind),
     sameCurrency: currency.fields.CanMisMonExt === 'S',
     // Al programarlo, la de hoy: ARCA todavia no tiene la de ese dia.
-    today: monthlyRate?.referenceDay ?? today,
+    today: officialRate?.referenceDay ?? today,
     voucherDate,
   });
   const quotation = currency.needsQuotation
@@ -206,8 +207,8 @@ export async function resolveExportMoney(options: {
   let quotationWarnings: string[] = [];
 
   if (quotation) {
-    quotationWarnings = monthlyRate
-      ? [monthlyRateNotice(monthlyRate, quotation.rate)]
+    quotationWarnings = officialRate
+      ? [officialRateNotice(officialRate, quotation.rate)]
       : exportQuotationWarnings({
           // El codigo como se escribio, como en A, B y C.
           currencyCode: requestedCurrency.toUpperCase(),

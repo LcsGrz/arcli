@@ -4,7 +4,6 @@ import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { formatShellCommand } from '../../lib/shell/shell-argument';
-import { isForeignCurrency } from '../../modules/billing/billing.currency';
 import { documentTypeCode } from '../../modules/catalog/arca-codes';
 import { getVoucherKindByArcaType } from '../../modules/catalog/voucher-kind-map';
 import { formatVoucherWithArticle, voucherPronoun } from '../../modules/catalog/voucher-names';
@@ -301,7 +300,8 @@ export const editScheduled = defineConfirmedTool({
       environment: entorno,
       shown: ownJson<ScheduledEditLook>(),
     });
-    const { avisos, cambios, datos, notas, nuevo, receptorCambia, salenSolas, solicitud, version } = look;
+    const { avisos, cambios, cotizacionOficial, datos, notas, nuevo, receptorCambia, salenSolas, solicitud, version } =
+      look;
 
     if (cambios.length === 0) {
       return { nothing: { guardado: false, mensaje: 'No se cambió nada: ya está así.', avisos } };
@@ -331,7 +331,7 @@ export const editScheduled = defineConfirmedTool({
     const before = cambios.find(({ dato }) => dato === SCHEDULED_LABELS.programadaPara)?.antes;
     // Con ítems guardados o en otra moneda, el total que se ve puede no ser el que sale.
     const [, changing] = scheduleSummary({
-      cadaMes: nuevo.repetir !== null && isForeignCurrency({ currencyCode: nuevo.moneda ?? undefined }) ? '' : null,
+      cotizacionOficial,
       dia: day,
       preciosDelDia: nuevo.preciosDelDia,
       salenSolas,

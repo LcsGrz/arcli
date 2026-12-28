@@ -9,7 +9,7 @@ import {
 } from '../../lib/dates/arca-date';
 import { defined } from '../../lib/objects/defined';
 import { expected } from '../../lib/objects/expected';
-import { isForeignCurrency } from '../billing/billing.currency';
+import { isForeignCurrency, type OfficialRate } from '../billing/billing.currency';
 import { resolveBillingDateRange } from '../billing/billing.date-range';
 import { minimumPaymentDueDate, parseBillingDateInput } from '../billing/billing.dates';
 import { billingDefaultsFromConfig } from '../billing/billing.defaults';
@@ -47,6 +47,7 @@ import type { RetriedVoucher, RetryOptions } from './pending-retry.types';
 import type { StoredPending } from './pending-store';
 import { alreadyIssuedNotice } from './pending-verification';
 import { assertAsScheduled } from './scheduled';
+import { takesOfficialRate } from './scheduled-rate';
 
 /*
  * Lo que un reintento necesita de cada familia: rearmar la venta desde su `entrada`, saber qué fechas acepta ARCA y
@@ -108,7 +109,7 @@ export function saleFrom(pending: StoredPending, options: SaleOptions): RetriedS
           const prepared = await sale.prepare(fecha);
 
           // Corrido ahora, o en un envío anterior: esa solicitud ya se controló.
-          assertAsScheduled(prepared.request, scheduled, prepared.vencimiento ?? dueDateOf(pending));
+          assertAsScheduled(prepared.request, pending, scheduled, prepared.vencimiento ?? dueDateOf(pending));
 
           return prepared;
         },
@@ -124,6 +125,10 @@ const loadedAtOf = ({ contexto, creadoEl }: StoredPending): Date =>
   contexto?.programada ? arcaDateToInstant(isoDateToArcaDate(contexto.programada.para)) : new Date(creadoEl);
 
 const isRepeating = ({ contexto }: StoredPending) => contexto?.programada?.serie !== undefined;
+
+/** Uno programado sin cotización escrita: sale con la oficial de ese momento. */
+const officialRateOf = (pending: StoredPending): OfficialRate | undefined =>
+  pending.contexto?.programada && takesOfficialRate(pending) ? { repeats: isRepeating(pending) } : undefined;
 
 const foreignRate = (currency: string, rate: number) => (currency === 'PES' ? undefined : rate);
 
@@ -253,7 +258,7 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
     const [item] = await previewBilling({
       clock,
       gateways,
-      monthlyRate: repeats ? {} : undefined,
+      officialRate: officialRateOf(pending),
       plan: { inputIndexes: [1], inputs: [redated], invalidItems: [], isBatch: false, total: 1 },
       runtime,
     });
@@ -342,7 +347,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   const { clock, gateways, records, runtime } = options;
   const gateway = gateways.exportation;
   const loadedAt = loadedAtOf(pending);
-  const monthlyRate = isRepeating(pending) ? {} : undefined;
+  const officialRate = officialRateOf(pending);
   const voucherKind = expected(getExportVoucherKindByArcaType(pending.tipo), 'el tipo de comprobante del pendiente');
   const request = pending.solicitud as ExportVoucherPayload | undefined;
   const resolved = resolveExportInput({
@@ -369,7 +374,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
       clock: { now: () => loadedAt },
       gateway,
       input,
-      monthlyRate,
+      officialRate,
       records,
       runtime,
     });
@@ -385,7 +390,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
     }
 
     const { input: redated, vencimiento } = redateExport(input, loadedAt, fecha);
-    const preview = await previewExport({ clock, gateway, input: redated, monthlyRate, records, runtime });
+    const preview = await previewExport({ clock, gateway, input: redated, officialRate, records, runtime });
 
     if (sent) {
       const payload = { ...sent, Moneda_ctz: preview.resolved.payload.Moneda_ctz };

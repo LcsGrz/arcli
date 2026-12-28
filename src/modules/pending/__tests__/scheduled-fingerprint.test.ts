@@ -31,7 +31,7 @@ it.each(Object.entries(REQUESTS))('%s: la huella no depende del orden de las cla
   expect(JSON.stringify(other)).not.toBe(JSON.stringify(request));
 
   for (const hasPricesOfTheDay of [false, true]) {
-    const options = { hasPricesOfTheDay, repeats: true };
+    const options = { hasPricesOfTheDay, officialRate: true, repeats: true };
 
     expect(scheduledFingerprint(other, options)).toBe(scheduledFingerprint(request, options));
   }
@@ -55,14 +55,18 @@ const IN_DOLLARS: ReadonlyArray<readonly [string, SaleRequest, SaleRequest, Sale
   ],
 ];
 
-it.each(IN_DOLLARS)('%s: solo si se repite, la cotización no cambia la huella; la moneda, siempre', (...all) => {
-  const [, request, withOtherRate, withOtherCurrency] = all;
+it.each(IN_DOLLARS)(
+  '%s: solo si va la oficial de ese día, la cotización no cambia la huella; la moneda, siempre',
+  (...all) => {
+    const [, request, withOtherRate, withOtherCurrency] = all;
 
-  for (const hasPricesOfTheDay of [false, true]) {
-    const of = (sale: SaleRequest, repeats: boolean) => scheduledFingerprint(sale, { hasPricesOfTheDay, repeats });
+    for (const hasPricesOfTheDay of [false, true]) {
+      const of = (sale: SaleRequest, officialRate: boolean) =>
+        scheduledFingerprint(sale, { hasPricesOfTheDay, officialRate, repeats: false });
 
-    expect(of(withOtherRate, true)).toBe(of(request, true));
-    expect(of(withOtherRate, false)).not.toBe(of(request, false));
-    expect(of(withOtherCurrency, true)).not.toBe(of(request, true));
-  }
-});
+      expect(of(withOtherRate, true)).toBe(of(request, true));
+      expect(of(withOtherRate, false)).not.toBe(of(request, false));
+      expect(of(withOtherCurrency, true)).not.toBe(of(request, true));
+    }
+  },
+);

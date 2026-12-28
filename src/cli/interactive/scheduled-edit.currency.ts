@@ -1,8 +1,10 @@
 import { formatArgentineAmountInput } from '../../lib/numbers/argentine-amount';
 import { expected } from '../../lib/objects/expected';
 import { isForeignCurrency } from '../../modules/billing/billing.currency';
+import { resolveExportType } from '../../modules/export/export.catalogs';
 import { readExportJsonInput } from '../../modules/export/export.json-input';
 import type { ExchangeRateSuggestion } from '../../modules/interactive/billing-optionals';
+import { exportAsksExchangeRate } from '../../modules/interactive/steps/currency';
 import { BACK, type Back, type WizardStep } from '../../modules/interactive/wizard';
 import type { StoredPending } from '../../modules/pending/pending-store';
 import { scheduledBillingInput } from '../../modules/pending/scheduled-edit';
@@ -22,7 +24,7 @@ import { exchangeRateStep } from './steps/currency';
 
 /*
  * La moneda y si se repite, juntas porque se exigen: algo en moneda extranjera que sale una sola vez lleva la cotización
- * escrita, y lo que se repite usa la oficial de cada mes. La comparten A, B, C y la E.
+ * escrita, salvo donde ARCA solo acepta la suya, y lo que se repite usa la oficial de cada mes. La comparten A, B, C y la E.
  */
 
 /** La moneda de un comprobante, como la guardan las preguntas de A, B, C y la E. */
@@ -33,6 +35,8 @@ interface CurrencyState {
 }
 
 const repeats = (pending: StoredPending): boolean => pending.contexto?.programada?.serie !== undefined;
+
+const exportTypeOf = ({ entrada }: StoredPending) => resolveExportType(readExportJsonInput(entrada).tipoExpo);
 
 /** Lo que hay programado: la moneda, cómo pagan y la cotización escrita. */
 function currencyOf(pending: StoredPending): CurrencyState {
@@ -47,16 +51,32 @@ function currencyOf(pending: StoredPending): CurrencyState {
   return { currencyCode, exchangeRate, sameCurrency };
 }
 
-/** Si sale una sola vez y lleva cotización. */
-const needsRate = (currency: CurrencyState, monthly: boolean): boolean =>
-  !monthly && !currency.sameCurrency && isForeignCurrency({ currencyCode: currency.currencyCode });
+/** Si sale una sola vez y hay que escribir la cotización, como al programarlo. En la E de servicios, la pone ARCA (2053). */
+function needsRate(
+  { currencyCode = '', sameCurrency }: CurrencyState,
+  monthly: boolean,
+  pending: StoredPending,
+): boolean {
+  if (monthly) {
+    return false;
+  }
+
+  return pending.servicio === 'wsfex'
+    ? exportAsksExchangeRate({ currencyCode, exportType: exportTypeOf(pending), sameCurrency })
+    : !sameCurrency && isForeignCurrency({ currencyCode });
+}
 
 function currencyFlags(answer: CurrencyState, original: CurrencyState, monthly: boolean): Flags {
   const code = expected(answer.currencyCode, 'la moneda');
   const foreign = isForeignCurrency({ currencyCode: code });
 
-  // La misma moneda no se saca con un flag: el archivo la conserva. En una sola vez, `--cm` la descarta.
-  if (monthly && code === original.currencyCode && original.sameCurrency && !answer.sameCurrency) {
+  // La misma moneda no se saca con un flag: el archivo la conserva. Con la cotización escrita, `--cm` la descarta.
+  if (
+    answer.exchangeRate === undefined &&
+    code === original.currencyCode &&
+    original.sameCurrency &&
+    !answer.sameCurrency
+  ) {
     return [];
   }
 
@@ -64,9 +84,7 @@ function currencyFlags(answer: CurrencyState, original: CurrencyState, monthly: 
     '--moneda',
     foreign ? code : 'PES',
     ...(foreign && answer.sameCurrency ? ['--misma-moneda'] : []),
-    ...(needsRate(answer, monthly) && answer.exchangeRate
-      ? ['--cm', formatArgentineAmountInput(answer.exchangeRate)]
-      : []),
+    ...(!monthly && foreign && answer.exchangeRate ? ['--cm', formatArgentineAmountInput(answer.exchangeRate)] : []),
   ];
 }
 
@@ -75,7 +93,7 @@ function suggestionOf({ session, shown }: Editing, currencyCode: string): Promis
   if (shown.servicio === 'wsfex') {
     const load = exportExchangeRateLoader(createExportVoucherGateway(session.runtime));
 
-    return load({ currencyCode, exportType: readExportJsonInput(shown.entrada).tipoExpo ?? 2 });
+    return load({ currencyCode, exportType: exportTypeOf(shown) });
   }
 
   return exchangeRateSuggestionLoader(session.runtime.config, officialExchangeRateLoader(session))(currencyCode);
@@ -118,7 +136,7 @@ export function currencyField<S extends CurrencyState>(
         return BACK;
       }
 
-      if (!needsRate(state, monthly)) {
+      if (!needsRate(state, monthly, editing.shown)) {
         return { ...state, exchangeRate: undefined };
       }
 
@@ -152,7 +170,7 @@ export function repeatField(editing: Editing): Field {
 
       const currency = currencyOf(shown);
 
-      if (!repeats(original) || !needsRate(currency, monthly)) {
+      if (!repeats(original) || !needsRate(currency, monthly, shown)) {
         return { monthly };
       }
 

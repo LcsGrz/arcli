@@ -1,9 +1,9 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
-import { isForeignCurrency } from '../billing/billing.currency';
 import { formatCurrencyLabel } from '../catalog/labels';
 
 import { cancelScheduledCommand, shortId } from './pending-commands';
 import type { StoredPending } from './pending-store';
+import { type RatedPending, takesOfficialRate } from './scheduled-rate';
 
 /**
  * Lo que se dice de un mes que falló, o que se descarta, si su serie sigue: sin esto, quien lo carga de nuevo termina con
@@ -16,13 +16,13 @@ export const seriesGoesOnText = (following: StoredPending | undefined): string[]
       ]
     : [];
 
-/** Si se repite en otra moneda, lo aprobado es el total en esa moneda: nunca se dice uno en pesos. */
-export function monthlyRateLines({ contexto, moneda }: Pick<StoredPending, 'contexto' | 'moneda'>): string[] {
-  const currency = isForeignCurrency({ currencyCode: moneda }) ? formatCurrencyLabel(moneda) : undefined;
+/** Si va la cotización oficial de cuando sale, lo aprobado es el total en esa moneda: nunca se dice uno en pesos. */
+export function officialRateLines(pending: Pick<StoredPending, 'contexto'> & RatedPending): string[] {
+  const currency = takesOfficialRate(pending) ? formatCurrencyLabel(pending.moneda) : undefined;
 
-  return contexto?.programada?.serie && currency
+  return currency
     ? [
-        `El total es en ${currency.charAt(0).toLowerCase()}${currency.slice(1)}: cada mes va la cotización oficial de ARCA de ese momento.`,
+        `El total es en ${currency.charAt(0).toLowerCase()}${currency.slice(1)}: ${pending.contexto?.programada?.serie ? 'cada mes va la cotización oficial de ARCA de ese momento' : 'ese día va la cotización oficial de ARCA'}.`,
       ]
     : [];
 }

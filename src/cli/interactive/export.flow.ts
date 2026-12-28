@@ -54,7 +54,7 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { attachExportPdf, exportEmailable } from '../commands/export.command.pdf';
-import { clockOfDay, monthlyRateFor } from '../commands/schedule-flag';
+import { clockOfDay, officialRateFor } from '../commands/schedule-flag';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
@@ -680,7 +680,17 @@ export async function emitExportVoucher(
       // Lo que hace `--programar` en `fe`, `nce` y `nde`, con el reloj de ese día.
       schedule: {
         runtime,
-        assert: (repeats) => assertSchedulableExport(input, repeats, false),
+        // Una nota sin escribir su tipo ni su moneda lleva los de su asociado.
+        assert: (repeats) =>
+          assertSchedulableExport(
+            {
+              ...input,
+              currencyCode: input.currencyCode ?? associated?.currencyCode,
+              exportType: input.exportType ?? associated?.exportType,
+            },
+            repeats,
+            false,
+          ),
         recipient: () =>
           Promise.resolve({
             client: {
@@ -699,7 +709,7 @@ export async function emitExportVoucher(
               countsTableDeadlines: false,
               gateway,
               input: scheduled,
-              monthlyRate: monthlyRateFor(repeats, systemClock.now()),
+              officialRate: officialRateFor(repeats, systemClock.now()),
               savedWarnings: savedWarningsFor(runtime),
               namesOptions: false,
               runtime,
@@ -707,7 +717,11 @@ export async function emitExportVoucher(
           );
 
           return {
-            pending: scheduledFromExport(scheduled, previewed.resolved, { now: clock.now(), repeats }),
+            pending: scheduledFromExport(scheduled, previewed.resolved, {
+              namesOptions: false,
+              now: clock.now(),
+              repeats,
+            }),
             previewed,
           };
         },

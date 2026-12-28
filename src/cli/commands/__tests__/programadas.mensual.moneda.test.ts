@@ -369,7 +369,7 @@ describe('la cotización escrita', () => {
   it.each([
     ['B', [...B, '--cotizacion-moneda', '1450']],
     ['B con --cm', [...B, '--cm', '1450']],
-    ['E', [...E, '--cotizacion-moneda', '1450']],
+    ['E de bienes', [...FAMILIES[1].args, '--cotizacion-moneda', '1450']],
     ['un ítem guardado', ['fc', '--item', '@abono|1', '--cs', '--cfinal', ...DOLLARS, '--cm', '1450']],
   ])('%s: con `--repetir` es un error', async (_name, args) => {
     await run('items', 'agregar', 'Abono', '--precio', '10', '--alias', 'abono', ...DOLLARS);
@@ -392,7 +392,7 @@ describe('la cotización escrita', () => {
   });
 
   it('sin `--repetir` se sigue pidiendo', async () => {
-    for (const args of [B, [...E], [...E, '--misma-moneda']]) {
+    for (const args of [B, FAMILIES[1].args]) {
       const result = await programar(args, FIRST);
 
       expect(result.code).toBe(1);

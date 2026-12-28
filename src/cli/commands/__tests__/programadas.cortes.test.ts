@@ -23,14 +23,13 @@ import {
   emissions,
   FC,
   FC_ELSEWHERE,
-  FE,
   NEXT,
-  SERVICES,
   useRetryCommand,
 } from './pendientes.reintentar.fixture';
 import {
   addOtherIssuer,
   correr,
+  FE,
   jsonOf,
   lastSent,
   lista,
@@ -39,6 +38,7 @@ import {
   outcomes,
   programada,
   programar,
+  SERVICES,
   states,
 } from './programadas.fixture';
 

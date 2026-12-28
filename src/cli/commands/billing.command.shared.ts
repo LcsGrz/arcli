@@ -395,7 +395,7 @@ export async function executeBillingCommand(
       gateways,
       // `--revisar` no emite, pero revisa lo que se va a emitir.
       inputWarnings: (input: BillingCommandInput) => emailWarnings(input, reviewing || wasForEmission(input)),
-      monthlyRate: schedule?.monthlyRate,
+      officialRate: schedule?.officialRate,
       savedWarnings: savedWarningsFor(runtime, plan.rows),
       plan,
       runtime,
