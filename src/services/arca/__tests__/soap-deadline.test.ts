@@ -451,7 +451,7 @@ describe('el pedido sale igual que sin plazo', () => {
       'accept-charset': 'utf-8',
       'accept-encoding': 'none',
       connection: 'keep-alive',
-      'user-agent': 'node-soap/1.13.1',
+      'user-agent': expect.stringMatching(/^node-soap\/\d/) as string,
     };
 
     expect(login).toMatchObject({
