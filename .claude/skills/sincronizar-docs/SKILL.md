@@ -27,4 +27,4 @@ Si el cambio le afecta a quien usa el CLI, sumá en `## [Sin publicar]` de `CHAN
 - `bun run lint:prettier`; si falla por tablas desalineadas, `bun run lint:prettier:fix`.
 - Si cambió la ayuda del CLI, `bun run dev <comando> --ayuda` muestra lo mismo que dicen las docs.
 
-**Listo cuando:** las verificaciones pasan y le reportás a la persona qué docs cambiaste, cuáles de la tabla revisaste sin que hiciera falta tocarlos y qué GIF de `docs/assets/` hay que regrabar (lo graba quien mantiene el repo, ver `docs/development.md`).
+**Listo cuando:** las verificaciones pasan y le reportás a la persona qué docs cambiaste, cuáles de la tabla revisaste sin que hiciera falta tocarlos y qué GIF de `docs/assets/` hay que regrabar (lo graba quien mantiene el repo, con la skill `regrabar-demos`).
