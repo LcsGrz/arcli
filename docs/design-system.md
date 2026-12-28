@@ -22,7 +22,7 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 | `success`    | Salió bien: aprobado, chequeo correcto                |
 | `danger`     | Error o rechazo                                       |
 | `warning`    | Requiere atención: observaciones, avisos, sugerencias |
-| `info`       | Títulos de sección y barra del comando para copiar    |
+| `info`       | Títulos de sección y paneles informativos             |
 | `muted`      | Secundario: etiquetas de fichas, datos sin cargar     |
 | `subtle`     | Títulos de datos crudos: se ven, sin competir         |
 | `neutral`    | Color por defecto de la terminal                      |
@@ -31,10 +31,11 @@ Solo tokens de `UI_THEME.colors`, cada uno con un significado. No se usan como a
 | `production` | El entorno de producción                              |
 | `logo`       | El celeste de la bandera, solo en el logo             |
 | `mark`       | Fondo de la fila resaltada, como tu categoría         |
-| `code`       | Un comando u opción, en un texto o para copiar        |
+| `code`       | Un comando u opción, y la barra del que se copia      |
+| `caption`    | El texto que presenta un comando para copiar          |
 | `debug`      | Solo storybook                                        |
 
-**Temas.** Los tokens son los mismos con cualquier tema (`tema` en la config): cambia su color, y se resuelve en un solo lugar, `themeColor` (`theme/active-theme.ts`). Sin tema (`arcli`) son los ANSI de `UI_THEME.colors`. Los demás salen de una paleta base16 (`src/lib/themes/themes.ts`) con `themeColors` (`theme/base16.ts`): texto en 4,5:1 o más contra `base00`, `mark` como fondo (`base02`) y `testing` y `production` distintos. Con 16 colores quedan los de la terminal (`code`, en magenta, también sin tema), y el JSON no cambia. Nada de ARCLI se pinta al cargar un módulo: el color se pide al armar el texto, porque el tema puede cambiar.
+**Temas.** Los tokens son los mismos con cualquier tema (`tema` en la config): cambia su color, y se resuelve en un solo lugar, `themeColor` (`theme/active-theme.ts`). Sin tema (`arcli`) son los ANSI de `UI_THEME.colors`. Los demás salen de una paleta base16 (`src/lib/themes/themes.ts`) con `themeColors` (`theme/base16.ts`): texto en 4,5:1 o más contra `base00`, `mark` como fondo (`base02`) y `testing` y `production` distintos. Con 16 colores quedan los de la terminal (`code`, en magenta, y `caption`, atenuado, también sin tema), y el JSON no cambia. Nada de ARCLI se pinta al cargar un módulo: el color se pide al armar el texto, porque el tema puede cambiar.
 
 **Tipos de archivo en el selector.** El selector de archivos usa `info` para las carpetas, `success` para los archivos del formato que lee y `muted` para los demás: son los mismos significados (título de sección, ok y secundario) aplicados a lo que se puede elegir, sin tokens nuevos; sin color se distinguen por la barra final de las carpetas.
 
@@ -61,7 +62,7 @@ Se elige por lo que se muestra, no por cómo se ve. Cada rol tiene su función, 
 | Aviso de pasar a producción                                     | `productionBanner`                   | `warning`   | `production`                  |
 | Nueva versión                                                   | `renderUpdateNoticePanel`            | `info`      | `info`                        |
 | JSON y respuesta bruta                                          | `dataPanel`                          | `data`      | `subtle`                      |
-| Comando para copiar                                             | `commandPanel`                       | `command`   | `info`; el comando, `code`    |
+| Comando para copiar                                             | `commandPanel`                       | `command`   | `code`, también el comando    |
 
 - **Un comando va en `command`**, sin borde a la derecha: así se copia sin arrastrar caracteres.
 - **Títulos** en mayúscula, los pone el panel. Si no entran en el borde, el panel saca los tramos del final separados por `·` (`ÚLTIMAS FACTURAS C · PV 4 · TESTING` queda `ÚLTIMAS FACTURAS C`) y, si tampoco, los recorta con `…`. El pie lleva el estado o el veredicto.
@@ -87,7 +88,7 @@ Cada tipo de dato se muestra con un solo componente, igual en el comando y en el
 | Resultado de algo con ficha (salvo las excepciones)     | Su `sheetPanel` con pie `GUARDADO`; en `config establecer`, `eliminar` y `agregar cuenta`, la config entera                                              | Pie en `success`                              |
 | Resultado sin objeto (borrar, instalar, guardar el PDF) | `noticePanel`                                                                                                                                            | `success`                                     |
 | Cancelado, no se hizo nada                              | `noticePanel`                                                                                                                                            | `muted`                                       |
-| Comando para copiar                                     | `commandPanel`, con un solo aspecto: el texto arriba y el comando pegado debajo, sin línea en blanco ni negrita                                          | Texto `muted`, comando `code`                 |
+| Comando para copiar                                     | `commandPanel`, con un solo aspecto: el texto arriba y el comando pegado debajo, sin línea en blanco ni negrita                                          | Texto `caption`; barra y comando, `code`      |
 | Leyenda                                                 | `legend` de `listingPanel` o `withLegend`; en una lista del asistente, `legendLines`                                                                     | `muted`                                       |
 | Fecha                                                   | `formatDateLabel` si viene de ARCA; `formatArgentineDate` si es un instante                                                                              | Sin color                                     |
 | Dinero                                                  | `formatMoneyLabel`, con `$` en cada celda, también en las tablas de importes                                                                             | Sin color                                     |
@@ -141,7 +142,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 - **`withLegend`** (`rolePanels.ts`): la leyenda debajo de un panel ya armado, afuera del borde. Usalo cuando un panel que no es `listingPanel` explica de dónde salen sus datos. Con `listingPanel`, su opción `legend`. Escena: `datos`.
 - **`legendLines`** (`legendLines.ts`): las líneas de una leyenda, atenuadas, partidas en líneas parejas y centradas en un ancho. Usalo para la leyenda de una lista del asistente (el selector de comprobantes), así corta y centra igual que la de un comando. Debajo de un panel, `withLegend` o la opción `legend` de `listingPanel`, que la usan. Escenas: `consultas`, `datos`.
 - **`themeSwatch`** (`themeSwatch.ts`): la muestra de un tema, un cuadrado por color. Usalo al listar temas. Sin color va vacía. Escena: `colores`.
-- **`commandPanel`** (`commandPanel.ts`): un comando para copiar con el texto que lo presenta arriba, sin borde a la derecha, como "Esto equivale a:" del asistente y cómo actualizar, con un solo aspecto: el texto atenuado y el comando pegado debajo, en `code` como los de un texto. No para un comando dentro de un texto: va entre backticks. Escenas: `bordes`, `componentes`.
+- **`commandPanel`** (`commandPanel.ts`): un comando para copiar con el texto que lo presenta arriba, sin borde a la derecha, como "Esto equivale a:" del asistente y cómo actualizar, con un solo aspecto: el texto en `caption` (un gris más claro que `muted` en fondos oscuros) y el comando pegado debajo, en `code` como los de un texto y la barra. No para un comando dentro de un texto: va entre backticks. Escenas: `bordes`, `componentes`.
 - **`attentionPanel`** (`rolePanels.ts`): lo que hay que mirar pero no corta y no es un aviso de un resultado: una confirmación de algo que borra o reemplaza, las observaciones y los eventos de ARCA. Los avisos que acompañan un resultado van en `attentionNoticesPanel`; un error, en `errorPanel` o `errorListPanel`. Escenas: `componentes`, `clientes`.
 - **`attentionNoticesPanel`** (`rolePanels.ts`): los avisos que acompañan un resultado, aunque sea uno, en un panel de atención con un título que dice de dónde vienen: un párrafo por aviso (un texto solo, o con su lista en viñetas). Usalo en vez de juntar párrafos o viñetas a mano en un `attentionPanel`, que queda para lo que no es un aviso: una confirmación o los eventos de ARCA. Escenas: `componentes`, `clientes`, `configuracion`.
 - **`tipPanel`** (`rolePanels.ts`): sugerencias de qué revisar o probar. No para contar lo que pasó: `attentionPanel`. Escena: `componentes`.

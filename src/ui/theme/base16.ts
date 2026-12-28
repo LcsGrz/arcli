@@ -32,6 +32,7 @@ const ARCLI_PRODUCTION: Rgb = [135, 215, 255];
  */
 export const ANSI_16: Readonly<Record<UiColorToken, string>> = {
   ...UI_THEME.colors,
+  caption: UI_THEME.colors.muted,
   code: '\u001B[35m',
   highlight: '\u001B[33m',
   logo: '\u001B[34m',
@@ -60,6 +61,7 @@ export function themeColors(theme: Base16Theme): Readonly<Record<UiColorToken, R
   }
 
   return {
+    caption: text(base05),
     code: text(base0E),
     danger: text(base08),
     debug: text(base0E),
@@ -96,6 +98,7 @@ export function themeSequences(theme: Base16Theme, depth: ColorDepth): Readonly<
   };
 
   return {
+    caption: sequence('caption'),
     code: sequence('code'),
     danger: sequence('danger'),
     debug: sequence('debug'),

@@ -25,11 +25,13 @@ describe('commandPanel', () => {
     });
 
     // Antes el comando iba en `info` (celeste) y el de un texto en `code`: los dos van con el mismo color.
-    it('el rótulo va atenuado y el comando en code, como en un texto, sin negrita', () => {
+    it('el rótulo va en caption; la barra y el comando en code, como en un texto, sin negrita', () => {
+      vi.stubEnv('FORCE_COLOR', '2');
       const lines = commandPanel('Esto equivale a:', COMMAND).split('\n');
 
-      expect(lines[0]).toContain(colorize('Esto equivale a:', 'muted'));
-      expect(lines[1]).toContain(colorize(COMMAND, 'code'));
+      const bar = colorize('▎ ', 'code');
+
+      expect(lines).toEqual([`${bar}${colorize('Esto equivale a:', 'caption')}`, `${bar}${colorize(COMMAND, 'code')}`]);
       expect(lines[1]).not.toContain(bold(colorize(COMMAND, 'code')));
     });
 
@@ -48,8 +50,11 @@ describe('commandPanel', () => {
       },
     );
 
-    it('en una terminal de 16 colores, el comando va en magenta', () => {
-      expect(commandPanel('Esto equivale a:', COMMAND)).toContain(`\u001B[35m${COMMAND}`);
+    it('en una terminal de 16 colores, el comando va en magenta y el rótulo atenuado', () => {
+      const panel = commandPanel('Esto equivale a:', COMMAND);
+
+      expect(panel).toContain(`\u001B[35m${COMMAND}`);
+      expect(panel).toContain('\u001B[2mEsto equivale a:\u001B[22m');
     });
   });
 });

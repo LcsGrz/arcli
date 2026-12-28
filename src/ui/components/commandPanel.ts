@@ -4,13 +4,13 @@ import { colorize } from '../primitives/text';
 
 /**
  * Un comando para copiar, con el texto que lo presenta arriba: borde `command`, sin borde a la derecha, así se copia sin
- * arrastrar caracteres; el texto atenuado y el comando en `code` pegado debajo, como los comandos de un texto. Lo usan "Esto equivale a:" del asistente
- * y cómo actualizar, con el mismo aspecto.
+ * arrastrar caracteres; el texto en `caption` y el comando pegado debajo en `code`, como los comandos de un texto y la
+ * barra. Lo usan "Esto equivale a:" del asistente y cómo actualizar, con el mismo aspecto.
  */
 export function commandPanel(text: string, command: string): string {
   // El borde `command` no parte ni alinea las líneas: la terminal las ajusta y el comando se copia entero.
   return renderPanel({
     borderType: 'command',
-    content: [colorize(text, 'muted'), colorize(withIssuerFlag(command), 'code')],
+    content: [colorize(text, 'caption'), colorize(withIssuerFlag(command), 'code')],
   });
 }

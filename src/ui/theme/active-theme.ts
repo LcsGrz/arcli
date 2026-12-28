@@ -33,8 +33,9 @@ export function withTheme<T>(name: string | undefined, render: () => T): T {
 /** La secuencia ANSI de `token` en el tema elegido. */
 export function themeColor(token: UiColorToken, depth: () => ColorDepth): string {
   if (!active) {
-    // Los comandos se leen en cualquier terminal: en una de 16 colores, `code` no va con su secuencia de 256.
-    return token === 'code' && depth() === 4 ? ANSI_16.code : UI_THEME.colors[token];
+    // Un comando y el texto que lo presenta se leen en cualquier terminal: en una de 16 colores no van con su secuencia
+    // de 256.
+    return (token === 'code' || token === 'caption') && depth() === 4 ? ANSI_16[token] : UI_THEME.colors[token];
   }
 
   const bits = depth();
