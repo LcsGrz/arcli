@@ -10,15 +10,12 @@ const ratio = ({ cols, rows }) => `${Math.round((cols + 2.5) * 600)} / ${Math.ro
 const escapeAttribute = (text) =>
   String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Las grabaciones y su cuadro final (`outputs/assets.mjs`), a partir de la URL de `assets/demo`. */
-export const castUrls = (folder, name) => ({ final: `${folder}/${name}-final.webp`, src: `${folder}/${name}.cast` });
-
 /**
- * `options` son las del reproductor que se quieran cambiar: `autoplay`, `loop`, `speed` e `idleTimeLimit`. Sin
- * JavaScript queda la imagen del cuadro final, con el texto alternativo. Todo en una linea: va adentro del Markdown.
+ * `folder` es la URL de `assets/demo`, con la grabacion y su cuadro final (`outputs/assets.mjs`). Sin JavaScript queda
+ * la imagen de ese cuadro, con el texto alternativo. Todo en una linea: va adentro del Markdown.
  */
-export function castMarkup({ alt, folder, info, name, options = {} }) {
-  const { final, src } = castUrls(folder, name);
+export function castMarkup({ alt, folder, info, name }) {
+  const final = `${folder}/${name}-final.webp`;
   const attributes = {
     'aria-label': alt,
     class: 'arcli-cast not-content',
@@ -26,10 +23,9 @@ export function castMarkup({ alt, folder, info, name, options = {} }) {
     'data-end': info.duration,
     'data-final': final,
     'data-rows': info.rows,
-    'data-src': src,
+    'data-src': `${folder}/${name}.cast`,
     role: 'group',
     style: `--cast-ratio: ${ratio(info)}`,
-    ...(Object.keys(options).length > 0 && { 'data-options': JSON.stringify(options) }),
   };
   const written = Object.entries(attributes)
     .map(([key, value]) => ` ${key}="${escapeAttribute(value)}"`)

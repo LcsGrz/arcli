@@ -4,6 +4,7 @@ arcli-cast {
   display: block;
   width: 100%;
   aspect-ratio: var(--cast-ratio);
+  position: relative;
   overflow: hidden;
   background: var(--arcli-term-bg);
 }
@@ -16,9 +17,15 @@ arcli-cast img {
   object-position: top;
 }
 
-arcli-cast div.ap-wrapper:focus-visible {
-  outline: 2px solid var(--arcli-term-blue);
-  outline-offset: -2px;
+/* Con el foco del teclado, que cae adentro del reproductor (y ahí le saca el borde): el marco va encima de todo */
+arcli-cast:has(:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: 2px solid var(--arcli-term-blue);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 /* Sin las esquinas propias del reproductor: el marco lo pone quien lo usa */

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -33,7 +33,7 @@ describe.skipIf(process.platform === 'win32')('tape-to-cast.py', () => {
         'Set TypingSpeed 5ms',
         'Hide',
         'Type "echo oculto && clear" Enter',
-        'Sleep 500ms',
+        'Sleep 4s',
         'Show',
         'Type "echo hola" Enter Sleep 500ms',
       ].join('\n'),
@@ -51,7 +51,7 @@ describe.skipIf(process.platform === 'win32')('tape-to-cast.py', () => {
     expect(seen).toContain('hola\r\n');
     expect(seen).not.toContain('oculto');
     // Lo oculto no ocupa tiempo: queda lo tipeado y la ultima pausa.
-    expect(events.at(-1)[0]).toBeLessThan(1);
+    expect(events.at(-1)[0]).toBeLessThan(4);
   });
 
   it.each([
@@ -68,11 +68,23 @@ describe.skipIf(process.platform === 'win32')('tape-to-cast.py', () => {
     expect(run.stderr).toContain(message);
   });
 
+  it('no escribe la grabacion si se ve el CUIT, con un color en el medio y en dos escrituras', () => {
+    // Lo tipeado tiene las dos mitades separadas: el numero entero solo aparece en lo que escribe el comando.
+    const tape = file('cuit.tape', `Type "printf '201234'; sleep 0.2; printf '\\e[31m56786'" Enter Sleep 2s`);
+    const run = spawnSync('python3', [RUNNER, tape, join(folder, 'cuit.cast')], {
+      encoding: 'utf8',
+      env: { ...env(), ARCLI_DEMO_CUIT: '20123456786' },
+    });
+
+    expect(run.stderr).toContain('muestra el CUIT');
+    expect(existsSync(join(folder, 'cuit.cast'))).toBe(false);
+  });
+
   it('no escribe la grabacion si se ve una carpeta de la maquina', () => {
-    const tape = file('ruta.tape', 'Type "echo $HOME" Enter Sleep 500ms');
+    const tape = file('ruta.tape', 'Type "echo $HOME" Enter Sleep 2s');
     const run = spawnSync('python3', [RUNNER, tape, join(folder, 'ruta.cast')], { encoding: 'utf8', env: env() });
 
     expect(run.stderr).toContain('muestra una carpeta de esta máquina');
-    expect(() => readFileSync(join(folder, 'ruta.cast'))).toThrow();
+    expect(existsSync(join(folder, 'ruta.cast'))).toBe(false);
   });
 });

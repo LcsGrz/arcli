@@ -12,19 +12,12 @@ interface Props {
   readonly alt: string;
   /** El nombre del `.cast`, sin extension. */
   readonly name: keyof typeof casts;
-  /** Lo que se cambia del reproductor (`autoplay`, `loop`, `speed`, `idleTimeLimit`). */
-  readonly options?: {
-    readonly autoplay?: boolean;
-    readonly idleTimeLimit?: number;
-    readonly loop?: boolean;
-    readonly speed?: number;
-  };
 }
 
-const { alt, name, options } = Astro.props;
+const { alt, name } = Astro.props;
 ---
 
-<Fragment set:html={castMarkup({ alt, folder: url('assets/demo'), info: casts[name], name, options })} />
+<Fragment set:html={castMarkup({ alt, folder: url('assets/demo'), info: casts[name], name })} />
 
 <script>
   import '../lib/cast';

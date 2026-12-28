@@ -31,15 +31,18 @@ for dir in "$demo_home/Library/Preferences/arcli" "$demo_home/.config/arcli"; do
   node -e '
     const fs = require("fs");
     const [source, target, tickets] = process.argv.slice(1);
-    const config = JSON.parse(fs.readFileSync(source, "utf8"));
-    // Testing siempre, sin preguntar por el PDF, y reutilizando el ticket WSAA (rate limit).
-    Object.assign(config, { entornoPorDefecto: "testing", pdf: "nunca", ticketPath: config.ticketPath ?? tickets });
-    // Sin las credenciales de produccion: la demo no las usa, y si ese certificado esta por vencer su aviso
-    // saldria en cada grabacion.
-    delete config.cert?.produccion;
-    delete config.key?.produccion;
-    // Los datos del emisor (razon social, domicilio) son personales y la demo no hace PDF.
-    delete config.emisor;
+    const saved = JSON.parse(fs.readFileSync(source, "utf8"));
+    // Solo lo que la demo usa, asi no entran datos personales (emisor, email, CBU) ni un tema propio. Testing siempre,
+    // sin preguntar por el PDF, y reutilizando el ticket WSAA (rate limit).
+    const config = {
+      cuit: saved.cuit,
+      puntoVentaPorDefecto: saved.puntoVentaPorDefecto,
+      cert: { testing: saved.cert?.testing },
+      key: { testing: saved.key?.testing },
+      ticketPath: saved.ticketPath ?? tickets,
+      entornoPorDefecto: "testing",
+      pdf: "nunca",
+    };
     fs.writeFileSync(target, JSON.stringify(config, null, 2));
   ' "$config" "$dir/config.json" "$(dirname "$config")/tickets"
 done

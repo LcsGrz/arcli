@@ -4,51 +4,48 @@
  * al salir de pantalla y, con movimiento reducido, queda quieto en el cuadro final. Con el foco, Espacio pausa y las
  * flechas avanzan.
  */
-import type { Options, Player } from 'asciinema-player';
+import type { Player } from 'asciinema-player';
 
 /** Las pausas largas de la grabacion (lo que tarda ARCA) se acortan a esto, en segundos. */
 const IDLE_TIME_LIMIT = 3;
 
-async function createPlayer(element: HTMLElement): Promise<Player> {
-  const [{ create }] = await Promise.all([
+async function createPlayer(element: HTMLElement, still: boolean): Promise<Player> {
+  const { cols, end, rows, src } = element.dataset;
+  // La grabacion se pide aca y no en el reproductor: si no baja, falla y queda el cuadro final.
+  const [{ create }, recording] = await Promise.all([
     import('asciinema-player'),
+    fetch(src!),
     import('asciinema-player/dist/bundle/asciinema-player.css'),
-    // El reproductor mide la letra al montarse.
-    document.fonts.load("1em 'JetBrains Mono'"),
+    // El reproductor mide la letra al montarse; si la fuente no baja, usa la que haya.
+    document.fonts.load("1em 'JetBrains Mono'").catch(() => []),
   ]);
-  const { cols, end, options, rows, src } = element.dataset;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const { autoplay = true, ...chosen } = JSON.parse(options ?? '{}') as Options;
-  const player = create(src!, element, {
+  if (!recording.ok) throw new Error(`${src}: ${recording.status}`);
+
+  return create({ data: recording }, element, {
     cols: Number(cols),
     controls: 'auto',
     fit: 'both',
     idleTimeLimit: IDLE_TIME_LIMIT,
     loop: true,
+    // El momento del cuadro final; con las pausas acortadas queda despues del final, que es el mismo cuadro.
+    poster: still ? `npt:${end}` : undefined,
     rows: Number(rows),
     terminalFontFamily: 'var(--sl-font-mono)',
     theme: 'arcli',
-    ...chosen,
-    autoPlay: false,
-    // El momento del cuadro final; con las pausas acortadas queda despues del final, que es el mismo cuadro.
-    poster: still || !autoplay ? `npt:${end}` : undefined,
   });
-
-  player.el.setAttribute('aria-label', element.getAttribute('aria-label') ?? '');
-  element.dataset.autoplay = String(autoplay && !still);
-
-  return player;
 }
 
 class ArcliCast extends HTMLElement {
   private player?: Promise<Player>;
   private observer?: IntersectionObserver;
-  /** Si al volver a la pantalla hay que seguir: quien la pauso a mano la encuentra pausada. */
-  private resume = false;
-  private playing = false;
+  private visible = false;
+  /** Si tiene que estar andando cuando se ve: quien la pauso a mano la encuentra pausada. */
+  private wanted = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   connectedCallback() {
-    this.observer = new IntersectionObserver(([entry]) => void this.show(entry.isIntersecting), { threshold: 0.25 });
+    this.observer = new IntersectionObserver((entries) => void this.show(entries.at(-1)!.isIntersecting), {
+      threshold: 0.25,
+    });
     const observe = () => this.observer?.observe(this);
 
     if (document.readyState === 'complete') observe();
@@ -60,34 +57,30 @@ class ArcliCast extends HTMLElement {
   }
 
   private async show(visible: boolean) {
-    if (!this.player) {
-      if (!visible) return;
-      this.player = this.start();
-    }
+    this.visible = visible;
+    if (!this.player && !visible) return;
+    this.player ??= this.start();
 
+    // Despues de esperar vale lo ultimo que se vio: mientras cargaba pudo salir de pantalla.
     const player = await this.player.catch(() => undefined);
-    if (!player) return;
+    if (!player || !this.wanted) return;
 
-    if (!visible) {
-      this.resume = this.playing;
-      if (this.playing) await player.pause();
-    } else if (this.resume) {
-      await player.play();
-    }
+    // El reproductor hace los pedidos en orden: una pausa pedida mientras arranca llega despues de arrancar.
+    if (this.visible) await player.play();
+    else await player.pause();
   }
 
   private async start(): Promise<Player> {
     try {
-      const player = await createPlayer(this);
+      const player = await createPlayer(this, !this.wanted);
 
-      player.addEventListener('playing', () => (this.playing = true));
-      player.addEventListener('pause', () => (this.playing = false));
-      player.addEventListener('ended', () => (this.playing = false));
-      this.resume = this.dataset.autoplay === 'true';
+      // Solo lo que pasa a la vista lo decidio quien mira: lo demas es de `show`.
+      player.addEventListener('play', () => (this.wanted ||= this.visible));
+      player.addEventListener('pause', () => (this.wanted &&= !this.visible));
 
       return player;
     } catch (error) {
-      // Sin reproductor (no bajo), queda el cuadro final.
+      // Sin reproductor o sin grabacion, queda el cuadro final.
       const image = new Image();
       image.src = this.dataset.final!;
       image.alt = this.getAttribute('aria-label') ?? '';
