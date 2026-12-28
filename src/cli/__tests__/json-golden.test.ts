@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import forge from 'node-forge';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -657,7 +657,8 @@ async function golden(name: string, args: readonly string[], setup: Setup = {}):
 
 beforeEach(() => {
   // Con nombre fijo adentro de la temporal: algunos mensajes acortan la ruta a `.../config/archivo`.
-  configDir = join(mkdtempSync(join(tmpdir(), 'arcli-golden-')), 'config');
+  // En la carpeta del usuario (la temporal del setup), como en la realidad: afuera, en Windows, la clave suma un aviso.
+  configDir = join(mkdtempSync(join(homedir(), 'arcli-golden-')), 'config');
   mkdirSync(configDir);
   vi.stubEnv('ARCLI_CONFIG_DIR', configDir);
   process.exitCode = 0;

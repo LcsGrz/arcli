@@ -1541,7 +1541,7 @@ Si en el archivo hay otras claves inválidas, `config establecer` y `config elim
 }
 ```
 
-`categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. Una clave privada que pueden leer otros usuarios suma un `warning` (`Permisos clave testing`, `Permisos clave producción` o los de exportación) con el `chmod 600` en `detalle`; lo mismo el archivo de la contraseña del email (`Email`). El email sin configurar es `ok`, y a medias, un `warning`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
+`categoria` es `ok`, `warning` o `error`, y `ok` es `true` solo si todos los chequeos son `ok`. Una clave privada que pueden leer otros usuarios suma un `warning` (`Permisos clave testing`, `Permisos clave producción` o los de exportación) con el `chmod 600` en `detalle`; en Windows, el `warning` sale si la clave está fuera de tu carpeta de usuario, y `detalle` dice cómo resolverlo. Lo mismo el archivo de la contraseña del email (`Email`). El email sin configurar es `ok`, y a medias, un `warning`. `ok: false` **no es un error**: el comando sale con exit code `0`, y también queda en `false` por sugerencias opcionales (`warning`). Para saber si un entorno puede emitir, mirá que no haya chequeos `error`.
 
 ## Tus CUIT (`emisores`)
 

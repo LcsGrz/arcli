@@ -1896,7 +1896,7 @@ arcli fc --monto 15000 --cs --dni 12345678 --ir-cf --programar 31/01/2027 --sd m
 
 Comandos `config` y claves disponibles: [Configuración](configuration.md).
 
-`arcli config revisar` revisa la config sin ir a ARCA: credenciales, vencimientos, el [email](email.md), la validación de cada entorno y, en macOS y Linux, si otros usuarios pueden leer una clave privada (con el `chmod 600` para dejarla solo tuya). Sale con `0` aunque encuentre problemas. Ver [Revisar configuración activa](configuration.md#revisar-configuración-activa).
+`arcli config revisar` revisa la config sin ir a ARCA: credenciales, vencimientos, el [email](email.md), la validación de cada entorno y si otros usuarios pueden leer una clave privada: en macOS y Linux, con el `chmod 600` para dejarla solo tuya; en Windows, si está fuera de tu carpeta de usuario. Sale con `0` aunque encuentre problemas. Ver [Revisar configuración activa](configuration.md#revisar-configuración-activa).
 
 `arcli config agregar cuenta <CBU> [ALIAS]` guarda otra cuenta bancaria para la FCE sin borrar las guardadas: `--nombre <nombre>` le pone un nombre corto (sin él, `cuenta-` y los últimos 4 dígitos) y `--predeterminada` la usa por defecto (la primera ya lo es). Acepta `--json`. Ver [Cuenta bancaria](configuration.md#cuenta-bancaria).
 
