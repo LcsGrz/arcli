@@ -36,7 +36,7 @@ Elegí patch, minor o major con la regla de versionado de `docs/development.md`,
 
 ## 3. Rama y cambios
 
-Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos (y, si sube `@arcli/pdf`, los suyos):
+Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos (más los de `@arcli/pdf`, si sube, y los de las demos, en una minor o major):
 
 - `CHANGELOG.md`:
   - Renombrá las entradas a `## [X.Y.Z] - AAAA-MM-DD` (fecha de hoy, con ` · Nombre` si es una X.Y.0 o X.0.0 con funciones nuevas) y dejá arriba un `## [Sin publicar]` vacío.
@@ -46,11 +46,13 @@ Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos (
 - `src/cli/version.ts`: `CLI_VERSION`. Un test verifica que coincida con `package.json`.
 - Solo si sube `@arcli/pdf`: `version` en `packages/pdf/package.json`, la misma en `dependencies` de la raíz, y `bun install` para `bun.lock`.
 
+- En una minor o major, `docs/assets/demo/`: con la versión ya subida, corré la skill `regrabar-demos`, así el sitio, el README y el video muestran la versión que sale. Va después de `bun run test:arca`, que emite en el mismo punto de venta. En un parche, solo si cambió algo que se ve en ellas.
+
 Después corré `bun run lint && bun run open-source:check` (lo mismo que el CI: typecheck, tests, build, e2e y `pack:check`), y `node dist/cli/index.js --version` tiene que imprimir `X.Y.Z`. Anotá cuántos tests pasaron.
 
 **Mutation testing (minor y major, no en los parches):** `node scripts/agent/stryker.mjs` muta lo cambiado en `src/` desde el último tag, con la config real aislada. Nunca `npx stryker` directo. Tarda horas (la de la 2.7, solo sobre lo nuevo: más de 6.000 mutantes): corrélo en segundo plano y apenas empieza la release; usa 8 procesos por defecto (`--concurrencia <n>` para cambiarlo). No bloquea la release: mostrale al usuario el puntaje de lo cambiado y los mutantes que sobrevivieron en lógica (no en textos ni en vista previa), y que decida si se arreglan antes o quedan como ticket. Si el script sale con 3, la config real cambió: frená y avisá.
 
-**Listo cuando:** el diff toca solo esos archivos, todo pasa, la versión compilada es `X.Y.Z` y, si es minor o major, el usuario vio el resultado de Stryker.
+**Listo cuando:** el diff toca solo esos archivos, todo pasa, la versión compilada es `X.Y.Z` y, si es minor o major, el usuario vio las demos nuevas y el resultado de Stryker.
 
 ## 4. Gate 1: commit, push y PR
 
