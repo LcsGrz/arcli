@@ -29,7 +29,8 @@ beforeEach(() => {
   Object.defineProperty(process.stderr, 'isTTY', { configurable: true, value: true });
   Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: true });
   vi.stubEnv('NO_COLOR', '');
-  vi.stubEnv('FORCE_COLOR', '');
+  // 256 colores, como la terminal que simula TERM: en 16, `code` va con otro color.
+  vi.stubEnv('FORCE_COLOR', '2');
   vi.stubEnv('ARCLI_ASCII', '');
   vi.stubEnv('TERM', 'xterm-256color');
 });

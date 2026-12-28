@@ -1,6 +1,6 @@
 import { type Base16Theme, findBase16Theme } from '../../lib/themes/themes';
 
-import { type ColorDepth, themeSequences } from './base16';
+import { ANSI_16, type ColorDepth, themeSequences } from './base16';
 import { UI_THEME, type UiColorToken } from './theme';
 
 /** El tema elegido: sin paleta, los colores de siempre (`arcli`). */
@@ -33,7 +33,9 @@ export function withTheme<T>(name: string | undefined, render: () => T): T {
 /** La secuencia ANSI de `token` en el tema elegido. */
 export function themeColor(token: UiColorToken, depth: () => ColorDepth): string {
   if (!active) {
-    return UI_THEME.colors[token];
+    // Un comando y el texto que lo presenta se leen en cualquier terminal: en una de 16 colores no van con su secuencia
+    // de 256.
+    return (token === 'code' || token === 'caption') && depth() === 4 ? ANSI_16[token] : UI_THEME.colors[token];
   }
 
   const bits = depth();

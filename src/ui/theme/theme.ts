@@ -52,6 +52,7 @@ export interface UiBorderStyle {
   readonly titleAlignment?: 'center' | 'left';
 }
 export type UiColorToken =
+  | 'caption'
   | 'code'
   | 'danger'
   | 'debug'
@@ -314,9 +315,13 @@ export const UI_THEME: UiTheme = {
   },
   commandBar: { ascii: '| ', unicode: '▎ ' },
   colors: {
-    // Un comando o una opcion dentro de un texto (lo que va entre backticks), con `codeSpans`. Magenta de los 16
-    // colores: sigue el tema de la terminal y se lee en fondo claro y oscuro.
-    code: '\u001B[35m',
+    // El texto que presenta un comando para copiar (`commandPanel`): un gris fijo, mas claro que `muted` en fondos
+    // oscuros, que tambien se lee en fondos claros. En 16 colores, el atenuado de `ANSI_16`.
+    caption: '\u001B[38;5;245m',
+    // Un comando o una opcion, dentro de un texto (lo que va entre backticks, con `codeSpans`) o en `commandPanel`.
+    // Violeta azulado (paleta de 256 colores), solo para eso y la barra de ese panel: 4,5:1 o mas contra blanco y contra negro. En 16 colores,
+    // el magenta de `ANSI_16`.
+    code: '\u001B[38;5;63m',
     danger: '\u001B[31m',
     debug: '\u001B[95m',
     // Naranja amarillento (paleta de 256 colores): para invitar a una accion, como actualizar arcli.

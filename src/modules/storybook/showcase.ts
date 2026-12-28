@@ -257,7 +257,7 @@ function buildColorsScene(): string {
   return [
     sceneTitle('Colores UI', 'Paleta semántica y tono debug'),
     `${badge('OK', 'success')} ${toneText('Paneles base listos', 'success')}`,
-    `${badge('INFO', 'info')} ${toneText('Paneles informativos y comandos', 'info')}`,
+    `${badge('INFO', 'info')} ${toneText('Paneles informativos', 'info')}`,
     `${badge('DATA', 'subtle')} ${toneText('JSON, respuesta bruta y eventos', 'subtle')}`,
     `${badge('WARN', 'warning')} ${toneText('Observaciones o sugerencias', 'warning')}`,
     `${badge('ERROR', 'danger')} ${toneText('Errores o bloqueos', 'danger')}`,
