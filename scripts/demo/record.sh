@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Regenera los GIF y PNG del README en docs/assets/demo/.
+# Regenera en docs/assets/demo/ los GIF y el video del README (con VHS) y, de los mismos guiones, los .cast que
+# reproduce el sitio (scripts/demo/tape-to-cast.py). Cada uno corre su guion, asi que emite por separado.
 #
-# Requiere vhs y freeze (brew install vhs charmbracelet/tap/freeze) y una config con credenciales de testing:
+# Requiere python3, vhs (brew install vhs) y una config con credenciales de testing:
 #   ARCLI_DEMO_CONFIG=~/Library/Preferences/arcli/config.json scripts/demo/record.sh
 #
 # Sin argumentos graba todos los guiones de docs/assets/tapes/; para grabar solo algunos, pasalos:
 #   ARCLI_DEMO_CONFIG=... scripts/demo/record.sh docs/assets/tapes/consultar.tape
+# Con --cast graba solo los .cast, sin necesitar VHS:
+#   ARCLI_DEMO_CONFIG=... scripts/demo/record.sh --cast
 #
 # Usa un HOME temporal con una copia de esa config, asi la grabacion no muestra tus rutas ni toca tu config, y
 # reemplaza el CUIT de la config por uno ficticio en la salida (scripts/demo/mask-cuit.mjs).
@@ -16,6 +19,11 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 config="${ARCLI_DEMO_CONFIG:?Indique la config con ARCLI_DEMO_CONFIG=/ruta/config.json}"
 demo_home="$(mktemp -d)"
 trap 'rm -rf "${demo_home:?}"' EXIT
+gif=si
+if [ "${1:-}" = "--cast" ]; then
+  gif=no
+  shift
+fi
 
 # macOS guarda la config de arcli en ~/Library/Preferences/arcli; Linux en ~/.config/arcli.
 for dir in "$demo_home/Library/Preferences/arcli" "$demo_home/.config/arcli"; do
@@ -30,6 +38,8 @@ for dir in "$demo_home/Library/Preferences/arcli" "$demo_home/.config/arcli"; do
     // saldria en cada grabacion.
     delete config.cert?.produccion;
     delete config.key?.produccion;
+    // Los datos del emisor (razon social, domicilio) son personales y la demo no hace PDF.
+    delete config.emisor;
     fs.writeFileSync(target, JSON.stringify(config, null, 2));
   ' "$config" "$dir/config.json" "$(dirname "$config")/tickets"
 done
@@ -47,11 +57,19 @@ fi
 bun run --silent build >/dev/null
 
 ARCLI_DEMO_CUIT="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).cuit ?? "")' "$config")"
+# Sin el CUIT no hay con que taparlo (con varios CUIT en la config no esta en la raiz): no se graba.
+if [[ ! "${ARCLI_DEMO_CUIT//-/}" =~ ^[0-9]{11}$ ]]; then
+  echo "La config de demo no tiene \"cuit\": no se puede tapar en la grabacion." >&2
+  exit 1
+fi
 export ARCLI_DEMO_HOME="$demo_home" ARCLI_REPO="$repo" ARCLI_DEMO_CUIT
 
 for tape in "${tapes[@]}"; do
   echo "Grabando $tape"
-  vhs "$tape"
+  if [ "$gif" = si ]; then
+    vhs "$tape"
+  fi
+  python3 scripts/demo/tape-to-cast.py "$tape"
 done
 
 echo "Listo: docs/assets/demo/"

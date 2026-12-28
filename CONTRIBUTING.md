@@ -51,7 +51,7 @@ Actualizá la documentación que describe lo que cambiaste:
 | Validaciones                                 | [reglas de validación](docs/validation-rules.md), `llms.txt`                                           |
 | Flujos de uso o textos de error              | las páginas de [comprobantes](docs/README.md#comprobantes), [troubleshooting](docs/troubleshooting.md) |
 | Modo interactivo                             | [modo interactivo](docs/modo-interactivo.md)                                                           |
-| Pantallas que salen en una demo              | guiones de `docs/assets/tapes/` (y avisar que hay que regrabar el GIF)                                 |
+| Pantallas que salen en una demo              | guiones de `docs/assets/tapes/` (y avisar que hay que regrabar el GIF y el `.cast`)                    |
 | Salida en terminal (paneles, textos)         | [design system](docs/design-system.md)                                                                 |
 | Estilo, componentes o marcas del sitio       | [design system del sitio](docs/design-system-sitio.md)                                                 |
 | Módulos, capas o gateways                    | [arquitectura](docs/architecture.md)                                                                   |

@@ -1,0 +1,43 @@
+/* Las grabaciones de terminal (`<arcli-cast>`, `lib/cast.ts`), en las docs y en la portada */
+
+arcli-cast {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--cast-ratio);
+  overflow: hidden;
+  background: var(--arcli-term-bg);
+}
+
+arcli-cast img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: top;
+}
+
+arcli-cast div.ap-wrapper:focus-visible {
+  outline: 2px solid var(--arcli-term-blue);
+  outline-offset: -2px;
+}
+
+/* Sin las esquinas propias del reproductor: el marco lo pone quien lo usa */
+arcli-cast div.ap-wrapper div.ap-player {
+  border-radius: 0;
+}
+
+/* El tema del reproductor, con los colores de terminal del sitio; los brillantes (8 a 15) repiten los normales */
+.asciinema-player-theme-arcli {
+  --term-color-foreground: var(--arcli-term-fg);
+  --term-color-background: var(--arcli-term-bg);
+  --term-color-0: var(--arcli-term-line-dim);
+  --term-color-1: var(--arcli-term-red);
+  --term-color-2: var(--arcli-term-green);
+  --term-color-3: var(--arcli-term-yellow);
+  --term-color-4: var(--arcli-term-blue);
+  --term-color-5: var(--arcli-term-magenta);
+  --term-color-6: var(--arcli-term-teal);
+  --term-color-7: var(--arcli-term-fg-soft);
+  --term-color-8: var(--arcli-term-fg-mute);
+  --term-color-15: var(--arcli-term-strong);
+}

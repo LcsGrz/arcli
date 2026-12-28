@@ -1,0 +1,31 @@
+---
+/**
+ * Una grabacion de terminal de `docs/assets/demo/<name>.cast`, con los colores del sitio. En las docs no hace falta:
+ * `sync-docs` pone lo mismo donde el Markdown tiene el GIF.
+ */
+import casts from '../generated/casts.json';
+import { castMarkup } from '../lib/cast-markup.mjs';
+import { url } from '../lib/site';
+
+interface Props {
+  /** Lo que muestra la grabacion, para quien no la ve. */
+  readonly alt: string;
+  /** El nombre del `.cast`, sin extension. */
+  readonly name: keyof typeof casts;
+  /** Lo que se cambia del reproductor (`autoplay`, `loop`, `speed`, `idleTimeLimit`). */
+  readonly options?: {
+    readonly autoplay?: boolean;
+    readonly idleTimeLimit?: number;
+    readonly loop?: boolean;
+    readonly speed?: number;
+  };
+}
+
+const { alt, name, options } = Astro.props;
+---
+
+<Fragment set:html={castMarkup({ alt, folder: url('assets/demo'), info: casts[name], name, options })} />
+
+<script>
+  import '../lib/cast';
+</script>

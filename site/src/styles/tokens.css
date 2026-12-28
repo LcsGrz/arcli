@@ -64,6 +64,9 @@
   --arcli-term-green: #a6e3a1;
   --arcli-term-teal: #94e2d5;
   --arcli-term-red: #f38ba8;
+  /* Los dos que completan la paleta de las grabaciones (styles/docs/cast.css) */
+  --arcli-term-yellow: #f9e2af;
+  --arcli-term-magenta: #f5c2e7;
   /* La burbuja de quien escribe en el chat */
   --arcli-term-user: #2a3550;
   --arcli-term-strong: #fff;

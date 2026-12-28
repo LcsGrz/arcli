@@ -59,6 +59,7 @@ export default defineConfig({
           'novedades',
           'pestanas',
           'atajos',
+          'cast',
         ].map((name) => `./src/styles/docs/${name}.css`),
       ],
       // La 404 es la de src/content/docs/404.md, en español y con el buscador.
