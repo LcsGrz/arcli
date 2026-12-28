@@ -6,7 +6,7 @@ Conectás ARCLI una vez y le preguntás a tu programa de IA, en tus palabras, cu
 
 También puede emitir un comprobante, importar los de ARCA, cargar clientes e ítems y cambiar datos de tu configuración, pero **antes ves qué va a hacer y lo confirmás vos**.
 
-Sirve para cualquier programa de IA que abra servidores MCP locales (`stdio`). Esta guía usa Claude como ejemplo: [qué está probado](#qué-está-probado).
+Sirve para cualquier programa de IA que abra servidores MCP locales (`stdio`). Están los pasos para [Claude Code](#conectarlo-a-claude-code), [Claude Desktop](#conectarlo-a-claude-desktop) y [ChatGPT](#conectarlo-a-chatgpt); para los demás, [el paso general](#conectarlo-a-otro-programa-de-ia). El resto de la guía usa Claude como ejemplo: [qué está probado](#qué-está-probado).
 
 ## Antes de empezar
 
@@ -49,6 +49,25 @@ claude mcp add --scope user arcli -- arcli mcp
 4. Cerrá Claude Desktop del todo (no alcanza con cerrar la ventana) y volvé a abrirlo.
 
 Las rutas van completas porque Claude Desktop puede no encontrar `arcli` por su nombre. Si después cambiás Node o ARCLI de lugar, hay que corregirlas.
+
+## Conectarlo a ChatGPT
+
+Con la aplicación de escritorio. La página web de ChatGPT no puede abrir programas de tu computadora.
+
+1. En una terminal, pedí dónde están Node y ARCLI, como en el primer paso de [Claude Desktop](#conectarlo-a-claude-desktop).
+2. En ChatGPT, abrí Configuración → Servidores MCP → Agregar servidor (**Settings → MCP servers → Add server**).
+3. Ponele de nombre `arcli`, elegí **STDIO** y completá:
+   - el comando, con la ruta de Node;
+   - dos argumentos, cada uno en su renglón: la ruta de ARCLI y `mcp`.
+4. Guardá y elegí **Restart** para reiniciarlo.
+
+Si usás Codex en la terminal, comparte esa configuración con ChatGPT. También lo podés conectar desde ahí:
+
+```bash
+codex mcp add arcli -- arcli mcp
+```
+
+ChatGPT puede pedirte permiso para usar una herramienta de ARCLI. Ese permiso no emite nada: después aparece el cuadro con el comprobante, y ahí confirmás.
 
 ## Conectarlo a otro programa de IA
 
@@ -186,8 +205,9 @@ El límite es de esta conexión, no de tu computadora. Un asistente que además 
 - **Importar, clientes, ítems y configuración:** con un programa de prueba, confirmando, rechazando y sin cuadro. Todavía no lo probamos conversando con Claude.
 - **Emitir:** con un programa de prueba y un ARCA simulado: confirmando, rechazando, sin cuadro, con pedidos repetidos y cerrando el programa a mitad. Aceptar y rechazar, también conversando con Claude Code.
 - **Seguir un pendiente:** con un programa de prueba y un ARCA simulado. Todavía no lo probamos conversando con Claude.
-- **La ventana de ARCLI:** con un programa de prueba y la ventana simulada. Todavía no la probamos de verdad en ningún sistema.
-- **Claude Desktop, Windows y Linux:** todavía sin probar. Los pasos salen de la [documentación de MCP](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
+- **Claude Desktop en macOS:** emitir en testing, conversando, con la ventana de ARCLI: confirmando, rechazando y cerrando el programa con la ventana abierta.
+- **ChatGPT en macOS:** emitir en testing, conversando. Codex en la terminal, todavía sin probar: el comando sale de [su documentación](https://learn.chatgpt.com/docs/extend/mcp.md).
+- **Windows y Linux:** todavía sin probar, tampoco la ventana de ARCLI.
 - **Otros programas de IA:** los que abren servidores MCP locales (`stdio`) usan el mismo comando, `arcli mcp`. Todavía sin probar.
 
 El detalle de cada herramienta, en la [referencia](cli-reference.md#conexión-con-ia). Si preferís que tu asistente emita con la terminal, [mirá cómo](formas-de-uso/con-ia.md).
