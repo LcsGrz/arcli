@@ -11,6 +11,14 @@ describe('gifs', () => {
     );
   });
 
+  it('con su grabacion, en vez del GIF va la grabacion, con el cuadro final para quien no tiene JavaScript', () => {
+    const casts = { a: { cols: 80, duration: 12.5, rows: 24 } };
+
+    expect(gifs('![Emitir "ya"](/assets/demo/a.gif)', { casts })).toBe(
+      '<figure class="arcli-gif"><arcli-cast aria-label="Emitir &quot;ya&quot;" class="arcli-cast not-content" data-cols="80" data-end="12.5" data-final="/assets/demo/a-final.webp" data-rows="24" data-src="/assets/demo/a.cast" role="group" style="--cast-ratio: 49500 / 33547"><noscript><img src="/assets/demo/a-final.webp" alt="Emitir &quot;ya&quot;"></noscript></arcli-cast><figcaption>Emitir &quot;ya&quot;</figcaption></figure>',
+    );
+  });
+
   it('no toca un GIF en medio del texto ni un PNG', () => {
     const input = 'Mirá ![a](/assets/a.gif) acá.\n![b](/assets/b.png)';
 

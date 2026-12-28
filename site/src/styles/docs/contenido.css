@@ -105,7 +105,8 @@
   margin: 1.25rem 0;
 }
 
-.arcli-gif img {
+.arcli-gif > img,
+.arcli-gif arcli-cast {
   display: block;
   width: 100%;
   border: 1px solid var(--arcli-term-line);

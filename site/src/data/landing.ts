@@ -73,22 +73,22 @@ export interface Demo {
   readonly alt?: string;
   readonly key: DemoKey;
   readonly label: string;
-  /** El GIF, en su WebP (lo genera `scripts/outputs/assets.mjs` desde el GIF de `docs/assets`); sin `src` es el chat. */
-  readonly src?: string;
+  /** La grabación `docs/assets/demo/<cast>.cast`; sin `cast` es el chat. */
+  readonly cast?: 'comandos' | 'consultar' | 'interactivo';
 }
 
 export const DEMOS: readonly Demo[] = [
   {
     alt: 'El asistente de ARCLI emitiendo una Factura C en testing',
+    cast: 'interactivo',
     key: 'asistente',
     label: 'Asistente',
-    src: 'assets/demo/interactivo.webp',
   },
   {
     alt: 'ARCLI emitiendo con un comando y flags',
+    cast: 'comandos',
     key: 'comandos',
     label: 'Comandos',
-    src: 'assets/demo/comandos.webp',
   },
   {
     key: 'ia',
@@ -96,9 +96,9 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     alt: 'ARCLI consultando los últimos comprobantes',
+    cast: 'consultar',
     key: 'consultas',
     label: 'Consultas',
-    src: 'assets/demo/consultar.webp',
   },
 ];
 

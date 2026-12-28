@@ -13,6 +13,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { extractBody } from './lib/body.mjs';
+import { readCasts } from './lib/casts.mjs';
 import { imageSize } from './lib/images.mjs';
 import { contentDir, repoDir, siteDir } from './lib/paths.mjs';
 import { readmeInstallPrompt } from './lib/readme.mjs';
@@ -38,10 +39,11 @@ async function sync() {
 
   const bySource = new Map(PAGES.map((page) => [page.src, page]));
   const pages = [];
+  const casts = readCasts();
 
   for (const page of PAGES) {
     const { body, title } = extractBody(page, read(page.src));
-    const ctx = { aliases: ALIASES, bySource, imageSize, page, readmePrompt: readmeInstallPrompt };
+    const ctx = { aliases: ALIASES, bySource, casts, imageSize, page, readmePrompt: readmeInstallPrompt };
     const { content, familia, source } = transformPage(body, ctx);
     const description = pageDescription(page, title, source);
     const extra = familia ? { familia } : {};
@@ -55,7 +57,7 @@ async function sync() {
     pages.push({ body, page, title });
   }
 
-  await copyAssets(ASSET_FOLDERS);
+  await copyAssets(ASSET_FOLDERS, casts);
 
   const stars = await githubStars();
 
@@ -68,6 +70,7 @@ async function sync() {
       stars,
     }),
   );
+  writeGenerated('casts.json', casts);
   writeGenerated('sidebar.json', buildSidebar(SECTIONS, PAGES));
   writeGenerated('comprobantes.json', vouchersData(readVouchers()));
 

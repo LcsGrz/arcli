@@ -460,14 +460,18 @@ Se publica desde `main` con la release, así que el sitio muestra lo que está e
 
 Están en `docs/assets/demo/` y se regeneran con scripts para que no queden desactualizados:
 
-- **GIF** (`interactivo.gif`, `consultar.gif`, `comandos.gif`) y **video promocional** (`promo.mp4`, 16:9 para redes): los graba [VHS](https://github.com/charmbracelet/vhs) a partir de los guiones de `docs/assets/tapes/`. `scripts/demo/record.sh` usa un `HOME` temporal con una copia de tu config sin las credenciales de producción, así la grabación no muestra tus rutas ni el aviso de vencimiento de ese certificado, y **emite comprobantes reales en testing**. Es para quien mantiene el repo. El certificado de testing siempre es del CUIT de quien lo genera, así que `scripts/demo/mask-cuit.mjs` lo reemplaza por `20-11111111-2` en todo lo que ARCLI escribe en la terminal.
+- **Demos de la terminal** (`interactivo`, `consultar`, `comandos`) y **video promocional** (`promo.mp4`, 16:9 para redes): salen de los guiones de `docs/assets/tapes/`, que son la única fuente. Cada demo tiene dos grabaciones del mismo guion: el `.gif`, que graba [VHS](https://github.com/charmbracelet/vhs) y es lo que muestran GitHub y npm, y el `.cast` (formato [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/), texto), que escribe `scripts/demo/tape-to-cast.py` y es lo que reproduce el sitio. `scripts/demo/record.sh` hace las dos cosas. Usa un `HOME` temporal con una config armada solo con el CUIT, el punto de venta, el ticket y las credenciales de testing de la tuya, así la grabación no muestra tus rutas ni el aviso de vencimiento de ese certificado, y **emite comprobantes reales en testing**. Es para quien mantiene el repo. El certificado de testing siempre es del CUIT de quien lo genera, así que `scripts/demo/mask-cuit.mjs` lo reemplaza por `20-11111111-2` en todo lo que ARCLI escribe en la terminal; la config tiene que tener `cuit` (con varios CUIT no sirve: usá una de uno solo).
 
   ```bash
   brew install vhs
   ARCLI_DEMO_CONFIG=~/Library/Preferences/arcli/config.json scripts/demo/record.sh
   ```
 
-  Para grabar solo algunos, pasá los guiones: `scripts/demo/record.sh docs/assets/tapes/consultar.tape`. `consultar.tape` solo lee; `interactivo.tape`, `comandos.tape` y `promo.tape` emiten.
+  Para grabar solo algunos, pasá los guiones: `scripts/demo/record.sh docs/assets/tapes/consultar.tape`. Con `--cast` como primer argumento graba solo los `.cast` y no hace falta VHS. `consultar.tape` solo lee; `interactivo.tape`, `comandos.tape` y `promo.tape` emiten, y con las dos grabaciones, dos veces.
+
+  El runner de los `.cast` (Python 3, macOS o Linux) entiende solo lo que usan los guiones: `Output`, `Require`, `Set` (`Shell`, `FontSize`, `Width`, `Height`, `Padding`, `TypingSpeed`, `WindowBar`, `Theme`), `Type` entre comillas dobles, `Enter`, `Escape`, `Space`, las flechas, `Sleep`, `Hide` y `Show`. Ante otra cosa corta: sumala en `parse`. Graba con 92 columnas como máximo, el ancho de las cajas de ARCLI, así la demo queda centrada en el sitio. No escribe la grabación si en ella aparece el CUIT o una carpeta de tu máquina, y `site/scripts/__tests__/casts.test.mjs` controla lo mismo en las que están en el repo. Mirá igual cada grabación antes de commitearla. Como en VHS, un `Sleep` corto hace que se tipee antes de que aparezca la pregunta, y lo tipeado se pierde.
+
+  Para el README siguen los GIF de VHS. [agg](https://docs.asciinema.org/manual/agg/usage/) los podría generar desde los mismos `.cast` (una sola grabación para todo), pero todavía no se probó si quedan igual de bien: no dibuja la barra de la ventana.
 
 - **PDF de ejemplo** (`pdf-factura.png`): `scripts/demo/pdf-sample.mts` arma una Factura C de $ 15.000 a consumidor final, con datos ficticios, sin consultar ARCA. Necesita macOS (`qlmanage`).
 
@@ -483,4 +487,4 @@ Están en `docs/assets/demo/` y se regeneran con scripts para que no queden desa
 
 El README las enlaza con URLs absolutas de `raw.githubusercontent.com` porque npmjs.com no muestra imágenes con rutas relativas.
 
-En `docs/` van en PNG o GIF, que es lo que muestra GitHub. El sitio sirve de cada una un WebP sin pérdida (los mismos píxeles y cuadros, con la mitad o menos de peso): lo genera `site/scripts/outputs/assets.mjs` con sharp al construirlo y lo guarda en `site/node_modules/.cache/arcli-webp/`, así `bun run dev` no lo rehace si la imagen no cambió. Una captura nueva va a unos 1400 px de ancho, no a la resolución de una pantalla retina.
+En `docs/` van en PNG o GIF, que es lo que muestra GitHub. Donde hay un GIF con su `.cast` al lado, el sitio reproduce el `.cast` con los colores del sitio (`<arcli-cast>`, ver el [design system del sitio](design-system-sitio.md#componentes)); sin JavaScript muestra el último cuadro del GIF. Del resto sirve un WebP sin pérdida (los mismos píxeles y cuadros, con la mitad o menos de peso). Los dos los genera `site/scripts/outputs/assets.mjs` con sharp al construirlo y lo guarda en `site/node_modules/.cache/arcli-webp/`, así `bun run dev` no lo rehace si la imagen no cambió. Una captura nueva va a unos 1400 px de ancho, no a la resolución de una pantalla retina.

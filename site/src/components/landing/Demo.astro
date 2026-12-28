@@ -1,11 +1,12 @@
 ---
 /**
- * La demo del hero: un GIF por pestaña (asistente, comandos, consultas) y, en "Con IA", el chat con una IA, que se
- * escribe mensaje por mensaje y vuelve a empezar. Los mensajes están en un `<template>` y el script los va copiando.
- * La ventana tiene siempre el alto del GIF: el chat scrollea adentro y baja solo con cada mensaje.
+ * La demo del hero: una grabación de la terminal por pestaña (asistente, comandos, consultas) y, en "Con IA", el chat
+ * con una IA, que se escribe mensaje por mensaje y vuelve a empezar. Los mensajes están en un `<template>` y el script
+ * los va copiando. La ventana tiene siempre el mismo alto: la grabación se ajusta a ella y el chat scrollea adentro y
+ * baja solo con cada mensaje.
  */
 import { CHAT, CHAT_HEAD, DEMOS } from '../../data/landing';
-import { url } from '../../lib/site';
+import TerminalCast from '../TerminalCast.astro';
 import Rich from './Rich.astro';
 import Roll from './Roll.astro';
 import Tabs from './Tabs.astro';
@@ -16,7 +17,16 @@ const [first] = DEMOS;
 <div class="demo" id="demo">
   <Tabs class="demo-tabs" label="Demostraciones" items={DEMOS} idPrefix="demo-" controls="demo-panel" tabClass="tab" />
   <figure class="window" id="demo-panel" role="tabpanel" aria-labelledby={`demo-${first.key}`}>
-    <img id="demo-img" src={url(first.src)} alt={first.alt} width="1100" height="780" fetchpriority="high" />
+    {
+      DEMOS.map(
+        (demo) =>
+          demo.cast && (
+            <div class="demo-cast" data-demo={demo.key} hidden={demo !== first}>
+              <TerminalCast name={demo.cast} alt={demo.alt ?? ''} />
+            </div>
+          ),
+      )
+    }
     <div class="chat" id="demo-chat" hidden aria-live="polite" tabindex="0"></div>
     <template id="demo-chat-messages">
       <div class="chat-head"><span>{CHAT_HEAD.title} <b>{CHAT_HEAD.who}</b></span><span class="local">{CHAT_HEAD.local}</span></div>
@@ -31,13 +41,12 @@ const [first] = DEMOS;
 
 <script>
   import { DEMOS } from '../../data/landing';
-  import { url } from '../../lib/site';
   import { syncRolls } from './roll';
 
   const tabs = document.querySelector('.demo-tabs');
   const chat = document.getElementById('demo-chat');
   const messages = document.getElementById('demo-chat-messages') as HTMLTemplateElement | null;
-  const image = document.getElementById('demo-img') as HTMLImageElement | null;
+  const casts = document.querySelectorAll<HTMLElement>('#demo .demo-cast');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let chatTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -75,16 +84,10 @@ const [first] = DEMOS;
 
   tabs?.addEventListener('tabchange', (event) => {
     const demo = DEMOS.find((item) => item.key === (event as CustomEvent<string>).detail) ?? DEMOS[0];
-    const isChat = !demo.src;
-    if (image) image.hidden = isChat;
-    if (chat) chat.hidden = !isChat;
-    if (isChat) playChat();
-    else {
-      clearTimeout(chatTimer);
-      if (image && demo.src) {
-        image.src = url(demo.src);
-        image.alt = demo.alt ?? '';
-      }
-    }
+    // La grabación que se tapa se frena sola, y la que aparece arranca sola (`lib/cast.ts`).
+    for (const cast of casts) cast.hidden = cast.dataset.demo !== demo.key;
+    if (chat) chat.hidden = Boolean(demo.cast);
+    if (demo.cast) clearTimeout(chatTimer);
+    else playChat();
   });
 </script>

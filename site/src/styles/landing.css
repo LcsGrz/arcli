@@ -600,29 +600,25 @@
   border-radius: 0.45rem;
 }
 
-/* La ventana tiene siempre el alto del GIF, también con el chat de "Con IA", que scrollea adentro */
+/* La ventana tiene siempre el mismo alto, con la grabación o con el chat de "Con IA", que scrollea adentro */
 .arcli-landing .window {
   position: relative;
   aspect-ratio: 1100 / 780;
   margin: 0;
   border: 1px solid var(--arcli-term-line);
   border-radius: var(--radius);
-  background: var(--panel);
+  background: var(--arcli-term-bg);
   overflow: hidden;
 }
 
-/* `display: block` le gana al atributo `hidden`: sin esto, en "Con IA" el GIF seguía visible arriba del chat. */
-.arcli-landing .window img[hidden] {
-  display: none;
+/* La grabación llena la ventana y se achica hasta entrar entera; escondida, no ocupa lugar (ni arranca) */
+.arcli-landing .window .demo-cast,
+.arcli-landing .window arcli-cast {
+  height: 100%;
 }
 
-.arcli-landing .window img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1100 / 780;
-  object-fit: cover;
-  object-position: top;
+.arcli-landing .window arcli-cast {
+  aspect-ratio: auto;
 }
 
 /* ---------- Secciones ---------- */

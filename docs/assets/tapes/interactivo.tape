@@ -29,7 +29,7 @@ Enter
 Sleep 1s
 # Servicios
 Enter
-Sleep 1s
+Sleep 2.5s
 Type "150000" Sleep 600ms Enter
 Sleep 1.2s
 # Sin opcionales

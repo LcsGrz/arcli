@@ -1,6 +1,6 @@
 /**
  * El pipeline de una pagina, en orden: de Markdown de `docs/` (sin el `#`, ver `lib/body.mjs`) al Markdown del sitio.
- * Cada paso es `(texto, ctx) => texto`, con `ctx = { aliases, bySource, imageSize, page, readmePrompt }`; asi se
+ * Cada paso es `(texto, ctx) => texto`, con `ctx = { aliases, bySource, casts, imageSize, page, readmePrompt }`; asi se
  * prueban sin leer archivos.
  */
 import { githubAlertsToAsides } from './alerts.mjs';
