@@ -314,9 +314,10 @@ export const UI_THEME: UiTheme = {
   },
   commandBar: { ascii: '| ', unicode: '▎ ' },
   colors: {
-    // Un comando o una opcion dentro de un texto (lo que va entre backticks), con `codeSpans`. Magenta de los 16
-    // colores: sigue el tema de la terminal y se lee en fondo claro y oscuro.
-    code: '\u001B[35m',
+    // Un comando o una opcion, dentro de un texto (lo que va entre backticks, con `codeSpans`) o en `commandPanel`.
+    // Violeta azulado (paleta de 256 colores), solo para eso: 4,5:1 o mas contra blanco y contra negro. En 16 colores,
+    // el magenta de `ANSI_16`.
+    code: '\u001B[38;5;63m',
     danger: '\u001B[31m',
     debug: '\u001B[95m',
     // Naranja amarillento (paleta de 256 colores): para invitar a una accion, como actualizar arcli.
