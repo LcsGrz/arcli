@@ -67,6 +67,11 @@ export function unsupportedUnitProblem(unit: number, description?: string): stri
   return `La unidad ${unit}${item} va sin cantidad ni precio (error 1775) y ARCLI no la acepta. Para un descuento usá la ${EXPORT_DISCOUNT_UNIT_CODE} (bonificación) y para una seña o anticipo, la ${EXPORT_ADVANCE_UNIT_CODE}.`;
 }
 
+/** Las unidades de la tabla de ARCA que se pueden usar en un item: sin la 0 (`unsupportedUnitProblem`). */
+export function acceptedExportUnits(units: readonly ExportUnit[]): ExportUnit[] {
+  return units.filter(({ id }) => id !== EXPORT_UNSUPPORTED_UNIT_CODE);
+}
+
 /** Si la unidad va "solo importe" (97 y 99): cantidad y precio en 0 y el importe en `Pro_total_item` (1775). */
 export function isAmountOnlyUnit(unit: number | string | undefined): boolean {
   return typeof unit === 'number' && EXPORT_AMOUNT_ONLY_UNIT_CODES.includes(unit);

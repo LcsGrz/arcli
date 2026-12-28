@@ -13,7 +13,7 @@ import type { ParameterEntry, ParameterTable } from '../parameters';
 import { formatParameterEntriesAsText } from '../parameters.presenter';
 
 /**
- * TUI-28 en las 9 tablas de `arcli parametros <tabla>`: lo que explica la tabla va afuera, debajo del borde, centrado
+ * TUI-28 en las tablas de `arcli parametros <tabla>`: lo que explica la tabla va afuera, debajo del borde, centrado
  * y atenuado, sin el divisor `═` corto de adentro. Las columnas no se estiran. Valores ficticios.
  */
 
@@ -23,10 +23,16 @@ const panelWidth = (columns: null | number) => Math.min(92, columns ?? 92);
 
 /** Lo que dice cada tabla abajo, una idea por línea. */
 const LEGENDS: Record<ParameterTable, readonly string[]> = {
+  actividades: [
+    'El código va en `--actividad` o en la config (`exportacion.actividad`).',
+    'La E solo acepta estas: son menos que las del padrón.',
+  ],
   alicuotas: ['`--alicuota` va con la tasa (`21`, `10.5`), no con el código.'],
   comprobantes: ['ARCLI los elige por atajo (`fc`, `nca`); el código es el de `--at`, el tipo del asociado.'],
   conceptos: ['`--concepto` va con el nombre: `productos`, `servicios` o `productos-servicios`.'],
   documentos: ['El documento del receptor: en ARCLI va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` o `--cfinal`.'],
+  idiomas: ['El código va en `--idioma`; sin él, `1` (español).'],
+  incoterms: ['El código va en `--incoterm`, obligatorio en bienes (`--tipo-expo 1`).'],
   // La ayuda larga se parte en dos frases.
   'iva-receptor': [
     '`--ir` va con el nombre (`responsable-inscripto`) o un atajo (`--ir-ri`).',
@@ -34,11 +40,15 @@ const LEGENDS: Record<ParameterTable, readonly string[]> = {
   ],
   monedas: ['`--moneda` acepta este código o el ISO: `060` o `EUR`.'],
   opcionales: ['Datos que ARCA acepta además de los básicos. ARCLI completa solo los que usa, como el CBU de la FCE.'],
+  paises: ['`--pais-destino` acepta este código o el nombre: `203` o `Brasil`.'],
   'puntos-venta': ['El número va en `--pv` o en la config (`puntoVenta`).', 'Solo sirven los de web service.'],
+  'tipos-exportacion': ['El código va en `--tipo-expo`; sin él, `2` (servicios).'],
   tributos: ['ARCLI todavía no informa tributos, como las percepciones de IIBB.'],
+  unidades: ['La última parte de `--item` acepta este código o el nombre: `"Consultoría|1|1500|7"`.'],
 };
 
 const ENTRIES: Record<ParameterTable, readonly ParameterEntry[]> = {
+  actividades: [{ description: 'SERVICIOS DE CONSULTORES EN INFORMATICA', id: '620100' }],
   alicuotas: [
     { description: '21%', id: '5' },
     { description: '10.5%', id: '4' },
@@ -55,6 +65,8 @@ const ENTRIES: Record<ParameterTable, readonly ParameterEntry[]> = {
     { description: 'CUIT', id: '80' },
     { description: 'DNI', id: '96' },
   ],
+  idiomas: [{ description: 'Español', id: '1' }],
+  incoterms: [{ description: 'FOB', id: 'FOB' }],
   'iva-receptor': [
     { description: 'IVA Responsable Inscripto', detail: 'A/M/C', id: '1' },
     { description: 'Consumidor Final', detail: 'B/C', id: '5' },
@@ -64,11 +76,14 @@ const ENTRIES: Record<ParameterTable, readonly ParameterEntry[]> = {
     { description: 'Euro', id: '060' },
   ],
   opcionales: [{ description: 'CBU del emisor', id: '2101' }],
+  paises: [{ description: 'BRASIL', id: '203' }],
   'puntos-venta': [
     { description: 'CAE', detail: 'habilitado', id: '3' },
     { description: 'CAEA', detail: 'bloqueado', id: '4' },
   ],
+  'tipos-exportacion': [{ description: 'Servicios', id: '2' }],
   tributos: [{ description: 'Percepción de IIBB', id: '2' }],
+  unidades: [{ description: 'unidades', id: '7' }],
 };
 
 const TABLES = Object.keys(LEGENDS) as ParameterTable[];

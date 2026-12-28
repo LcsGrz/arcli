@@ -9,6 +9,13 @@ export function readOptionalText(value: unknown): string | undefined {
   return readText(value) || undefined;
 }
 
+/** Una fecha `yyyymmdd`; `undefined` si falta o ARCA manda `NULL` (el valor no vence, el punto de venta sigue activo). */
+export function readOptionalDate(value: unknown): string | undefined {
+  const text = readText(value);
+
+  return /^\d{8}$/.test(text) ? text : undefined;
+}
+
 /** Un numero, escrito como numero o como texto; `undefined` si esta vacio o no es finito. */
 export function readNumber(value: unknown): number | undefined {
   const parsed = typeof value === 'string' && value.trim() ? Number(value) : value;

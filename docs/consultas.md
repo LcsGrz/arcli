@@ -242,6 +242,7 @@ La primera vez, ARCLI pregunta si querés que salga sola. Con sí, una tarea de 
 ```bash
 arcli estado                      # si ARCA responde y si el punto de venta está habilitado
 arcli parametros alicuotas        # una tabla de ARCA
+arcli parametros paises           # los códigos de país de la Factura E
 arcli parametros cotizacion USD   # la cotización oficial del día
 ```
 

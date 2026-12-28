@@ -600,13 +600,13 @@ Los códigos de `observaciones` se leen del número con que empieza el motivo y 
 - **Severidad:** frecuente, la primera vez que se emite una `E` con actividad
 - **Síntoma:** `La actividad 620900 no está en la tabla de actividades de WSFEX y ARCA la rechaza (error 2105).`
 - **Causa:** la actividad es opcional (sin `--actividad` ni `exportacion.actividad`, la `E` va sin ella), pero si la informás, ARCA solo acepta los códigos de su propia tabla (`FEXGetPARAM_Actividades`), que **no es la del padrón y es más chica**: por ejemplo, `620900` (servicios de informática N.C.P.) no está; para informática están `620100` (consultores en informática y suministros de programas) y `620300` (consultores en tecnología de la información).
-- **Solución:** elegí la que corresponda a tu actividad declarada (el error lista las que empiezan igual) y guardala con `arcli config establecer exportacion.actividad <codigo>`, o pasala con `--actividad`.
+- **Solución:** elegí la que corresponda a tu actividad declarada (el error lista las que empiezan igual y `arcli parametros actividades`, todas) y guardala con `arcli config establecer exportacion.actividad <codigo>`, o pasala con `--actividad`.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md#factura-de-exportación-e), [Configuración](configuration.md)
 
 ### Factura E: el certificado no está autorizado a `wsfex`
 
 - **Severidad:** frecuente, la primera vez
-- **Síntoma:** error `WSFEX_SERVICE_NOT_AUTHORIZED` ("El certificado no está autorizado para el servicio wsfex"), incluso con `--previsualizar`, y con `ultimos` y `consultar` de `fe`, `nce` y `nde`.
+- **Síntoma:** error `WSFEX_SERVICE_NOT_AUTHORIZED` ("El certificado no está autorizado para el servicio wsfex"), incluso con `--previsualizar`, con `ultimos` y `consultar` de `fe`, `nce` y `nde`, y con las tablas de exportación de `arcli parametros`.
 - **Causa:** la vista previa ya consulta las tablas de WSFEX, y el certificado no tiene la relación con el servicio `wsfex`.
 - **Solución:** autorizá el certificado a `wsfex` igual que a `wsfe` (WSASS en testing, Administrador de Relaciones en producción), o configurá uno propio con `exportacion.cert.*` y `exportacion.key.*`.
 - **Documentación relacionada:** [Configuración](configuration.md#certificados-de-exportación-wsfex), [Obtención de certificados](obtencion-certificados.md)

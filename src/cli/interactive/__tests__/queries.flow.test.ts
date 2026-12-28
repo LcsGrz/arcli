@@ -23,6 +23,7 @@ const getTaxpayer = vi.fn<(cuit: number) => Promise<null | Taxpayer>>();
 const getObligation = vi.fn(async () => ({ minimumAmount: 3_958_316, obligated: true }));
 const listVouchers = vi.fn(async () => []);
 const listTable = vi.fn<(table: string) => Promise<ParameterEntry[]>>();
+const createExportGateway = vi.fn(() => ({ getIncoterms: async () => [{ code: 'FOB', name: 'Free on board' }] }));
 const getQuotation = vi.fn(async (currency: string) => ({ currency, date: '20261116', rate: 1234.5 }));
 
 vi.mock('../../../services/arca/arca-padron.gateway', () => ({
@@ -45,6 +46,11 @@ vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
     public getQuotation = getQuotation;
     public getSalesPoints = async () => [];
     public listTable = listTable;
+  },
+}));
+vi.mock('../../../services/arca/arca-client.factory', () => ({
+  ArcaClientFactory: class {
+    public createExportGateway = createExportGateway;
   },
 }));
 vi.mock('../history.flow', () => ({ runHistoryFlow: vi.fn() }));
@@ -370,12 +376,28 @@ describe('Consultas del modo interactivo', () => {
 
       const [, choices] = script.chooseStep.mock.calls[1] ?? [];
 
-      expect(choices).toHaveLength(8);
+      expect(choices).toHaveLength(14);
       expect(choices).not.toContainEqual(expect.objectContaining({ value: 'monedas' }));
       expect(choices?.[0]).toMatchObject({
         description: expect.stringContaining('--alicuota'),
         name: 'Alícuotas de IVA',
       });
+      expect(createExportGateway).not.toHaveBeenCalled();
+    });
+
+    it('una de exportación sale de WSFEX, en el mismo menú', async () => {
+      script = createScript([
+        [/consultar/, 'Tablas de ARCA'],
+        [/tabla/, 'Incoterms (exportación)'],
+        [/tabla/, BACK],
+        [/consultar/, BACK],
+      ]);
+
+      await runQueriesMenu(createSession());
+
+      expect(stripAnsi(output)).toMatch(/FOB\s+Free on board/);
+      expect(stripAnsi(output)).toContain('`--incoterm`');
+      expect(listTable).not.toHaveBeenCalled();
     });
 
     it('una tabla corta va en su panel, con encabezado y ayuda', async () => {

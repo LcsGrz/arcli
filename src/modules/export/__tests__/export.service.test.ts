@@ -558,7 +558,7 @@ describe('ExportService.resolve', () => {
     expect(gateway.getQuotations).not.toHaveBeenCalled();
   });
 
-  // ARQ-22: `arcli parametros` es de wsfe, sus tablas no son las de la E.
+  // ARQ-22: el error ya dice los válidos o cómo buscarlos.
   it.each<[string, Partial<ExportVoucherInput>, RegExp]>([
     [
       'moneda',

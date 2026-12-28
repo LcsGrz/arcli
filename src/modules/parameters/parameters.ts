@@ -2,8 +2,8 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { toArcaCurrencyCode } from '../catalog/currency-codes';
 
-/** Tablas de referencia de ARCA (wsfe) que se pueden consultar con `arcli parametros <tabla>`. */
-export const PARAMETER_TABLES = {
+/** Las tablas de WSFE: las de A, B, C, FCE y recibos. */
+const WSFE_PARAMETER_TABLES = {
   alicuotas: 'Alícuotas de IVA',
   comprobantes: 'Tipos de comprobante',
   conceptos: 'Conceptos',
@@ -15,7 +15,24 @@ export const PARAMETER_TABLES = {
   tributos: 'Tributos',
 } as const;
 
-export type ParameterTable = keyof typeof PARAMETER_TABLES;
+/** Las de WSFEX: los codigos que van en los flags de la E. Se leen con `readExportParameterTable`. */
+const EXPORT_PARAMETER_TABLES = {
+  actividades: 'Actividades (exportación)',
+  idiomas: 'Idiomas (exportación)',
+  incoterms: 'Incoterms (exportación)',
+  paises: 'Países de destino (exportación)',
+  'tipos-exportacion': 'Tipos de exportación',
+  unidades: 'Unidades de medida (exportación)',
+} as const;
+
+/** Tablas de referencia de ARCA que se pueden consultar con `arcli parametros <tabla>`. */
+export const PARAMETER_TABLES = { ...WSFE_PARAMETER_TABLES, ...EXPORT_PARAMETER_TABLES } as const;
+
+export type WsfeParameterTable = keyof typeof WSFE_PARAMETER_TABLES;
+
+export type ExportParameterTable = keyof typeof EXPORT_PARAMETER_TABLES;
+
+export type ParameterTable = ExportParameterTable | WsfeParameterTable;
 
 export const PARAMETER_TABLE_NAMES = Object.keys(PARAMETER_TABLES) as ParameterTable[];
 
@@ -59,7 +76,12 @@ export interface ParametersGateway {
   getQuotation(currency: string): Promise<Quotation>;
   getSalesPoints(): Promise<SalesPoint[]>;
   getServerStatus(): Promise<ServerStatus>;
-  listTable(table: Exclude<ParameterTable, 'puntos-venta'>): Promise<ParameterEntry[]>;
+  listTable(table: Exclude<WsfeParameterTable, 'puntos-venta'>): Promise<ParameterEntry[]>;
+}
+
+/** Si la tabla es de WSFEX: se consulta con el certificado de exportacion y no con el de facturar. */
+export function isExportParameterTable(table: ParameterTable): table is ExportParameterTable {
+  return table in EXPORT_PARAMETER_TABLES;
 }
 
 export function resolveParameterTable(value: string): ParameterTable {
@@ -79,6 +101,7 @@ export function filterCurrentEntries(entries: readonly ParameterEntry[], today: 
   return entries.filter((entry) => !entry.validTo || entry.validTo >= today);
 }
 
+/** @internal Exportado para los tests. */
 export function salesPointToEntry(point: SalesPoint): ParameterEntry {
   const closed = !point.blocked && point.closedOn;
 
@@ -90,6 +113,17 @@ export function salesPointToEntry(point: SalesPoint): ParameterEntry {
     id: String(point.number),
     validTo: point.closedOn,
   };
+}
+
+/** Una tabla de WSFE, para el comando y el asistente: los puntos de venta van todos; del resto, lo vigente a `today`. */
+export async function readWsfeParameterTable(
+  table: WsfeParameterTable,
+  gateway: Pick<ParametersGateway, 'getSalesPoints' | 'listTable'>,
+  today: string,
+): Promise<ParameterEntry[]> {
+  return table === 'puntos-venta'
+    ? (await gateway.getSalesPoints()).map(salesPointToEntry)
+    : filterCurrentEntries(await gateway.listTable(table), today);
 }
 
 /**
