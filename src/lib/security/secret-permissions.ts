@@ -9,11 +9,16 @@ export const PRIVATE_KEY_SECRET = 'la clave privada';
 export const EMAIL_PASSWORD_SECRET = 'la contraseña del email';
 
 /**
- * El aviso de un archivo secreto que no es solo del dueño, con el `chmod 600` para arreglarlo. Lo usan `config revisar`,
- * `config establecer` y `email estado`, con el mismo texto. Sin aviso si los archivos no dicen permisos (Windows, una
- * carpeta, una ruta que no existe): eso lo dicen las otras validaciones.
+ * El aviso de un archivo secreto que no es solo del dueño, con cómo arreglarlo: el `chmod 600` en macOS y Linux, o
+ * llevarlo a la carpeta del usuario en Windows. Lo usan `config revisar`, `config establecer` y `email estado`, con el
+ * mismo texto. Sin aviso en una carpeta o una ruta que no existe: eso lo dicen las otras validaciones.
  */
 export function secretPermissionWarning(files: LocalFiles, path: string, secret: string): string | undefined {
+  if (files.outsideUserFolder?.(path)) {
+    // Copiar y no mover: en el mismo disco, Windows conserva los permisos de un archivo que se mueve.
+    return `Otros usuarios de esta computadora podrían leer ${secret}: está fuera de tu carpeta de usuario. Copiala a una carpeta tuya, configurá esa ruta y borrá la original.`;
+  }
+
   const mode = files.permissions?.(path);
 
   if (mode === undefined || (mode & GROUP_AND_OTHERS) === 0) {

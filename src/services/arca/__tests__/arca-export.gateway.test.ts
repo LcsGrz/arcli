@@ -514,6 +514,37 @@ describe('ArcaExportGateway', () => {
     await expect(gateway.getUnits()).resolves.toEqual([{ id: 1, name: 'Kilos' }]);
   });
 
+  it('lee los tipos de exportación y hasta cuándo vale cada valor', async () => {
+    const answer = (key: string, FEXResultGet: unknown) =>
+      vi.fn(async () => ({ [key]: { ...EMPTY_RESULT, FEXResultGet } }));
+    const gateway = createGateway({
+      getParamIdiomas: answer('FEXGetPARAM_IdiomasResult', {
+        ClsFEXResponse_Idi: { Idi_Ds: 'Español', Idi_Id: 1, Idi_vig_hasta: 'NULL' },
+      }),
+      getParamIncoterms: answer('FEXGetPARAM_IncotermsResult', {
+        ClsFEXResponse_Inc: [{ Inc_Ds: 'DAF', Inc_Id: 'DAF', Inc_vig_hasta: '20101231' }],
+      }),
+      getParamTipoExpo: answer('FEXGetPARAM_Tipo_ExpoResult', {
+        ClsFEXResponse_Tex: [
+          { Tex_Ds: ' Servicios ', Tex_Id: '2', Tex_vig_hasta: 'NULL' },
+          { Tex_Ds: 'Viejo', Tex_Id: 3, Tex_vig_hasta: '20101231' },
+          { Tex_Ds: 'Sin código', Tex_Id: null },
+        ],
+      }),
+      getParamUMed: answer('FEXGetPARAM_UMedResult', {
+        ClsFEXResponse_UMed: [{ Umed_Ds: 'Kilos', Umed_Id: 1, Umed_vig_hasta: '20101231' }],
+      }),
+    });
+
+    expect(await gateway.getExportTypes()).toEqual([
+      { id: 2, name: 'Servicios' },
+      { id: 3, name: 'Viejo', validTo: '20101231' },
+    ]);
+    expect(await gateway.getIncoterms()).toEqual([{ code: 'DAF', name: 'DAF', validTo: '20101231' }]);
+    expect(await gateway.getLanguages()).toEqual([{ id: 1, name: 'Español' }]);
+    expect(await gateway.getUnits()).toEqual([{ id: 1, name: 'Kilos', validTo: '20101231' }]);
+  });
+
   it('mapea la tabla de actividades de WSFEX, que trae los codigos en Desc', async () => {
     const gateway = createGateway({
       getParamActividades: vi.fn(async () => ({
@@ -725,6 +756,7 @@ describe('ArcaExportGateway: ARCA_EXPORT_ERROR en cada tabla', () => {
     ['getCurrencies', 'getParamMon', 'FEXGetPARAM_MONResult', 'las monedas'],
     ['getDestinationCountries', 'getParamDstPais', 'FEXGetPARAM_DST_paisResult', 'los países de destino'],
     ['getDestinationCountryCuits', 'getParamDstCuit', 'FEXGetPARAM_DST_CUITResult', 'los CUIT de países'],
+    ['getExportTypes', 'getParamTipoExpo', 'FEXGetPARAM_Tipo_ExpoResult', 'los tipos de exportación'],
     ['getIncoterms', 'getParamIncoterms', 'FEXGetPARAM_IncotermsResult', 'los incoterms'],
     ['getLanguages', 'getParamIdiomas', 'FEXGetPARAM_IdiomasResult', 'los idiomas'],
     ['getUnits', 'getParamUMed', 'FEXGetPARAM_UMedResult', 'las unidades de medida'],

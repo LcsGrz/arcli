@@ -22,9 +22,13 @@ vi.mock('../../services/arca/arca-client.factory', () => ({
     public create(): object {
       return {};
     }
+    public createExportGateway(): object {
+      return createExportGateway();
+    }
   },
 }));
 
+const createExportGateway = vi.fn();
 const parameters = {
   getQuotation: vi.fn(),
   getSalesPoints: vi.fn(),
@@ -134,6 +138,26 @@ describe('arcli parametros', () => {
     await run('parametros', 'puntos-venta', '--json');
 
     expect(JSON.parse(output())).toMatchObject({ tabla: 'puntos-venta', valores: [{ id: '3' }] });
+  });
+
+  it('una de exportación se lee de WSFEX, y una de wsfe no lo toca', async () => {
+    runtime.outputJson = true;
+    createExportGateway.mockReturnValue({ getDestinationCountries: async () => [{ code: 203, name: 'BRASIL' }] });
+
+    await run('parametros', 'paises', '--json');
+
+    expect(JSON.parse(output())).toEqual({
+      entorno: 'testing',
+      tabla: 'paises',
+      valores: [{ descripcion: 'BRASIL', detalle: null, id: '203', vigenteHasta: null }],
+    });
+    expect(parameters.listTable).not.toHaveBeenCalled();
+
+    createExportGateway.mockClear();
+    parameters.listTable.mockResolvedValue([]);
+    await run('parametros', 'comprobantes', '--json');
+
+    expect(createExportGateway).not.toHaveBeenCalled();
   });
 
   it('una tabla en texto', async () => {

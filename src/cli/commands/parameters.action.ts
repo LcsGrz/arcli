@@ -3,7 +3,14 @@ import type { Command } from 'commander';
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { errorText } from '../../lib/files/file-error';
-import { filterCurrentEntries, resolveParameterTable, salesPointToEntry } from '../../modules/parameters/parameters';
+import { readExportParameterTable } from '../../modules/parameters/export-parameters';
+import {
+  isExportParameterTable,
+  type ParameterEntry,
+  type ParameterTable,
+  readWsfeParameterTable,
+  resolveParameterTable,
+} from '../../modules/parameters/parameters';
 import {
   formatParameterEntriesAsText,
   formatParameterTablesAsText,
@@ -17,12 +24,30 @@ import {
 import { buildStatusReport } from '../../modules/parameters/status';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { fetchWsfexServerStatus } from '../../services/arca/wsfex-status';
-import { type ArcaQuery, createArcaQuery, withQuerySpinner, writeQueryOutput } from '../arca-query';
+import { type ArcaQuery, createArcaQuery, createExportQuery, withQuerySpinner, writeQueryOutput } from '../arca-query';
 import { writeCommandOutput } from '../command-output';
 import { resolveOutputJson } from '../output-json';
 
 function createContext(command: Command): ArcaQuery<ArcaParametersGateway> {
   return createArcaQuery(command, (arca) => new ArcaParametersGateway(arca));
+}
+
+/** La consulta de una tabla, con el certificado y el servicio de esa tabla: las de WSFE no abren sesion en WSFEX. */
+function createTableQuery(
+  table: ParameterTable,
+  command: Command,
+): { readonly read: () => Promise<ParameterEntry[]>; readonly runtime: ArcaQuery<unknown>['runtime'] } {
+  const today = formatDateAsArcaDate(new Date());
+
+  if (isExportParameterTable(table)) {
+    const { gateway, runtime } = createExportQuery(command);
+
+    return { read: () => readExportParameterTable(table, gateway, today), runtime };
+  }
+
+  const { gateway, runtime } = createContext(command);
+
+  return { read: () => readWsfeParameterTable(table, gateway, today), runtime };
 }
 
 export async function showParameters(
@@ -58,12 +83,8 @@ export async function showParameters(
   }
 
   const table = resolveParameterTable(rawTable);
-  const { gateway, runtime } = createContext(self);
-  const entries = await withQuerySpinner(runtime, async () =>
-    table === 'puntos-venta'
-      ? (await gateway.getSalesPoints()).map(salesPointToEntry)
-      : filterCurrentEntries(await gateway.listTable(table), formatDateAsArcaDate(new Date())),
-  );
+  const { read, runtime } = createTableQuery(table, self);
+  const entries = await withQuerySpinner(runtime, read);
 
   writeQueryOutput(runtime, {
     json: () => serializeParameterEntries(table, entries, runtime.environment),

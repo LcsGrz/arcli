@@ -105,16 +105,30 @@ export interface ExportCurrency {
 export interface ExportIncoterm {
   readonly code: string;
   readonly name: string;
+  /** yyyymmdd; sin definir si no vence. */
+  readonly validTo?: string;
 }
 
 export interface ExportLanguage {
   readonly id: number;
   readonly name: string;
+  /** yyyymmdd; sin definir si no vence. */
+  readonly validTo?: string;
+}
+
+/** Una fila de `FEXGetPARAM_Tipo_Expo`, tal como la da ARCA. Los tipos que ARCLI acepta son `EXPORT_TYPES`. */
+export interface ExportTypeEntry {
+  readonly id: number;
+  readonly name: string;
+  /** yyyymmdd; sin definir si no vence. */
+  readonly validTo?: string;
 }
 
 export interface ExportUnit {
   readonly id: number;
   readonly name: string;
+  /** yyyymmdd; sin definir si no vence. */
+  readonly validTo?: string;
 }
 
 /** Una fila de `FEXGetPARAM_Actividades`: la tabla de actividades de WSFEX, que no es la del padron. */

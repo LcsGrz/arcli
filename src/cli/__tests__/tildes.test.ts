@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 /**
  * La salida humana va en voseo y con tildes. Busca las palabras sin tilde mas comunes en los textos de src
  * (literales con espacios). No mira comandos de ejemplo (`arcli ...`), lo que va entre backticks o comillas dobles,
- * ni flags, claves o marcadores (`--produccion`, `emisor.razonSocial`, `<numero>`): eso es contrato.
+ * ni flags, claves o marcadores (`--produccion`, `emisor.razonSocial`, `<numero>`), ni lo que se escribe tal cual en
+ * `arcli parametros` (`cotizacion <moneda>`): eso es contrato.
  */
 const UNACCENTED = [
   'alicuota',
@@ -73,6 +74,7 @@ function humanText(literal: string): string {
   return text
     .replace(/\\?`[^`]*`/g, '')
     .replace(/arcli\s.*$/s, '')
+    .replace('cotizacion <moneda>', '')
     .replace(/"[^"]*"/g, '');
 }
 

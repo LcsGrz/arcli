@@ -101,7 +101,7 @@ Hay dos formas, según cómo generaste la clave en el paso 2:
   arcli config establecer key.produccion /ruta/a/produccion.key
   ```
 
-  En macOS y Linux, si otros usuarios pueden leer la clave, `config establecer` te avisa con el `chmod 600` para dejarla solo tuya.
+  En macOS y Linux, si otros usuarios pueden leer la clave, `config establecer` te avisa con el `chmod 600` para dejarla solo tuya. En Windows te avisa si la clave está fuera de tu carpeta de usuario, como en `C:\certificados`: ahí la podrían leer otros usuarios de la computadora.
 
 En los dos casos, revisá la config y probá la conexión con ARCA:
 
