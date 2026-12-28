@@ -1,4 +1,4 @@
-import { isAbsolute, relative } from 'node:path';
+import { pathInside } from '../lib/paths/path-inside';
 
 /*
  * Los textos que comparten las salidas de los comandos que escriben archivos (`libro-iva`, `comprobantes`).
@@ -6,9 +6,9 @@ import { isAbsolute, relative } from 'node:path';
 
 /** Adentro de la carpeta actual, desde ahí: `./libro-iva-…`; si no, la ruta entera. */
 export function displayPath(path: string): string {
-  const fromHere = relative(process.cwd(), path);
+  const fromHere = pathInside(process.cwd(), path);
 
-  return fromHere && !fromHere.startsWith('..') && !isAbsolute(fromHere) ? `./${fromHere}` : path;
+  return fromHere ? `./${fromHere}` : path;
 }
 
 /** `1 comprobante`, `3 comprobantes`. */

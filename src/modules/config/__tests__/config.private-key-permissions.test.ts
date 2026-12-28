@@ -1,11 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { LocalFiles } from '../../../lib/files/local-files';
 import { openConfigFileStore } from '../../../services/files/conf-config-store';
 import { nodeLocalFiles } from '../../../services/files/local-files';
+import { buildEmailStatus } from '../../email/email-account';
 import { serializeConfig } from '../config.presenter';
 import type { ArcliConfig } from '../config.schemas';
 import { ConfigService } from '../config.service';
@@ -102,7 +103,7 @@ describe.skipIf(process.platform === 'win32')('clave privada legible por otros u
     );
   });
 
-  it('config revisar no avisa si los archivos no dicen permisos (Windows)', () => {
+  it('config revisar no avisa si los archivos no dicen permisos', () => {
     const { exists, readBytes, readText } = nodeLocalFiles;
     const files: LocalFiles = { exists, readBytes, readText };
 
@@ -131,18 +132,85 @@ describe.skipIf(process.platform === 'win32')('clave privada legible por otros u
   });
 });
 
-describe('permisos de los archivos locales', () => {
-  it('en Windows no dice permisos: no se avisa', () => {
-    const path = fakeKey(0o644);
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+describe('clave privada fuera de la carpeta del usuario, en Windows', () => {
+  const WARNING =
+    'Otros usuarios de esta computadora podrían leer la clave privada: está fuera de tu carpeta de usuario. Copiala a una carpeta tuya, configurá esa ruta y borrá la original.';
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
 
+  beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'win32' });
-
-    try {
-      expect(nodeLocalFiles.permissions?.(path)).toBeUndefined();
-      expect(permissionChecks(configWithKeys({ testing: path }))).toEqual([]);
-    } finally {
-      Object.defineProperty(process, 'platform', platform as PropertyDescriptor);
-    }
   });
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform);
+  });
+
+  const details = (config: ArcliConfig) =>
+    buildConfigDoctorReport(config, new Date(), nodeLocalFiles)
+      .checks.filter((check) => check.label.startsWith('Permisos'))
+      .map(({ category, detail, label }) => ({ category, detail, label }));
+
+  /** Una carpeta de adentro de la del usuario, que en los tests es una temporal (setup.ts). */
+  function userDirectory(): string {
+    const directory = mkdtempSync(join(homedir(), 'claves-'));
+
+    directories.push(directory);
+
+    return directory;
+  }
+
+  it('config revisar avisa una vez por clave, con qué pasa y qué hacer', () => {
+    const shared = fakeKey(0o644);
+
+    expect(details(configWithKeys({ produccion: shared, testing: shared }))).toEqual([
+      { category: 'warning', detail: WARNING, label: 'Permisos clave testing' },
+    ]);
+  });
+
+  it('config establecer guarda la clave igual y da el mismo aviso', () => {
+    const path = fakeKey(0o644);
+    const service = new ConfigService({ files: nodeLocalFiles, store: openConfigFileStore(temporaryDirectory()) });
+    const change = service.repairValue('key.testing', path);
+
+    expect(change.warnings).toEqual([WARNING]);
+    expect(service.getConfig().key.testing).toBe(path);
+  });
+
+  it('la contraseña del email da el mismo aviso', () => {
+    const path = fakeKey(0o644, 'email.clave');
+
+    expect(buildEmailStatus({ email: { claveArchivo: path } }, nodeLocalFiles).notices).toEqual([
+      WARNING.replace('la clave privada', 'la contraseña del email'),
+    ]);
+  });
+
+  it('sin aviso adentro de la carpeta del usuario, aunque el archivo tenga otros permisos', () => {
+    const path = join(userDirectory(), 'clave.key');
+
+    writeFileSync(path, 'falsa', { mode: 0o644 });
+
+    expect(nodeLocalFiles.permissions?.(path)).toBeUndefined();
+    expect(details(configWithKeys({ testing: path }))).toEqual([]);
+  });
+
+  it('sin aviso si la ruta no existe o es una carpeta', () => {
+    const folder = temporaryDirectory();
+
+    expect(details(configWithKeys({ produccion: join(folder, 'no-existe.key'), testing: folder }))).toEqual([]);
+  });
+
+  it.skipIf(platform.value === 'win32')('compara las rutas reales, no los enlaces', () => {
+    const link = join(userDirectory(), 'enlace.key');
+
+    symlinkSync(fakeKey(0o644), link);
+
+    expect(details(configWithKeys({ testing: link }))).toHaveLength(1);
+  });
+});
+
+it.skipIf(process.platform === 'win32')('en macOS y Linux no importa en qué carpeta está la clave', () => {
+  const path = fakeKey(0o600);
+
+  expect(nodeLocalFiles.outsideUserFolder?.(path)).toBe(false);
+  expect(permissionChecks(configWithKeys({ testing: path }))).toEqual([]);
 });

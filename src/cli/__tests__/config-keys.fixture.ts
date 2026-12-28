@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -168,7 +168,8 @@ export function useConfigKeysFixture(): void {
 
   beforeEach(() => {
     // Con nombre fijo adentro de la temporal: la mascara deja `.../config/archivo`.
-    directory = join(mkdtempSync(join(tmpdir(), 'arcli-claves-')), 'config');
+    // Y en la carpeta del usuario (la temporal del setup): afuera, en Windows, una clave suma un aviso.
+    directory = join(mkdtempSync(join(homedir(), 'arcli-claves-')), 'config');
     mkdirSync(directory);
 
     // En 0600, como las de `arcli certificado`: una clave legible por otros suma un aviso que solo sale fuera de Windows.
