@@ -44,7 +44,8 @@ beforeEach(() => {
   stderrTTY = process.stderr.isTTY;
   stdoutColumns = process.stdout.columns;
   vi.stubEnv('NO_COLOR', '');
-  vi.stubEnv('FORCE_COLOR', '');
+  // 256 colores, como la terminal que simula TERM: en 16, `code` va con otro color.
+  vi.stubEnv('FORCE_COLOR', '2');
   vi.stubEnv('ARCLI_ASCII', '');
   vi.stubEnv('TERM', 'xterm-256color');
   setTTY(true);
@@ -99,6 +100,8 @@ describe('codeSpans sin color queda como hoy', () => {
   });
 
   it('con TERM=dumb', () => {
+    // Forzados, los colores le ganan a TERM=dumb.
+    vi.stubEnv('FORCE_COLOR', '');
     vi.stubEnv('TERM', 'dumb');
 
     expect(codeSpans(TEXT)).toBe(TEXT);

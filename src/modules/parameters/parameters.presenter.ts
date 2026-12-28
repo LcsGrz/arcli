@@ -24,7 +24,7 @@ const NO_SERVER_STATUS = 'ARCA no lo informa';
 
 export function formatParameterTablesAsText(): string {
   const rows = PARAMETER_TABLE_NAMES.map((name) => [name, PARAMETER_TABLES[name]] as const);
-  const allRows = [...rows, ['cotización <moneda>', 'Cotización oficial de ARCA, por ejemplo USD'] as const];
+  const allRows = [...rows, ['cotizacion <moneda>', 'Cotización oficial de ARCA, por ejemplo USD'] as const];
 
   return sheetPanel(
     'Tablas de ARCA',
@@ -67,15 +67,21 @@ export function formatParameterEntriesAsText(
 
 /** Encabezado de cada columna: la de la izquierda es el codigo; la tercera, solo en las tablas que tienen detalle. */
 const PARAMETER_TABLE_COLUMNS: Record<ParameterTable, readonly [id: string, description: string, detail?: string]> = {
+  actividades: ['CÓDIGO', 'ACTIVIDAD'],
   alicuotas: ['CÓDIGO', 'ALÍCUOTA'],
   comprobantes: ['CÓDIGO', 'COMPROBANTE'],
   conceptos: ['CÓDIGO', 'CONCEPTO'],
   documentos: ['CÓDIGO', 'DOCUMENTO'],
+  idiomas: ['CÓDIGO', 'IDIOMA'],
+  incoterms: ['CÓDIGO', 'INCOTERM'],
   'iva-receptor': ['CÓDIGO', 'CONDICIÓN', 'COMPROBANTES'],
   monedas: ['CÓDIGO', 'MONEDA'],
   opcionales: ['CÓDIGO', 'DATO OPCIONAL'],
+  paises: ['CÓDIGO', 'PAÍS'],
   'puntos-venta': ['NÚMERO', 'TIPO DE EMISIÓN', 'ESTADO'],
+  'tipos-exportacion': ['CÓDIGO', 'TIPO'],
   tributos: ['CÓDIGO', 'TRIBUTO'],
+  unidades: ['CÓDIGO', 'UNIDAD'],
 };
 
 /**
@@ -83,10 +89,16 @@ const PARAMETER_TABLE_COLUMNS: Record<ParameterTable, readonly [id: string, desc
  * ayuda del asistente las junta en una (`PARAMETER_TABLE_HELP`).
  */
 const PARAMETER_TABLE_LEGEND: Record<ParameterTable, readonly string[]> = {
+  actividades: [
+    'El código va en `--actividad` o en la config (`exportacion.actividad`).',
+    'La E solo acepta estas: son menos que las del padrón.',
+  ],
   alicuotas: ['`--alicuota` va con la tasa (`21`, `10.5`), no con el código.'],
   comprobantes: ['ARCLI los elige por atajo (`fc`, `nca`); el código es el de `--at`, el tipo del asociado.'],
   conceptos: ['`--concepto` va con el nombre: `productos`, `servicios` o `productos-servicios`.'],
   documentos: ['El documento del receptor: en ARCLI va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` o `--cfinal`.'],
+  idiomas: ['El código va en `--idioma`; sin él, `1` (español).'],
+  incoterms: ['El código va en `--incoterm`, obligatorio en bienes (`--tipo-expo 1`).'],
   'iva-receptor': [
     '`--ir` va con el nombre (`responsable-inscripto`) o un atajo (`--ir-ri`).',
     'Comprobantes: las letras que la admiten.',
@@ -96,8 +108,11 @@ const PARAMETER_TABLE_LEGEND: Record<ParameterTable, readonly string[]> = {
     'Datos que ARCA acepta además de los básicos.',
     'ARCLI completa solo los que usa, como el CBU de la FCE.',
   ],
+  paises: ['`--pais-destino` acepta este código o el nombre: `203` o `Brasil`.'],
   'puntos-venta': ['El número va en `--pv` o en la config (`puntoVenta`).', 'Solo sirven los de web service.'],
+  'tipos-exportacion': ['El código va en `--tipo-expo`; sin él, `2` (servicios).'],
   tributos: ['ARCLI todavía no informa tributos, como las percepciones de IIBB.'],
+  unidades: ['La última parte de `--item` acepta este código o el nombre: `"Consultoría|1|1500|7"`.'],
 };
 
 /** La leyenda de cada tabla en una linea: la descripcion de cada tabla en el asistente y la ayuda de su lista. */

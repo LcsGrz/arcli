@@ -140,7 +140,7 @@ function joinDividers(box: string, junction: NonNullable<UiBorderStyle['junction
  * no venga pegado un borde. Las lineas no se parten: la terminal las ajusta y se copian enteras.
  */
 function renderCommandBlock(props: RenderPanelProps): string {
-  const bar = colorize(usesAsciiBorders() ? UI_THEME.commandBar.ascii : UI_THEME.commandBar.unicode, 'info');
+  const bar = colorize(usesAsciiBorders() ? UI_THEME.commandBar.ascii : UI_THEME.commandBar.unicode, 'code');
   const lines = typeof props.content === 'string' ? props.content.split('\n') : [...props.content];
   const titleLines = props.title ? [formatTitle(props.title, props.titleColor) ?? ''] : [];
 

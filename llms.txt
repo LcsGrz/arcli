@@ -316,7 +316,7 @@ además ese número es de otro, sin ninguno de los dos. `pendientes reintentar` 
 | `VOUCHER_NOT_FOUND` | `consultar`, `pdf generar`, `email enviar` | ARCA no lo tiene, o está guardado sin el detalle y ARCA no lo da (`error` lo dice). |
 | `ARCA_VOUCHER_QUERY_ERROR`, `ARCA_EXPORT_ERROR` | `consultar`, `ultimos`, `pdf generar`, `email enviar`, asociado de una nota E | ARCA contestó con un error: **no se sabe** si existe. Repetir la consulta. |
 | `ARCA_UNAVAILABLE` | `estado` | Cualquier falla, también de login. |
-| `ARCA_PARAMETERS_ERROR`, `ARCA_QUOTATION_ERROR` | `parametros` | No se pudo traer la tabla o la cotización. |
+| `ARCA_PARAMETERS_ERROR`, `ARCA_QUOTATION_ERROR`, `ARCA_EXPORT_ERROR` | `parametros` | No se pudo traer la tabla o la cotización (`ARCA_EXPORT_ERROR`, en las de exportación). |
 | `TAXPAYER_NOT_FOUND`, `PADRON_SERVICE_NOT_AUTHORIZED` | `padron` | El CUIT no existe, o falta autorizar el servicio. |
 | `FCE_SERVICE_NOT_AUTHORIZED`, `FCE_OBLIGATION_ERROR`, `FCE_STATUS_ERROR` | `fce obligado`, `fce estado` | Falta autorizar `wsfecred`, o falló la consulta. |
 | `WSCDC_SERVICE_NOT_AUTHORIZED`, `ARCA_VOUCHER_CHECK_ERROR` | `constatar` | Falta autorizar `wscdc`, o ARCA no pudo contestar: no dice nada del comprobante. |
@@ -561,7 +561,7 @@ Obligatorio:
   `pack`); `hora` va como `98` (otras unidades) con un aviso en `avisos`. Un nombre desconocido es error.
 - `--receptor-nombre <texto>` y `--receptor-domicilio <texto>`.
 - `--pais-destino <codigo|nombre>`: el nombre como lo escribe ARCA o su código (`212` o `Estados Unidos`, `203` o `Brasil`). La
-  vista previa muestra cuál tomó en `exportacion.destino`.
+  vista previa muestra cuál tomó en `exportacion.destino`. Todos: `arcli parametros paises`.
 - `--id-impositivo <texto>` solo si ARCA no publica un CUIT para ese país (1580): lo dice el error. Si lo publica, va solo.
 
 Con `--cliente <alias>` (un cliente del exterior guardado) salen de ahí nombre, domicilio, país, `--cuit-pais` e
@@ -578,7 +578,7 @@ Opcional:
 - `--fecha-pago <fecha>`: en servicios y otros; por defecto la del comprobante, y no anterior. En bienes no va.
 - `--forma-pago <texto>` (por defecto `Transferencia Internacional`), `--idioma <1|2|3>` (español, inglés, portugués),
   `--observaciones <texto>`, `--obs-comerciales <texto>`.
-- `--actividad <codigo>`: de la tabla de WSFEX, que no es la del padrón (`620100` está, `620900` no). Sin ella, no se informa.
+- `--actividad <codigo>`: de la tabla de WSFEX, que no es la del padrón (`620100` está, `620900` no): `arcli parametros actividades`. Sin ella, no se informa.
 - `--punto-venta` (`--pv`), `--numero <n>` y `--id-solicitud <n>` (por defecto, los siguientes de ARCA), `--cuit-pais <n>` (con o sin guiones).
 - En bienes: `--incoterm <codigo>` (obligatorio), `--incoterms-desc <texto>` (hasta 20 caracteres), y `--permiso <id>` (repetible) con
   `--permiso-existente`. Cada permiso se consulta en ARCA: si no es válido, no se emite.
@@ -928,8 +928,10 @@ config (no acepta `--pv`). En testing ARCA no informa puntos de venta (`sin-dato
 ### `arcli parametros [tabla]`
 
 Tablas de ARCA: `puntos-venta`, `comprobantes`, `documentos`, `alicuotas`, `iva-receptor`, `monedas`, `conceptos`, `opcionales`,
-`tributos`. Con tabla: `{entorno, tabla, valores: [{id, descripcion, detalle, vigenteHasta}]}`. No hay una de países: en la E
-el país va por nombre. `arcli parametros cotizacion USD` da `{cotizacion, entorno, fecha, moneda}`.
+`tributos`. De exportación, con el `id` que va en los flags de la E: `paises` (`--pais-destino`), `unidades` (`--item`),
+`incoterms`, `idiomas`, `tipos-exportacion` (`--tipo-expo`) y `actividades`; necesitan el certificado autorizado a `wsfex`. Con
+tabla: `{entorno, tabla, valores: [{id, descripcion, detalle, vigenteHasta}]}`. `arcli parametros cotizacion USD` da
+`{cotizacion, entorno, fecha, moneda}`.
 
 ### `arcli monotributo [--categoria <letra>] [--completa] [--actualizar]`
 

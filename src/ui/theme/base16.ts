@@ -30,8 +30,10 @@ const ARCLI_PRODUCTION: Rgb = [135, 215, 255];
  * Los 16 colores de la terminal ya siguen su propio tema y base16 los nombra igual (`base08` es el rojo): es lo que usa
  * `arcli`. Los que ahí son de 256 o de 24 bits bajan a uno de los 16.
  */
-const ANSI_16: Readonly<Record<UiColorToken, string>> = {
+export const ANSI_16: Readonly<Record<UiColorToken, string>> = {
   ...UI_THEME.colors,
+  caption: UI_THEME.colors.muted,
+  code: '\u001B[35m',
   highlight: '\u001B[33m',
   logo: '\u001B[34m',
   production: '\u001B[36m',
@@ -59,6 +61,7 @@ export function themeColors(theme: Base16Theme): Readonly<Record<UiColorToken, R
   }
 
   return {
+    caption: text(base05),
     code: text(base0E),
     danger: text(base08),
     debug: text(base0E),
@@ -95,6 +98,7 @@ export function themeSequences(theme: Base16Theme, depth: ColorDepth): Readonly<
   };
 
   return {
+    caption: sequence('caption'),
     code: sequence('code'),
     danger: sequence('danger'),
     debug: sequence('debug'),

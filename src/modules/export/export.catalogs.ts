@@ -1,5 +1,6 @@
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isPositiveInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
+import { exportTableHint } from '../catalog/export-tables';
 import {
   DEFAULT_EXPORT_LANGUAGE,
   DEFAULT_EXPORT_TYPE,
@@ -53,7 +54,7 @@ export function resolveExportActivity(value: number, activities: readonly Export
   const problem = exportActivityProblem(value, activities);
 
   if (problem) {
-    throw new InputValidationError(problem.message);
+    throw new InputValidationError(problem.message, undefined, exportTableHint('actividades'));
   }
 
   return value;
@@ -85,7 +86,7 @@ export function resolveExportLanguage(
     throw new InputValidationError(
       `El idioma ${value} no existe en la tabla de ARCA.`,
       undefined,
-      `Los válidos: ${languages.map(({ id, name }) => (name ? `${id} (${name})` : id)).join(', ')}.`,
+      `Los válidos: ${languages.map(({ id, name }) => (name ? `${id} (${name})` : id)).join(', ')}. ${exportTableHint('idiomas')}`,
     );
   }
 

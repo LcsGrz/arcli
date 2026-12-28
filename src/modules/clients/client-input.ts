@@ -8,6 +8,7 @@ import { parseDocumentNumber } from '../../lib/numbers/strict-integer';
 import { defined } from '../../lib/objects/defined';
 import { documentTypeCode, ivaConditionCode } from '../catalog/arca-codes';
 import { ARGENTINA_COUNTRY_CODE, type ExportCountry, resolveExportDestinationCountry } from '../catalog/export-country';
+import { exportTableHint } from '../catalog/export-tables';
 import { billingIvaConditionSchema } from '../catalog/voucher-values';
 
 import { type HabitualChanges, type HabitualKey, parseHabitualInput } from './client-habitual';
@@ -269,7 +270,7 @@ export async function resolveClientCountry(name: string, countries?: ClientCount
     throw invalid(
       'paisDestino',
       `\`--pais-destino\` "${name}" tiene que ser el código de ARCA del país.`,
-      'Por ejemplo, 212 para Estados Unidos. Están todos en el asistente: `arcli` > "Emitir factura" > "Factura de exportación E".',
+      `Por ejemplo, 212 para Estados Unidos. ${exportTableHint('paises')}`,
     );
   }
 

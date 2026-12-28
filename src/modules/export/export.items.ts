@@ -4,6 +4,7 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { EXCHANGE_RATE_DECIMALS, formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
+import { exportTableHint } from '../catalog/export-tables';
 import { exportTextLengthError, MAX_EXPORT_ITEM_DESCRIPTION_LENGTH } from '../catalog/export-texts';
 import {
   DEFAULT_EXPORT_CURRENCY_CODE,
@@ -65,6 +66,11 @@ export function unsupportedUnitProblem(unit: number, description?: string): stri
   const item = description === undefined ? '' : ` del ítem "${description}"`;
 
   return `La unidad ${unit}${item} va sin cantidad ni precio (error 1775) y ARCLI no la acepta. Para un descuento usá la ${EXPORT_DISCOUNT_UNIT_CODE} (bonificación) y para una seña o anticipo, la ${EXPORT_ADVANCE_UNIT_CODE}.`;
+}
+
+/** Las unidades de la tabla de ARCA que se pueden usar en un item: sin la 0 (`unsupportedUnitProblem`). */
+export function acceptedExportUnits(units: readonly ExportUnit[]): ExportUnit[] {
+  return units.filter(({ id }) => id !== EXPORT_UNSUPPORTED_UNIT_CODE);
 }
 
 /** Si la unidad va "solo importe" (97 y 99): cantidad y precio en 0 y el importe en `Pro_total_item` (1775). */
@@ -130,13 +136,18 @@ function findUnitByName(units: readonly ExportUnit[], normalized: string): Expor
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-/** Las mas comunes, con el nombre de la tabla: no hay un comando que la liste. */
-function commonUnitsHint(units: readonly ExportUnit[]): string | undefined {
+/** Las mas comunes, con su nombre, y donde ver el resto. Sin tabla, nada. */
+function unitsHint(units: readonly ExportUnit[]): string | undefined {
+  if (units.length === 0) {
+    return undefined;
+  }
+
   const common = units.filter(({ id }) => EXPORT_COMMON_UNIT_CODES.includes(id));
+  const table = exportTableHint('unidades');
 
   return common.length > 0
-    ? `Las más comunes: ${common.map(({ id, name }) => `${id} (${name.trim()})`).join(', ')}.`
-    : undefined;
+    ? `Las más comunes: ${common.map(({ id, name }) => `${id} (${name.trim()})`).join(', ')}. ${table}`
+    : table;
 }
 
 /** Con un nombre común, su código: no hace falta la tabla. */
@@ -181,7 +192,7 @@ function tableUnitCode(unit: string, units: readonly ExportUnit[]): number {
     throw new InputValidationError(
       `La unidad "${unit}" no existe en la tabla de ARCA. Usá el nombre tal como lo informa ARCA o el código numérico.`,
       undefined,
-      commonUnitsHint(units),
+      unitsHint(units),
     );
   }
 
@@ -202,11 +213,7 @@ export function resolveUnitCode(unit: string | number | undefined, units: readon
   const code = typeof unit === 'number' ? unit : (commonUnitCode(unit) ?? tableUnitCode(unit, units));
 
   if (units.length > 0 && !units.some((entry) => entry.id === code)) {
-    throw new InputValidationError(
-      `La unidad ${code} no existe en la tabla de ARCA.`,
-      undefined,
-      commonUnitsHint(units),
-    );
+    throw new InputValidationError(`La unidad ${code} no existe en la tabla de ARCA.`, undefined, unitsHint(units));
   }
 
   return code;

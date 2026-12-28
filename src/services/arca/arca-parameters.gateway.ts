@@ -5,14 +5,15 @@ import { resolveBillingCurrencyCode } from '../../modules/catalog/currency-codes
 import type {
   ParameterEntry,
   ParametersGateway,
-  ParameterTable,
   Quotation,
   SalesPoint,
   ServerStatus,
+  WsfeParameterTable,
 } from '../../modules/parameters/parameters';
 
 import { arcaErrorDetails, toDetailErrors, withDeprecatedErrors } from './arca-error-details';
 import { rethrowIfWsfeNotAuthorized } from './last-voucher';
+import { readOptionalDate } from './soap-values';
 
 interface ArcaParameterRow {
   readonly cmp_Clase?: string;
@@ -47,8 +48,7 @@ function toEntry(row: ArcaParameterRow): ParameterEntry {
     description: row.desc,
     detail: row.cmp_Clase,
     id: String(row.id),
-    // ARCA informa "NULL" cuando el valor no vence.
-    validTo: row.fchHasta && /^\d{8}$/.test(row.fchHasta) ? row.fchHasta : undefined,
+    validTo: readOptionalDate(row.fchHasta),
   };
 }
 
@@ -74,7 +74,7 @@ export class ArcaParametersGateway implements ParametersGateway {
 
     return rows.map((row) => ({
       blocked: row.bloqueado === 'S',
-      closedOn: row.fechaBaja && /^\d{8}$/.test(row.fechaBaja) ? row.fechaBaja : undefined,
+      closedOn: readOptionalDate(row.fechaBaja),
       emissionType: row.emisionTipo,
       number: row.nro,
     }));
@@ -95,7 +95,7 @@ export class ArcaParametersGateway implements ParametersGateway {
     return { currency: code, date: result.resultGet?.fchCotiz, rate };
   }
 
-  public async listTable(table: Exclude<ParameterTable, 'puntos-venta'>): Promise<ParameterEntry[]> {
+  public async listTable(table: Exclude<WsfeParameterTable, 'puntos-venta'>): Promise<ParameterEntry[]> {
     const service = this.arca.electronicBillingService;
     const sources: Record<typeof table, () => Promise<[ArcaListResult, string]>> = {
       alicuotas: async () => [await service.getAliquotTypes(), 'ivaTipo'],

@@ -41,6 +41,30 @@ exit: 0
       "tabla": "tributos"
     },
     {
+      "descripcion": "Actividades (exportación)",
+      "tabla": "actividades"
+    },
+    {
+      "descripcion": "Idiomas (exportación)",
+      "tabla": "idiomas"
+    },
+    {
+      "descripcion": "Incoterms (exportación)",
+      "tabla": "incoterms"
+    },
+    {
+      "descripcion": "Países de destino (exportación)",
+      "tabla": "paises"
+    },
+    {
+      "descripcion": "Tipos de exportación",
+      "tabla": "tipos-exportacion"
+    },
+    {
+      "descripcion": "Unidades de medida (exportación)",
+      "tabla": "unidades"
+    },
+    {
       "descripcion": "Cotización oficial de ARCA",
       "tabla": "cotizacion"
     }

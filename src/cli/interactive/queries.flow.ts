@@ -8,15 +8,16 @@ import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive
 import { BACK } from '../../modules/interactive/wizard';
 import { taxpayerNotFoundError } from '../../modules/padron/padron';
 import { formatPadronAsText } from '../../modules/padron/padron.presenter';
+import { readExportParameterTable } from '../../modules/parameters/export-parameters';
 import {
-  filterCurrentEntries,
+  isExportParameterTable,
   PARAMETER_TABLE_NAMES,
   PARAMETER_TABLES,
   type ParameterEntry,
   type ParameterTable,
   quotableCurrencies,
   type Quotation,
-  salesPointToEntry,
+  readWsfeParameterTable,
 } from '../../modules/parameters/parameters';
 import {
   formatParameterEntriesAsText,
@@ -24,6 +25,7 @@ import {
   formatQuotationAsText,
   PARAMETER_TABLE_HELP,
 } from '../../modules/parameters/parameters.presenter';
+import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaFceObligationGateway } from '../../services/arca/arca-fce-obligation.gateway';
 import { ArcaFceStatusGateway } from '../../services/arca/arca-fce-status.gateway';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
@@ -228,14 +230,14 @@ async function runFceStatusQuery(session: InteractiveSession): Promise<boolean> 
 }
 
 async function loadTable(session: InteractiveSession, table: ParameterTable): Promise<ParameterEntry[]> {
-  const gateway = new ArcaParametersGateway(session.arca);
+  const today = formatDateAsArcaDate(new Date());
 
   return waitForArca(
     'Consultando ARCA...',
     async () =>
-      table === 'puntos-venta'
-        ? (await gateway.getSalesPoints()).map(salesPointToEntry)
-        : filterCurrentEntries(await gateway.listTable(table), formatDateAsArcaDate(new Date())),
+      isExportParameterTable(table)
+        ? readExportParameterTable(table, new ArcaClientFactory().createExportGateway(session.runtime), today)
+        : readWsfeParameterTable(table, new ArcaParametersGateway(session.arca), today),
     { query: true },
   );
 }
