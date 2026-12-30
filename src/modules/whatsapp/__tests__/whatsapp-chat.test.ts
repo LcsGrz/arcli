@@ -38,6 +38,17 @@ describe('findChatClient', () => {
   });
 });
 
+describe('whatsappPhone con +54', () => {
+  it.fails('arma el 9 y saca el 15, o no adivina', () => {
+    expect(whatsappPhone('+54 11 4444-5555')).toBe('5491144445555');
+    expect(whatsappPhone('+54 9 4444-5555')).toBeUndefined();
+  });
+
+  it('los demás países van tal cual', () => {
+    expect(whatsappPhone('+56 9 4444 5555')).toBe('56944445555');
+  });
+});
+
 describe('whatsappPhone de alguien del exterior', () => {
   it('sin `+` no se supone que sea argentino', () => {
     expect(whatsappPhone('305 555 0100', { foreign: true })).toBeUndefined();

@@ -170,6 +170,45 @@ describe('en una terminal', () => {
     expect((await ok('clientes', 'ver', String(CLIENT_CUIT))).stdout).toContain('+598 99 000 000');
   });
 
+  it.fails.each([
+    ['+54 11 4444-5555', '5491144445555'],
+    ['+54 11 15 4444-5555', '5491144445555'],
+    ['+54 0351 15 444-5555', '5493514445555'],
+    ['+54 9 11 15 4444-5555', '5491144445555'],
+    ['+54 9 4444-5555', ''],
+    ['+54 4444-5555', ''],
+  ])('con +54, la misma regla nacional: "%s" abre "%s"', async (written, expected) => {
+    await emit('fc', ...CONSUMER);
+    await ok('whatsapp', 'fc', '42', '--telefono', written);
+
+    expect(openedChat().phone).toBe(expected);
+  });
+
+  it.fails('en testing no usa el teléfono de la ficha, salvo con --telefono', async () => {
+    await saveClient('--telefono', '11 4444-5555');
+    await emit('fa', ...CLIENT, '--testing');
+
+    const { stdout } = await ok('whatsapp', 'fa', '42', '--testing');
+
+    expect(openedChat().phone).toBe('');
+    expect(flat(stdout)).toContain('una prueba no le llega a tu cliente');
+
+    open.mockClear();
+    await ok('whatsapp', 'fa', '42', '--testing', '--telefono', '11 6666-7777');
+
+    expect(openedChat().phone).toBe('5491166667777');
+  });
+
+  it.fails('un --telefono vacío no dice que la ficha no tiene teléfono', async () => {
+    await saveClient('--telefono', '11 4444-5555');
+    await emit('fa', ...CLIENT);
+
+    const { stdout } = await ok('whatsapp', 'fa', '42', '--telefono', '');
+
+    expect(flat(stdout)).not.toContain('no tiene teléfono');
+    expect(flat(stdout)).toContain('`--telefono` está vacío');
+  });
+
   it('si no se puede abrir, muestra el enlace y copia el mensaje', async () => {
     open.mockResolvedValue(false);
     await emit('fc', ...CONSUMER);

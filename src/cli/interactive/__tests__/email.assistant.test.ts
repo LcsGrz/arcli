@@ -186,29 +186,44 @@ describe('al emitir, por WhatsApp', () => {
     open.mockClear();
   });
 
-  it('abre el chat del teléfono guardado, avisa que es de testing y no manda ningún email', async () => {
+  const saveAndEmit = async (flow: () => Promise<unknown>) => {
     await createProgram().parseAsync([
-      ...['node', 'arcli', 'clientes', 'agregar', '--cuit', String(CLIENT_CUIT), '--nombre', 'ACME SA'],
+      ...['node', 'arcli', 'clientes', 'agregar', '--cuit', String(CLIENT_CUIT), '--nombre', 'ACME SA', '--ir-ri'],
       ...['--telefono', '11 4444-5555'],
     ]);
 
-    const run = await emit([
+    const steps: Steps = [
       ...FA_STEPS.slice(0, 3),
       [/¿Usamos sus datos\?/, 'Sí'],
-      [/Condición frente al IVA/, 'Responsable inscripto'],
       ...SERVICES,
       NO_OPTIONALS,
       EMIT_WITH_PDF,
       ...PDF_ANSWERS,
       [ASK, 'Mandar por WhatsApp'],
-    ]);
+    ];
+    const run = await runAssistant(flow, { steps });
+
+    expectFinished(run, steps);
+
+    return run;
+  };
+
+  it('en producción abre el chat del teléfono de la ficha y no manda ningún email', async () => {
+    const run = await saveAndEmit(productionInvoiceFlow);
 
     expect(open).toHaveBeenCalledTimes(1);
     expect(chat().pathname).toBe('/5491144445555');
-    expect(chat().searchParams.get('text')).toContain('[PRUEBA]');
     expect(shown(run)).toContain('falta que lo envíes');
-    expect(shown(run)).toContain('Es de testing');
     expect(delivered()).toBe(0);
+  });
+
+  it.fails('en testing no usa el de la ficha: elegís el chat y lo dice en una frase', async () => {
+    const run = await saveAndEmit(invoiceFlow);
+
+    expect(chat().pathname).toBe('/');
+    expect(chat().searchParams.get('text')).toContain('[PRUEBA]');
+    expect(shown(run)).toContain('una prueba no le llega a tu cliente');
+    expect(shown(run).match(/Es de testing/g)).toHaveLength(1);
   });
 
   it('en la E también se ofrece', async () => {
