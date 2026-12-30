@@ -327,7 +327,9 @@ describe('lo que se ve', () => {
     const shown = plain(`${stdout}${stderr}`);
 
     expect(plain(questions[0]!.shown)).toMatch(EACH_MONTH);
-    expect(shown).toContain(`La cotización de la vista previa (${today}) es la de hoy, de referencia`);
+    expect(shown).toContain(
+      `La cotización de la vista previa (${today}) es la de hoy, de referencia: cada mes va la oficial de ARCA de ese momento.`,
+    );
     // Lo que manda a escribirla.
     expect(shown).not.toMatch(/--cm\b|--cotizacion-moneda/);
     // El total, en su moneda y nunca pasado a pesos.
@@ -342,6 +344,26 @@ describe('lo que se ve', () => {
     expect(plain(seen(await run('programadas')))).toMatch(EACH_MONTH);
     expect(plain(seen(await run('programadas', 'ver', saved.id as string)))).toMatch(EACH_MONTH);
     expect(await lista()).toMatchObject([{ moneda: 'DOL', total: saved.total as number }]);
+  });
+
+  it.each([
+    ['B', B],
+    ['E de servicios', FAMILIES[0].args],
+  ])('%s: al salir, el aviso dice que es la de ese mes, y cuál', async (_name, args) => {
+    await mensual(args);
+
+    for (const [date, rate] of [
+      [MONTHS[0], '1.500'],
+      [MONTHS[1], '1.600'],
+    ] as const) {
+      el(date);
+
+      const { json } = await correr();
+
+      expect((json.resultados as readonly Json[])[0]!.comprobante.avisos, date).toContain(
+        `La cotización es la oficial de ARCA de este mes (${rate}).`,
+      );
+    }
   });
 
   it('al salir, los avisos no mandan a escribir la cotización', async () => {
