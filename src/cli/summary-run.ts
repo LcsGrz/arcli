@@ -22,6 +22,7 @@ import { ArcaVoucherHistoryGateway } from '../services/arca/arca-voucher-history
 import type { CliArcaRuntime, CliLocalRuntime } from './arca-runtime';
 import { actionChoice } from './interactive/action-choice';
 import { BACK_CHOICE, chooseOne } from './interactive/prompts';
+import { openLocalClients } from './local-clients';
 import { openLocalVoucherRecords } from './local-records';
 import { loadCategoriesTable, saveCategoryOf } from './monotributo-report';
 
@@ -110,6 +111,7 @@ export async function readSummary({
       confirmation,
       environment,
       facturaA: config.emisor.facturaA,
+      findClient: (document) => openLocalClients(config, { quiet: true }).store.findByDocument(document),
       loadTable: () => loadCategoriesTable(now, signal),
       now,
       status: ports?.status ?? (async () => ({ kind: 'desconocida' })),

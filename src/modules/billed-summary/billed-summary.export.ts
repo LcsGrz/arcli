@@ -14,6 +14,7 @@ import {
 } from '../export-file/export-file';
 import type { PeriodVouchersOwner } from '../period-vouchers/period-vouchers.export';
 
+import { bestClientLabel, comparisonGaps, comparisonNotice } from './billed-summary.comparison.presenter';
 import {
   balanceLabel,
   describeSummaryGap,
@@ -52,6 +53,32 @@ function limitRows(summary: BilledSummary): Row[] {
   ];
 }
 
+function businessRows({ comparacion, mejorCliente }: BilledSummary): Row[] {
+  return [
+    ...('motivo' in comparacion
+      ? []
+      : ([
+          ['Un año antes, desde', dateCell(comparacion.periodo.desde)],
+          ['Un año antes, hasta', dateCell(comparacion.periodo.hasta)],
+          ['Un año antes, total', amountCell(comparacion.totalCentavos)],
+          ['Diferencia', amountCell(comparacion.diferenciaCentavos)],
+          ...(comparacion.porcentaje === undefined
+            ? []
+            : [['Diferencia en porcentaje', percentageCell(comparacion.porcentaje)] as const]),
+        ] as const)),
+    ...(mejorCliente
+      ? ([
+          ['Mejor cliente', textCell(bestClientLabel(mejorCliente))],
+          ['Mejor cliente, total', amountCell(mejorCliente.totalCentavos)],
+          ...(mejorCliente.porcentaje === undefined
+            ? []
+            : [['Mejor cliente, parte del total', percentageCell(mejorCliente.porcentaje)] as const]),
+        ] as const)
+      : []),
+    ...('motivo' in comparacion ? [] : ([['Clientes nuevos', numberCell(comparacion.clientesNuevos)]] as const)),
+  ];
+}
+
 function rowsOf(summary: BilledSummary): Row[] {
   const { cantidad, environment, faltantes, periodo, totalCentavos } = summary;
   const text = (value: string) => textCell(withIssuerFlags(value));
@@ -63,8 +90,13 @@ function rowsOf(summary: BilledSummary): Row[] {
     ['Comprobantes', numberCell(cantidad)],
     [totalLabel(summary), amountCell(totalCentavos)],
     ...limitRows(summary),
+    ...businessRows(summary),
     ...summaryNotices(summary).map((notice) => ['Aviso', text(notice)] as const),
     ...faltantes.map((gap) => ['Falta', text(describeSummaryGap(gap))] as const),
+    ['Aviso', text(comparisonNotice(summary.comparacion))],
+    ...comparisonGaps(summary.comparacion).map(
+      (gap) => ['Falta para comparar', text(describeSummaryGap(gap))] as const,
+    ),
   ];
 }
 

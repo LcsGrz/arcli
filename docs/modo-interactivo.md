@@ -491,7 +491,7 @@ Dice cuántos va a pedir como mucho (si no sabe hasta cuál, primero le pregunta
 
 ### Cuánto te queda del tope del monotributo
 
-Lo mismo que `arcli resumen` ([Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo)), **función experimental**: antes de decidir, compará el número con el del Portal Monotributo de ARCA. Hace las mismas preguntas (si tenés comprobantes que no emitiste con ARCLI en esta computadora y, si los tenés, si ya están guardados), muestra el mismo resumen con los mismos avisos y el comando que lo repite. En testing no pregunta nada: nunca se puede comprobar.
+Lo mismo que `arcli resumen` ([Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo)), **función experimental**: antes de decidir, compará el número con el del Portal Monotributo de ARCA. Hace las mismas preguntas (si tenés comprobantes que no emitiste con ARCLI en esta computadora y, si los tenés, si ya están guardados), muestra el mismo resumen, con la comparación contra un año antes y tu mejor cliente, los mismos avisos y el comando que lo repite. En testing no pregunta nada: nunca se puede comprobar.
 
 Después, en **¿Y ahora?**:
 

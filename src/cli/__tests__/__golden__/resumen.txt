@@ -11,10 +11,24 @@ exit: 0
   ],
   "cantidad": 3,
   "categoria": "D",
+  "comparacion": {
+    "aviso": "No se compara con un año antes: no hay comprobantes guardados del 01/01/2025 al 18/11/2025.",
+    "clientesNuevos": null,
+    "diferencia": null,
+    "motivo": "anterior-sin-comprobantes",
+    "periodo": {
+      "desde": "2025-01-01",
+      "hasta": "2025-11-18"
+    },
+    "porcentaje": null,
+    "total": null,
+    "faltantes": []
+  },
   "completo": true,
   "cuit": 20111111112,
   "entorno": "produccion",
   "faltantes": [],
+  "mejorCliente": null,
   "periodo": {
     "cierre": "2026-12-31",
     "desde": "2026-01-01",

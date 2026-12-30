@@ -982,6 +982,9 @@ julio y agosto. También está en el asistente (Consultas).
   Decí que es una estimación y con cuántos meses y qué promedio. No cuenta aumentos de
   precios ni cambios de los topes. Con `pocos-meses` (menos de 3), `recien-inscripto` o sin el campo, no la calcules
   por tu cuenta. `categoria: null` con `total` es que pasa la K y quedaría afuera del monotributo.
+- `comparacion`: el total contra las mismas fechas de un año antes, y `clientesNuevos`. Pasale siempre su `aviso`: sale de lo guardado y
+  no descuenta la inflación. Con `motivo` no se comparó: no lo calcules por tu cuenta; si hay, corré los `comando` de sus `faltantes`.
+  No cambia `completo` ni el tope. `mejorCliente` es `null` si no está completo o no hay clientes identificados.
 - Exit `0` aunque no esté completo. En testing nunca lo está.
 - Al emitir o previsualizar en producción, si lo guardado más el comprobante (o el lote) pasa el tope, sale un texto en `avisos`,
   en el primero del lote. No frena ni cambia el exit code, y puede faltar algo: pasáselo a la persona.
@@ -998,7 +1001,7 @@ De consulta, todas con `entorno` obligatorio: `resumen`, `comprobantes`, `consul
 `categorias_monotributo`, `estado_arca`, `items` (`texto` opcional), `pendientes`, `programadas` y `previsualizar_comprobante` (A, B y C, sin FCE; `comprobante` lleva las claves de
 `--cargar`). `previsualizar_comprobante` suma `datos` (`[{dato, valor}]`), lo mismo que ve la persona al confirmar, y `comando`, para su terminal: si
 pide el detalle, mostrale `datos` como una lista, un renglón por dato, los `avisos` y ese comando, sin correrlo. Contestan con el JSON del comando, solo con los campos permitidos: sin rutas, cuentas bancarias ni, en
-`comprobantes`, `pendientes` y `programadas`, de quién es cada uno (salvo `conDatosDeClientes: true`). Un error trae `codigo`, `error` y `sugerencia`.
+`comprobantes`, `pendientes` y `programadas`, de quién es cada uno (salvo `conDatosDeClientes: true`); en `resumen`, `mejorCliente` va sin decir quién es. Un error trae `codigo`, `error` y `sugerencia`.
 
 Si la persona tiene más de un CUIT, todas aceptan `emisor` (opcional): el alias o el CUIT propio con el que trabaja ese pedido, nunca el
 del cliente. Sin él va el que estaba en uso al abrirse. `emisores` los lista: `{emisores: [{alias, cuit, razonSocial, enUso}]}`. Uno que

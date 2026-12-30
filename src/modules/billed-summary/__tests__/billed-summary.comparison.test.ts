@@ -12,14 +12,7 @@ import { arcaWith, jsonOf, limitOf, summaryOf, voucherC, voucherE } from './bill
 type Records = Parameters<typeof summaryOf>[0];
 type Changes = Parameters<typeof summaryOf>[1];
 
-/** Tests primero: los campos que todavía no están. */
-interface Pending {
-  readonly comparacion: { readonly aviso: string; readonly faltantes: readonly object[] };
-  readonly mejorCliente: object | null;
-}
-
-const json = async (records: Records, changes?: Changes) =>
-  jsonOf(await summaryOf(records, changes)) as Pending & ReturnType<typeof jsonOf>;
+const json = async (records: Records, changes?: Changes) => jsonOf(await summaryOf(records, changes));
 
 const receiver = (receptorNumeroDocumento: string, receptorNombre: string, receptorTipoDocumento = 80) => ({
   receptorNombre,
@@ -56,7 +49,7 @@ const TWO_YEARS = [
 ];
 
 describe('contra las mismas fechas de un año antes', () => {
-  it.fails('los dos totales, la diferencia y el porcentaje: hoy hace un año entra y el día siguiente no', async () => {
+  it('los dos totales, la diferencia y el porcentaje: hoy hace un año entra y el día siguiente no', async () => {
     expect(await json(TWO_YEARS)).toMatchObject({
       comparacion: {
         diferencia: 100_000,
@@ -70,13 +63,13 @@ describe('contra las mismas fechas de un año antes', () => {
     });
   });
 
-  it.fails('si facturaste menos, negativos', async () => {
+  it('si facturaste menos, negativos', async () => {
     const { comparacion } = await json([c(1, '2025-05-01', 300_000), c(2, '2026-05-01', 200_000)]);
 
     expect(comparacion).toMatchObject({ diferencia: -100_000, porcentaje: -33.33 });
   });
 
-  it.fails('con `--anterior`, los 12 meses enteros contra los 12 de antes', async () => {
+  it('con `--anterior`, los 12 meses enteros contra los 12 de antes', async () => {
     // El período anterior del 23/12/2026 va del 1/7/2025 al 30/6/2026.
     const { comparacion } = await json(
       [c(1, '2024-06-30', 1), c(2, '2024-07-01', 40), c(3, '2025-06-30', 60), c(4, '2025-07-01', 150)],
@@ -90,7 +83,7 @@ describe('contra las mismas fechas de un año antes', () => {
     });
   });
 
-  it.fails('un 29/2 se compara hasta el 28/2', async () => {
+  it('un 29/2 se compara hasta el 28/2', async () => {
     const { comparacion } = await json([c(1, '2027-02-28', 100), c(2, '2028-02-29', 100)], {
       now: new Date('2028-02-29T15:00:00Z'),
     });
@@ -101,13 +94,13 @@ describe('contra las mismas fechas de un año antes', () => {
     });
   });
 
-  it.fails('uno con fecha posterior a hoy no cuenta', async () => {
+  it('uno con fecha posterior a hoy no cuenta', async () => {
     const { comparacion } = await json([...TWO_YEARS, c(7, '2026-12-28', 900_000)]);
 
     expect(comparacion).toMatchObject({ diferencia: 100_000 });
   });
 
-  it.fails('en los dos tramos las notas de crédito restan y la E va en pesos', async () => {
+  it('en los dos tramos las notas de crédito restan y la E va en pesos', async () => {
     const { comparacion, total } = await json([
       c(1, '2025-03-01', 500_000),
       c(1, '2025-03-02', 100_000, { tipo: 13 }),
@@ -121,7 +114,7 @@ describe('contra las mismas fechas de un año antes', () => {
     expect(comparacion).toMatchObject({ diferencia: 100_000, porcentaje: 20, total: 500_000 });
   });
 
-  it.fails.each([
+  it.each([
     ['0', 100_000, 0],
     ['negativo', 150_000, -50_000],
   ])('con el total de antes en %s, la diferencia va sin porcentaje', async (_name, credit, total) => {
@@ -139,7 +132,7 @@ describe('contra las mismas fechas de un año antes', () => {
     });
   });
 
-  it.fails('quien no es monotributista también compara', async () => {
+  it('quien no es monotributista también compara', async () => {
     const { comparacion, sinTope } = await json(TWO_YEARS, {
       status: async () => ({ condicion: 'responsable-inscripto', kind: 'no-monotributista' }),
     });
@@ -152,7 +145,7 @@ describe('contra las mismas fechas de un año antes', () => {
 describe('no compara, dice por qué y el tope sigue igual', () => {
   const NOTHING = { clientesNuevos: null, diferencia: null, porcentaje: null, total: null };
 
-  it.fails.each<[string, Records, string, readonly object[]]>([
+  it.each<[string, Records, string, readonly object[]]>([
     [
       'un hueco en el tramo anterior',
       [c(1, '2025-02-01', 100), c(3, '2025-03-01', 100), c(4, '2026-02-01', 100)],
@@ -196,7 +189,7 @@ describe('no compara, dice por qué y el tope sigue igual', () => {
     expect(result.avisos.join(' ')).not.toContain('No se compara');
   });
 
-  it.fails.each<[string, Changes]>([
+  it.each<[string, Changes]>([
     ['falta uno del período', { arca: arcaWith([{ numero: 7, puntoVenta: 3, tipo: 11 }]) }],
     ['sin confirmar lo de afuera', { confirmation: 'sin-preguntar' }],
     ['en testing', { environment: 'testing' }],
@@ -208,7 +201,7 @@ describe('no compara, dice por qué y el tope sigue igual', () => {
     });
   });
 
-  it.fails('los comandos llevan el entorno cuando no es el de la config', async () => {
+  it('los comandos llevan el entorno cuando no es el de la config', async () => {
     const { comparacion } = await json([c(1, '2025-02-01', 100), c(3, '2025-03-01', 100)], {
       commandEnvironment: 'produccion',
     });
@@ -236,7 +229,7 @@ describe('no compara, dice por qué y el tope sigue igual', () => {
 });
 
 describe('el mejor cliente', () => {
-  it.fails('por documento y no por nombre, con las notas restando, y qué parte del total es', async () => {
+  it('por documento y no por nombre, con las notas restando, y qué parte del total es', async () => {
     const { mejorCliente } = await json([
       c(1, '2026-02-01', 500_000, GLOBEX),
       c(1, '2026-02-02', 300_000, { ...GLOBEX, tipo: 13 }),
@@ -254,13 +247,13 @@ describe('el mejor cliente', () => {
     });
   });
 
-  it.fails('el consumidor final sin identificar cuenta en el total, pero no compite', async () => {
+  it('el consumidor final sin identificar cuenta en el total, pero no compite', async () => {
     const { mejorCliente } = await json([c(1, '2026-02-01', 900_000, CONSUMER), c(2, '2026-03-01', 100_000, ACME)]);
 
     expect(mejorCliente).toMatchObject({ nombre: 'ACME S.A.', porcentaje: 10 });
   });
 
-  it.fails('uno del exterior no tiene documento y compite igual, separado de otro del mismo país', async () => {
+  it('uno del exterior no tiene documento y compite igual, separado de otro del mismo país', async () => {
     const { mejorCliente } = await json([
       c(1, '2026-02-01', 1_000_000, ACME),
       voucherE(1, '2026-03-01', {
@@ -288,7 +281,18 @@ describe('el mejor cliente', () => {
     });
   });
 
-  it.fails('si solo es más que el total por las notas de otro, va sin porcentaje', async () => {
+  it('una E importada no dice de qué país es: cuenta en el total, pero no compite', async () => {
+    const imported = voucherE(1, '2026-03-01', {
+      cotizacion: '1000.000000',
+      fuente: 'importado',
+      receptorPais: undefined,
+    });
+    const { mejorCliente } = await json([imported, c(1, '2026-02-01', 250_000, ACME)]);
+
+    expect(mejorCliente).toMatchObject({ nombre: 'ACME S.A.', porcentaje: 20 });
+  });
+
+  it('si solo es más que el total por las notas de otro, va sin porcentaje', async () => {
     // GLOBEX queda en contra: ACME sería el 125 % del total.
     const { mejorCliente } = await json([
       c(1, '2026-02-01', 100_000, ACME),
@@ -298,7 +302,7 @@ describe('el mejor cliente', () => {
     expect(mejorCliente).toMatchObject({ nombre: 'ACME S.A.', porcentaje: null, total: 100_000 });
   });
 
-  it.fails.each<[string, Records]>([
+  it.each<[string, Records]>([
     ['sin clientes identificados', [c(1, '2026-02-01', 100, CONSUMER)]],
     ['con el total en 0', [c(1, '2026-02-01', 100, ACME), c(1, '2026-02-02', 100, { ...GLOBEX, tipo: 13 })]],
     [
@@ -311,7 +315,7 @@ describe('el mejor cliente', () => {
 });
 
 describe('los clientes nuevos', () => {
-  it.fails('los del período sin ninguno guardado de antes, tampoco del tramo que no se compara', async () => {
+  it('los del período sin ninguno guardado de antes, tampoco del tramo que no se compara', async () => {
     const { comparacion } = await json([
       c(1, '2023-03-01', 100, GLOBEX),
       c(2, '2025-03-01', 100, CONSUMER),

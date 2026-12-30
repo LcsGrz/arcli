@@ -253,6 +253,30 @@ describe('lo que sale', () => {
     expect(JSON.parse(answered(prepare('resumen', {}), { completo: true, proyeccion }))).toMatchObject({ proyeccion });
   });
 
+  it('resumen: contra un año antes pasa entero y el mejor cliente, sin decir quién es', () => {
+    const comparacion = {
+      aviso: 'Lo de un año antes sale de lo guardado.',
+      clientesNuevos: 1,
+      diferencia: 100,
+      faltantes: [{ comando: 'arcli consultar fc 2 --pv 3', motivo: 'numeracion' }],
+      motivo: null,
+      periodo: { desde: '2025-01-01', hasta: '2025-11-18' },
+      porcentaje: 50,
+      total: 200,
+    };
+    const mejorCliente = {
+      nombre: 'ACME S.A.',
+      numeroDocumento: 30711111111,
+      porcentaje: 75,
+      tipoDocumento: 80,
+      total: 225,
+    };
+    const shown = JSON.parse(answered(prepare('resumen', {}), { comparacion, completo: true, mejorCliente })) as object;
+
+    expect(shown).toMatchObject({ comparacion });
+    expect(shown).toHaveProperty('mejorCliente', { porcentaje: 75, total: 225 });
+  });
+
   it('resumen: quien afirma que está todo importado es la persona', () => {
     const missing = { comando: 'arcli resumen --todo-importado', detalle: null, motivo: 'sin-confirmar' };
     const call = prepare('resumen', {});

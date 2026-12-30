@@ -2,11 +2,8 @@ import {
   addDaysToArcaDate,
   arcaDateToInstant,
   arcaDateToIsoDate,
-  calendarDateToArcaDate,
   formatDateAsArcaDate,
   isoDateToArcaDate,
-  lastDayOfArcaMonth,
-  minArcaDate,
   toArgentineCalendarDate,
 } from '../../lib/dates/arca-date';
 import { monthArcaPeriod } from '../../lib/dates/periods';
@@ -44,23 +41,15 @@ export function periodMonths({ desde }: Pick<SummaryPeriod, 'desde'>): string[] 
   return Array.from({ length: 12 }, (_, index) => monthArcaPeriod(first, -index).from.slice(0, 6));
 }
 
-/** El primer día de los 12 meses de antes de un período. */
-export const yearBefore = (desde: string): string => `${Number(desde.slice(0, 4)) - 1}${desde.slice(4)}`;
+/** El mismo día (`YYYY-MM-DD`) del año anterior. El 29/2, el 28. */
+export const yearBefore = (iso: string): string =>
+  `${Number(iso.slice(0, 4)) - 1}${iso.slice(4).replace('-02-29', '-02-28')}`;
 
 /** Los últimos 12 meses corridos, con hoy: el 23/12/2026, desde el 24/12/2025. */
 export function lastTwelveMonths(now: Date): VoucherDateRange {
-  const { day, month, year } = toArgentineCalendarDate(now);
-  const firstOfMonth = calendarDateToArcaDate({ day: 1, month, year: year - 1 });
-  // El 29/2, el 28 del año anterior.
-  const sameDay = minArcaDate(
-    `${firstOfMonth.slice(0, 6)}${String(day).padStart(2, '0')}`,
-    lastDayOfArcaMonth(firstOfMonth),
-  );
+  const hasta = arcaDateToIsoDate(formatDateAsArcaDate(now));
 
-  return {
-    desde: arcaDateToIsoDate(addDaysToArcaDate(sameDay, 1)),
-    hasta: arcaDateToIsoDate(formatDateAsArcaDate(now)),
-  };
+  return { desde: arcaDateToIsoDate(addDaysToArcaDate(isoDateToArcaDate(yearBefore(hasta)), 1)), hasta };
 }
 
 /** Los días por los que se pregunta si falta importar algo: los del período y los de los últimos 12 meses. */

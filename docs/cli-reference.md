@@ -1297,6 +1297,8 @@ Si faltan varios seguidos y ningún comando los trae juntos, en producción mand
 
 **Estimación.** Con el tope y sin `--anterior`, dice cómo cerrarías el período al ritmo de los últimos 6 meses completos y en qué mes pasarías el tope. Con menos de 3 meses completos no estima y dice por qué; tampoco si tu categoría empezó dentro del período y no hay comprobantes de antes. Si ya lo pasaste, no estima el mes. Cómo hace la cuenta: [Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo).
 
+**Contra un año antes.** Con el resumen completo, compara el total con el de las mismas fechas de un año antes y dice tu mejor cliente y cuántos son nuevos. Si a esas fechas les falta algo o no hay nada guardado, no compara y dice por qué, sin tocar el tope. Detalle: [Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo).
+
 Si en el padrón no figurás como monotributista, o no se pudo saber tu categoría, muestra el total sin tope y dice por qué. Sale con `0` esté completo o no: lo dice `completo` en el [JSON](input-output.md#resumen-del-monotributo-resumen). Sale con `1` si no se pudo hacer.
 
 ## Libro IVA Digital
@@ -1509,7 +1511,7 @@ En todas:
 
 - **`entorno` es obligatorio** (`testing` o `produccion`) y vuelve en cada respuesta, salvo en `importar_comprobantes`, que es siempre producción, y en `cambiar_configuracion`, que vale para los dos.
 - **`emisor`**, opcional y solo si tenés más de un CUIT al abrirse: el alias o el CUIT propio con el que trabaja ese pedido, como [`--emisor`](configuration.md#varios-cuit). No es el del cliente ni cambia cuál está en uso. Sin él va el que estaba en uso al abrirse. Uno que no está configurado es `INPUT_VALIDATION_ERROR`, con los que hay. La herramienta `emisores` (`arcli emisores`) los lista: `alias`, `cuit`, `razonSocial` y `enUso`, el que va sin `emisor`. Con un solo CUIT no están ni el campo ni la herramienta. Usar otro por defecto, agregarlo o eliminarlo se hace en la terminal. Al emitir o programar, y en `pendientes`, `programadas` y `reintentar_pendiente`, la respuesta dice con cuál en `emisor`: un pendiente se sigue con el mismo.
-- **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes`, `pendientes` y `programadas` no dicen de quién es cada uno, salvo con `conDatosDeClientes: true`.
+- **La respuesta** es el JSON del comando, solo con los campos que cada herramienta muestra. `comprobantes`, `pendientes` y `programadas` no dicen de quién es cada uno, salvo con `conDatosDeClientes: true`. `resumen` trae cuánto le facturaste a tu mejor cliente, sin decir quién es.
 - **`previsualizar_comprobante`** suma `comando`: el mismo comprobante para la terminal, sin `--emitir`. Lo corre la persona.
 - **Un error** trae `codigo`, `error` y `sugerencia`, como en [`--json`](input-output.md#formato-de-errores), sin rutas de archivos ni números de cuenta.
 - **`comprobante` no acepta** `emitir`, `pdf`, `guardarCliente`, `anulacion` ni los datos de la cuenta bancaria. Por eso no están la FCE ni sus notas; la Factura E tampoco.

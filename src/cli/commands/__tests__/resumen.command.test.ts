@@ -67,10 +67,21 @@ describe('completo', () => {
       ],
       cantidad: 3,
       categoria: 'D',
+      comparacion: {
+        aviso: 'No se compara con un año antes: no hay comprobantes guardados del 01/01/2025 al 18/11/2025.',
+        clientesNuevos: null,
+        diferencia: null,
+        faltantes: [],
+        motivo: 'anterior-sin-comprobantes',
+        periodo: { desde: '2025-01-01', hasta: '2025-11-18' },
+        porcentaje: null,
+        total: null,
+      },
       completo: true,
       cuit: 20111111112,
       entorno: 'produccion',
       faltantes: [],
+      mejorCliente: null,
       periodo: { cierre: '2026-12-31', desde: '2026-01-01', hasta: '2026-11-18' },
       porcentaje: expect.any(Number),
       posteriores: { cantidad: 0, total: 0 },
@@ -137,6 +148,89 @@ describe('completo', () => {
 
     expect(text).toContain('hacen falta al menos 3 meses completos desde tu primer comprobante y hay 0.');
     expect(text).not.toContain('Estimación');
+  });
+});
+
+async function golden(name: string, ...args: readonly string[]): Promise<void> {
+  const { columns } = process.stdout;
+
+  vi.stubEnv('NO_COLOR', '1');
+  vi.stubEnv('ARCLI_ASCII', '1');
+  process.stdout.columns = 80;
+
+  try {
+    const { code, stderr, stdout } = await resumen(...args);
+
+    await expect(
+      [
+        `$ arcli resumen --produccion ${args.join(' ')}`.trim(),
+        `exit: ${code}`,
+        '--- stdout ---',
+        stdout,
+        '--- stderr ---',
+        stderr,
+      ].join('\n'),
+    ).toMatchFileSnapshot(`../../__tests__/__golden__/${name}.txt`);
+  } finally {
+    process.stdout.columns = columns;
+  }
+}
+
+describe('contra un año antes', () => {
+  const acme = { receptorNumeroDocumento: '30711111111', receptorTipoDocumento: 80 };
+  const saveTwoYears = () =>
+    save(
+      emitted(invoiceC(1, { fecha: '2025-03-10', total: 80_000_000 }), { ...acme, receptorNombre: 'ACME S.A.' }),
+      emitted(invoiceC(2, { fecha: '2026-03-10', total: 75_000_000 }), acme),
+      emitted(invoiceC(3, { fecha: '2026-10-05', total: 25_000_000 }), {
+        receptorNombre: 'Globex SRL',
+        receptorNumeroDocumento: '30722222222',
+        receptorTipoDocumento: 80,
+      }),
+    );
+
+  beforeEach(() => arcaSays({ 11: 3 }));
+
+  it('la diferencia, el mejor cliente y los nuevos, sin tocar el tope', async () => {
+    await saveTwoYears();
+
+    const text = seen(await resumen('--todo-importado'));
+
+    expect(text).toMatch(/Un año antes \$ 800\.000 .*Diferencia \$ 200\.000 más \(25%\)/);
+    // Guardado sin el nombre y sin estar en la agenda: el documento.
+    expect(text).toMatch(/Mejor cliente CUIT 30-71111111-1 .*Le facturaste \$ 750\.000 \(75% del total\)/);
+    expect(text).toMatch(/Clientes nuevos 1 /);
+    expect(text).toContain('Te quedan');
+  });
+
+  it('el nombre que falta sale de la agenda', async () => {
+    await saveTwoYears();
+    await run('clientes', 'agregar', '--cuit', '30711111111', '--nombre', 'Acme de la agenda');
+
+    expect(jsonOf(await resumen('--todo-importado', '--json'))).toMatchObject({
+      mejorCliente: { nombre: 'Acme de la agenda', numeroDocumento: 30711111111 },
+    });
+  });
+
+  it('un hueco de antes: el tope sale igual y dice cuál falta', async () => {
+    await save(
+      emitted(invoiceC(1, { fecha: '2025-03-10' })),
+      emitted(invoiceC(3, { fecha: '2025-06-10' })),
+      emitted(invoiceC(4, { fecha: '2026-03-10' })),
+    );
+    arcaSays({ 11: 4 });
+
+    const text = seen(await resumen('--todo-importado'));
+
+    expect(text).toContain('No se compara con un año antes: no está comprobado');
+    expect(text).toContain('factura C 2 del pv 3: `arcli consultar fc 2 --pv 3 --produccion`');
+    expect(text).toContain('Te quedan');
+    expect(text).not.toContain('Diferencia');
+  });
+
+  it('salida dorada', async () => {
+    await saveTwoYears();
+    await golden('resumen-un-ano-antes-texto', '--todo-importado');
   });
 });
 
@@ -410,31 +504,6 @@ it('los comandos sugeridos existen y se pueden correr tal cual', async () => {
 });
 
 describe('salida dorada', () => {
-  async function golden(name: string, ...args: readonly string[]): Promise<void> {
-    const { columns } = process.stdout;
-
-    vi.stubEnv('NO_COLOR', '1');
-    vi.stubEnv('ARCLI_ASCII', '1');
-    process.stdout.columns = 80;
-
-    try {
-      const { code, stderr, stdout } = await resumen(...args);
-
-      await expect(
-        [
-          `$ arcli resumen --produccion ${args.join(' ')}`.trim(),
-          `exit: ${code}`,
-          '--- stdout ---',
-          stdout,
-          '--- stderr ---',
-          stderr,
-        ].join('\n'),
-      ).toMatchFileSnapshot(`../../__tests__/__golden__/${name}.txt`);
-    } finally {
-      process.stdout.columns = columns;
-    }
-  }
-
   beforeEach(saveAll);
 
   it('resumen: el --json', () => golden('resumen', '--todo-importado', '--json'));

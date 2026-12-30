@@ -72,6 +72,8 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - Sin el certificado autorizado para `wsfex`, la exportación no se controla: si no hay ninguna E guardada, o todas son importadas, lo cubre lo que confirmás; si hay alguna emitida con ARCLI, no lo da por completo.
 - Con el certificado autorizado, si ARCA contesta con un error por un punto de venta de exportación de su web, no lo da por completo, aunque hayas importado todas las E.
 - La estimación de en qué mes pasarías el tope supone que seguís facturando como en los últimos meses completos: no ve la temporada, los aumentos de precios ni un cambio de los topes.
+- La comparación con un año antes sale de lo guardado en esta computadora y no te pregunta por esas fechas: si facturaste por otro lado y no lo importaste, el total de antes queda corto. No descuenta la inflación.
+- Una E importada de Mis Comprobantes no dice de qué país es el cliente: cuenta en el total, pero no para el mejor cliente ni los nuevos.
 - No proyecta a 12 meses lo de quien se inscribió hace poco: si tu categoría empezó dentro del período y no hay comprobantes de antes, no estima en qué mes pasarías el tope. Tampoco mira superficie, luz ni alquiler.
 
 ### PDF de un comprobante ya emitido: qué queda afuera
