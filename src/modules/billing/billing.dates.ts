@@ -1,8 +1,9 @@
 import {
+  addDaysToArcaDate,
+  addMonthsToArcaDate,
   arcaDateToInstant,
-  type CalendarDate,
-  calendarDateToArcaDate,
   formatArcaDateAsArgentineDate,
+  lastDayOfArcaMonth,
   maxArcaDate,
   parseArgentineDateInputAsArcaDate,
 } from '../../lib/dates/arca-date';
@@ -12,10 +13,6 @@ import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { isFceInvoice } from '../catalog/voucher-kind-map';
 
 import type { BillingCommandInput } from './billing.schemas';
-
-function arcaDateToCalendarDate(value: string): CalendarDate {
-  return { day: Number(value.slice(6, 8)), month: Number(value.slice(4, 6)), year: Number(value.slice(0, 4)) };
-}
 
 /** Una fecha escrita (`--fecha 10`, `15/11`) en fecha ARCA, completando lo que falta desde `today` (yyyymmdd). */
 export function parseBillingDateInput(value: string, today: string): string {
@@ -39,24 +36,22 @@ export function emptyVoucherDateWarning(source: 'file' | 'flag', today: string):
 }
 
 /**
- * Fecha ARCA del proximo `dueDay`, contando desde `todayArcaDate`. La cuenta va en UTC para no cruzar zonas y
- * arranca del dia 1: sumar un mes al 31/03 daria el 1/05. Si el dia no existe en ese mes (31 en abril), es un error.
+ * Fecha ARCA del proximo `dueDay`, contando desde `todayArcaDate`. Arranca del dia 1 porque `addMonthsToArcaDate`
+ * recorta al ultimo dia del mes. Si el dia no existe en ese mes (31 en abril), es un error.
  */
 export function resolvePaymentDateFromDueDay(dueDay: number, todayArcaDate: string): string {
-  const today = arcaDateToCalendarDate(todayArcaDate);
-  const monthOffset = dueDay < today.day ? 1 : 0;
-  const firstOfMonth = new Date(Date.UTC(today.year, today.month - 1 + monthOffset, 1));
-  const year = firstOfMonth.getUTCFullYear();
-  const monthIndex = firstOfMonth.getUTCMonth();
-  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const monthOffset = dueDay < Number(todayArcaDate.slice(6)) ? 1 : 0;
+  const firstOfMonth = addMonthsToArcaDate(`${todayArcaDate.slice(0, 6)}01`, monthOffset);
 
-  if (dueDay > daysInMonth) {
+  if (dueDay > Number(lastDayOfArcaMonth(firstOfMonth).slice(6))) {
+    const monthName = MONTH_NAMES[Number(firstOfMonth.slice(4, 6)) - 1];
+
     throw new InputValidationError(
-      `\`--dia ${dueDay}\` no existe en ${MONTH_NAMES[monthIndex]} de ${year}. Indicá la fecha exacta con \`--vto\`.`,
+      `\`--dia ${dueDay}\` no existe en ${monthName} de ${firstOfMonth.slice(0, 4)}. Indicá la fecha exacta con \`--vto\`.`,
     );
   }
 
-  return calendarDateToArcaDate({ day: dueDay, month: monthIndex + 1, year });
+  return addDaysToArcaDate(firstOfMonth, dueDay - 1);
 }
 
 /**

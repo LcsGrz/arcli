@@ -1,4 +1,5 @@
-import { toArgentineCalendarDate } from '../../lib/dates/arca-date';
+import { addDaysToArcaDate, formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { monthArcaPeriod } from '../../lib/dates/periods';
 import { sectionHeading } from '../../ui/components';
 import { badge, renderLogo, toneText } from '../../ui/primitives';
 import {
@@ -82,27 +83,23 @@ interface ExampleDates {
   readonly serviceStart: string;
 }
 
-function formatExampleDate(value: Date): string {
-  const day = String(value.getDate()).padStart(2, '0');
-  const month = String(value.getMonth() + 1).padStart(2, '0');
-
-  return `${day}-${month}-${value.getFullYear()}`;
+/** Los ejemplos escriben las fechas con guiones: `18-03-2026`. */
+function formatExampleDate(arcaDate: string): string {
+  return formatArcaDateAsArgentineDate(arcaDate).replaceAll('/', '-');
 }
 
 // Fechas relativas a hoy para que los ejemplos queden dentro de la ventana que acepta ARCA.
 function resolveExampleDates(now: Date): ExampleDates {
-  const argentineToday = toArgentineCalendarDate(now);
-  // Fecha local armada con el dia argentino: las cuentas y el formato siguen en local.
-  const today = new Date(argentineToday.year, argentineToday.month - 1, argentineToday.day);
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const paymentDue = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 10);
+  const today = formatDateAsArcaDate(now);
+  const billing = formatExampleDate(today);
+  const monthStart = formatExampleDate(monthArcaPeriod(now, 0).from);
 
   return {
-    associated: formatExampleDate(monthStart),
-    billing: formatExampleDate(today),
-    paymentDue: formatExampleDate(paymentDue),
-    serviceEnd: formatExampleDate(today),
-    serviceStart: formatExampleDate(monthStart),
+    associated: monthStart,
+    billing,
+    paymentDue: formatExampleDate(addDaysToArcaDate(today, 10)),
+    serviceEnd: billing,
+    serviceStart: monthStart,
   };
 }
 
