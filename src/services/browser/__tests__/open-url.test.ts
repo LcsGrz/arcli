@@ -31,3 +31,16 @@ it('sin un navegador para abrirla, sigue', () => {
 
   expect(() => child.emit('error', new Error('ENOENT'))).not.toThrow();
 });
+
+// A `explorer` los `=` de `?text=` le parten el argumento: va por el mismo camino que `mailto:`.
+it.fails('en Windows, un enlace de WhatsApp llega entero al navegador', () => {
+  const chat = 'https://wa.me/5491144445555?text=Hola%2C%20va';
+
+  openUrl(chat, 'win32', { SystemRoot: 'D:\\Windows' });
+
+  expect(spawn).toHaveBeenCalledExactlyOnceWith(
+    'D:\\Windows\\System32\\rundll32.exe',
+    ['url.dll,FileProtocolHandler', chat],
+    { detached: true, shell: false, stdio: 'ignore' },
+  );
+});
