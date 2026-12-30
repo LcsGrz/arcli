@@ -83,7 +83,7 @@ function chatGap({
   return client ? 'sin-telefono' : 'sin-cliente';
 }
 
-export function buildWhatsappChat({
+export async function buildWhatsappChat({
   client,
   data,
   environment,
@@ -96,14 +96,14 @@ export function buildWhatsappChat({
   readonly template?: string;
   /** `--telefono`: vale solo para esta vez, en lugar del de la ficha. */
   readonly typed?: string;
-}): WhatsappChat {
+}): Promise<WhatsappChat> {
   const message = chatMessage(data, environment, template);
   // En testing no se usa la ficha: un comprobante de prueba no apunta a un cliente.
   const saved = environment === 'testing' ? undefined : client?.telefono;
   const written = (typed ?? saved)?.trim();
   const isExport = EXPORT_VOUCHER_KINDS.some(({ arcaType }) => arcaType === data.cbteTipo);
   const foreign = isExport || client?.pais !== undefined;
-  const phone = written === undefined ? undefined : whatsappPhone(written, { foreign });
+  const phone = written === undefined ? undefined : await whatsappPhone(written, { foreign });
   return {
     client,
     gap: phone ? undefined : chatGap({ client, environment, typed, written }),
