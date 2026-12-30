@@ -229,6 +229,11 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
   { choices: THEME_NAMES, key: 'tema', read: (c) => c.tema },
   { key: 'ticketPath', path: 'carpeta', read: (c) => c.ticketPath },
   {
+    hint: 'acepta variables como {tipo}, {receptor} y {total}',
+    key: 'whatsapp.mensaje',
+    read: (c) => c.whatsapp?.mensaje,
+  },
+  {
     hint: 'ingresos anuales en pesos, por ejemplo 30.000.000; por defecto, el de tu categoría',
     key: 'monotributo.tope',
     read: (c) => (c.monotributo?.tope === undefined ? undefined : formatArgentineAmountInput(c.monotributo.tope)),

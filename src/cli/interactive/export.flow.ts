@@ -64,8 +64,8 @@ import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correc
 import { savedWarningsFor } from '../saved-warnings';
 
 import { waitForArca } from './arca-wait';
+import { offerEmittedDelivery } from './delivery-offer';
 import { editable, optionalsEdit } from './editable-data';
-import { offerEmittedEmail } from './email-offer';
 import { closeWithEmission, type EmissionContext, WITHOUT_EDIT } from './emission-closing';
 import {
   activityEdit,
@@ -558,7 +558,7 @@ async function offerExportPdf(
       );
 
       if (!input.email) {
-        await offerEmittedEmail({
+        await offerEmittedDelivery({
           client: { clientId: input.savedClient?.id, savedClientId },
           config,
           delivery,

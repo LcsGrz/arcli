@@ -35,6 +35,7 @@ import { registerThemesCommand } from './commands/themes.command';
 import { registerVatBookCommand } from './commands/vat-book.command';
 import { registerVoucherCheckCommand } from './commands/voucher-check.command';
 import { registerVoucherQueryCommands } from './commands/vouchers.command';
+import { registerWhatsappCommand } from './commands/whatsapp.command';
 import { registerDebugOption } from './debug';
 import { registerGlobalOptions } from './global-options';
 import { configureSpanishHelp, createProgramHeader, createProgramHelp } from './help';
@@ -79,6 +80,7 @@ export function createProgram(): Command {
   registerScheduledCommand(program);
   registerDesktopShortcutCommand(program);
   registerEmailCommand(program);
+  registerWhatsappCommand(program);
   registerIssuersCommand(program);
   registerExamplesCommand(program);
   registerSpreadsheetCommand(program);

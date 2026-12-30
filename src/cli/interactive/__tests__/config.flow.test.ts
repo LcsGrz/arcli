@@ -62,6 +62,7 @@ vi.mock('../../../modules/config/config.service', () => ({
         mcp: { confirmacion: store['mcp.confirmacion'] },
         monedaPorDefecto: store.moneda,
         output: {},
+        whatsapp: { mensaje: store['whatsapp.mensaje'] },
         puntoVentaPorDefecto: store.puntoVenta ? Number(store.puntoVenta) : undefined,
       };
     }
@@ -86,6 +87,10 @@ vi.mock('../../../modules/config/config.service', () => ({
   validateConfigValue: (key: string, value: string) => {
     if (key === 'cuit' && !/^\d{11}$/.test(value)) {
       throw new Error('El CUIT debe tener 11 dígitos');
+    }
+
+    if (key === 'whatsapp.mensaje') {
+      parseConfigValue(key, value, nodeLocalFiles);
     }
 
     if (key === 'moneda' || key === 'exportacion.actividad') {
@@ -301,6 +306,7 @@ describe('runConfigMenu', () => {
       'Monotributo',
       'Datos del emisor (PDF)',
       'PDF',
+      'WhatsApp',
       'Salida y listados',
       'Asistente',
       'Conexión con IA',
@@ -618,6 +624,22 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       // La lista vuelve con el ultimo dato elegido marcado.
       expect((chooseStepMock.mock.calls[3]?.[2] as { key: string } | undefined)?.key).toBe('cuit');
       expect(store.cuit).toBe('20123456786');
+    });
+
+    it('el mensaje de WhatsApp se cambia acá, y una variable que no existe no se acepta', async () => {
+      vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
+      chooseStepMock.mockImplementationOnce(pickField('whatsapp.mensaje')).mockResolvedValueOnce(BACK);
+      askTextMock.mockImplementationOnce(async (_message, options) => {
+        expect(options?.validate?.('Va {monto}')).toContain('La variable "{monto}" no existe');
+        expect(options?.validate?.('Va {total}')).toBe(true);
+
+        return 'Va {total}';
+      });
+
+      await runConfigMenu();
+
+      expect(store['whatsapp.mensaje']).toBe('Va {total}');
+      expect(printedInline()).toContain('Guardado.');
     });
 
     it('volver desde una lista de opciones no cambia nada; "Borrar (queda sin configurar)" lo borra', async () => {

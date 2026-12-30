@@ -44,6 +44,8 @@ export interface IssuedPdf {
   readonly local: CliLocalRuntime;
   readonly notices: readonly string[];
   readonly pdf: SavedPdf;
+  /** Lo guardado de ese comprobante en esta computadora, si está. */
+  readonly record?: StoredVoucherRecord;
   readonly voucher: PdfVoucher;
 }
 
@@ -129,6 +131,7 @@ async function exportIssuedPdf({
     local,
     notices: [...(readFailed ? [describeUnreadSavedData(readFailed)] : []), ...notices],
     pdf: outcome,
+    record,
     voucher,
   };
 }

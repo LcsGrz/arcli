@@ -21,7 +21,7 @@ import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
-import { offerEmittedEmail } from './email-offer';
+import { offerEmittedDelivery } from './delivery-offer';
 import type { WrittenReceiver } from './emission-closing';
 import { validateConfigValue } from './issuer';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
@@ -184,7 +184,7 @@ export async function offerPdf(
 
       // Con "email" en el archivo ya salió (`attachPdfs`): no se vuelve a preguntar.
       if (!input.email) {
-        await offerEmittedEmail({
+        await offerEmittedDelivery({
           client: billingRecipient(input),
           config,
           delivery,

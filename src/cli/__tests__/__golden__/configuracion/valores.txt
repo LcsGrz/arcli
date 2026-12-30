@@ -1173,6 +1173,20 @@ mcp.confirmacion
     INPUT_VALIDATION_ERROR, sugerencia 1: `mcp.confirmacion` no acepta "  ". Valores válidos: dialogo, chat, comando.
     detalles: [{"mensaje":"El valor no está entre los soportados. Valores válidos: dialogo, chat, comando.","ruta":[]}]
     asistente: No se acepta "  ". Valores válidos: dialogo, chat, comando.
+whatsapp.mensaje
+  "Hola, {receptor}: {total}."
+    guarda lo mismo
+  "{monto}"
+    INPUT_VALIDATION_ERROR, sugerencia 1: La variable "{monto}" no existe. Usá una de estas: {tipo}, {numero}, {emisor}, {cuit}, {receptor}, {total}, {fecha}, {vencimiento}.
+    asistente: lo mismo
+  "x"
+    guarda whatsapp.mensaje = "x"
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: El mensaje de WhatsApp no puede estar vacío.
+    asistente: lo mismo
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: El mensaje de WhatsApp no puede estar vacío.
+    asistente: lo mismo
 cuenta
   "0170099220000067797370" "otro.alias"
     guarda cbu = "0170099220000067797370"; aliasCbu = "otro.alias"; cuentas.0.alias = "mi.alias.cbu"; cuentas.0.cbu = "0110599520000012345678"; cuentas.0.nombre = "cuenta-5678"; cuentas.1.alias = "otro.alias"; cuentas.1.cbu = "0170099220000067797370"; cuentas.1.nombre = "cuenta-7370"

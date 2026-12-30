@@ -16,7 +16,7 @@ import { assistantClients } from './saved-clients';
 
 /*
  * La cuenta y las direcciones para mandar un comprobante por email desde el asistente. Cuándo se ofrece y cómo sale está
- * en `email-offer.ts`.
+ * en `delivery-offer.ts`.
  */
 
 /** A quién se le facturó, para proponer los emails de su ficha. */

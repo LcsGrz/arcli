@@ -47,6 +47,7 @@ const REQUIRED_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   'temas probar': ['dracula'],
   'temas usar': ['dracula'],
   ultimos: ['fc'],
+  whatsapp: ['fc', '1'],
 };
 
 /** Las formas de correr un comando con lo obligatorio: una por letra en las familias (`factura a`, `factura b`…). */

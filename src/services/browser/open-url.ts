@@ -12,8 +12,8 @@ const LAUNCH_GRACE_MS = 5000;
 
 function openCommand(url: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): readonly [string, string[]] {
   if (platform === 'win32') {
-    // A `explorer` las comas y los `=` de un `mailto:` le parten el argumento.
-    return url.startsWith('mailto:')
+    // A `explorer` las comas y los `=` de un `mailto:` o del `?text=` de WhatsApp le parten el argumento.
+    return url.startsWith('mailto:') || url.startsWith('https://wa.me/')
       ? [windowsProgram(env, 'System32', 'rundll32.exe'), ['url.dll,FileProtocolHandler', url]]
       : [windowsProgram(env, 'explorer.exe'), [url]];
   }

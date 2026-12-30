@@ -509,6 +509,17 @@ mcp.confirmacion
     - 	}
     + 	},
     + 	"mcp": {}
+whatsapp.mensaje
+  establecer
+    línea 12
+    + 	},
+    + 	"whatsapp": {
+    + 		"mensaje": "Hola, {receptor}: {total}."
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"whatsapp": {}
 aliasCbu
   establecer
     línea 12

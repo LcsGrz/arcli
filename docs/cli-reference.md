@@ -142,7 +142,7 @@ Usalos cuando necesitás controlar el entorno, la salida o el modo de inspecció
 | `padron`, `fce obligado`, `fce estado`, `constatar`, `ultimos`, `consultar`, `parametros`, `estado`, `monotributo`, `resumen`     | `--testing`, `--produccion`, `--json`            |
 | `comprobantes`, `comprobantes importar`, `libro-iva`, `cierre`, `datos`, `pendientes` y `programadas` (y sus subcomandos)         | `--testing`, `--produccion`, `--json`            |
 | `programadas activar`, `programadas desactivar`                                                                                   | `--json`                                         |
-| `pdf generar`, `email enviar`, `clientes ver`, `clientes agregar`, `clientes editar`                                              | `--testing`, `--produccion`, `--json`            |
+| `pdf generar`, `email enviar`, `whatsapp`, `clientes ver`, `clientes agregar`, `clientes editar`                                  | `--testing`, `--produccion`, `--json`            |
 | `certificado generar`, `certificado importar`                                                                                     | `--testing`, `--produccion`, `--json`            |
 | `interactivo`                                                                                                                     | `--testing`, `--produccion`                      |
 | `config`, `completado` (y sus subcomandos), `pdf`, `clientes`, `clientes eliminar`, `items` (y sus subcomandos), `acceso-directo` | `--json`                                         |
@@ -1653,6 +1653,18 @@ arcli email enviar fc 125 --email ana@example.com --borrador   # lo deja en tu p
 - **`enviar --borrador`** no lo manda: abre un [borrador](email.md#sin-dar-tu-contraseña) en tu programa de correo. En una terminal y sin el email configurado, es lo que hace `enviar`. Sin terminal o con `--json`, `--borrador` es `INPUT_VALIDATION_ERROR` y, sin configurar, sigue `EMAIL_NOT_CONFIGURED`.
 
 Todos aceptan `--json` ([formato](input-output.md#email-email)).
+
+## WhatsApp
+
+```bash
+arcli whatsapp <tipo> <numero> [--telefono <numero>]
+```
+
+Hace el PDF de un comprobante ya emitido y abre el chat del cliente con el mensaje escrito, sin enviarlo: [guía](whatsapp.md). Acepta las opciones de [`pdf generar`](#comando-arcli-pdf) (`--pv`, `--arca`, `--descripcion`, `--receptor-nombre`…), `--testing`, `--produccion` y `--json`.
+
+| Flag                  | Descripción                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `--telefono <numero>` | A qué número, solo esta vez (no se guarda). Sin él, el de la ficha (no en testing) |
 
 ## Datos locales
 

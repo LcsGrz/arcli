@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { normalizeEmail } from '../../lib/identity/email';
 import { toSingleLine } from '../../lib/text/single-line';
+import { parseVoucherTextTemplate } from '../voucher-text/voucher-text-template';
 
 import type { EmailOutcome } from './email.types';
-import { assertEmailTemplate } from './email-template';
 
 /** La clave `"email"` de `--cargar`; las direcciones las controla `resolveVoucherEmail`, como las del flag. */
 export const emailJsonSchema = z.union([z.string(), z.array(z.string())], {
@@ -45,19 +45,6 @@ function parseRecipients(written: string | readonly string[]): string[] {
   return [...recipients.values()];
 }
 
-/** Un asunto o un cuerpo propios sin espacios a los costados: no puede quedar vacío ni usar una variable que no existe. */
-export function parseEmailTemplate(written: string, subject: string): string {
-  const template = written.trim();
-
-  if (!template) {
-    throw new InputValidationError(`${subject} no puede estar vacío.`);
-  }
-
-  assertEmailTemplate(template);
-
-  return template;
-}
-
 /**
  * Lo escrito en `--email` y `--asunto` (o `"email"` y `"asunto"`), controlado antes de hablar con ARCA. Con un email va
  * siempre el PDF, diga lo que diga la config; pedir los dos y que no haya PDF es un error.
@@ -68,7 +55,7 @@ export function resolveVoucherEmail(written: {
   readonly pdf?: boolean;
 }): VoucherEmailInput & { readonly pdf?: boolean } {
   const emailSubject =
-    written.asunto === undefined ? undefined : parseEmailTemplate(written.asunto, 'El asunto del email');
+    written.asunto === undefined ? undefined : parseVoucherTextTemplate(written.asunto, 'El asunto del email');
 
   if (written.email === undefined) {
     return { emailSubject, pdf: written.pdf };

@@ -22,7 +22,7 @@ import { chooseOrTypeInitialTerm, createScript, enterOnChooseOrType } from './sc
 let script = createScript([]);
 
 // El email después del PDF se prueba en email.assistant.test.ts.
-vi.mock('../email-offer', () => ({ offerEmittedEmail: vi.fn() }));
+vi.mock('../delivery-offer', () => ({ offerEmittedDelivery: vi.fn() }));
 vi.mock('../prompts', () => {
   const askText = vi.fn();
 

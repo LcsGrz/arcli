@@ -62,6 +62,9 @@
 │    Cuerpo                                   el de ARCLI (por defecto)                    │
 │    Copia oculta al remitente                no (por defecto)                             │
 │                                                                                          │
+│  WhatsApp                                                                                │
+│    Mensaje                                  el de ARCLI (por defecto)                    │
+│                                                                                          │
 │  Salida y listados                                                                       │
 │    Filas por lista                          15 (por defecto)                             │
 │    Emitir sin `--emitir`                    no                                           │
@@ -145,6 +148,9 @@
 │    ␛[2mAsunto                                 ␛[22m  el de ARCLI (por defecto)                    │
 │    ␛[2mCuerpo                                 ␛[22m  el de ARCLI (por defecto)                    │
 │    ␛[2mCopia oculta al remitente              ␛[22m  no (por defecto)                             │
+│                                                                                          │
+│  ␛[36mWhatsApp␛[39m                                                                                │
+│    ␛[2mMensaje                                ␛[22m  el de ARCLI (por defecto)                    │
 │                                                                                          │
 │  ␛[36mSalida y listados␛[39m                                                                       │
 │    ␛[2mFilas por lista                        ␛[22m  15 (por defecto)                             │
@@ -231,6 +237,9 @@
 │                                             {total}.                                     │
 │    Copia oculta al remitente                sí                                           │
 │                                                                                          │
+│  WhatsApp                                                                                │
+│    Mensaje                                  Hola, {receptor}: {total}.                   │
+│                                                                                          │
 │  Salida y listados                                                                       │
 │    Filas por lista                          20                                           │
 │    Emitir sin `--emitir`                    sí                                           │
@@ -315,6 +324,9 @@
 │    ␛[2mCuerpo                                 ␛[22m  Hola, {receptor}. Va el comprobante por      │
 │                                             {total}.                                     │
 │    ␛[2mCopia oculta al remitente              ␛[22m  sí                                           │
+│                                                                                          │
+│  ␛[36mWhatsApp␛[39m                                                                                │
+│    ␛[2mMensaje                                ␛[22m  Hola, {receptor}: {total}.                   │
 │                                                                                          │
 │  ␛[36mSalida y listados␛[39m                                                                       │
 │    ␛[2mFilas por lista                        ␛[22m  20                                           │

@@ -76,6 +76,7 @@ export interface PublicConfigSnapshot {
   readonly deprecado?: readonly string[];
   /** Solo si hay algo del email. `claveArchivo` es la ruta del archivo; la contraseña no sale nunca. */
   readonly email?: ArcliConfig['email'];
+  readonly whatsapp?: ArcliConfig['whatsapp'];
   readonly emisor: ArcliConfig['emisor'];
   readonly emitir: boolean;
   readonly entorno: 'produccion' | 'testing';
@@ -153,6 +154,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     cuit: config.cuit,
     cuentas: serializeBankAccounts(config),
     email: publicEmail(config.email),
+    whatsapp: config.whatsapp?.mensaje === undefined ? undefined : { mensaje: config.whatsapp.mensaje },
     emisor: { ...config.emisor, logo: config.emisor.logo ? maskPath(config.emisor.logo) : undefined },
     emitir: config.output.emitirPorDefecto,
     entorno: config.entornoPorDefecto,
@@ -323,6 +325,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   puntoVenta: (c) => c.puntoVenta,
   tema: (c) => c.tema,
   ticketPath: (c, raw) => (raw.ticketPath ? c.ticketPath : undefined),
+  'whatsapp.mensaje': (c) => c.whatsapp?.mensaje,
   verificarFce: (c) => optionalYesNo(c.verificarFce),
   consultarPadron: (_c, raw) => optionalYesNo(raw.consultarPadron),
   copias: (_c, raw) => optionalYesNo(raw.copias),
@@ -349,6 +352,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   'email.asunto': marked(() => 'el de ARCLI'),
   'email.copia': marked(() => yesNo(false)),
   'email.cuerpo': marked(() => 'el de ARCLI'),
+  'whatsapp.mensaje': marked(() => 'el de ARCLI'),
   'email.puerto': marked(() => String(DEFAULT_EMAIL_PORT)),
   'email.remitente': unmarked('el usuario'),
   'emisor.condicionIva': unmarked('según la letra'),

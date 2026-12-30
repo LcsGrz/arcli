@@ -10,6 +10,7 @@ import {
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
 import { BACK } from '../../../modules/interactive/wizard';
+import { tryOpenUrl } from '../../../services/browser/open-url';
 import { startSmtpServer, type TestSmtpServer } from '../../../services/email/__tests__/smtp-server.fixture';
 import { mailDrafter } from '../../../services/email/mail-draft';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
@@ -65,6 +66,8 @@ vi.mock('../batch-review', async () => {
   return { reviewBatch: keepWholeBatch, reviewBatchResult: closeBatchResult };
 });
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
+vi.mock('../../../services/browser/open-url', () => ({ openUrl: vi.fn(), tryOpenUrl: vi.fn(async () => true) }));
+vi.mock('../../../services/clipboard/clipboard', () => ({ copyToClipboard: vi.fn(() => true) }));
 vi.mock('../../../services/email/mail-draft', () => ({ mailDrafter: { open: vi.fn() } }));
 vi.mock('../../../services/arca/wsfe-status', async () => ({
   fetchWsfeServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
@@ -127,7 +130,7 @@ const PDF_ANSWERS: Steps = [
   [/Domicilio del receptor/, ''],
   [/Condición de venta/, 'Omitir'],
 ];
-const ASK = /¿Lo mandamos por email\?/;
+const ASK = /¿Se lo mandamos al cliente\?/;
 const ADDRESS = /^Email/;
 const FINAL_CONSUMER: Steps = [[/Condición frente al IVA/, 'Consumidor final']];
 const DRAFT = [ASK, 'Abrir un borrador en tu correo'] as const;
@@ -175,9 +178,64 @@ async function addClient(...args: readonly string[]): Promise<void> {
 
 const FC = [...FC_STEPS, EMIT_WITH_PDF, ...PDF_ANSWERS] as const;
 
+describe('al emitir, por WhatsApp', () => {
+  const open = vi.mocked(tryOpenUrl);
+  const chat = () => new URL(String(open.mock.calls[0]?.[0]));
+
+  beforeEach(() => {
+    open.mockClear();
+  });
+
+  const saveAndEmit = async (flow: () => Promise<unknown>) => {
+    await createProgram().parseAsync([
+      ...['node', 'arcli', 'clientes', 'agregar', '--cuit', String(CLIENT_CUIT), '--nombre', 'ACME SA', '--ir-ri'],
+      ...['--telefono', '11 4444-5555'],
+    ]);
+
+    const steps: Steps = [
+      ...FA_STEPS.slice(0, 3),
+      [/¿Usamos sus datos\?/, 'Sí'],
+      ...SERVICES,
+      NO_OPTIONALS,
+      EMIT_WITH_PDF,
+      ...PDF_ANSWERS,
+      [ASK, 'Mandar por WhatsApp'],
+    ];
+    const run = await runAssistant(flow, { steps });
+
+    expectFinished(run, steps);
+
+    return run;
+  };
+
+  it('en producción abre el chat del teléfono de la ficha y no manda ningún email', async () => {
+    const run = await saveAndEmit(productionInvoiceFlow);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(chat().pathname).toBe('/5491144445555');
+    expect(shown(run)).toContain('falta que lo envíes');
+    expect(delivered()).toBe(0);
+  });
+
+  it('en testing no usa el de la ficha: elegís el chat y lo dice en una frase', async () => {
+    const run = await saveAndEmit(invoiceFlow);
+
+    expect(chat().pathname).toBe('/');
+    expect(chat().searchParams.get('text')).toContain('[PRUEBA]');
+    expect(shown(run)).toContain('una prueba no le llega a tu cliente');
+    expect(shown(run).match(/Es de testing/g)).toHaveLength(1);
+  });
+
+  it('en la E también se ofrece', async () => {
+    await emit([...FE_STEPS, EMIT_WITH_PDF, [ASK, 'Mandar por WhatsApp']]);
+
+    expect(chat().pathname).toBe('/');
+  });
+});
+
 describe('al emitir', () => {
   it('con "Sí" pide la dirección y lo manda una vez, con el aviso de testing', async () => {
-    const run = await emit([...FC, [ASK, 'Sí'], [ADDRESS, `${TO}, ${OTHER}`]]);
+    const run = await emit([...FC, [ASK, 'Mandar por email'], [ADDRESS, `${TO}, ${OTHER}`]]);
 
     expect(delivered()).toBe(1);
     expect(recipients()).toContain(TO);
@@ -188,14 +246,14 @@ describe('al emitir', () => {
 
   it('con `email.copia`, la copia propia le llega oculta', async () => {
     configure({ copia: true });
-    await emit([...FC, [ASK, 'Sí'], [ADDRESS, TO]]);
+    await emit([...FC, [ASK, 'Mandar por email'], [ADDRESS, TO]]);
 
     expect(recipients()).toBe(`RCPT TO:<${TO}> RCPT TO:<${SENDER}>`);
     expect(server.lines.filter((line) => /^(b?cc|to):/i.test(line))).toEqual([`To: ${TO}`]);
   });
 
   it('en la E también pregunta', async () => {
-    await emit([...FE_STEPS, EMIT_WITH_PDF, [ASK, 'Sí'], [ADDRESS, TO]]);
+    await emit([...FE_STEPS, EMIT_WITH_PDF, [ASK, 'Mandar por email'], [ADDRESS, TO]]);
 
     expect(delivered()).toBe(1);
   });
@@ -213,7 +271,7 @@ describe('al emitir', () => {
       NO_OPTIONALS,
       EMIT_WITH_PDF,
       ...PDF_ANSWERS,
-      [ASK, 'Sí'],
+      [ASK, 'Mandar por email'],
       [ADDRESS, KEEP],
     ];
     const run = await runAssistant(flow, { steps });
@@ -225,7 +283,7 @@ describe('al emitir', () => {
   it('valida la dirección ahí mismo', async () => {
     await emit([
       ...FC,
-      [ASK, 'Sí'],
+      [ASK, 'Mandar por email'],
       [
         ADDRESS,
         {
@@ -253,7 +311,7 @@ describe('al emitir', () => {
     [
       'Esc en la dirección',
       [
-        [ASK, 'Sí'],
+        [ASK, 'Mandar por email'],
         [ADDRESS, BACK],
       ] as Steps,
     ],
@@ -261,12 +319,12 @@ describe('al emitir', () => {
     const run = await emit([...FC, ...steps]);
 
     expect(delivered()).toBe(0);
-    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
+    expect(shown(run)).toContain('No se mandó nada. El comprobante ya quedó emitido.');
   });
 
   it.each<[string, RegExp, Steps]>([
     ['la pregunta', ASK, []],
-    ['la dirección', ADDRESS, [[ASK, 'Sí']]],
+    ['la dirección', ADDRESS, [[ASK, 'Mandar por email']]],
   ])('Ctrl+C en %s: no manda y dice que el comprobante está emitido', async (_name, cut, steps) => {
     const run = await runAssistant(invoiceFlow, {
       onAsk: (message) => {
@@ -279,7 +337,7 @@ describe('al emitir', () => {
 
     expect(run.error).toBeUndefined();
     expect(delivered()).toBe(0);
-    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
+    expect(shown(run)).toContain('No se mandó nada. El comprobante ya quedó emitido.');
   });
 
   it('una falla se muestra como con --email, sin decir que no se emitió', async () => {
@@ -287,7 +345,7 @@ describe('al emitir', () => {
     server = await startSmtpServer({ certificate, replies: { AUTH: '535 no' } });
     configure();
 
-    const run = await emit([...FC, [ASK, 'Sí'], [ADDRESS, TO]]);
+    const run = await emit([...FC, [ASK, 'Mandar por email'], [ADDRESS, TO]]);
 
     expect(shown(run)).toMatch(/email no enviado/i);
     expect(shown(run)).toContain('arcli email enviar');
@@ -376,7 +434,7 @@ describe('sin email configurado: el borrador', () => {
 
     expect(openDraft).not.toHaveBeenCalled();
     expect(delivered()).toBe(0);
-    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
+    expect(shown(run)).toContain('No se mandó nada. El comprobante ya quedó emitido.');
   });
 
   it('Ctrl+C en la dirección: no abre nada', async () => {
@@ -392,7 +450,7 @@ describe('sin email configurado: el borrador', () => {
     expect(openDraft).not.toHaveBeenCalled();
     expect(run.requests).toHaveLength(1);
     expect(run.error).toBeUndefined();
-    expect(shown(run)).toContain('No se mandó el email. El comprobante ya quedó emitido.');
+    expect(shown(run)).toContain('No se mandó nada. El comprobante ya quedó emitido.');
   });
 
   it('si no se abre, dice por qué y dónde está el PDF, con el comprobante emitido', async () => {
@@ -526,7 +584,7 @@ describe('en cada flujo que emite', () => {
     ],
     ['cargar un archivo', fileFlow, () => [...fileSteps({}), EMIT_WITH_PDF, ...PDF_ANSWERS]],
   ])('%s: ofrece mandarlo', async (_name, flow, steps) => {
-    const script: Steps = [...steps(), [ASK, 'Sí'], [ADDRESS, TO]];
+    const script: Steps = [...steps(), [ASK, 'Mandar por email'], [ADDRESS, TO]];
     const run = await runAssistant(flow, { steps: script });
 
     expectFinished(run, script);
@@ -597,7 +655,7 @@ describe('notas E y "Repetir" E: la dirección de la ficha del cliente de la que
   ])('%s', async (_name, flow, steps) => {
     await emitToSavedClient();
 
-    const script: Steps = [...steps, EMIT_WITH_PDF, [ASK, 'Sí'], [ADDRESS, KEEP]];
+    const script: Steps = [...steps, EMIT_WITH_PDF, [ASK, 'Mandar por email'], [ADDRESS, KEEP]];
     const run = await runAssistant(flow, { steps: script });
 
     expectFinished(run, script);
@@ -608,7 +666,7 @@ describe('notas E y "Repetir" E: la dirección de la ficha del cliente de la que
 });
 
 describe('Ctrl+C mientras se manda', () => {
-  const emitting: Steps = [[MENU, 'Emitir factura'], ...FC, [ASK, 'Sí'], [ADDRESS, TO], EXIT];
+  const emitting: Steps = [[MENU, 'Emitir factura'], ...FC, [ASK, 'Mandar por email'], [ADDRESS, TO], EXIT];
   const fromList: Steps = [
     [MENU, 'Consultas'],
     [/consult/i, 'Mis comprobantes'],

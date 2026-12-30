@@ -206,6 +206,10 @@ pdfNavegador
   error: La configuración guardada tiene un dato inválido. `pdfNavegador`: tiene que ser un texto.
   detalles: [{"mensaje":"`pdfNavegador` tiene que ser un texto.","ruta":["pdfNavegador"]}]
   sugerencia: Corregilo con `arcli config establecer pdfNavegador <valor>` o borralo con `arcli config eliminar pdfNavegador`.
+whatsapp.mensaje
+  error: La configuración guardada tiene un dato inválido. `whatsapp.mensaje`: tiene que ser un texto.
+  detalles: [{"mensaje":"`whatsapp.mensaje` tiene que ser un texto.","ruta":["whatsapp","mensaje"]}]
+  sugerencia: Corregilo con `arcli config establecer whatsapp.mensaje <valor>` o borralo con `arcli config eliminar whatsapp.mensaje`.
 condicionVenta
   error: La configuración guardada tiene un dato inválido. `condicionVenta`: tiene que ser un texto.
   detalles: [{"mensaje":"`condicionVenta` tiene que ser un texto.","ruta":["condicionVenta"]}]

@@ -57,7 +57,7 @@ vi.mock('../prompts', () => ({
 const exportPdf = vi.hoisted(() => ({ generated: false }));
 
 // El email después del PDF se prueba en email.assistant.test.ts.
-vi.mock('../email-offer', () => ({ offerEmittedEmail: vi.fn() }));
+vi.mock('../delivery-offer', () => ({ offerEmittedDelivery: vi.fn() }));
 vi.mock('../../commands/billing.command.pdf', async (original) => {
   const actual = await original<typeof import('../../commands/billing.command.pdf')>();
 
