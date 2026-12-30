@@ -7,7 +7,7 @@
  * Lo que separa los dígitos en un teléfono escrito. Con cualquier otra cosa (letras, un interno, una barra) puede haber
  * dos, y la librería igual lee uno.
  */
-const WRITTEN_PHONE = /^\+?[\d ().-]+$/;
+const WRITTEN_PHONE = /^\(?\+?[\d ().-]+$/;
 
 /**
  * El 9 después del 54 y el 0 de larga distancia, que sobran en un argentino. La librería no entiende el 9 junto con el
@@ -22,15 +22,18 @@ export async function whatsappPhone(
   { foreign = false }: { readonly foreign?: boolean } = {},
 ): Promise<string | undefined> {
   const trimmed = written.trim();
+  const digits = trimmed.replace(/[^\d+]/g, '');
 
-  if (!WRITTEN_PHONE.test(trimmed) || (foreign && !/^(\+|00)/.test(trimmed))) {
+  if (!WRITTEN_PHONE.test(trimmed) || (foreign && !/^(\+|00)/.test(digits))) {
     return undefined;
   }
 
   // Pesa: se carga recién al armar un chat.
   const { parsePhoneNumberFromString } = await import('libphonenumber-js/max');
-  const digits = trimmed.replace(/[^\d+]/g, '').replace(ARGENTINE_EXTRA, '$1');
-  const phone = parsePhoneNumberFromString(digits, { defaultCountry: 'AR', extract: false });
+  const phone = parsePhoneNumberFromString(digits.replace(ARGENTINE_EXTRA, '$1'), {
+    defaultCountry: 'AR',
+    extract: false,
+  });
 
   if (!phone?.isValid()) {
     return undefined;
