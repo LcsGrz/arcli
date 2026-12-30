@@ -55,6 +55,7 @@ const option = (flag: string, value: number | string | undefined): string[] =>
 // --- Salida -----------------------------------------------------------------------------------------------------------
 
 const missing = fields('comando', 'desde', 'hasta', 'puntoVenta', 'tipoArca');
+const summaryGap = missing.extend({ detalle: text, motivo: z.string() });
 
 const summary = fields(
   ...(['anterior', 'cantidad', 'categoria', 'completo', 'cuit', 'porcentaje', 'resto', 'sinTope', 'tope'] as const),
@@ -62,7 +63,12 @@ const summary = fields(
 )
   .extend({
     avisos: texts,
-    faltantes: listOf(missing.extend({ detalle: text, motivo: z.string() })),
+    comparacion: fields('clientesNuevos', 'diferencia', 'motivo', 'porcentaje', 'total')
+      .extend({ aviso: text, faltantes: listOf(summaryGap), periodo: fields('desde', 'hasta') })
+      .optional(),
+    faltantes: listOf(summaryGap),
+    // Sin quién es: de quién es cada comprobante sale solo con `conDatosDeClientes`.
+    mejorCliente: fields('porcentaje', 'total').nullable().optional(),
     periodo: fields('cierre', 'desde', 'hasta').optional(),
     posteriores: fields('cantidad', 'total').optional(),
     proyeccion: fields(
@@ -158,7 +164,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   defineTool({
     command: ({ anterior }) => ({ args: ['resumen', ...(anterior ? ['--anterior'] : [])], shown: summary }),
     description:
-      'Cuánto facturó la persona en los 12 meses que ARCA mira en la recategorización del monotributo y, solo si se comprobó que no falta ningún comprobante, cuánto le queda del tope. Si `completo` es false, el total es parcial: decilo, contá qué falta (`faltantes`) y no calcules cuánto queda del tope. `proyeccion` es una estimación del cierre del período al ritmo de los últimos meses: decilo, con cuántos meses promedió, y si no está o `resultado` es `pocos-meses` o `recien-inscripto`, no la calcules.',
+      'Cuánto facturó la persona en los 12 meses que ARCA mira en la recategorización del monotributo y, solo si se comprobó que no falta ningún comprobante, cuánto le queda del tope. Si `completo` es false, el total es parcial: decilo, contá qué falta (`faltantes`) y no calcules cuánto queda del tope. `proyeccion` es una estimación del cierre del período al ritmo de los últimos meses: decilo, con cuántos meses promedió, y si no está o `resultado` es `pocos-meses` o `recien-inscripto`, no la calcules. `comparacion` es contra las mismas fechas de un año antes: pasá siempre su `aviso` y, si trae `motivo`, no compares por tu cuenta. `mejorCliente` va sin decir quién es: la persona lo ve en su terminal con `arcli resumen`.',
     input: {
       anterior: z
         .boolean()

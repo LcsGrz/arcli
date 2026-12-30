@@ -1,6 +1,7 @@
 import { AppError } from '../../lib/errors/app-error';
 import { parseCuit } from '../../lib/identity/cuit';
 import { parseDni } from '../../lib/identity/dni';
+import { documentTypeCode } from '../catalog/arca-codes';
 import { isExportVoucherType } from '../catalog/voucher-types';
 import { findSameForeignClient, type ForeignReceiver, taxIdKey } from '../clients/client-country';
 import { parseClientRef } from '../clients/client-rules';
@@ -114,6 +115,22 @@ export function foreignReceiverOf(
     pais: record.receptorPais,
   };
 }
+
+type LocalReceiver = Pick<StoredVoucherRecord, 'receptorNumeroDocumento' | 'receptorTipoDocumento'>;
+
+/** En A, B y C: no es un consumidor final sin identificar. */
+export const isIdentified = ({ receptorNumeroDocumento, receptorTipoDocumento }: LocalReceiver): boolean =>
+  receptorTipoDocumento !== documentTypeCode('consumidor-final') && Number(receptorNumeroDocumento ?? 0) !== 0;
+
+/** Si dos comprobantes son del mismo receptor: el mismo documento o, en la E, el mismo cliente del exterior. */
+export const hasSameReceiver = (
+  made: LocalReceiver & Parameters<typeof foreignReceiverOf>[0],
+  voucher: LocalReceiver & Parameters<typeof foreignReceiverOf>[0] & Pick<StoredVoucherRecord, 'tipo'>,
+): boolean =>
+  isExportVoucherType(voucher.tipo)
+    ? findSameForeignClient([foreignReceiverOf(made)], foreignReceiverOf(voucher)) !== undefined
+    : made.receptorTipoDocumento === voucher.receptorTipoDocumento &&
+      made.receptorNumeroDocumento === voucher.receptorNumeroDocumento;
 
 function hasSameTaxId({ idImpositivo }: ForeignReceiver, receiver: ForeignReceiver): boolean {
   return (

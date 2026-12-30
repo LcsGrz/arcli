@@ -151,6 +151,13 @@ const RECEIVED: ReceivedVouchers = {
 const SUMMARY: BilledSummary = {
   anterior: false,
   cantidad: 1234,
+  comparacion: {
+    clientesNuevos: 2,
+    diferenciaCentavos: -123_456,
+    periodo: { desde: '2025-01-01', hasta: '2025-11-30' },
+    porcentaje: -12.34,
+    totalCentavos: 1_000_000,
+  },
   completo: true,
   environment: 'produccion',
   faltantes: [],
@@ -160,6 +167,13 @@ const SUMMARY: BilledSummary = {
     porcentaje: 1234.56,
     restoCentavos: -5_000_050,
     topeCentavos: 3_062_865_143,
+  },
+  mejorCliente: {
+    documento: 30711111111,
+    nombre: 'ACME S.A.',
+    porcentaje: 45.71,
+    tipoDocumento: 80,
+    totalCentavos: 456_789,
   },
   periodo: { ...PERIOD, cierre: '2026-12-31', hasta: '2026-11-30' },
   posteriores: { cantidad: 0, totalCentavos: 0 },
