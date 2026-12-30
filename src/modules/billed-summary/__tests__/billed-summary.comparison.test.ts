@@ -36,6 +36,17 @@ const FOREIGN = {
 const c = (numero: number, fecha: string, pesos: number, overrides: Partial<VoucherRecord> = {}) =>
   voucherC(numero, fecha, { totalCentavos: pesos * 100, ...overrides });
 
+/** Una E en pesos del archivo de Mis Comprobantes: con el nombre, sin el país. */
+const importedE = (numero: number, fecha: string) =>
+  voucherE(numero, fecha, {
+    ...FOREIGN,
+    cotizacion: '1.000000',
+    fuente: 'importado',
+    moneda: 'PES',
+    receptorNombre: 'Initech LLC',
+    receptorPais: undefined,
+  });
+
 const YEAR_BEFORE = { desde: '2025-01-01', hasta: '2025-12-23' };
 
 /** $ 200.000 en el tramo anterior y $ 300.000 en el período, sin que falte ninguno. */
@@ -209,22 +220,53 @@ describe('no compara, dice por qué y el tope sigue igual', () => {
     expect(comparacion.faltantes).toMatchObject([{ comando: 'arcli consultar fc 2 --pv 3 --produccion' }]);
   });
 
-  it('no le pide a ARCA nada más que sin la comparación', async () => {
+  it('a ARCA le pide lo mismo que sin la comparación, y una sola vez', async () => {
     const asked: string[] = [];
     const arca = arcaWith(TWO_YEARS);
 
     await summaryOf(TWO_YEARS, {
       arca: {
-        ...arca,
+        exportPointsOfSale: () => {
+          asked.push('puntos de exportación');
+
+          return arca.exportPointsOfSale();
+        },
         lastNumber: (series) => {
           asked.push(`${series.puntoVenta}-${series.tipo}`);
 
           return arca.lastNumber(series);
         },
+        pointsOfSale: () => {
+          asked.push('puntos de venta');
+
+          return arca.pointsOfSale();
+        },
       },
     });
 
-    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked.toSorted()).toEqual(
+      [
+        'puntos de venta',
+        'puntos de exportación',
+        // Los C y su FCE en el punto de venta 3, y los E en el 4.
+        ...[11, 12, 13, 15, 211, 212, 213].map((tipo) => `3-${tipo}`),
+        ...[19, 20, 21].map((tipo) => `4-${tipo}`),
+      ].toSorted(),
+    );
+  });
+
+  it.fails('con una serie de la web en el tramo de antes compara, y el aviso nombra la web de ARCA', async () => {
+    // ARCA no la conoce y no hay ninguna posterior: que sea la última no se puede saber.
+    const web = [c(1, '2025-03-01', 30_000), c(2, '2025-05-01', 20_000)].map((record) => ({
+      ...record,
+      fuente: 'importado',
+      puntoVenta: 2,
+    }));
+    const { comparacion, completo } = await json([...TWO_YEARS, ...web], { arca: arcaWith(TWO_YEARS) });
+
+    expect(completo).toBe(true);
+    expect(comparacion).toMatchObject({ diferencia: 50_000, faltantes: [], motivo: null, total: 250_000 });
+    expect(comparacion.aviso).toContain('si facturaste en la web de ARCA u otro sistema y no lo importaste');
   });
 });
 
@@ -281,15 +323,11 @@ describe('el mejor cliente', () => {
     });
   });
 
-  it('una E importada no dice de qué país es: cuenta en el total, pero no compite', async () => {
-    const imported = voucherE(1, '2026-03-01', {
-      cotizacion: '1000.000000',
-      fuente: 'importado',
-      receptorPais: undefined,
-    });
-    const { mejorCliente } = await json([imported, c(1, '2026-02-01', 250_000, ACME)]);
+  it.fails('con una E importada, que no dice de qué país es, no se sabe cuál es', async () => {
+    const { completo, mejorCliente } = await json([importedE(1, '2026-03-01'), c(1, '2026-02-01', 250_000, ACME)]);
 
-    expect(mejorCliente).toMatchObject({ nombre: 'ACME S.A.', porcentaje: 20 });
+    expect(completo).toBe(true);
+    expect(mejorCliente).toBeNull();
   });
 
   it('si solo es más que el total por las notas de otro, va sin porcentaje', async () => {
@@ -331,5 +369,44 @@ describe('los clientes nuevos', () => {
     ]);
 
     expect(comparacion).toMatchObject({ clientesNuevos: 3 });
+  });
+
+  it.fails('del exterior: uno que coincide con dos distintos no los junta', async () => {
+    const globex = (numero: number, fecha: string, receptorIdImpositivo: string | undefined) =>
+      voucherE(numero, fecha, {
+        ...FOREIGN,
+        cotizacion: '1000.000000',
+        receptorIdImpositivo,
+        receptorNombre: 'Globex',
+      });
+    const { comparacion, mejorCliente } = await json([
+      c(1, '2025-03-01', 100),
+      globex(1, '2026-03-01', '11-1'),
+      globex(2, '2026-03-02', '22-2'),
+      globex(3, '2026-03-03', undefined),
+    ]);
+
+    expect(comparacion).toMatchObject({ clientesNuevos: 2 });
+    expect(mejorCliente).toMatchObject({ total: 2_000_000 });
+  });
+
+  it.fails.each<[string, Records]>([
+    [
+      'una E importada de antes y una emitida con ARCLI a la misma empresa',
+      [importedE(1, '2025-03-01'), voucherE(2, '2026-03-01', { ...FOREIGN, receptorNombre: 'Initech LLC' })],
+    ],
+    ['una E importada en el período', [c(1, '2025-03-01', 100), importedE(1, '2026-03-01')]],
+  ])('%s: compara, pero no se sabe cuántos son, y lo dice', async (_name, records) => {
+    const { comparacion } = await json(records);
+
+    expect(comparacion).toMatchObject({ clientesNuevos: null, motivo: null });
+    expect(comparacion.diferencia).not.toBeNull();
+    expect(comparacion.aviso).toContain('No se sabe cuántos clientes son nuevos');
+  });
+
+  it('una E importada de antes no molesta si en el período no hay ninguna E', async () => {
+    const { comparacion } = await json([importedE(1, '2025-03-01'), c(1, '2026-03-01', 100, ACME)]);
+
+    expect(comparacion).toMatchObject({ clientesNuevos: 1 });
   });
 });
