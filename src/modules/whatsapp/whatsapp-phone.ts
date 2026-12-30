@@ -3,56 +3,43 @@
  * persona con la factura es grave: lo que no se sabe con seguridad no se adivina.
  */
 
-/** Lo que separa los dígitos en un teléfono escrito. Con cualquier otra cosa (letras, una barra) puede haber dos. */
+/**
+ * Lo que separa los dígitos en un teléfono escrito. Con cualquier otra cosa (letras, un interno, una barra) puede haber
+ * dos, y la librería igual lee uno.
+ */
 const WRITTEN_PHONE = /^\+?[\d ().-]+$/;
 
-/** E.164: con el código de país, hasta 15 dígitos; menos de 8 no es un número. */
-const INTERNATIONAL = /^[1-9]\d{7,14}$/;
+/**
+ * El 9 después del 54 y el 0 de larga distancia, que sobran en un argentino. La librería no entiende el 9 junto con el
+ * 15 (`+54 9 11 15 4444-5555`), y con el 0 toma por el 15 el comienzo de algunos números (`0264 615-0100`).
+ */
+const ARGENTINE_EXTRA = /^((?:\+|00)?54)9?0?|^0(?!0)/;
 
-/** Un número argentino con su código de área: 10 dígitos, y el área es 11 o empieza con 2 o 3. */
-const ARGENTINE_NATIONAL = /^(11|[23]\d)\d{8}$/;
-
-/** Sin el `15` de los celulares, que va después del código de área (de 2, 3 o 4 dígitos). */
-function withoutMobilePrefix(digits: string): string {
-  if (digits.length !== 12) {
-    return digits;
-  }
-
-  const areaLengths = digits.startsWith('11') ? [2] : [3, 4];
-  const area = areaLengths.find((length) => digits.slice(length, length + 2) === '15');
-
-  return area === undefined ? digits : digits.slice(0, area) + digits.slice(area + 2);
-}
-
-/** Un argentino sin su código de país: con el 9 que llevan los móviles, o nada si no es un número entero. */
-function argentinePhone(written: string): string | undefined {
-  const national = withoutMobilePrefix(written.replace(/^0/, ''));
-
-  return ARGENTINE_NATIONAL.test(national) ? `549${national}` : undefined;
-}
-
-/** `undefined` si no hay teléfono o no se sabe cuál es. */
-export function whatsappPhone(
+/** `undefined` si no hay teléfono o no se sabe cuál es. Las reglas de cada país son las de `libphonenumber-js`. */
+export async function whatsappPhone(
   written: string,
-  /** De alguien del exterior: sin `+` no se supone que sea argentino. */
+  /** De alguien del exterior: sin `+` ni `00` no se supone que sea argentino. */
   { foreign = false }: { readonly foreign?: boolean } = {},
-): string | undefined {
+): Promise<string | undefined> {
   const trimmed = written.trim();
 
-  if (!WRITTEN_PHONE.test(trimmed)) {
+  if (!WRITTEN_PHONE.test(trimmed) || (foreign && !/^(\+|00)/.test(trimmed))) {
     return undefined;
   }
 
-  const digits = trimmed.replace(/\D/g, '');
+  // Pesa: se carga recién al armar un chat.
+  const { parsePhoneNumberFromString } = await import('libphonenumber-js/max');
+  const digits = trimmed.replace(/[^\d+]/g, '').replace(ARGENTINE_EXTRA, '$1');
+  const phone = parsePhoneNumberFromString(digits, { defaultCountry: 'AR', extract: false });
 
-  if (!trimmed.startsWith('+')) {
-    return foreign ? undefined : argentinePhone(digits);
+  if (!phone?.isValid()) {
+    return undefined;
   }
 
-  // Con +54 se escribe de muchas formas (sin el 9, con el 15): solo vale lo que da un número argentino entero.
-  if (digits.startsWith('54')) {
-    return argentinePhone(digits.slice(2).replace(/^9/, ''));
+  if (phone.countryCallingCode !== '54' || phone.getType() === 'MOBILE') {
+    return phone.number.slice(1);
   }
 
-  return INTERNATIONAL.test(digits) ? digits : undefined;
+  // Sin el 9 ni el 15, un celular argentino se lee como línea fija. Lo demás (0800, 0810) no tiene chat.
+  return phone.getType() === 'FIXED_LINE' ? `549${phone.nationalNumber}` : undefined;
 }

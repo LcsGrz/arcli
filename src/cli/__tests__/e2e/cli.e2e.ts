@@ -215,11 +215,11 @@ describe('config en ARCLI_CONFIG_DIR', () => {
 });
 
 /**
- * Lo que tarda en cargar y solo hace falta al correr un comando: ARCA, las preguntas, MCP, los módulos de facturación y
- * lo que arma el archivo de `--exportar`.
+ * Lo que tarda en cargar y solo hace falta al correr un comando: ARCA, las preguntas, MCP, los teléfonos, los módulos de
+ * facturación y lo que arma el archivo de `--exportar`.
  */
 const ACTION_ONLY =
-  /node_modules\/(@arcasdk|@inquirer|@modelcontextprotocol|node-forge|ora)\/|dist\/(modules\/(billing|emission|export|export-file|pending)\/|lib\/files\/xlsx)/;
+  /node_modules\/(@arcasdk|@inquirer|@modelcontextprotocol|libphonenumber-js|node-forge|ora)\/|dist\/(modules\/(billing|emission|export|export-file|pending)\/|lib\/files\/xlsx)/;
 
 /** Los módulos de `ACTION_ONLY` que cargó de verdad el proceso, anotados por un hook de Node. */
 function loadedForActions(...args: string[]): string[] {
@@ -272,6 +272,8 @@ describe.skipIf(IS_PROGRAM)('cada comando se carga recién al usarlo', () => {
 
     expect(loaded).toContain('node_modules/@arcasdk/core/');
     expect(loaded).toContain('dist/modules/billing/');
+    // Los teléfonos, recién al armar un chat de WhatsApp.
+    expect(loaded).not.toContain('libphonenumber-js');
   });
 
   it('solo `arcli mcp` carga MCP', () => {
