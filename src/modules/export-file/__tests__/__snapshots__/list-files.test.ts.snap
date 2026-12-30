@@ -58,7 +58,7 @@ Mejor cliente, parte del total;45,71\\r\\n
 Clientes nuevos;2\\r\\n
 Aviso;Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.\\r\\n
 Aviso;La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.\\r\\n
-Aviso;Lo de un año antes (del 01/01/2025 al 30/11/2025) sale de lo guardado en esta computadora: si facturaste por otro lado y no lo importaste, falta. La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene ninguno guardado de antes del período.\\r\\n
+Aviso;Lo de un año antes (del 01/01/2025 al 30/11/2025) sale de lo guardado en esta computadora: si facturaste en la web de ARCA u otro sistema y no lo importaste, falta. La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene ninguno guardado de antes del período.\\r\\n
 ""
 `;
 
@@ -363,7 +363,7 @@ exports[`el Excel > resumen: el tipo y el valor de cada celda 1`] = `
   },
   {
     "A23": "texto Aviso",
-    "B23": "texto Lo de un año antes (del 01/01/2025 al 30/11/2025) sale de lo guardado en esta computadora: si facturaste por otro lado y no lo importaste, falta. La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene ninguno guardado de antes del período.",
+    "B23": "texto Lo de un año antes (del 01/01/2025 al 30/11/2025) sale de lo guardado en esta computadora: si facturaste en la web de ARCA u otro sistema y no lo importaste, falta. La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene ninguno guardado de antes del período.",
   },
 ]
 `;

@@ -96,7 +96,9 @@ function businessRows({ comparacion, mejorCliente }: BilledSummary): KeyValueRow
           ['Le facturaste', `${pesos(mejorCliente.totalCentavos)}${share}`],
         ] as const)
       : []),
-    ...(compared ? ([['Clientes nuevos', String(compared.clientesNuevos)]] as const) : []),
+    ...(compared?.clientesNuevos === undefined
+      ? []
+      : ([['Clientes nuevos', String(compared.clientesNuevos)]] as const)),
   ];
 }
 

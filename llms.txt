@@ -984,7 +984,8 @@ julio y agosto. También está en el asistente (Consultas).
   por tu cuenta. `categoria: null` con `total` es que pasa la K y quedaría afuera del monotributo.
 - `comparacion`: el total contra las mismas fechas de un año antes, y `clientesNuevos`. Pasale siempre su `aviso`: sale de lo guardado y
   no descuenta la inflación. Con `motivo` no se comparó: no lo calcules por tu cuenta; si hay, corré los `comando` de sus `faltantes`.
-  No cambia `completo` ni el tope. `mejorCliente` es `null` si no está completo o no hay clientes identificados.
+  No cambia `completo` ni el tope. `mejorCliente` es `null` si no está completo, no hay clientes identificados o hay una E importada en el período;
+  `clientesNuevos` también puede ser `null` por las E importadas (lo dice el `aviso`).
 - Exit `0` aunque no esté completo. En testing nunca lo está.
 - Al emitir o previsualizar en producción, si lo guardado más el comprobante (o el lote) pasa el tope, sale un texto en `avisos`,
   en el primero del lote. No frena ni cambia el exit code, y puede faltar algo: pasáselo a la persona.

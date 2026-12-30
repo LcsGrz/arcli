@@ -255,7 +255,7 @@ describe('no compara, dice por qué y el tope sigue igual', () => {
     );
   });
 
-  it.fails('con una serie de la web en el tramo de antes compara, y el aviso nombra la web de ARCA', async () => {
+  it('con una serie de la web en el tramo de antes compara, y el aviso nombra la web de ARCA', async () => {
     // ARCA no la conoce y no hay ninguna posterior: que sea la última no se puede saber.
     const web = [c(1, '2025-03-01', 30_000), c(2, '2025-05-01', 20_000)].map((record) => ({
       ...record,
@@ -323,7 +323,7 @@ describe('el mejor cliente', () => {
     });
   });
 
-  it.fails('con una E importada, que no dice de qué país es, no se sabe cuál es', async () => {
+  it('con una E importada, que no dice de qué país es, no se sabe cuál es', async () => {
     const { completo, mejorCliente } = await json([importedE(1, '2026-03-01'), c(1, '2026-02-01', 250_000, ACME)]);
 
     expect(completo).toBe(true);
@@ -371,7 +371,7 @@ describe('los clientes nuevos', () => {
     expect(comparacion).toMatchObject({ clientesNuevos: 3 });
   });
 
-  it.fails('del exterior: uno que coincide con dos distintos no los junta', async () => {
+  it('del exterior: uno que coincide con dos distintos no los junta', async () => {
     const globex = (numero: number, fecha: string, receptorIdImpositivo: string | undefined) =>
       voucherE(numero, fecha, {
         ...FOREIGN,
@@ -390,7 +390,7 @@ describe('los clientes nuevos', () => {
     expect(mejorCliente).toMatchObject({ total: 2_000_000 });
   });
 
-  it.fails.each<[string, Records]>([
+  it.each<[string, Records]>([
     [
       'una E importada de antes y una emitida con ARCLI a la misma empresa',
       [importedE(1, '2025-03-01'), voucherE(2, '2026-03-01', { ...FOREIGN, receptorNombre: 'Initech LLC' })],

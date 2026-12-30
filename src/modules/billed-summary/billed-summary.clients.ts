@@ -13,19 +13,26 @@ import type { BestClient, BilledSummaryInput } from './billed-summary.types';
  * con el ID impositivo o el nombre (`findSameForeignClient`).
  */
 
-/** Ni un consumidor final sin identificar ni una E importada, que no dice de qué país es: no se sabe de quién son. */
-const isFromKnownClient = (record: StoredVoucherRecord): boolean =>
-  isExportVoucherType(record.tipo) ? record.receptorPais !== undefined : isIdentified(record);
+const isExport = ({ tipo }: StoredVoucherRecord): boolean => isExportVoucherType(tipo);
 
-/** Los de cada cliente, del más nuevo al más viejo. */
+/** Una E importada no dice de qué país es el cliente: puede ser el de cualquier otra E. */
+const lacksCountry = (record: StoredVoucherRecord): boolean => isExport(record) && record.receptorPais === undefined;
+
+/** Un consumidor final sin identificar no es un cliente. */
+const isFromClient = (record: StoredVoucherRecord): boolean => isExport(record) || isIdentified(record);
+
+/**
+ * Los de cada cliente, del más nuevo al más viejo. Uno entra solo si coincide con todos los del grupo, como en
+ * `mergeSameForeign`: una "Globex" sin ID impositivo no junta a dos con ID distinto.
+ */
 function groupByClient(vouchers: readonly MeasuredRecord[]): Array<[MeasuredRecord, ...MeasuredRecord[]]> {
   const clients: Array<[MeasuredRecord, ...MeasuredRecord[]]> = [];
   const known = vouchers
-    .filter(({ record }) => isFromKnownClient(record))
+    .filter(({ record }) => isFromClient(record))
     .toSorted((left, right) => newestVoucherFirst(left.record, right.record));
 
   for (const voucher of known) {
-    const client = clients.find(([newest]) => hasSameReceiver(newest.record, voucher.record));
+    const client = clients.find((members) => members.every(({ record }) => hasSameReceiver(record, voucher.record)));
 
     if (client) {
       client.push(voucher);
@@ -38,13 +45,17 @@ function groupByClient(vouchers: readonly MeasuredRecord[]): Array<[MeasuredReco
 }
 
 /**
- * Al que más se le facturó, con las notas de crédito restando. No hay si el total o lo suyo no es más que 0. Sin el
- * nombre en lo guardado, el de la agenda; si no se puede leer, sin nombre.
+ * Al que más se le facturó, con las notas de crédito restando. No hay si el total o lo suyo no es más que 0, ni si de
+ * alguna E no se sabe de quién es. Sin el nombre en lo guardado, el de la agenda; si no se puede leer, sin nombre.
  */
 export async function findBestClient(
   vouchers: readonly MeasuredRecord[],
   findClient: BilledSummaryInput['findClient'],
 ): Promise<BestClient | undefined> {
+  if (vouchers.some(({ record }) => lacksCountry(record))) {
+    return undefined;
+  }
+
   const total = sumCents(vouchers);
   const [best] = groupByClient(vouchers)
     .map((client) => ({ client, totalCentavos: sumCents(client) }))
@@ -70,6 +81,21 @@ export async function findBestClient(
   };
 }
 
-/** Cuántos clientes no tienen ninguno en `before`, lo guardado de antes. */
-export const countNewClients = (vouchers: readonly MeasuredRecord[], before: readonly StoredVoucherRecord[]): number =>
-  groupByClient(vouchers).filter(([{ record }]) => !before.some((older) => hasSameReceiver(older, record))).length;
+/**
+ * Cuántos clientes no tienen ninguno en `before`, lo guardado de antes. Sin contar si no se sabe: una E sin el país en
+ * el período, o una de antes que puede ser de alguno del exterior.
+ */
+export function countNewClients(
+  vouchers: readonly MeasuredRecord[],
+  before: readonly StoredVoucherRecord[],
+): number | undefined {
+  const exports = vouchers.filter(({ record }) => isExport(record));
+
+  if (exports.some(({ record }) => lacksCountry(record)) || (exports.length > 0 && before.some(lacksCountry))) {
+    return undefined;
+  }
+
+  return groupByClient(vouchers).filter(
+    (client) => !before.some((older) => client.every(({ record }) => hasSameReceiver(older, record))),
+  ).length;
+}

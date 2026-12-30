@@ -75,7 +75,9 @@ function businessRows({ comparacion, mejorCliente }: BilledSummary): Row[] {
             : [['Mejor cliente, parte del total', percentageCell(mejorCliente.porcentaje)] as const]),
         ] as const)
       : []),
-    ...('motivo' in comparacion ? [] : ([['Clientes nuevos', numberCell(comparacion.clientesNuevos)]] as const)),
+    ...('motivo' in comparacion || comparacion.clientesNuevos === undefined
+      ? []
+      : ([['Clientes nuevos', numberCell(comparacion.clientesNuevos)]] as const)),
   ];
 }
 

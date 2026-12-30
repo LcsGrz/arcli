@@ -56,9 +56,10 @@ export async function compareWithYearBefore({
   const history = await store.readPeriod(FIRST_DATE, dayBefore);
   const totalCentavos = sumCents(older);
   const diferenciaCentavos = sumCents(vouchers) - totalCentavos;
+  const clientesNuevos = countNewClients(vouchers, history.records);
 
   return {
-    clientesNuevos: countNewClients(vouchers, history.records),
+    ...(clientesNuevos === undefined ? {} : { clientesNuevos }),
     diferenciaCentavos,
     periodo: before,
     ...(totalCentavos > 0 ? { porcentaje: percentageOf(diferenciaCentavos, totalCentavos) } : {}),

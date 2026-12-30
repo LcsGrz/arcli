@@ -18,7 +18,12 @@ export function comparisonNotice(comparison: SummaryComparison): string {
   const range = days(comparison.periodo);
 
   if (!('motivo' in comparison)) {
-    return `Lo de un año antes (${range}) sale de lo guardado en esta computadora: si facturaste por otro lado y no lo importaste, falta. La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene ninguno guardado de antes del período.`;
+    const newClients =
+      comparison.clientesNuevos === undefined
+        ? 'No se sabe cuántos clientes son nuevos: hay comprobantes E importados, que no dicen el país del cliente.'
+        : 'Un cliente es nuevo si no tiene ninguno guardado de antes del período.';
+
+    return `Lo de un año antes (${range}) sale de lo guardado en esta computadora: si facturaste en la web de ARCA u otro sistema y no lo importaste, falta. La diferencia no descuenta la inflación. ${newClients}`;
   }
 
   const reason = {

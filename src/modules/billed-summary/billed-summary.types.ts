@@ -89,8 +89,8 @@ export type SummaryProjection =
  */
 export type SummaryComparison = { readonly periodo: VoucherDateRange } & (
   | {
-      /** Los que tienen comprobantes en el período y ninguno guardado de antes. */
-      readonly clientesNuevos: number;
+      /** Los que tienen comprobantes en el período y ninguno guardado de antes. Sin él, hay E que no dicen el país. */
+      readonly clientesNuevos?: number;
       /** Negativo: se facturó menos. */
       readonly diferenciaCentavos: number;
       /** Con 2 decimales y el signo de la diferencia. Sin él, el total de antes no es más que 0. */
@@ -140,7 +140,7 @@ export interface BilledSummary extends SummaryAmount {
   readonly exclusion?: ExclusionRisk;
   readonly faltantes: readonly SummaryGap[];
   readonly limite?: SummaryLimit;
-  /** Solo si está completo: con uno que falta puede ser otro. */
+  /** Solo si está completo y se sabe de quién es cada E: si no, puede ser otro. */
   readonly mejorCliente?: BestClient;
   readonly periodo: SummaryPeriod;
   /** Los fechados después de hoy, dentro del período: no están en el total, pero gastan tope. */

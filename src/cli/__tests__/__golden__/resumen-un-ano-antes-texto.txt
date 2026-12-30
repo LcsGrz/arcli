@@ -38,9 +38,9 @@ exit: 0
 |  facturado.                                                                  |
 |                                                                              |
 |  Lo de un año antes (del 01/01/2025 al 18/11/2025) sale de lo guardado en    |
-|  esta computadora: si facturaste por otro lado y no lo importaste, falta.    |
-|  La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene    |
-|  ninguno guardado de antes del período.                                      |
+|  esta computadora: si facturaste en la web de ARCA u otro sistema y no lo    |
+|  importaste, falta. La diferencia no descuenta la inflación. Un cliente es   |
+|  nuevo si no tiene ninguno guardado de antes del período.                    |
 |                                                                              |
 +------------------------------------------------------------------------------+
 
