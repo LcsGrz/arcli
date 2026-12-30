@@ -6,14 +6,12 @@ import {
 } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { type BatchRows, ofPlace } from '../../lib/text/batch-place';
-import { documentTypeCode } from '../catalog/arca-codes';
 import { formatMoneyLabel } from '../catalog/labels';
 import { isNote } from '../catalog/voucher-kind-map';
 import { formatVoucherLabel, formatVoucherWithIndefiniteArticle } from '../catalog/voucher-names';
 import { isCreditNoteType, isExportVoucherType, namedVoucherKind, voucherKindOfType } from '../catalog/voucher-types';
-import { findSameForeignClient } from '../clients/client-country';
 import { formatClientDocument } from '../clients/client-rules';
-import { foreignReceiverOf } from '../period-vouchers/period-vouchers.client';
+import { hasSameReceiver, isIdentified } from '../period-vouchers/period-vouchers.client';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { newestVoucherFirst } from '../vouchers/voucher-receivers';
 import { fromCents } from '../vouchers/voucher-record.values';
@@ -81,9 +79,6 @@ async function readSaved(
 const canRepeat = (voucher: Comparable): boolean =>
   !isNote(voucherKindOfType(voucher.tipo)) && (isExportVoucherType(voucher.tipo) || isIdentified(voucher));
 
-const isIdentified = ({ receptorNumeroDocumento, receptorTipoDocumento }: Comparable): boolean =>
-  receptorTipoDocumento !== documentTypeCode('consumidor-final') && Number(receptorNumeroDocumento ?? 0) !== 0;
-
 const isAlike = (made: Comparable, voucher: Comparable): boolean =>
   made.tipo === voucher.tipo &&
   made.totalCentavos === voucher.totalCentavos &&
@@ -91,12 +86,6 @@ const isAlike = (made: Comparable, voucher: Comparable): boolean =>
   Math.abs(diffArcaDatesInDays(isoDateToArcaDate(made.fecha), isoDateToArcaDate(voucher.fecha))) <= WINDOW_DAYS &&
   hasSameReceiver(made, voucher) &&
   hasSamePeriod(made, voucher);
-
-const hasSameReceiver = (made: Comparable, voucher: Comparable): boolean =>
-  isExportVoucherType(voucher.tipo)
-    ? findSameForeignClient([foreignReceiverOf(made)], foreignReceiverOf(voucher)) !== undefined
-    : made.receptorTipoDocumento === voucher.receptorTipoDocumento &&
-      made.receptorNumeroDocumento === voucher.receptorNumeroDocumento;
 
 /** Uno importado de Mis Comprobantes no dice el concepto ni el período: no se sabe, y no los distingue. */
 const hasSamePeriod = (made: Comparable, voucher: Comparable): boolean =>

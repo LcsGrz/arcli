@@ -1,5 +1,3 @@
-import Big from 'big.js';
-
 import { centsInPesos } from '../../lib/numbers/pesos';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import type { FacturaA } from '../catalog/voucher-values';
@@ -14,8 +12,10 @@ import { toCents } from '../vouchers/voucher-record.values';
 import type { StoredVoucherRecord, VoucherPeriod } from '../vouchers/voucher-record-store';
 import { consultCommand, IMPORT_COMMAND, type VoucherDateRange } from '../vouchers/voucher-series';
 
-import { type MeasuredVoucher, sumCents } from './billed-summary.amounts';
+import { type MeasuredRecord, type MeasuredVoucher, percentageOf, sumCents } from './billed-summary.amounts';
+import { findBestClient } from './billed-summary.clients';
 import { buildSummaryCommand } from './billed-summary.command-line';
+import { compareWithYearBefore, rangeYearBefore } from './billed-summary.comparison';
 import { type AskedNumbers, askLastNumbers, numberingGaps } from './billed-summary.numbering';
 import { isRecategorizationMonth, lastTwelveMonths, monthOf, summaryPeriod, yearBefore } from './billed-summary.period';
 import { projectPeriod } from './billed-summary.projection';
@@ -55,7 +55,8 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
     ? [{ gaps: [], lastNumbers: saved.lastNumbers, web: [] }, undefined]
     : await Promise.all([askLastNumbers(input, saved, self), input.status()]);
   const main = await measure(input, saved, wholePeriod, asked);
-  const suffix = commandEnvironment === undefined ? '' : ` --${commandEnvironment}`;
+  const withEnvironment = (gap: SummaryGap): SummaryGap =>
+    commandEnvironment === undefined ? gap : { ...gap, comando: `${gap.comando} --${commandEnvironment}` };
   const faltantes = [
     ...(isTesting
       ? [{ comando: buildSummaryCommand({ anterior, environment: 'produccion' }), motivo: 'testing' } as const]
@@ -64,21 +65,32 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
       ...asked.gaps,
       ...main.gaps,
       ...confirmationGap(input, buildSummaryCommand({ anterior, todoImportado: true })),
-    ].map((gap) => ({
-      ...gap,
-      comando: `${gap.comando}${suffix}`,
-    })),
+    ].map(withEnvironment),
   ];
   const completo = faltantes.length === 0;
   const counted = main.vouchers.filter(({ fecha }) => fecha <= periodo.hasta);
   const later = main.vouchers.filter(({ fecha }) => fecha > periodo.hasta);
+  const mejorCliente = completo ? await findBestClient(counted, input.findClient) : undefined;
   const summary = {
     anterior,
     cantidad: counted.length,
     ...(!anterior && isRecategorizationMonth(now) ? { cerrado: closedPeriod(now, commandEnvironment) } : {}),
+    comparacion: completo
+      ? await compareWithYearBefore({
+          measure: async (older, range) => {
+            const { gaps, vouchers } = await measure(input, older, range, asked);
+
+            return { gaps: gaps.map(withEnvironment), vouchers };
+          },
+          periodo,
+          store,
+          vouchers: counted,
+        })
+      : { faltantes: [], motivo: 'incompleto' as const, periodo: rangeYearBefore(periodo) },
     completo,
     environment,
     faltantes,
+    ...(mejorCliente ? { mejorCliente } : {}),
     periodo,
     posteriores: { cantidad: later.length, totalCentavos: sumCents(later) },
     ...(status ? { status } : {}),
@@ -167,15 +179,17 @@ async function measure(
   saved: VoucherPeriod,
   periodo: VoucherDateRange,
   asked: AskedNumbers,
-): Promise<{ readonly gaps: readonly SummaryGap[]; readonly vouchers: readonly MeasuredVoucher[] }> {
-  const measured = saved.records.map((record) => ({ fecha: record.fecha, ...measureRecord(record, input.facturaA) }));
+): Promise<{ readonly gaps: readonly SummaryGap[]; readonly vouchers: readonly MeasuredRecord[] }> {
+  const measured = saved.records.map((record) => ({ record, ...measureRecord(record, input.facturaA) }));
 
   return {
     gaps: [
       ...(await numberingGaps(input, saved, periodo, asked)),
       ...measured.flatMap(({ gap }) => (gap ? [gap] : [])),
     ],
-    vouchers: measured.flatMap(({ cents, fecha }) => (cents === undefined ? [] : [{ cents, fecha }])),
+    vouchers: measured.flatMap(({ cents, record }) =>
+      cents === undefined ? [] : [{ cents, fecha: record.fecha, record }],
+    ),
   };
 }
 
@@ -258,8 +272,7 @@ function limitFor(
   return {
     categoria,
     origen: configuredCents === undefined ? 'categoria' : 'config',
-    // Para abajo: 100 solo si se llegó al tope.
-    porcentaje: new Big(usedCents).times(100).div(topeCentavos).round(2, Big.roundDown).toNumber(),
+    porcentaje: percentageOf(usedCents, topeCentavos),
     restoCentavos: topeCentavos - usedCents,
     topeCentavos,
   };

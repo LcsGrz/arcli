@@ -113,7 +113,7 @@ describe('con todo comprobado', () => {
 
     await summaryOf(COMPLETE, { store });
 
-    expect(store.calls.filter((call) => call !== 'findByNumbers')).toEqual(['readPeriod', 'readPeriod']);
+    expect(store.calls.filter((call) => call !== 'findByNumbers')).toEqual(['readPeriod', 'readPeriod', 'readPeriod']);
   });
 });
 

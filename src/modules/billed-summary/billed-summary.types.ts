@@ -83,6 +83,40 @@ export type SummaryProjection =
   | { readonly meses: number; readonly resultado: 'pocos-meses' }
   | { readonly resultado: 'recien-inscripto' };
 
+/**
+ * Lo facturado contra las mismas fechas de un año antes (`periodo`), o por qué no se compara. No dice nada del tope ni de
+ * si el resumen está completo. `motivo` es parte del `--json`.
+ */
+export type SummaryComparison = { readonly periodo: VoucherDateRange } & (
+  | {
+      /** Los que tienen comprobantes en el período y ninguno guardado de antes. Sin él, hay E que no dicen el país. */
+      readonly clientesNuevos?: number;
+      /** Negativo: se facturó menos. */
+      readonly diferenciaCentavos: number;
+      /** Con 2 decimales y el signo de la diferencia. Sin él, el total de antes no es más que 0. */
+      readonly porcentaje?: number;
+      /** Lo de un año antes. */
+      readonly totalCentavos: number;
+    }
+  | {
+      /** Lo que falta del tramo de antes; con `incompleto`, nada: están en los del resumen. */
+      readonly faltantes: readonly SummaryGap[];
+      readonly motivo: 'anterior-incompleto' | 'anterior-sin-comprobantes' | 'incompleto';
+    }
+);
+
+/** Al que más se le facturó en el período. */
+export interface BestClient {
+  /** En la E, el ID impositivo o el CUIT del país. */
+  readonly documento?: number | string;
+  readonly nombre?: string;
+  /** Qué parte del total es, con 2 decimales. */
+  readonly porcentaje?: number;
+  /** El código de ARCA; en la E no hay. */
+  readonly tipoDocumento?: number;
+  readonly totalCentavos: number;
+}
+
 interface SummaryAmount {
   readonly cantidad: number;
   readonly totalCentavos: number;
@@ -100,11 +134,14 @@ export interface BilledSummary extends SummaryAmount {
   readonly categoriaDesde?: string;
   /** En los meses del trámite, el período que ya cerró, que es el que cuenta, y cómo verlo. */
   readonly cerrado?: { readonly comando: string } & VoucherDateRange;
+  readonly comparacion: SummaryComparison;
   readonly completo: boolean;
   readonly environment: ArcliEnvironment;
   readonly exclusion?: ExclusionRisk;
   readonly faltantes: readonly SummaryGap[];
   readonly limite?: SummaryLimit;
+  /** Solo si está completo y se sabe de quién es cada E: si no, puede ser otro. */
+  readonly mejorCliente?: BestClient;
   readonly periodo: SummaryPeriod;
   /** Los fechados después de hoy, dentro del período: no están en el total, pero gastan tope. */
   readonly posteriores: SummaryAmount;
@@ -126,6 +163,8 @@ export interface BilledSummaryInput {
   readonly confirmation: ImportConfirmation;
   readonly environment: ArcliEnvironment;
   readonly facturaA?: FacturaA;
+  /** El cliente guardado con ese documento, para nombrar al que se guardó sin nombre. */
+  readonly findClient: (numeroDocumento: string) => Promise<{ readonly nombre?: string } | undefined>;
   /** La tabla de categorías: se pide solo si se va a mostrar un tope. */
   readonly loadTable: () => Promise<{ readonly notices: readonly string[]; readonly table: MonotributoTable }>;
   readonly now: Date;

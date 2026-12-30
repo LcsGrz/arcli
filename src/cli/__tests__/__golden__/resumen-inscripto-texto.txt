@@ -22,6 +22,9 @@ exit: 0
 |  En el padrón de ARCA figurás como responsable inscripto, no como            |
 |  monotributista: no hay un tope para mostrar.                                |
 |                                                                              |
+|  No se compara con un año antes: no hay comprobantes guardados del           |
+|  01/01/2025 al 18/11/2025.                                                   |
+|                                                                              |
 +------------------------------------------------------------------------------+
 
 

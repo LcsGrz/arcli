@@ -400,6 +400,7 @@ export function createSummaryHelp(): string {
       compactList([
         'Saber cuánto facturaste en los 12 meses que ARCA mira en la próxima recategorización del monotributo.',
         'Si se comprueba que no falta ningún comprobante, también el tope de tu categoría y cuánto te queda.',
+        'Saber si facturaste más o menos que un año antes, tu mejor cliente y cuántos son nuevos.',
         'Es una función experimental: antes de decidir, compará el número con el del Portal Monotributo de ARCA.',
       ]),
     ),

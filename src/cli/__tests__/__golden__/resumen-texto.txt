@@ -32,6 +32,9 @@ exit: 0
 |  La categoría también mira la superficie, la luz y el alquiler, no solo lo   |
 |  facturado.                                                                  |
 |                                                                              |
+|  No se compara con un año antes: no hay comprobantes guardados del           |
+|  01/01/2025 al 18/11/2025.                                                   |
+|                                                                              |
 +------------------------------------------------------------------------------+
 
 

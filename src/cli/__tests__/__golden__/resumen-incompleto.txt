@@ -10,6 +10,19 @@ exit: 0
   ],
   "cantidad": 3,
   "categoria": null,
+  "comparacion": {
+    "aviso": "No se compara con un año antes: el resumen no está completo.",
+    "clientesNuevos": null,
+    "diferencia": null,
+    "motivo": "incompleto",
+    "periodo": {
+      "desde": "2025-01-01",
+      "hasta": "2025-11-18"
+    },
+    "porcentaje": null,
+    "total": null,
+    "faltantes": []
+  },
   "completo": false,
   "cuit": 20111111112,
   "entorno": "produccion",
@@ -33,6 +46,7 @@ exit: 0
       "tipoArca": null
     }
   ],
+  "mejorCliente": null,
   "periodo": {
     "cierre": "2026-12-31",
     "desde": "2026-01-01",

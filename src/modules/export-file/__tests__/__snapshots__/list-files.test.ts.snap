@@ -47,8 +47,18 @@ Tope;30628651,43\\r\\n
 Porcentaje usado;1.234,56\\r\\n
 Te pasaste por;50000,50\\r\\n
 Cierre del período;31/12/2026\\r\\n
+Un año antes, desde;01/01/2025\\r\\n
+Un año antes, hasta;30/11/2025\\r\\n
+Un año antes, total;10000,00\\r\\n
+Diferencia;-1234,56\\r\\n
+Diferencia en porcentaje;-12,34\\r\\n
+Mejor cliente;ACME S.A. (CUIT 30-71111111-1)\\r\\n
+Mejor cliente, total;4567,89\\r\\n
+Mejor cliente, parte del total;45,71\\r\\n
+Clientes nuevos;2\\r\\n
 Aviso;Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.\\r\\n
 Aviso;La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.\\r\\n
+Aviso;Lo de un año antes (del 01/01/2025 al 30/11/2025) sale de lo guardado en esta computadora: si facturaste en la web de ARCA u otro sistema y no lo importaste, falta. La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene ninguno guardado de antes del período.\\r\\n
 ""
 `;
 
@@ -308,12 +318,52 @@ exports[`el Excel > resumen: el tipo y el valor de cada celda 1`] = `
     "B11": "fecha 46387",
   },
   {
-    "A12": "texto Aviso",
-    "B12": "texto Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.",
+    "A12": "texto Un año antes, desde",
+    "B12": "fecha 45658",
   },
   {
-    "A13": "texto Aviso",
-    "B13": "texto La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.",
+    "A13": "texto Un año antes, hasta",
+    "B13": "fecha 45991",
+  },
+  {
+    "A14": "texto Un año antes, total",
+    "B14": "importe 10000",
+  },
+  {
+    "A15": "texto Diferencia",
+    "B15": "importe -1234.56",
+  },
+  {
+    "A16": "texto Diferencia en porcentaje",
+    "B16": "porcentaje -0.1234",
+  },
+  {
+    "A17": "texto Mejor cliente",
+    "B17": "texto ACME S.A. (CUIT 30-71111111-1)",
+  },
+  {
+    "A18": "texto Mejor cliente, total",
+    "B18": "importe 4567.89",
+  },
+  {
+    "A19": "texto Mejor cliente, parte del total",
+    "B19": "porcentaje 0.4571",
+  },
+  {
+    "A20": "texto Clientes nuevos",
+    "B20": "número 2",
+  },
+  {
+    "A21": "texto Aviso",
+    "B21": "texto Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.",
+  },
+  {
+    "A22": "texto Aviso",
+    "B22": "texto La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.",
+  },
+  {
+    "A23": "texto Aviso",
+    "B23": "texto Lo de un año antes (del 01/01/2025 al 30/11/2025) sale de lo guardado en esta computadora: si facturaste en la web de ARCA u otro sistema y no lo importaste, falta. La diferencia no descuenta la inflación. Un cliente es nuevo si no tiene ninguno guardado de antes del período.",
   },
 ]
 `;

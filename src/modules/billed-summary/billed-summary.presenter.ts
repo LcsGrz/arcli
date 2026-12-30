@@ -1,13 +1,14 @@
 import { formatArcaPeriodAsArgentinePeriod } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
-import { formatMoneyLabel } from '../catalog/labels';
 import { formatVoucherPlural } from '../catalog/voucher-names';
 import { namedVoucherKind, voucherRangeLabel } from '../catalog/voucher-types';
 import { orNull, type PeriodVouchersOwner } from '../period-vouchers/period-vouchers.export';
 import { fromCents, optionalPesos } from '../vouchers/voucher-record.values';
-import { IMPORT_COMMAND, type VoucherDateRange } from '../vouchers/voucher-series';
+import { IMPORT_COMMAND } from '../vouchers/voucher-series';
 
 import { TOP_CATEGORY } from './billed-summary';
+import { comparisonGaps, serializeBestClient, serializeComparison } from './billed-summary.comparison.presenter';
+import { days, pesos } from './billed-summary.labels';
 import { MIN_AVERAGED_MONTHS } from './billed-summary.projection';
 import { OUTSIDE_SOURCES } from './billed-summary.sources';
 import type { BilledSummary, SummaryGap, SummaryProjection } from './billed-summary.types';
@@ -27,11 +28,6 @@ export const PARTIAL_NOTICE =
 const OTHER_LIMITS_NOTICE = 'La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.';
 
 const CONDITION_NAMES = { 'responsable-inscripto': 'responsable inscripto', 'sujeto-exento': 'exento' } as const;
-
-const pesos = (cents: number): string => formatMoneyLabel(fromCents(cents));
-
-const days = ({ desde, hasta }: VoucherDateRange): string =>
-  `del ${formatArgentineDate(desde)} al ${formatArgentineDate(hasta)}`;
 
 /** Si no está completo, se dice en el mismo renglón del número. */
 export const totalLabel = ({ completo }: Pick<BilledSummary, 'completo'>): string =>
@@ -220,6 +216,16 @@ function serializeProjection(projection: SummaryProjection | undefined) {
   };
 }
 
+const serializeGap = ({ comando, desde, detalle, hasta, motivo, puntoVenta, tipo }: SummaryGap) => ({
+  comando,
+  desde: orNull(desde),
+  detalle: orNull(detalle),
+  hasta: orNull(hasta),
+  motivo,
+  puntoVenta: orNull(puntoVenta),
+  tipoArca: orNull(tipo),
+});
+
 /** El `--json`. Los importes, en pesos. */
 export function serializeSummary(summary: BilledSummary, { cuit, environment }: PeriodVouchersOwner) {
   const { anterior, cantidad, completo, faltantes, limite, periodo, posteriores, totalCentavos } = summary;
@@ -229,18 +235,15 @@ export function serializeSummary(summary: BilledSummary, { cuit, environment }: 
     avisos: summaryNotices(summary),
     cantidad,
     categoria: orNull(limite?.categoria),
+    comparacion: {
+      ...serializeComparison(summary.comparacion),
+      faltantes: comparisonGaps(summary.comparacion).map(serializeGap),
+    },
     completo,
     cuit,
     entorno: environment,
-    faltantes: faltantes.map(({ comando, desde, detalle, hasta, motivo, puntoVenta, tipo }) => ({
-      comando,
-      desde: orNull(desde),
-      detalle: orNull(detalle),
-      hasta: orNull(hasta),
-      motivo,
-      puntoVenta: orNull(puntoVenta),
-      tipoArca: orNull(tipo),
-    })),
+    faltantes: faltantes.map(serializeGap),
+    mejorCliente: serializeBestClient(summary.mejorCliente),
     periodo: { cierre: periodo.cierre, desde: periodo.desde, hasta: periodo.hasta },
     porcentaje: orNull(limite?.porcentaje),
     posteriores: { cantidad: posteriores.cantidad, total: fromCents(posteriores.totalCentavos) },

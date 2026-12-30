@@ -97,6 +97,9 @@ describe('donde ARCA exige su cotización', () => {
     expect(outcomes(json)).toEqual(['emitido']);
     expect(code).toBe(0);
     expect(sentRates()).toEqual([OF_THE_DAY]);
+    expect((json.resultados as readonly Json[])[0]!.comprobante.avisos).toContain(
+      'La cotización es la oficial de ARCA de este día (1.500).',
+    );
   });
 
   it('se dice antes del sí, y al verlo', async () => {
