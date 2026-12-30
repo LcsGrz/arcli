@@ -156,6 +156,13 @@ export const PAGES = [
     slug: 'mas/email',
     src: 'docs/email.md',
   },
+  {
+    description: 'Cómo mandarle a tu cliente un comprobante por WhatsApp: el chat se abre con el mensaje escrito.',
+    icon: 'chat',
+    label: 'WhatsApp',
+    slug: 'mas/whatsapp',
+    src: 'docs/whatsapp.md',
+  },
   { icon: 'pdf', label: 'PDF de comprobantes', slug: 'mas/pdf', src: 'docs/pdf-en-corto.md' },
   { hidden: true, label: 'PDF de comprobantes: guía completa', slug: 'mas/pdf-completo', src: 'docs/pdf.md' },
   { icon: 'pila', label: 'Lotes y JSON', slug: 'mas/lotes-y-json', src: 'docs/lotes-y-json.md' },

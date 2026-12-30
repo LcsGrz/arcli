@@ -30,6 +30,7 @@ export {
   createVatBookHelp,
   createVoucherCheckHelp,
   createVoucherQueryHelp,
+  createWhatsappHelp,
 } from './help-commands';
 export { createConfigAddAccountHelp, createConfigHelp, createConfigSetHelp } from './help-config';
 export { createProgramHeader, createProgramHelp } from './help-program';

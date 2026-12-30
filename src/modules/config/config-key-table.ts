@@ -81,6 +81,7 @@ const CONFIG_KEY_TABLE = {
   'email.copia': { scope: 'issuer', stored: 'email.copia' },
   tema: { scope: 'user', stored: 'tema' },
   'mcp.confirmacion': { scope: 'user', stored: 'mcp.confirmacion' },
+  'whatsapp.mensaje': { scope: 'issuer', stored: 'whatsapp.mensaje' },
 } as const satisfies Record<string, ScopedKeyRow>;
 
 export type ConfigPublicKey = keyof typeof CONFIG_KEY_TABLE;

@@ -188,6 +188,7 @@ const CONFIG_KEYS: Readonly<Record<ConfigPublicKey, Classification>> = {
   'email.claveArchivo': 'ruta',
   'email.copia': OWN,
   'email.cuerpo': OWN,
+  'whatsapp.mensaje': OWN,
   'email.puerto': OWN,
   'email.remitente': OWN,
   'email.servidor': OWN,

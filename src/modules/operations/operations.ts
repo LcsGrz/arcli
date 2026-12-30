@@ -55,6 +55,7 @@ export const OPERATIONS = [
   'email-configurar',
   'email-probar',
   'email-enviar',
+  'whatsapp-abrir',
   'pdf-estado',
   'pdf-instalar',
   'pdf-desinstalar',

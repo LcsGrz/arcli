@@ -36,7 +36,7 @@ import { waitingSpinner } from '../voucher-query';
 
 import { actionChoice } from './action-choice';
 import { deliverWaiting, waitForArca } from './arca-wait';
-import { chooseEmailWay, deliverByEmail, type EmailWay } from './email-offer';
+import { chooseEmailWay, deliverByEmail, deliverByWhatsapp, type EmailWay, WHATSAPP_CHOICE } from './delivery-offer';
 import { orShowQueryError } from './invoice-picker';
 import { completeIssuer } from './issuer';
 import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition } from './pdf.flow';
@@ -71,7 +71,7 @@ function warnPdfNotices(notices: readonly string[]): void {
   }
 }
 
-type IssuedAction = 'email' | 'no' | 'pdf';
+type IssuedAction = 'email' | 'no' | 'pdf' | 'whatsapp';
 
 /**
  * Qué hacer con el comprobante que se está viendo. Arranca en "Volver", para que Enter siga volviendo a la lista. Uno sin
@@ -83,12 +83,24 @@ const askIssuedAction = async (cae: string | undefined): Promise<IssuedAction> =
         '¿Qué hacemos con este comprobante?',
         [
           actionChoice('check', 'Mandar por email', 'email' as const),
+          WHATSAPP_CHOICE,
           actionChoice('check', 'Generar el PDF', 'pdf' as const),
         ],
         'no',
         { back: { label: withIcon('back', 'Volver'), value: 'no' }, escapeValue: 'no' },
       )
     : 'no';
+
+/** Lo que se hace con el PDF además de guardarlo. */
+type Way = EmailWay | 'whatsapp';
+
+/** Lo que no pasó si no se genera el PDF. */
+const UNDONE: Record<'borrador' | 'email' | 'whatsapp', string> = {
+  borrador: 'ni se abrió el borrador',
+  email: 'ni se mandó el email',
+  whatsapp: 'ni se abrió WhatsApp',
+};
+const undoneKind = (way: Way): keyof typeof UNDONE => (typeof way === 'string' ? way : 'email');
 
 const notSentText = (way: EmailWay): string =>
   way === 'borrador' ? 'No se abrió el borrador.' : 'No se mandó el email.';
@@ -100,14 +112,14 @@ interface IssuedDelivery {
   /** Al PDF le falta un dato o puede venir mal: se pregunta antes de mandarlo, como en `email enviar`. */
   readonly incomplete: boolean;
   readonly voucher: PdfVoucher;
-  readonly way: EmailWay;
+  readonly way: Way;
 }
 
 /**
  * Manda el PDF recién hecho, como `arcli email enviar`. Lo mandado no vuelve: con avisos, se pregunta antes. El borrador
  * se revisa antes de enviarlo: no pregunta.
  */
-async function mailPdf(pdf: SavedPdf, delivery: IssuedDelivery): Promise<void> {
+async function mailPdf(pdf: SavedPdf, delivery: IssuedDelivery & { readonly way: EmailWay }): Promise<void> {
   const { client, environment, incomplete, voucher, way } = delivery;
   const config = way === 'borrador' ? delivery.config : { ...delivery.config, email: way.account };
   const notSent = () => writeTerminalOutput(noticePanel(`${notSentText(way)} El PDF quedó guardado.`, 'muted'));
@@ -137,7 +149,7 @@ async function mailPdf(pdf: SavedPdf, delivery: IssuedDelivery): Promise<void> {
   );
 }
 
-/** Un error se muestra sin salir de la lista. Con `delivery`, además lo manda por email. */
+/** Un error se muestra sin salir de la lista. Con `delivery`, además lo manda por email o abre el chat. */
 async function writePdf(
   voucher: PdfVoucher,
   config: ArcliConfig,
@@ -156,9 +168,18 @@ async function writePdf(
   writeTerminalOutput(formatPdfOutcomeAsText(outcome));
 
   if (delivery && 'path' in outcome) {
+    const { client, environment, way } = delivery;
+
+    if (way === 'whatsapp') {
+      // ARCLI no envía nada: los avisos del PDF ya están a la vista antes de adjuntarlo.
+      await deliverByWhatsapp({ client, config, environment, pdfPath: outcome.path, voucher });
+
+      return;
+    }
+
     const incomplete = delivery.incomplete || missingCharacterNotices(outcome).length > 0;
 
-    await mailPdf(outcome, { ...delivery, config, incomplete, voucher });
+    await mailPdf(outcome, { ...delivery, config, incomplete, voucher, way });
   }
 }
 
@@ -181,7 +202,7 @@ export async function offerIssuedPdf(
   }
 
   const action = await askIssuedAction(voucher.cae);
-  const way = action === 'email' ? await chooseEmailWay() : undefined;
+  const way = action === 'email' ? await chooseEmailWay() : action === 'whatsapp' ? action : undefined;
 
   if (action === 'no' || (action === 'email' && !way)) {
     return;
@@ -209,12 +230,7 @@ export async function offerIssuedPdf(
 
   if (answers === BACK) {
     writeTerminalOutput(
-      noticePanel(
-        way
-          ? `No se generó el PDF ni se ${way === 'borrador' ? 'abrió el borrador' : 'mandó el email'}.`
-          : 'No se generó el PDF.',
-        'muted',
-      ),
+      noticePanel(way ? `No se generó el PDF ${UNDONE[undoneKind(way)]}.` : 'No se generó el PDF.', 'muted'),
     );
 
     return;
@@ -279,7 +295,7 @@ export async function offerIssuedExportPdf(
   gateway: ExportGateway,
 ): Promise<void> {
   const action = await askIssuedAction(voucher.cae);
-  const way = action === 'email' ? await chooseEmailWay() : undefined;
+  const way = action === 'email' ? await chooseEmailWay() : action === 'whatsapp' ? action : undefined;
 
   if (action === 'no' || (action === 'email' && !way)) {
     return;

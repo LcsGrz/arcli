@@ -54,6 +54,7 @@ clave puntoVenta
 clave tema
 clave ticketPath
 clave verificarFce
+clave whatsapp.mensaje
 comando arcli
 comando arcli acceso-directo
 comando arcli certificado
@@ -164,6 +165,7 @@ comando arcli temas
 comando arcli temas probar
 comando arcli temas usar
 comando arcli ultimos
+comando arcli whatsapp
 flag arcli --bruto
 flag arcli --debug
 flag arcli --json
@@ -3304,3 +3306,16 @@ flag arcli ultimos --produccion
 flag arcli ultimos --punto-venta
 flag arcli ultimos --pv
 flag arcli ultimos --testing
+flag arcli whatsapp --arca
+flag arcli whatsapp --condicion-venta
+flag arcli whatsapp --cv
+flag arcli whatsapp --descripcion
+flag arcli whatsapp --emisor
+flag arcli whatsapp --json
+flag arcli whatsapp --produccion
+flag arcli whatsapp --punto-venta
+flag arcli whatsapp --pv
+flag arcli whatsapp --receptor-domicilio
+flag arcli whatsapp --receptor-nombre
+flag arcli whatsapp --telefono
+flag arcli whatsapp --testing

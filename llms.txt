@@ -66,6 +66,7 @@ necesitan el certificado configurado.
 | Cuánto queda del tope del monotributo (experimental) | `arcli resumen` |
 | Mandar por email uno ya emitido, con su PDF | `arcli email enviar <atajo> <numero> --email <emails>` |
 | Dejarle a la persona el borrador en su programa de correo, sin mandarlo | `arcli email enviar <atajo> <numero> --email <emails> --borrador` |
+| Abrir el chat de WhatsApp del cliente con uno ya emitido, sin enviarlo | `arcli whatsapp <atajo> <numero>` |
 | Ver si el email está configurado, y mandar uno de prueba | `arcli email`, `arcli email probar` |
 | Conectar ARCLI con un programa de IA, para consultar, previsualizar y, con confirmación, emitir y guardar | `arcli mcp` |
 
@@ -1100,6 +1101,14 @@ Lo guardado en esta computadora y sus copias. No va a ARCA.
 - `arcli datos restaurar <copia|ultima> [--clientes|--recibidos] [--reemplazar]`: vuelve a una copia por su nombre; la actual queda
   apartada. La de clientes tiene también los ítems. `{base, entorno, restauradaDesde, apartada, guardadosDespues}`. Solo si la persona lo pide.
 
+### WhatsApp
+
+`arcli whatsapp <atajo|código> <numero> [--telefono <n>]`, con las demás opciones de `pdf generar`: hace el PDF de uno ya emitido y abre
+el chat del cliente con el mensaje escrito. **No envía nada**: la persona adjunta el PDF y lo envía. El teléfono es el de la ficha
+(`clientes editar --telefono`); si falta o es dudoso no se adivina y la persona elige el chat. `--telefono` vale solo esa vez.
+Con `--json` o sin terminal no abre nada: los campos de `pdf generar` más `whatsapp: {enlace, mensaje, telefono|null}` y `avisos`.
+El texto se cambia con la clave `whatsapp.mensaje` (variables como `{total}`); en testing lleva `[PRUEBA]`.
+
 ### `arcli email`
 
 Desde qué casilla manda ARCLI, y mandar un comprobante ya emitido.
@@ -1189,6 +1198,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `tema` | Colores de la terminal: `arcli` (por defecto) u otro de `arcli temas`. No cambia ningún `--json` |
 | `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
 | `email.asunto`, `email.cuerpo`, `email.copia` | El texto de los comprobantes que se mandan, con variables como `{total}`; `copia` le manda una oculta (BCC) al remitente |
+| `whatsapp.mensaje` | El texto que `arcli whatsapp` deja escrito en el chat, con las variables de `email.cuerpo` |
 | `copias` | Copia diaria de lo guardado (`true` por defecto) |
 | `ticketPath` | Carpeta del ticket de acceso a ARCA |
 | `asistente.comandoEquivalente`, `asistente.ofrecerGuardarCliente` | Solo del asistente |

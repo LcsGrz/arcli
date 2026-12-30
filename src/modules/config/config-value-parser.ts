@@ -17,7 +17,7 @@ import { readPemFile } from '../../lib/security/pem';
 import { toSingleLine } from '../../lib/text/single-line';
 import { saleConditionSchema } from '../catalog/sale-condition';
 import { facturaASchema, IVA_RATE_HINT } from '../catalog/voucher-values';
-import { parseEmailTemplate } from '../email/email-request';
+import { parseVoucherTextTemplate } from '../voucher-text/voucher-text-template';
 import { MAX_RECENT_VOUCHERS } from '../vouchers/voucher-history';
 
 import {
@@ -375,9 +375,11 @@ export function parseConfigValue(
     case 'email.claveArchivo':
       return parsePasswordFile(value, files);
     case 'email.asunto':
-      return toSingleLine(parseEmailTemplate(value, 'El asunto del email'));
+      return toSingleLine(parseVoucherTextTemplate(value, 'El asunto del email'));
     case 'email.cuerpo':
-      return parseEmailTemplate(value, 'El cuerpo del email');
+      return parseVoucherTextTemplate(value, 'El cuerpo del email');
+    case 'whatsapp.mensaje':
+      return parseVoucherTextTemplate(value, 'El mensaje de WhatsApp');
     case 'email.puerto':
       return parsePort(value, displayKey);
     case 'email.remitente':

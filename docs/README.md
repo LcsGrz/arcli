@@ -39,6 +39,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Clientes](clientes.md): la agenda de clientes de esta computadora, con `arcli clientes`.
 - [Ítems](items.md): lo que vendés siempre, con su precio, y cómo aumentar o reducir todos juntos, con `arcli items`.
 - [Email](email.md): mandar los comprobantes por email y configurar desde qué casilla.
+- [WhatsApp](whatsapp.md): abrir el chat del cliente con el mensaje de un comprobante.
 - [PDF de comprobantes](pdf-en-corto.md): cómo se activa, dónde queda y cómo generar el de uno ya emitido ([guía completa](pdf.md): leyendas, datos opcionales y la E).
 - [Lotes, JSON y automatización](lotes-y-json.md)
 - [Usar ARCLI desde tu backend](usar-desde-backend.md): correrlo como proceso desde Python, PHP o Node, sin emitir dos veces.

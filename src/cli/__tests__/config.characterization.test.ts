@@ -239,6 +239,7 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   'email.copia': BOOLEANS,
   tema: ['dracula', ' GitHub ', 'arcli', 'nord'],
   'email.cuerpo': ['Hola, {receptor}.\n\nGracias.', '{monto}'],
+  'whatsapp.mensaje': ['Hola, {receptor}: {total}.', '{monto}'],
   'email.puerto': ['587', ' 465 ', '0', '65535', '65536', '25,5'],
   'email.remitente': ['ana@ficticia.test', ' Ana@Ficticia.test ', 'ana', 'ana@ficticia.test, otra@ficticia.test'],
   'email.servidor': [

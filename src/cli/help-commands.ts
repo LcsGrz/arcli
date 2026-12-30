@@ -697,6 +697,33 @@ export function createEmailSendHelp(): string {
   ].join('\n');
 }
 
+export function createWhatsappHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli whatsapp fc 42                                  al chat del cliente, con su teléfono guardado',
+        '  - arcli whatsapp fa 42 --telefono "+54 9 11 4444-5555"  a ese número, solo esta vez',
+        '  - arcli whatsapp fe 12 --json                           el enlace y el mensaje, sin abrir nada',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - ARCLI no envía nada: abre el chat con el mensaje escrito. Vos adjuntás el PDF y lo enviás.',
+        '  - No emite nada: hace el PDF como `arcli pdf generar`, con las mismas opciones.',
+        '  - El teléfono es el de la ficha del cliente (`arcli clientes editar <cliente> --telefono <numero>`).',
+        '  - Sin teléfono, o si no está claro qué número es, copia el mensaje y elegís el chat en WhatsApp.',
+        '  - El texto se cambia con `arcli config establecer whatsapp.mensaje <texto>`; en testing lleva [PRUEBA].',
+        '  - Sin terminal o con `--json` no abre ni copia nada.',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createEmailHelp(): string {
   return [
     '',

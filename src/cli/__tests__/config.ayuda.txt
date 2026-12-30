@@ -85,6 +85,8 @@ Claves
     - email.asunto: Asunto (un texto; acepta variables como {tipo}, {receptor} y {total})
     - email.cuerpo: Cuerpo (un texto, con las mismas variables)
     - email.copia: Copia oculta al remitente (true/false, si/no o 1/0; por defecto no)
+  WhatsApp
+    - whatsapp.mensaje: Mensaje (un texto, con las variables de `email.asunto`)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)
@@ -186,6 +188,8 @@ Claves
     - email.asunto: Asunto (un texto; acepta variables como {tipo}, {receptor} y {total})
     - email.cuerpo: Cuerpo (un texto, con las mismas variables)
     - email.copia: Copia oculta al remitente (true/false, si/no o 1/0; por defecto no)
+  WhatsApp
+    - whatsapp.mensaje: Mensaje (un texto, con las variables de `email.asunto`)
   Salida y listados
     - filasPorLista: Filas por lista (1 a 50, por defecto 15)
     - emitir: Emitir sin `--emitir` (true/false, si/no o 1/0)

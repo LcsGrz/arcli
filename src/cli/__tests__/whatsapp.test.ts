@@ -109,34 +109,31 @@ afterEach(() => {
 });
 
 describe('en una terminal', () => {
-  it.fails(
-    'abre el chat del cliente con el número y el total, sin darlo por enviado, y dice dónde quedó el PDF',
-    async () => {
-      await saveClient('--telefono', '11 4444-5555');
-      await emit('fa', ...CLIENT);
+  it('abre el chat del cliente con el número y el total, sin darlo por enviado, y dice dónde quedó el PDF', async () => {
+    await saveClient('--telefono', '11 4444-5555');
+    await emit('fa', ...CLIENT);
 
-      const emitted = sdk.wsfe.createVoucher.mock.calls.length;
-      const { stdout } = await ok('whatsapp', 'fa', '42');
-      const { phone, text } = openedChat();
+    const emitted = sdk.wsfe.createVoucher.mock.calls.length;
+    const { stdout } = await ok('whatsapp', 'fa', '42');
+    const { phone, text } = openedChat();
 
-      expect(phone).toBe('5491144445555');
-      expect(text).toMatch(/^Hola\. Te mando la factura A 0003-00000042 por \$ [\d.,]+\.$/);
-      expect(copy).not.toHaveBeenCalled();
-      expect(flat(stdout)).toContain('falta que lo envíes');
-      expect(flat(stdout)).not.toMatch(/\benviado\b/i);
-      expect(stdout).toContain('factura-a_0003-00000042.pdf');
-      expect(sdk.wsfe.createVoucher.mock.calls).toHaveLength(emitted);
-    },
-  );
+    expect(phone).toBe('5491144445555');
+    expect(text).toMatch(/^Hola\. Te mando la factura A 00003-00000042 por \$ [\d.,]+\.$/);
+    expect(copy).not.toHaveBeenCalled();
+    expect(flat(stdout)).toContain('falta que lo envíes');
+    expect(flat(stdout)).not.toMatch(/\benviado\b/i);
+    expect(stdout).toContain('factura-a_0003-00000042.pdf');
+    expect(sdk.wsfe.createVoucher.mock.calls).toHaveLength(emitted);
+  });
 
-  it.fails('en testing el mensaje lleva el aviso de prueba', async () => {
+  it('en testing el mensaje lleva el aviso de prueba', async () => {
     await emit('fc', ...CONSUMER, '--testing');
     await ok('whatsapp', 'fc', '42', '--testing');
 
     expect(openedChat().text).toMatch(/^\[PRUEBA\] /);
   });
 
-  it.fails.each([
+  it.each([
     ['sin cliente guardado', undefined],
     ['sin teléfono en la ficha', []],
     ['con un teléfono dudoso', ['--telefono', '4444-5555']],
@@ -154,7 +151,7 @@ describe('en una terminal', () => {
     expect(copy).toHaveBeenCalledExactlyOnceWith(text);
   });
 
-  it.fails.each([
+  it.each([
     ['+54 9 11 4444-5555', '5491144445555'],
     ['+598 99 123 456', '59899123456'],
     ['11 4444-5555', '5491144445555'],
@@ -173,7 +170,7 @@ describe('en una terminal', () => {
     expect((await ok('clientes', 'ver', String(CLIENT_CUIT))).stdout).toContain('+598 99 000 000');
   });
 
-  it.fails('si no se puede abrir, muestra el enlace y copia el mensaje', async () => {
+  it('si no se puede abrir, muestra el enlace y copia el mensaje', async () => {
     open.mockResolvedValue(false);
     await emit('fc', ...CONSUMER);
 
@@ -189,7 +186,7 @@ describe.each([
   ['con --json', ['--json'], true],
   ['sin terminal', [], false],
 ])('%s', (_name, args, isTTY) => {
-  it.fails('no abre ni copia nada: devuelve el enlace, el mensaje, el teléfono y el PDF', async () => {
+  it('no abre ni copia nada: devuelve el enlace, el mensaje, el teléfono y el PDF', async () => {
     await saveClient('--telefono', '+598 99 123 456');
     await emit('fa', ...CLIENT);
     terminal(isTTY);
@@ -208,7 +205,7 @@ describe.each([
         pdf: { ruta: expect.stringContaining('factura-a_0003-00000042.pdf') },
         whatsapp: {
           enlace: expect.stringContaining('https://wa.me/59899123456?text='),
-          mensaje: expect.stringContaining('0003-00000042'),
+          mensaje: expect.stringContaining('00003-00000042'),
           telefono: '59899123456',
         },
       });
@@ -217,15 +214,15 @@ describe.each([
 });
 
 describe('`whatsapp.mensaje`', () => {
-  it.fails('cambia el texto y queda guardado', async () => {
+  it('cambia el texto y queda guardado', async () => {
     await ok('config', 'establecer', 'whatsapp.mensaje', 'Hola {receptor}, va {numero}.');
     await emit('fc', ...CONSUMER);
     await ok('whatsapp', 'fc', '42');
 
-    expect(openedChat().text).toBe('Hola Consumidor Final, va 0003-00000042.');
+    expect(openedChat().text).toBe('Hola Consumidor Final, va 00003-00000042.');
   });
 
-  it.fails('una variable que no existe es un error al guardarlo', async () => {
+  it('una variable que no existe es un error al guardarlo', async () => {
     const { code, stderr } = await run('config', 'establecer', 'whatsapp.mensaje', 'Va {monto}', '--json');
 
     expect(code).toBe(1);

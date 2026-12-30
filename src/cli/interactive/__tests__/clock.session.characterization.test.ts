@@ -573,7 +573,7 @@ describe('la medianoche pasa en "¿Emitimos?": se emite lo que mostró la vista 
         [/Nombre o razón social/, ''],
         [/Domicilio del receptor/, ''],
         [/Condición de venta/, 'Omitir'],
-        [/¿Lo mandamos por email\?/, 'No'],
+        [/¿Se lo mandamos al cliente\?/, 'No'],
       ],
       /Emitimos/,
     );

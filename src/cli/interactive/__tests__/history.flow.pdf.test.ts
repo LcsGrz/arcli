@@ -9,6 +9,8 @@ import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
 import { type IssuedVoucher, VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { issuerExtras } from '../../../modules/vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../../modules/vouchers/voucher-record-store';
+import { tryOpenUrl } from '../../../services/browser/open-url';
+import { copyToClipboard } from '../../../services/clipboard/clipboard';
 import { smtpSender } from '../../../services/email/smtp-sender';
 import { at } from '../../../testing/indices';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
@@ -82,6 +84,8 @@ vi.mock('../../../services/data', async (original) =>
   (await import('./local-first.fixture')).withLocalData(await original()),
 );
 vi.mock('../../../services/email/smtp-sender', () => ({ smtpSender: { send: vi.fn(async () => ({ rejected: [] })) } }));
+vi.mock('../../../services/browser/open-url', () => ({ tryOpenUrl: vi.fn(async () => true) }));
+vi.mock('../../../services/clipboard/clipboard', () => ({ copyToClipboard: vi.fn(() => true) }));
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
 
 /** Una E como la devuelve FEXGetCMP: con `¿` en las letras que ARCA no guarda. */
@@ -529,5 +533,22 @@ describe('Mis comprobantes: el PDF de una E', () => {
 
     expect(drawn).toEqual([]);
     expect(terminal.text()).toContain('ARCA no contestó bien');
+  });
+});
+
+describe('Mis comprobantes: mandarlo por WhatsApp', () => {
+  beforeEach(() => {
+    vi.mocked(tryOpenUrl).mockClear();
+    vi.mocked(copyToClipboard).mockClear();
+  });
+
+  it('hace el PDF, copia el mensaje si no hay teléfono y abre el chat sin enviar nada', async () => {
+    await viewSecondInvoice('Mandar por WhatsApp');
+
+    expect(savedPdfs()).toEqual([`${CUIT}/factura-c_0003-00000002.pdf`]);
+    expect(tryOpenUrl).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^https:\/\/wa\.me\/\?text=Hola/));
+    expect(copyToClipboard).toHaveBeenCalledTimes(1);
+    expect(terminal.text()).toContain('falta que lo envíes');
+    expect(smtpSender.send).not.toHaveBeenCalled();
   });
 });

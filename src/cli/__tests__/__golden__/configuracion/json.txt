@@ -35,6 +35,9 @@
     "servidor": "smtp.ficticia.test",
     "usuario": "ana@ficticia.test"
   },
+  "whatsapp": {
+    "mensaje": "Hola, {receptor}. Va el comprobante por {total}."
+  },
   "emisor": {
     "condicionIva": "responsable-inscripto",
     "domicilio": "Calle Ficticia 123",

@@ -13,7 +13,8 @@ type ConfigSectionId =
   | 'ia'
   | 'monotributo'
   | 'pdf'
-  | 'salida';
+  | 'salida'
+  | 'whatsapp';
 
 export interface ConfigSection {
   readonly id: ConfigSectionId;
@@ -77,6 +78,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
     ],
     label: 'Email',
   },
+  { id: 'whatsapp', keys: ['whatsapp.mensaje'], label: 'WhatsApp' },
   { id: 'salida', keys: ['filasPorLista', 'emitir', 'json', 'bruto', 'tema'], label: 'Salida y listados' },
   { id: 'asistente', keys: ['asistente.comandoEquivalente', 'asistente.ofrecerGuardarCliente'], label: 'Asistente' },
   { id: 'ia', keys: ['mcp.confirmacion'], label: 'Conexión con IA' },
@@ -98,6 +100,7 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   cuenta: 'Cuenta bancaria (CBU y alias)',
   cuit: 'CUIT del emisor',
   'email.asunto': 'Asunto',
+  'whatsapp.mensaje': 'Mensaje',
   'email.claveArchivo': 'Archivo de la contraseña',
   'email.copia': 'Copia oculta al remitente',
   'email.cuerpo': 'Cuerpo',

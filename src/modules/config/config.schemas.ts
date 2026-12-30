@@ -11,7 +11,7 @@ import {
   cbuSchema,
   facturaASchema,
 } from '../catalog/voucher-values';
-import { unknownEmailVariable } from '../email/email-template';
+import { unknownVoucherTextVariable } from '../voucher-text/voucher-text-template';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import { describeInvalidBankAccountName, parseBankAccountName } from './bank-accounts';
@@ -38,14 +38,15 @@ export type McpConfirmation = z.infer<typeof mcpConfirmationSchema>;
 /** Sin elegir nada, o si lo guardado no se entiende: el sí no depende de lo que cuente la IA. */
 export const DEFAULT_MCP_CONFIRMATION: McpConfirmation = 'dialogo';
 
-const emailTemplateSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .refine(
-    (value) => unknownEmailVariable(value) === undefined,
-    'El asunto o el cuerpo del email usa una variable que no existe.',
-  );
+/** Un texto propio con las variables de `VOUCHER_TEXT_VARIABLES`. */
+const voucherTextSchema = (message: string) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .refine((value) => unknownVoucherTextVariable(value) === undefined, message);
+
+const emailTemplateSchema = voucherTextSchema('El asunto o el cuerpo del email usa una variable que no existe.');
 
 /** Rutas de certificado o clave por entorno; no se leen al parsear la config. */
 const certificatePathsSchema = z.object({
@@ -152,7 +153,7 @@ export const arcliConfigSchema = z.object({
   /** El servidor SMTP con el que se mandan los emails. `claveArchivo` es la ruta del archivo de la contraseña. */
   email: z
     .object({
-      /** El asunto y el cuerpo propios, con las variables de `EMAIL_VARIABLES`. */
+      /** El asunto y el cuerpo propios, con las variables de `VOUCHER_TEXT_VARIABLES`. */
       asunto: emailTemplateSchema.optional(),
       claveArchivo: z.string().trim().min(1).optional(),
       /** Mandarle también una copia oculta (BCC) al remitente. */
@@ -196,6 +197,10 @@ export const arcliConfigSchema = z.object({
   pdf: arcliPdfModeSchema.optional(),
   pdfCarpeta: z.string().trim().min(1).optional(),
   pdfNavegador: z.string().trim().min(1).optional(),
+  /** El texto propio de `arcli whatsapp`, con las variables de `VOUCHER_TEXT_VARIABLES`. */
+  whatsapp: z
+    .object({ mensaje: voucherTextSchema('El mensaje de WhatsApp usa una variable que no existe.').optional() })
+    .optional(),
   /** Condicion de venta del PDF de A, B y C cuando el comprobante no trae una. */
   condicionVenta: saleConditionSchema.optional(),
   /** Filas de `arcli ultimos` y de las listas del modo interactivo (comprobantes, tablas de ARCA, monedas). */

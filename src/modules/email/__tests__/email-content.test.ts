@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
 import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
 import type { InvoicePdfData } from '../../pdf/pdf.types';
+import { parseVoucherTextTemplate } from '../../voucher-text/voucher-text-template';
 import { buildEmailContent } from '../email-content';
-import { assertEmailTemplate } from '../email-template';
 
 const DATA: InvoicePdfData = {
   cae: '76123456789012',
@@ -123,10 +123,10 @@ describe('asunto y cuerpo propios', () => {
         'La variable "{importe}" no existe. Usá una de estas: {tipo}, {numero}, {emisor}, {cuit}, {receptor}, {total}, {fecha}, {vencimiento}.',
     });
 
-    expect(() => assertEmailTemplate('{total} {importe}')).toThrow(error);
+    expect(() => parseVoucherTextTemplate('{total} {importe}', 'El texto')).toThrow(error);
     expect(() => buildEmailContent(DATA, 'produccion', { subject: '{importe}' })).toThrow(error);
     expect(() => buildEmailContent(DATA, 'produccion', { body: '{importe}' })).toThrow(error);
-    expect(() => assertEmailTemplate('Tu {tipo} por {total}')).not.toThrow();
+    expect(() => parseVoucherTextTemplate('Tu {tipo} por {total}', 'El texto')).not.toThrow();
   });
 
   it('los saltos de línea del cuerpo propio quedan, los del asunto no', () => {
