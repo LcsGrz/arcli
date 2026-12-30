@@ -1660,9 +1660,9 @@ arcli whatsapp <tipo> <numero> [--telefono <numero>]
 
 Hace el PDF de un comprobante ya emitido y abre el chat del cliente con el mensaje escrito, sin enviarlo: [guía](whatsapp.md). Acepta las opciones de [`pdf generar`](#comando-arcli-pdf) (`--pv`, `--arca`, `--descripcion`, `--receptor-nombre`…), `--testing`, `--produccion` y `--json`.
 
-| Flag                  | Descripción                                                                    |
-| --------------------- | ------------------------------------------------------------------------------ |
-| `--telefono <numero>` | A qué número, solo esta vez (no se guarda). Sin él, el de la ficha del cliente |
+| Flag                  | Descripción                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `--telefono <numero>` | A qué número, solo esta vez (no se guarda). Sin él, el de la ficha (no en testing) |
 
 ## Datos locales
 

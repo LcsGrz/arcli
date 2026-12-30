@@ -48,6 +48,9 @@ PDF
   Navegador para PDFs (deprecado): no se usa [pdfNavegador]
   Condición de venta (PDF de A, B y C): sin configurar [condicionVenta]
 
+WhatsApp
+  Mensaje: el de ARCLI (por defecto) [whatsapp.mensaje]
+
 Salida y listados
   Filas por lista: 15 (por defecto) [filasPorLista]
   Tema de colores: arcli (por defecto) [tema]
@@ -229,6 +232,9 @@ Preguntas
       "otra" Otra
       Symbol(mantener) Dejar sin configurar
       propone Symbol(mantener)
+  whatsapp.mensaje
+    escribe: Mensaje (acepta variables como {tipo}, {receptor} y {total}):
+      propone nada
   filasPorLista
     escribe: Filas por lista (1 a 50, por defecto 15):
       propone nada
@@ -321,6 +327,9 @@ PDF
   Carpeta de PDFs: .../config/pdfs [pdfCarpeta]
   Navegador para PDFs (deprecado): .../config/navegador [pdfNavegador]
   Condición de venta (PDF de A, B y C): a 45 días [condicionVenta]
+
+WhatsApp
+  Mensaje: Hola, {receptor}: {total}. [whatsapp.mensaje]
 
 Salida y listados
   Filas por lista: 20 [filasPorLista]
@@ -503,6 +512,9 @@ Preguntas
       "otra" Otra
       Symbol(borrar) Borrar (queda sin configurar)
       propone "a 45 días"
+  whatsapp.mensaje
+    escribe: Mensaje (acepta variables como {tipo}, {receptor} y {total}, "-" para volver al de por defecto):
+      propone "Hola, {receptor}: {total}."
   filasPorLista
     escribe: Filas por lista (1 a 50, por defecto 15, "-" para volver al de por defecto):
       propone "20"

@@ -514,7 +514,7 @@ whatsapp.mensaje
     línea 12
     + 	},
     + 	"whatsapp": {
-    + 		"mensaje": "Hola, {receptor}. Va el comprobante por {total}."
+    + 		"mensaje": "Hola, {receptor}: {total}."
   eliminar
     línea 12
     - 	}

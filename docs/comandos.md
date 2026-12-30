@@ -37,6 +37,7 @@ Ninguno emite nada.
 | `arcli consultar <tipo> <número>`       | El detalle de un comprobante emitido                                                                                             |
 | `arcli pdf generar <tipo> <número>`     | El PDF de uno ya emitido ([PDF](pdf.md#pdf-de-un-comprobante-ya-emitido))                                                        |
 | `arcli email enviar <tipo> <número>`    | Mandar uno ya emitido, con su PDF ([email](email.md#mandar-uno-ya-emitido))                                                      |
+| `arcli whatsapp <tipo> <número>`        | Abrir el chat del cliente con el mensaje escrito; el PDF lo adjuntás vos ([WhatsApp](whatsapp.md))                               |
 
 ## Si se cortó al emitir
 

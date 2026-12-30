@@ -39,7 +39,7 @@ describe('findChatClient', () => {
 });
 
 describe('whatsappPhone con +54', () => {
-  it.fails('arma el 9 y saca el 15, o no adivina', () => {
+  it('arma el 9 y saca el 15, o no adivina', () => {
     expect(whatsappPhone('+54 11 4444-5555')).toBe('5491144445555');
     expect(whatsappPhone('+54 9 4444-5555')).toBeUndefined();
   });

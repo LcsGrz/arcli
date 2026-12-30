@@ -59,7 +59,13 @@ export function describeChatGap({ client, gap, written }: WhatsappChat): string 
   const name = client?.nombre ?? client?.nombreFantasia ?? client?.alias ?? 'El cliente';
 
   switch (gap) {
+    case 'testing':
+      return 'Es de testing: el chat lo elegís vos, así una prueba no le llega a tu cliente.';
     case 'dudoso':
+      if (!written) {
+        return `\`--telefono\` está vacío: escribí el número ${PHONE_EXAMPLE}.`;
+      }
+
       return `No está claro a qué número corresponde "${written}": escribilo ${PHONE_EXAMPLE}.`;
     case 'sin-telefono':
       return `${name} no tiene teléfono en su ficha: sumalo con \`arcli clientes editar ${client?.alias ?? client?.numeroDocumento ?? '<cliente>'} --telefono <numero>\`, ${PHONE_EXAMPLE}.`;

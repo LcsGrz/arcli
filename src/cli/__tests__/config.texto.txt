@@ -238,8 +238,7 @@
 │    Copia oculta al remitente                sí                                           │
 │                                                                                          │
 │  WhatsApp                                                                                │
-│    Mensaje                                  Hola, {receptor}. Va el comprobante por      │
-│                                             {total}.                                     │
+│    Mensaje                                  Hola, {receptor}: {total}.                   │
 │                                                                                          │
 │  Salida y listados                                                                       │
 │    Filas por lista                          20                                           │
@@ -327,8 +326,7 @@
 │    ␛[2mCopia oculta al remitente              ␛[22m  sí                                           │
 │                                                                                          │
 │  ␛[36mWhatsApp␛[39m                                                                                │
-│    ␛[2mMensaje                                ␛[22m  Hola, {receptor}. Va el comprobante por      │
-│                                             {total}.                                     │
+│    ␛[2mMensaje                                ␛[22m  Hola, {receptor}: {total}.                   │
 │                                                                                          │
 │  ␛[36mSalida y listados␛[39m                                                                       │
 │    ␛[2mFilas por lista                        ␛[22m  20                                           │

@@ -36,7 +36,7 @@
     "usuario": "ana@ficticia.test"
   },
   "whatsapp": {
-    "mensaje": "Hola, {receptor}. Va el comprobante por {total}."
+    "mensaje": "Hola, {receptor}: {total}."
   },
   "emisor": {
     "condicionIva": "responsable-inscripto",

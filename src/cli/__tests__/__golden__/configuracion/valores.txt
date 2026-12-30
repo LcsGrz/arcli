@@ -1175,7 +1175,7 @@ mcp.confirmacion
     asistente: No se acepta "  ". Valores válidos: dialogo, chat, comando.
 whatsapp.mensaje
   "Hola, {receptor}: {total}."
-    guarda whatsapp.mensaje = "Hola, {receptor}: {total}."
+    guarda lo mismo
   "{monto}"
     INPUT_VALIDATION_ERROR, sugerencia 1: La variable "{monto}" no existe. Usá una de estas: {tipo}, {numero}, {emisor}, {cuit}, {receptor}, {total}, {fecha}, {vencimiento}.
     asistente: lo mismo

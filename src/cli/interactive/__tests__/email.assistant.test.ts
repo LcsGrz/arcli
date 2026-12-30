@@ -217,7 +217,7 @@ describe('al emitir, por WhatsApp', () => {
     expect(delivered()).toBe(0);
   });
 
-  it.fails('en testing no usa el de la ficha: elegís el chat y lo dice en una frase', async () => {
+  it('en testing no usa el de la ficha: elegís el chat y lo dice en una frase', async () => {
     const run = await saveAndEmit(invoiceFlow);
 
     expect(chat().pathname).toBe('/');

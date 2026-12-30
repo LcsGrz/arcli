@@ -59,7 +59,7 @@ const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, ali
   'email.claveArchivo': ['@email.clave'],
   'email.copia': ['si'],
   tema: ['dracula'],
-  'whatsapp.mensaje': ['Hola, {receptor}. Va el comprobante por {total}.'],
+  'whatsapp.mensaje': ['Hola, {receptor}: {total}.'],
   'email.cuerpo': ['Hola, {receptor}. Va el comprobante por {total}.'],
   'email.puerto': ['465'],
   'email.remitente': ['facturas@ficticia.test'],

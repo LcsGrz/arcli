@@ -66,7 +66,7 @@
 	"pdfCarpeta": "<config>/pdfs",
 	"pdfNavegador": "<config>/navegador",
 	"whatsapp": {
-		"mensaje": "Hola, {receptor}. Va el comprobante por {total}."
+		"mensaje": "Hola, {receptor}: {total}."
 	},
 	"condicionVenta": "a 45 días",
 	"filasPorLista": 20,
@@ -258,7 +258,7 @@ mcp.confirmacion
 whatsapp.mensaje
     línea 68
     - 	"whatsapp": {
-    - 		"mensaje": "Hola, {receptor}. Va el comprobante por {total}."
+    - 		"mensaje": "Hola, {receptor}: {total}."
     - 	},
     + 	"whatsapp": {},
 aliasCbu

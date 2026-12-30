@@ -24,6 +24,13 @@ function withoutMobilePrefix(digits: string): string {
   return area === undefined ? digits : digits.slice(0, area) + digits.slice(area + 2);
 }
 
+/** Un argentino sin su código de país: con el 9 que llevan los móviles, o nada si no es un número entero. */
+function argentinePhone(written: string): string | undefined {
+  const national = withoutMobilePrefix(written.replace(/^0/, ''));
+
+  return ARGENTINE_NATIONAL.test(national) ? `549${national}` : undefined;
+}
+
 /** `undefined` si no hay teléfono o no se sabe cuál es. */
 export function whatsappPhone(
   written: string,
@@ -38,12 +45,14 @@ export function whatsappPhone(
 
   const digits = trimmed.replace(/\D/g, '');
 
-  if (trimmed.startsWith('+')) {
-    return INTERNATIONAL.test(digits) ? digits : undefined;
+  if (!trimmed.startsWith('+')) {
+    return foreign ? undefined : argentinePhone(digits);
   }
 
-  const national = withoutMobilePrefix(digits.replace(/^0/, ''));
+  // Con +54 se escribe de muchas formas (sin el 9, con el 15): solo vale lo que da un número argentino entero.
+  if (digits.startsWith('54')) {
+    return argentinePhone(digits.slice(2).replace(/^9/, ''));
+  }
 
-  // Los móviles argentinos llevan el 9 después del código de país.
-  return !foreign && ARGENTINE_NATIONAL.test(national) ? `549${national}` : undefined;
+  return INTERNATIONAL.test(digits) ? digits : undefined;
 }

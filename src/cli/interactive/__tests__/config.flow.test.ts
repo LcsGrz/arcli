@@ -306,6 +306,7 @@ describe('runConfigMenu', () => {
       'Monotributo',
       'Datos del emisor (PDF)',
       'PDF',
+      'WhatsApp',
       'Salida y listados',
       'Asistente',
       'Conexión con IA',
@@ -625,7 +626,7 @@ describe('configuración: volver, cancelar y dejar como estaba', () => {
       expect(store.cuit).toBe('20123456786');
     });
 
-    it.fails('el mensaje de WhatsApp se cambia acá, y una variable que no existe no se acepta', async () => {
+    it('el mensaje de WhatsApp se cambia acá, y una variable que no existe no se acepta', async () => {
       vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
       chooseStepMock.mockImplementationOnce(pickField('whatsapp.mensaje')).mockResolvedValueOnce(BACK);
       askTextMock.mockImplementationOnce(async (_message, options) => {

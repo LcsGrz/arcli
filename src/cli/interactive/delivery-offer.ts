@@ -53,10 +53,6 @@ export async function deliverByWhatsapp({
   readonly pdfPath: string;
   readonly voucher: PdfVoucher;
 }): Promise<void> {
-  if (environment === 'testing') {
-    writeTerminalOutput(noticePanel('Es de testing, sin validez fiscal: el mensaje lo aclara.', 'warning'));
-  }
-
   const chat = await voucherChat({
     // El `whatsapp.mensaje` guardado ahora: la sesión no relee la config.
     config: { ...config, whatsapp: latestConfig(config).whatsapp },

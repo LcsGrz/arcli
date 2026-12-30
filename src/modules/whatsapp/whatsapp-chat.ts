@@ -11,7 +11,7 @@ import { TESTING_NOTICE, voucherTextValues } from '../voucher-text/voucher-text-
 import { whatsappPhone } from './whatsapp-phone';
 
 /** Por qué no se sabe a qué chat mandarlo: lo elige la persona. */
-type WhatsappGap = 'dudoso' | 'sin-cliente' | 'sin-telefono';
+type WhatsappGap = 'dudoso' | 'sin-cliente' | 'sin-telefono' | 'testing';
 
 export interface WhatsappChat {
   /** El cliente guardado del comprobante, si se buscó y está. */
@@ -48,7 +48,8 @@ const SAVED_DOCUMENT_TYPES = (['cuit', 'cuil', 'dni'] as const).map(documentType
 
 /**
  * La ficha del cliente: por el documento del comprobante; sin un CUIT, CUIL o DNI (consumidor final, la E), la del
- * cliente con que se facturó. Nunca por el nombre.
+ * cliente con que se facturó. Nunca por el nombre. A diferencia de `savedEmails`, con documento manda el documento y no
+ * el cliente elegido: el chat es de quien figura en el comprobante.
  */
 export function findChatClient(
   clients: readonly StoredClient[],
@@ -57,6 +58,29 @@ export function findChatClient(
   return document?.number && SAVED_DOCUMENT_TYPES.includes(document.typeCode)
     ? clients.find(({ numeroDocumento }) => numeroDocumento === String(document.number))
     : clients.find(({ id }) => id === clientId);
+}
+
+/** Por qué no hay un número. Lo escrito en `--telefono`, aunque venga vacío, no habla de la ficha. */
+function chatGap({
+  client,
+  environment,
+  typed,
+  written,
+}: {
+  readonly client?: StoredClient;
+  readonly environment: ArcliEnvironment;
+  readonly typed?: string;
+  readonly written?: string;
+}): WhatsappGap {
+  if (typed !== undefined || written) {
+    return 'dudoso';
+  }
+
+  if (environment === 'testing') {
+    return 'testing';
+  }
+
+  return client ? 'sin-telefono' : 'sin-cliente';
 }
 
 export function buildWhatsappChat({
@@ -74,15 +98,15 @@ export function buildWhatsappChat({
   readonly typed?: string;
 }): WhatsappChat {
   const message = chatMessage(data, environment, template);
-  const written = (typed ?? client?.telefono)?.trim() || undefined;
+  // En testing no se usa la ficha: un comprobante de prueba no apunta a un cliente.
+  const saved = environment === 'testing' ? undefined : client?.telefono;
+  const written = (typed ?? saved)?.trim();
   const isExport = EXPORT_VOUCHER_KINDS.some(({ arcaType }) => arcaType === data.cbteTipo);
   const foreign = isExport || client?.pais !== undefined;
   const phone = written === undefined ? undefined : whatsappPhone(written, { foreign });
-  const gap: WhatsappGap | undefined = phone ? undefined : written ? 'dudoso' : client ? 'sin-telefono' : 'sin-cliente';
-
   return {
     client,
-    gap,
+    gap: phone ? undefined : chatGap({ client, environment, typed, written }),
     link: `https://wa.me/${phone ?? ''}?text=${encodeURIComponent(message)}`,
     message,
     phone,

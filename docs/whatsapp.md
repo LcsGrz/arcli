@@ -19,7 +19,9 @@ Es el de la [ficha del cliente](clientes.md), que ARCLI busca por el documento d
 arcli clientes editar 30-70996581-2 --telefono "+54 9 11 4444-5555"
 ```
 
-Conviene escribirlo con `+` y el código de país: así se usa tal cual. Sin `+`, ARCLI entiende un número argentino con su código de área (`11 4444-5555`, `011 15 4444-5555`, `0351 15 444-5555`) y le suma el 54 9. Del exterior, siempre con `+`.
+Conviene escribirlo con `+` y el código de país. Un número argentino se entiende con su código de área, escrito como sea (`11 4444-5555`, `011 15 4444-5555`, `0351 15 444-5555`, `+54 11 4444-5555`): ARCLI saca el 0 y el 15 y pone el 54 9. De otro país va siempre con `+`, y se usa tal cual.
+
+**En testing no se usa el teléfono de la ficha:** un comprobante de prueba no le llega a tu cliente. El chat lo elegís vos, o lo decís con `--telefono`.
 
 **ARCLI no adivina.** Si no hay teléfono, o no está claro cuál es (sin código de área, dos números juntos, letras), copia el mensaje y abre WhatsApp para que elijas vos el chat. Antes de enviar, fijate en el chat abierto que sea la persona que buscás.
 

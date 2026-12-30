@@ -170,7 +170,7 @@ describe('en una terminal', () => {
     expect((await ok('clientes', 'ver', String(CLIENT_CUIT))).stdout).toContain('+598 99 000 000');
   });
 
-  it.fails.each([
+  it.each([
     ['+54 11 4444-5555', '5491144445555'],
     ['+54 11 15 4444-5555', '5491144445555'],
     ['+54 0351 15 444-5555', '5493514445555'],
@@ -184,7 +184,7 @@ describe('en una terminal', () => {
     expect(openedChat().phone).toBe(expected);
   });
 
-  it.fails('en testing no usa el teléfono de la ficha, salvo con --telefono', async () => {
+  it('en testing no usa el teléfono de la ficha, salvo con --telefono', async () => {
     await saveClient('--telefono', '11 4444-5555');
     await emit('fa', ...CLIENT, '--testing');
 
@@ -199,14 +199,14 @@ describe('en una terminal', () => {
     expect(openedChat().phone).toBe('5491166667777');
   });
 
-  it.fails('un --telefono vacío no dice que la ficha no tiene teléfono', async () => {
+  it('un --telefono vacío no dice que la ficha no tiene teléfono', async () => {
     await saveClient('--telefono', '11 4444-5555');
     await emit('fa', ...CLIENT);
 
     const { stdout } = await ok('whatsapp', 'fa', '42', '--telefono', '');
 
     expect(flat(stdout)).not.toContain('no tiene teléfono');
-    expect(flat(stdout)).toContain('`--telefono` está vacío');
+    expect(flat(stdout)).toContain('--telefono está vacío');
   });
 
   it('si no se puede abrir, muestra el enlace y copia el mensaje', async () => {

@@ -255,7 +255,7 @@ Después de emitir y de generar el PDF pregunta **¿Se lo mandamos al cliente?**
 
 ### WhatsApp
 
-**Mandar por WhatsApp** es [`arcli whatsapp`](whatsapp.md): está después de emitir y de generar el PDF, y en **Mis comprobantes**. Abre el chat del teléfono de la ficha del cliente con el mensaje escrito; vos adjuntás el PDF y lo enviás. Sin un teléfono seguro, copia el mensaje y elegís el chat. En testing avisa antes que es de testing.
+**Mandar por WhatsApp** es [`arcli whatsapp`](whatsapp.md): está después de emitir y de generar el PDF, y en **Mis comprobantes**. Abre el chat del teléfono de la ficha del cliente con el mensaje escrito; vos adjuntás el PDF y lo enviás. Sin un teléfono seguro, copia el mensaje y elegís el chat. En testing elegís el chat siempre: no usa el teléfono de la ficha. El texto se cambia en **Configuración → WhatsApp**.
 
 ### Email con un archivo
 
