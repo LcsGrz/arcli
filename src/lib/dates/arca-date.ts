@@ -35,7 +35,7 @@ export function dayMonthYearToArcaDate(day: string, month: string, year: string)
   return `${year}${month.padStart(2, '0')}${day.padStart(2, '0')}`;
 }
 
-export function calendarDateToArcaDate(value: CalendarDate): string {
+function calendarDateToArcaDate(value: CalendarDate): string {
   return `${value.year}${String(value.month).padStart(2, '0')}${String(value.day).padStart(2, '0')}`;
 }
 
