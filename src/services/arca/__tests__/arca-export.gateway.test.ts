@@ -181,6 +181,16 @@ describe('ArcaExportGateway.getVoucher', () => {
     expect(voucher?.requestId).toBe(requestId);
   });
 
+  it.each([0, '0'])('un CUIT de país %j es que no tiene: la E fue solo con el ID impositivo', async (cuit) => {
+    const getCmp = vi.fn(async () => ({
+      FEXGetCMPResult: { ...EMPTY_RESULT, FEXResultGet: { ...DEBIT_NOTE, Cuit_pais_cliente: cuit } },
+    }));
+    const voucher = await createGateway({ getCmp }).getVoucher({ arcaType: 20, number: 1, pointOfSale: 4 });
+
+    expect(voucher).toMatchObject({ clientTaxId: '12-3456789' });
+    expect(voucher?.clientCountryCuit).toBeUndefined();
+  });
+
   it.each([
     [
       { Fecha_pago: '20261130', Obs: ' Pedido 7 ', Obs_comerciales: 'Sin devolución' },

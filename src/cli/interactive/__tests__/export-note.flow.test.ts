@@ -9,6 +9,7 @@ import { BACK, runWizard } from '../../../modules/interactive/wizard';
 import { VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { voucherQueryError } from '../../../services/arca/voucher-query-error';
 import { exportAnswer } from '../../../testing/arca-answers';
+import { voucherWithoutCountryCuit } from '../../../testing/export-without-country-cuit';
 import { createExportSession } from '../../../testing/interactive-sessions';
 import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
@@ -160,6 +161,29 @@ describe('runExportNoteFlow', () => {
     );
     expect(printed()).toContain("arcli nce --ar 1 --apv 4 --item 'Descuento por volumen|1|500' --testing --emitir");
   });
+
+  it.each(['credito', 'debito'] as const)(
+    'nota de %s sobre una E que ARCA devuelve con el CUIT de país en 0: la vista previa sale con el de la tabla',
+    async (kind) => {
+      const associated = await voucherWithoutCountryCuit();
+
+      vi.mocked(gateway.getVoucher).mockResolvedValue(associated);
+      script = createScript([
+        [/Sobre qué factura de exportación E/, 'Ingresar el número a mano'],
+        [/^Punto de venta:/, '4'],
+        [/^Número:/, '1'],
+        [/En qué moneda va la nota/, 'En USD'],
+        ...noteExportItem('500', 'Descuento por volumen'),
+        [/Agregamos algún opcional/, []],
+        [/Emitimos/, 'No, dejar sin emitir'],
+      ]);
+
+      await runExportNoteFlow(createExportSession(4), kind);
+
+      expect(printed()).toMatch(/CUIT del país del cliente\s+55-00000212-6/);
+      expect(printed()).not.toContain('--cuit-pais');
+    },
+  );
 
   it('en servicios no pregunta la cotización: muestra la del asociado, que es la que va (2053, NAV-9)', async () => {
     script = createScript([

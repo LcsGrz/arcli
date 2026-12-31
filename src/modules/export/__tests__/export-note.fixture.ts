@@ -59,12 +59,13 @@ const gateway = {
   getVoucher: async () => ASSOCIATED,
 } as unknown as ExportGateway;
 
-export async function resolveExportPayload(input: ExportVoucherInput) {
+export async function resolveExportPayload(input: ExportVoucherInput, overrides: Partial<ExportGateway> = {}) {
   const runtime = {
     config: arcliConfigSchema.parse({ puntoVentaPorDefecto: 3 }),
     cuit: 20111111112,
     environment: 'testing' as const,
   };
 
-  return (await new ExportService({ clock: { now: () => NOW } }).resolve(input, gateway, runtime)).payload;
+  return (await new ExportService({ clock: { now: () => NOW } }).resolve(input, { ...gateway, ...overrides }, runtime))
+    .payload;
 }

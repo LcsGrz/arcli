@@ -247,6 +247,11 @@ export function decode(row: Readonly<Record<string, unknown>>, column: string, k
     throw damaged(`La columna ${column} de un comprobante guardado`);
   }
 
+  // Hasta la 2.10, una E sin CUIT del país traída de ARCA se guardaba con el 0 de `FEXGetCMP`.
+  if (column === 'receptor_cuit_pais' && value === '0') {
+    return undefined;
+  }
+
   if (kind === 'bool') {
     return value === 1;
   }

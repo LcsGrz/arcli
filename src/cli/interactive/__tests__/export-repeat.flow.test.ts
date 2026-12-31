@@ -9,6 +9,7 @@ import type { ArcaClient } from '../../../services/arca/arca-client.factory';
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../../testing/arca-gateways';
+import { voucherWithoutCountryCuit } from '../../../testing/export-without-country-cuit';
 import { printed } from '../../../testing/printed';
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { attachExportPdf } from '../../commands/export.command.pdf';
@@ -865,6 +866,24 @@ describe('exportRepeatSteps: volver, cambiar respuestas y lo que se pregunta seg
       clientCountryCuit: undefined,
       clientTaxId: '12-3456789',
     });
+  });
+
+  it.each([
+    ['ESTADOS UNIDOS, que está en la tabla', 212],
+    ['ATLANTIDA, que no está', 999],
+  ])('una E que ARCA devuelve con el CUIT de país en 0 se repite sin preguntarlo: %s', async (_name, destination) => {
+    script = createScript([
+      [/Cuál repetimos/, '00004-00000001'],
+      ...KEEP_EXPORT_ITEMS,
+      [/Cómo te pagan/, 'En dólares'],
+      [/Fecha de pago/, KEEP],
+      [/Agregamos algún opcional/, []],
+    ]);
+
+    const input = await repeatOf(await voucherWithoutCountryCuit({ Dst_cmp: destination }));
+
+    expect(input).toMatchObject({ clientTaxId: '12-3456789' });
+    expect(input?.clientCountryCuit).toBeUndefined();
   });
 
   // Criterio 8: sin CUIT publicado para el destino, cualquiera de la tabla vale (`resolveExportClientCountryCuit`).

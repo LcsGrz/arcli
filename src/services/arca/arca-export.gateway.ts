@@ -158,7 +158,8 @@ function mapIssuedVoucher(row: Record<string, unknown> | null | undefined): Expo
     cae: readOptionalText(row.Cae),
     caeExpiration: readOptionalText(row.Fch_venc_Cae),
     clientAddress: readText(row.Domicilio_cliente),
-    clientCountryCuit: readNumber(row.Cuit_pais_cliente),
+    // El WSDL lo hace obligatorio (`ClsFEXGetCMPR`): un 0 es que la E fue solo con el ID impositivo (1580).
+    clientCountryCuit: readNumber(row.Cuit_pais_cliente) || undefined,
     clientName: readText(row.Cliente),
     clientTaxId: readOptionalText(row.Id_impositivo),
     commercialObservations: readOptionalText(row.Obs_comerciales),

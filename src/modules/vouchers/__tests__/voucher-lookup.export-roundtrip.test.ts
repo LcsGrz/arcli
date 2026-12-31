@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ArcaExportGateway } from '../../../services/arca/arca-export.gateway';
 import { openSqliteVoucherRecordStore } from '../../../services/data';
+import { voucherWithoutCountryCuit } from '../../../testing/export-without-country-cuit';
 import { findSavedByCae } from '../../../testing/voucher-record-stores';
+import { EXPORT_VOUCHER_KIND } from '../../catalog/export-kinds';
+import { serializeExportVoucherDetail } from '../../export/export.history.presenter';
+import type { ExportIssuedVoucher } from '../../export/export.types';
 import { lookupVoucher } from '../voucher-lookup';
 import { resolveQueryableVoucher, type VoucherSource } from '../voucher-query';
 import { recordFromExportEmission, recordFromExportIssuedVoucher } from '../voucher-record.mapping';
@@ -291,5 +295,46 @@ describe('una E emitida con ARCLI, contra lo que devuelve FEXGetCMP', () => {
       permisos: [{ destino: 212, permiso: '26001EC01000123A' }],
     });
     expect((await lookup(NUMBER)).askedArca).toBe(false);
+  });
+});
+
+describe('una E que ARCA devuelve con el CUIT de país en 0', () => {
+  it('no se guarda con un 0', async () => {
+    const record = recordFromExportIssuedVoucher(await voucherWithoutCountryCuit(), { puntoVenta: 4, tipo: 19 });
+
+    expect(record).toMatchObject({ receptorIdImpositivo: '12-3456789' });
+    expect(record?.receptorCuitPais).toBeUndefined();
+  });
+
+  // Hasta la 2.10 se guardaba el 0 tal cual.
+  it('guardada con un 0 por una versión anterior, se lee sin CUIT: la consulta, el --json y la ficha del cliente', async () => {
+    dataDirectory = mkdtempSync(join(tmpdir(), 'arcli-e-sin-cuit-'));
+
+    const record = recordFromExportIssuedVoucher(await voucherWithoutCountryCuit(), { puntoVenta: 4, tipo: 19 });
+
+    if (!record) {
+      throw new Error('El mapeo no dio un registro.');
+    }
+
+    await records().save({ ...record, receptorCuitPais: '0' });
+
+    const { askedArca, result } = await lookup(1);
+    const voucher = result.voucher as ExportIssuedVoucher;
+
+    expect(askedArca).toBe(false);
+    expect(voucher.clientCountryCuit).toBeUndefined();
+    expect(
+      serializeExportVoucherDetail({
+        environment: 'produccion',
+        pointOfSale: 4,
+        voucher,
+        voucherKind: EXPORT_VOUCHER_KIND,
+      }),
+    ).toMatchObject({ cuitPaisCliente: null, idImpositivo: '12-3456789' });
+
+    const [receiver] = await records().listReceivers();
+
+    expect(receiver?.ultimo).toMatchObject({ receptorIdImpositivo: '12-3456789' });
+    expect(receiver?.ultimo).not.toHaveProperty('receptorCuitPais');
   });
 });
