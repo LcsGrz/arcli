@@ -21,7 +21,9 @@ import { commandVariants } from './required-arguments.fixture';
  * Una opción, un argumento o una clave nueva se clasifica acá abajo; si no, el test falla y dice qué función usar.
  */
 
-const TODAY = formatArcaDateAsArgentineDate(formatDateAsArcaDate(new Date()));
+/** A mitad de mes: el último día, "mañana" cae en otro mes y ARCA no lo acepta en servicios. */
+const NOW = new Date('2026-12-15T15:00:00Z');
+const TODAY = formatArcaDateAsArgentineDate(formatDateAsArcaDate(NOW));
 
 interface Kind {
   readonly accepts: readonly string[];
@@ -501,6 +503,8 @@ async function errorOf(argv: readonly string[]): Promise<string> {
 useFreshDataDirectory();
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+
   const directory = String(process.env.ARCLI_CONFIG_DIR);
   const [cert, key] = [join(directory, 'cert.pem'), join(directory, 'key.pem')];
 
@@ -523,6 +527,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   process.exitCode = 0;
 });
