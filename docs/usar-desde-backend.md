@@ -103,7 +103,11 @@ ARCLI_CONFIG_DIR=/srv/arcli/20123456786 arcli consultar fc 42 --pv 3 --testing -
 ```
 
 - **Si lo encuentra (exit `0`),** compará su receptor y su total con los que mandaste ([campos de `consultar`](input-output.md#comprobantes-emitidos-ultimos-y-consultar)). Si coinciden, ya está emitido: usá su `cae` y no lo repitas. Si son de otro, otro programa usó ese número y el tuyo no salió con él.
-- **Si da `VOUCHER_NOT_FOUND`,** ARCA no lo tiene: cargalo de nuevo. La Factura E y sus notas van con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado).
+- **Si da `VOUCHER_NOT_FOUND`,** ARCA todavía no lo tiene, y eso no asegura que no salió: el pedido puede llegar tarde. Para no emitirlo dos veces:
+  1. Esperá 5 minutos con el candado tomado, sin emitir nada más en ese punto de venta, y consultalo de nuevo.
+  2. Si sigue sin estar, cargalo de nuevo y mirá con qué `numero` sale. Si es el mismo, quedó uno solo: ARCA no autoriza dos con el mismo número.
+  3. Si sale con uno más alto, consultá el número anterior. Si es la misma venta, quedó dos veces: anulá una con una nota de crédito.
+- **La Factura E y sus notas** no necesitan esa espera: cargalas con el mismo `--numero` e `--id-solicitud` que traen `detalles` y `sugerencia` (sin `--id-solicitud` si `causa` dice que ARCA contestó con otro comprobante o con uno que ya había autorizado).
 - **Si da cualquier otro error,** todavía no se sabe: repetí la consulta, no la emisión.
 
 **Si no tenés ni el error** (mataste el proceso o la salida quedó cortada), esperá 5 minutos y mirá `arcli pendientes --json`: si está ahí, reintentá su id. Si no está, buscalo entre los emitidos con `arcli ultimos fc --pv 3 --json` antes de cargarlo de nuevo.
