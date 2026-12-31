@@ -10,11 +10,11 @@ import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer } from '../../../testing/arca-answers';
 import { fakeBillingGateway } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
+import { registerBillingCommandOptions } from '../billing.command.options';
 import {
   type BillingCommandDependencies,
   type BillingCommandGateways,
   executeBillingCommand,
-  registerBillingCommandOptions,
 } from '../billing.command.shared';
 
 const spinner = { stop: vi.fn() };
@@ -205,7 +205,7 @@ function documentedSummaryKeys(): string[] {
  * Opcionales: `clienteGuardado` solo con un cliente guardado (`--cliente`), `deprecado` solo con errores o eventos de
  * ARCA, y `pdf` solo si se intento generar.
  */
-const OPTIONAL_KEYS = new Set(['clienteGuardado', 'deprecado', 'pdf']);
+const OPTIONAL_KEYS = new Set(['email', 'clienteGuardado', 'deprecado', 'pdf']);
 
 /** El contrato tambien escrito aca, para que un cambio en la doc o en el codigo se vea en el diff del test. */
 const SUMMARY_KEYS = [

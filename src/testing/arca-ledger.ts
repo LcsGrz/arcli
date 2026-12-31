@@ -15,7 +15,7 @@ const LAST_DATE = '20261101';
 const LAST_REQUEST_ID = 1000;
 /** El numero o la fecha no es el proximo a autorizar. */
 const NOT_NEXT = { FECAESolicitar: 10_016, FEXAuthorize: 1535 } as const;
-/** El vencimiento de pago de una factura FCE (201, 206 y 211) es anterior a su fecha o a hoy (WSFEv1 v4.7). */
+/** El vencimiento de pago de una factura FCE (201, 206 y 211) es anterior a su fecha o a hoy (WSFEv1 v4.8). */
 const DUE_DATE_PASSED = 10_164;
 const FCE_INVOICES: ReadonlySet<number> = new Set([201, 206, 211]);
 

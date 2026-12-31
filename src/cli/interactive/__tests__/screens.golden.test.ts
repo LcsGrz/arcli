@@ -275,6 +275,11 @@ describe('golden de pantallas: factura A', () => {
   it('camino tipico: a un CUIT responsable inscripto, sin opcionales', () =>
     golden('factura-a/tipico', [...facturaA, [/Monto total/, '1.210'], [/Agregamos/, []], NO_EMIT]));
 
+  it('Factura A de quien emite "operación sujeta a retención": la misma solicitud, con el código 51', () =>
+    golden('factura-a/sujeta-a-retencion', [...facturaA, [/Monto total/, '1.210'], [/Agregamos/, []], NO_EMIT], {
+      config: { emisor: { facturaA: 'sujeta-a-retencion' } },
+    }));
+
   it('con Volver en el medio: desde los opcionales hasta el CUIT, que arranca escrito', () =>
     golden('factura-a/volver', [
       ...facturaA,

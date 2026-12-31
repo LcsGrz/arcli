@@ -48,6 +48,7 @@ interface SavedClientOutcome {
   /** En un lote con `--guardar-cliente`, por qué este comprobante no guardó su receptor. */
   readonly savedClientSkipped?: SaveClientSkipReason;
   readonly savedClientUseFailed?: unknown;
+  readonly savedItemsUseFailed?: unknown;
   readonly voucherKind?: { readonly shortcut: string };
   readonly voucherNumber?: number;
 }
@@ -82,6 +83,7 @@ export function describeSavedClientUse(
   options: { readonly skipped?: boolean } = {},
 ): string[] {
   const { savedClient, savedClientCountryFailed, savedClientSave, savedClientSkipped, savedClientUseFailed } = outcome;
+  const { savedItemsUseFailed } = outcome;
   const prefix = voucherPrefix(outcome);
   const skipped =
     savedClientSkipped === undefined || options.skipped === false
@@ -91,20 +93,25 @@ export function describeSavedClientUse(
   // Sin alias, el cliente va sin nombre: su id es un UUID que nadie reconoce.
   const name = savedClient?.alias === undefined ? '' : ` ${savedClient.alias}`;
   const notice = (failure: unknown, what: string): string[] => {
-    if (failure === undefined || savedClient === undefined) {
+    if (failure === undefined) {
       return [];
     }
 
     const { reason, suggestion } = causeOf(failure);
 
-    return [`No se pudo ${what}${name} (${reason}): lo emitido no cambia.${suggestion}`];
+    return [`No se pudo ${what} (${reason}): lo emitido no cambia.${suggestion}`];
   };
 
   return [
     ...skipped,
     ...saving,
-    ...notice(savedClientUseFailed, 'anotar el último uso del cliente'),
-    ...notice(savedClientCountryFailed, 'guardar el nombre del país en el cliente'),
+    ...(savedClient
+      ? [
+          ...notice(savedClientUseFailed, `anotar el último uso del cliente${name}`),
+          ...notice(savedClientCountryFailed, `guardar el nombre del país en el cliente${name}`),
+        ]
+      : []),
+    ...notice(savedItemsUseFailed, 'anotar el último uso de los ítems guardados'),
   ];
 }
 
@@ -152,7 +159,7 @@ function voucherPrefix({ voucherKind, voucherNumber }: SavedClientOutcome): stri
 }
 
 /**
- * Por qué un comprobante de un lote con `--guardar-cliente` no guardó su receptor (decidido el 5/12): va en sus
+ * Por qué un comprobante con `--guardar-cliente` no guardó su receptor (`SaveClientSkipReason`): va en sus
  * `avisos` y en stderr.
  */
 export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
@@ -163,6 +170,8 @@ export function describeSaveClientSkip(reason: SaveClientSkipReason): string {
       return 'No se guardó el receptor como cliente: ya es un cliente guardado (la clave `cliente`).';
     case 'consumidor-final':
       return 'No se guardó el receptor como cliente: es un consumidor final sin documento.';
+    case 'pasaporte':
+      return 'No se guardó el receptor como cliente: todavía no se guardan clientes con pasaporte.';
   }
 }
 
@@ -267,13 +276,13 @@ export function describeEmittedClientSave(save: EmittedClientSave): {
  * En el asistente, la base de clientes que no se puede leer (CLIENTES-1 PR 4): "Cliente guardado" y el menú Clientes
  * no la usan y se sigue a mano (`then`, lo que pasa ahora). Con qué hacer, si el error lo trae.
  */
-export function describeUnreadableClients(error: unknown, then: string): string {
+export function describeUnreadableClients(error: unknown, then: string, base = 'clientes'): string {
   const { reason, suggestion } = causeOf(error);
-  // `la base de clientes está dañada` → `está dañada`: la oración ya dice qué base.
-  const short = reason.replace(/^la base de clientes\s+/i, '');
+  // `la base de clientes e ítems está dañada` → `está dañada`: la oración ya dice qué base.
+  const short = reason.replace(/^la base de clientes e ítems\s+/i, '');
 
   // Qué hacer, en su línea: así el comando no se parte al ancho del panel.
-  return `No se pudo leer la base de clientes (${short}): ${then}.${suggestion ? `\n${suggestion.trim()}` : ''}`;
+  return `No se pudo leer la base de ${base} (${short}): ${then}.${suggestion ? `\n${suggestion.trim()}` : ''}`;
 }
 
 /**

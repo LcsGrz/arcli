@@ -40,7 +40,8 @@ export interface RowActionsListConfig {
   /** Por que no se puede borrar, si se intenta dejar menos de `minRows`. */
   readonly minRowsNotice: string;
   readonly pageSize: number;
-  readonly rows: ReadonlyArray<Omit<RowActionsListRow, 'mark'>>;
+  /** `canSave`: la fila se puede marcar para guardar con G (los ítems escritos, no los de otras listas). */
+  readonly rows: ReadonlyArray<Omit<RowActionsListRow, 'mark' | 'save'> & { readonly canSave?: boolean }>;
   /** Columnas disponibles; por defecto, las de la terminal. */
   readonly width?: number;
   readonly theme: {
@@ -61,6 +62,7 @@ export const rowActionsList = createPrompt(
     const theme = makeTheme<RowActionsListStyle>(config.theme);
     const [status, setStatus] = useState<'done' | 'idle'>('idle');
     const [marks, setMarks] = useState<RowMarks>(() => config.rows.map(() => undefined));
+    const [saves, setSaves] = useState<readonly number[]>([]);
     const { active, move } = useListCursor(0);
     const [notice, setNotice] = useState<string | undefined>(undefined);
     const prefix = usePrefix({ status, theme });
@@ -72,9 +74,11 @@ export const rowActionsList = createPrompt(
 
       if (isEnterKey(key)) {
         setStatus('done');
-        done(active === backIndex ? BACK : rowEditsOf(marks, active === addIndex));
+        done(active === backIndex ? BACK : rowEditsOf(marks, active === addIndex, saves));
       } else if (isCursorKey(key)) {
         move(key, cursorRows(backIndex + 1));
+      } else if (key.name === 'g' && config.rows[active]?.canSave) {
+        setSaves(saves.includes(active) ? saves.filter((index) => index !== active) : [...saves, active]);
       } else if (isSpaceKey(key)) {
         if (active < addIndex) {
           setMarks(toggleEditMark(marks, active));
@@ -103,15 +107,16 @@ export const rowActionsList = createPrompt(
       highlight: theme.style.highlight,
       notice,
       pageSize: config.pageSize,
-      rows: config.rows.map((row, index) => ({ ...row, mark: marks[index] })),
+      rows: config.rows.map((row, index) => ({ ...row, mark: marks[index], save: saves.includes(index) })),
       width: config.width ?? (process.stdout.columns || DEFAULT_WIDTH),
     });
     const help = theme.style.keysHelpTip([
       ['↑↓', 'navigate'],
       ['espacio', 'modificar'],
       [uiSymbol('keyBackspace'), 'borrar'],
+      ...(config.rows.some((row) => row.canSave) ? [['g', 'guardar'] as HelpKey] : []),
       // Sin marcas, Enter sigue: que se vea que se puede avanzar sin tocar nada.
-      [uiSymbol('keyEnter'), marks.some(Boolean) ? 'aplicar' : 'seguir'],
+      [uiSymbol('keyEnter'), marks.some(Boolean) || saves.length > 0 ? 'aplicar' : 'seguir'],
     ]);
     const lines = [[prefix, message].filter(Boolean).join(' '), ...list, ' ', help];
 

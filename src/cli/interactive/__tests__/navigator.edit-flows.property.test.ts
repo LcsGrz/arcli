@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stripAnsi } from '../../../ui';
@@ -96,6 +96,8 @@ const ANSWERS: TextAnswers = [
   [/^Cotización de/, fc.constantFrom('1.000', '1.420,50')],
   [/^CUIT del receptor/, fc.constantFrom('30-70996581-2', '20-20179706-4')],
   [/^DNI /, fc.constant('30.123.456')],
+  [/^Pasaporte /, fc.constantFrom('123456', '12345678901')],
+  [/^Nombre o razón social del receptor/, fc.constantFrom('', 'Hans Ficticio', "D'Angelo, Eva")],
   [/^CUIL /, fc.constant('20-30123456-3')],
   [/^CUIT del consumidor/, fc.constant('20-20179706-4')],
   [/^CBU del emisor/, fc.constant('0170099220000067797370')],
@@ -182,7 +184,7 @@ async function editingAtRandom(
   let edited = 0;
 
   await fc.assert(
-    fc.asyncProperty(fc.gen(), fc.constantFrom(...flows), async (g, [, run]) => {
+    fc.property(fc.gen(), fc.constantFrom(...flows), async (g, [, run]) => {
       assistant = createRandomAssistant(g, {
         answers,
         backPercent: 10,

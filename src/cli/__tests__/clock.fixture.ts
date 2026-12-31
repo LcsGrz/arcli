@@ -93,7 +93,9 @@ export function fakeArcaSdk(actual: Record<string, unknown>): Record<string, unk
       public override createClient<T extends Client>(wsdl: string, options: Options = {}): Promise<T> {
         return super.createClient<T>(
           wsdl,
-          wsdl === 'wscdc' ? { ...options, httpClient: wscdcHttp as unknown as Options['httpClient'] } : options,
+          wsdl.startsWith('wscdc')
+            ? { ...options, httpClient: wscdcHttp as unknown as Options['httpClient'] }
+            : options,
         );
       }
     },

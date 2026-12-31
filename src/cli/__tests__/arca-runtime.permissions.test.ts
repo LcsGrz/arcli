@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { arcliConfigSchema } from '../../modules/config/config.schemas';
 import { resolveArcaRuntime } from '../arca-runtime';
-import { buildRuntimeChecks } from '../commands/config.command';
+import { buildRuntimeChecks } from '../commands/config.action';
 
 import { PROFILE_CUIT, useArcaProfileFixture } from './arca-profile.fixture';
 

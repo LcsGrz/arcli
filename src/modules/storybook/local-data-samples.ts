@@ -65,6 +65,7 @@ export function buildLocalDataSamples(): string[] {
           environment: null,
           exists: true,
           lastBackup: CLIENTS,
+          items: 8,
           records: 12,
           setAside: [join(FOLDER, 'clientes.rota-2026-11-28-100200.db')],
           sizeBytes: 57_344,

@@ -18,3 +18,6 @@ export const discardCommand = (environment: ArcliEnvironment, id = '<id>') =>
 export const retryCommand = (environment: ArcliEnvironment, ...args: readonly string[]) =>
   `\`${['arcli pendientes reintentar', ...args, `--${environment}`].join(' ')}\``;
 export const listCommand = (environment: ArcliEnvironment) => `\`arcli pendientes --${environment}\``;
+
+/** Si se había pedido con `--email`: la cola no guarda a quién. */
+export const RETRY_SENDS_NO_EMAIL = 'Al reintentarlo no se manda ningún email.';

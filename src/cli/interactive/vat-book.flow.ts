@@ -60,9 +60,9 @@ async function askMonthAndFolder(
  * "Libro IVA", como `arcli libro-iva`: pide el mes (el anterior marcado) y la carpeta (la actual por defecto) y muestra
  * lo mismo que el comando. Si falta algo, el error con lo que falta y sus comandos sale como en el comando y se vuelve a
  * Consultas. Si el libro ya está en la carpeta, pregunta si reemplazarlo en lugar de pedir `--reemplazar`. Con la
- * condición de monotributo (o exento) en la config, se niega antes de preguntar nada.
+ * condición de monotributo (o exento) en la config, se niega antes de preguntar nada. Devuelve si mostró algo.
  */
-export async function runVatBookQuery(session: InteractiveSession): Promise<void> {
+export async function runVatBookQuery(session: InteractiveSession): Promise<boolean> {
   const { runtime } = session;
   const notApplicable = notApplicableByCondition(runtime.config.emisor.condicionIva);
 
@@ -74,7 +74,7 @@ export async function runVatBookQuery(session: InteractiveSession): Promise<void
   const answers = await askMonthAndFolder(now);
 
   if (answers === BACK) {
-    return;
+    return false;
   }
 
   const period = parseVatBookPeriod(answers.periodo, now);
@@ -107,7 +107,7 @@ export async function runVatBookQuery(session: InteractiveSession): Promise<void
     );
 
     if (!replace) {
-      return;
+      return true;
     }
 
     result = writeVatBook(prepared, true);
@@ -116,4 +116,6 @@ export async function runVatBookQuery(session: InteractiveSession): Promise<void
   if (result.kind === 'written') {
     writeTerminalOutput(formatVatBookAsText(result.output));
   }
+
+  return true;
 }

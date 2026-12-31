@@ -1,6 +1,6 @@
 import { isoDateToArcaDate, isValidArcaDate } from '../../lib/dates/arca-date';
 import { alpha, amount, latin1Lines, numeric, rate, toLatin1 } from '../../lib/text/fixed-width';
-import { documentTypeFromCode, ivaRateFromId } from '../catalog/arca-codes';
+import { documentTypeCode, ivaRateFromId } from '../catalog/arca-codes';
 import { ARCA_CURRENCIES, ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { isExportVoucherType } from '../catalog/voucher-types';
 import type { StoredVoucherRecord, VoucherNumber } from '../vouchers/voucher-record-store';
@@ -263,15 +263,19 @@ function exportDocumentReason(record: StoredVoucherRecord): VatBookUnrepresentab
   return isDocumentNumber(record.receptorCuitPais) ? undefined : 'documento-invalido';
 }
 
+const BOOK_DOCUMENT_TYPES: ReadonlySet<number> = new Set(
+  (['cuit', 'cuil', 'dni', 'pasaporte', 'consumidor-final'] as const).map(documentTypeCode),
+);
+
 /**
- * Campos 6 y 7 de A y B. Los códigos 80, 86, 96 y 99 son los mismos en WSFE y en la tabla de documentos del Libro
- * (Tablas del Sistema); de los demás no se confirmó el código, así que no se escriben. Con el 99, el número puede ser
- * cero ("podrá ser cero en el supuesto de que el campo 6 sea igual a 99"); con los demás, no.
+ * Campos 6 y 7 de A y B. Los códigos 80, 86, 94, 96 y 99 son los mismos en WSFE y en la tabla de documentos del Libro
+ * (Tablas del Sistema, "2. Tipo de Documento"); los demás no se probaron, así que no se escriben. Con el 99, el número
+ * puede ser cero ("podrá ser cero en el supuesto de que el campo 6 sea igual a 99"); con los demás, no.
  */
 function documentReasonOf(record: StoredVoucherRecord): VatBookUnrepresentableReason | undefined {
   const tipoDocumento = record.receptorTipoDocumento ?? 0;
 
-  if (documentTypeFromCode(tipoDocumento) === undefined) return 'documento-fuera-de-tabla';
+  if (!BOOK_DOCUMENT_TYPES.has(tipoDocumento)) return 'documento-fuera-de-tabla';
 
   if (tipoDocumento === UNIDENTIFIED_DOCUMENT) {
     return isDocumentNumber(record.receptorNumeroDocumento ?? '0') ? undefined : 'documento-invalido';

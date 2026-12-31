@@ -13,7 +13,7 @@ import type {
   ListStepOptions,
   TextStepOptions,
 } from '../prompts';
-import { SKIP_ROW } from '../text-hints';
+import { SKIP_ROW, TAB_ANSWER } from '../text-hints';
 
 export type { ChooseOrTypeStepOptions } from '../prompts';
 
@@ -42,12 +42,21 @@ export function rejecting(answer: string, ...rejected: ReadonlyArray<readonly [s
  */
 export const KEEP = '\u0000enter sin tocar';
 
+/** Tab en una pregunta de texto que lo ofrece (`tab`): pasar de escribir el monto a cargar ítems. */
+export const TAB = TAB_ANSWER;
+
 /**
  * Lo que se marca en la lista con acciones por fila (el editor de items de la E), por el comienzo o una parte del
  * nombre de cada fila: para modificar (espacio), para borrar (Backspace) y si se agrega una.
  */
 export interface RowEditsAnswer {
-  readonly rowEdits: { readonly add?: boolean; readonly edit?: readonly string[]; readonly remove?: readonly string[] };
+  readonly rowEdits: {
+    readonly add?: boolean;
+    readonly edit?: readonly string[];
+    readonly remove?: readonly string[];
+    /** Las que se marcan para guardar con G. */
+    readonly save?: readonly string[];
+  };
 }
 
 /** `editing({ edit: ['Consultoría'] })`: marca esa fila para modificarla y aprieta Enter. `editing({})`, Enter solo. */
@@ -307,6 +316,15 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
       }
 
       const typed = typeof scripted === 'string' ? scripted : scripted.answer;
+
+      if (typed === TAB) {
+        if (options.tab === undefined) {
+          throw new Error(`"${message}" no ofrece Tab`);
+        }
+
+        return TAB;
+      }
+
       const answer = typed === KEEP ? options.previousAnswer?.trim() || options.defaultValue || '' : typed;
 
       for (const [value, error] of typeof scripted === 'string' ? [] : scripted.rejected) {
@@ -423,7 +441,14 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
         throw new Error(`"${message}" no deja borrar tantas filas: ${options.minRowsNotice}`);
       }
 
-      return { add: answer.rowEdits.add ?? false, edit, remove };
+      const save = rowPositions(message, rows, answer.rowEdits.save ?? []).sort((a, b) => a - b);
+      const unsavable = save.find((index) => !(rows[index] as { readonly canSave?: boolean }).canSave);
+
+      if (unsavable !== undefined) {
+        throw new Error(`"${message}": "${rows[unsavable]?.title}" no se puede marcar para guardar`);
+      }
+
+      return { add: answer.rowEdits.add ?? false, edit, remove, ...(save.length > 0 ? { save } : {}) };
     },
   );
 
@@ -487,3 +512,6 @@ export function noteExportItem(price: string, description = KEEP): ReadonlyArray
     [/^Importe total/, 'Confirmar'],
   ];
 }
+
+/** La espera de Consultas después de un error o de un resultado que el submenú taparía. */
+export const RETURN_TO_QUERIES: readonly [RegExp, ScriptedAnswer] = [/¿Y ahora\?/, 'Volver a Consultas'];

@@ -98,6 +98,25 @@ describe('arcli libro-iva: el mes entero', () => {
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
   });
 
+  it('los A sujetos a retención van con su código, con las mismas alícuotas que los comunes', async () => {
+    const series = [51, 52, 53, 54].map((tipo) => ({ desde: 5, hasta: 5, puntoVenta: 3, tipo }));
+
+    await seed(
+      series.flatMap((serie) => [voucher({ fecha: '2026-11-10', numero: 5, tipo: serie.tipo }), ...neighbors(serie)]),
+    );
+
+    const result = await libroIva('--periodo', '11/2026', '--json');
+
+    expect(result.code, seen(result)).toBe(0);
+    expect(linesOf(writtenFile(CBTE_FILE)).map((line) => line.slice(8, 11))).toEqual(['051', '052', '053', '054']);
+    expect(linesOf(writtenFile(ALICUOTAS_FILE)).map((line) => [line.slice(0, 3), line.slice(43, 47)])).toEqual([
+      ['051', '0005'],
+      ['052', '0005'],
+      ['053', '0005'],
+      ['054', '0005'],
+    ]);
+  });
+
   it('la B va con sus alícuotas reales, una línea por alícuota con el IVA contenido', async () => {
     await seedCompleteNovember();
 
@@ -177,10 +196,13 @@ describe('arcli libro-iva: el mes entero', () => {
     ).toBe(centavos(totales.total));
   });
 
-  it('--json: los totales en pesos, con las notas de crédito restando', async () => {
+  it.each([
+    ['', 1, 3],
+    [' (las sujetas a retención)', 51, 53],
+  ])('--json: los totales en pesos, con las notas de crédito restando%s', async (_kind, invoice, note) => {
     await seed([
       // fa 1: $ 10.000 + 21 % = $ 12.100; nca 1: $ 1.000 + 21 % = $ 1.210; fa 2 exenta de $ 500.
-      voucher({ fecha: '2026-11-02', numero: 1, tipo: 1 }),
+      voucher({ fecha: '2026-11-02', numero: 1, tipo: invoice }),
       voucher({
         alicuotasIva: [],
         exentoCentavos: 50_000,
@@ -188,7 +210,7 @@ describe('arcli libro-iva: el mes entero', () => {
         ivaCentavos: 0,
         netoCentavos: 0,
         numero: 2,
-        tipo: 1,
+        tipo: invoice,
         totalCentavos: 50_000,
       }),
       voucher({
@@ -197,11 +219,11 @@ describe('arcli libro-iva: el mes entero', () => {
         ivaCentavos: 21_000,
         netoCentavos: 100_000,
         numero: 1,
-        tipo: 3,
+        tipo: note,
         totalCentavos: 121_000,
       }),
-      ...neighbors({ desde: 1, hasta: 2, puntoVenta: 3, tipo: 1 }),
-      ...neighbors({ desde: 1, hasta: 1, puntoVenta: 3, tipo: 3 }),
+      ...neighbors({ desde: 1, hasta: 2, puntoVenta: 3, tipo: invoice }),
+      ...neighbors({ desde: 1, hasta: 1, puntoVenta: 3, tipo: note }),
     ]);
 
     const book = json<VatBookJson>(await libroIva('--periodo', '11/2026', '--json'));

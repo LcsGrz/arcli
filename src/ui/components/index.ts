@@ -11,6 +11,7 @@ export * from './productionBanner';
 export * from './rolePanels';
 export * from './rowActionsList';
 export * from './salesPointRows';
+export * from './savedRecordLines';
 export * from './scrollWindow';
 export * from './sectionHeading';
 export * from './statusBar';

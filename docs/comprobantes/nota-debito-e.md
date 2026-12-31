@@ -30,7 +30,7 @@ Repetible. El total es la suma de los ítems, en formato argentino: punto para m
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--item <partes>` |  | "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales |
+| `--item <partes>` |  | "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item\|cantidad", o "@item\|cantidad\|precio" con otro precio |
 | `--monto <número>` | `-m` | Deprecado: se saca en la 3.0.0 |
 | `--descripcion <texto>` |  | Detalle del renglón de `--monto` |
 
@@ -149,6 +149,17 @@ Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf genera
 | `--sin-pdf` |  | No lo genera |
 
 Ej.: `--pdf`
+
+### Email
+
+Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`, que en una terminal, sin configurar nada, abre un borrador en tu correo.
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--email <dir>[,<dir>]` |  | Lo manda al emitir, con su PDF |
+| `--asunto <texto>` |  | El asunto, con variables como `{numero}` |
+
+Ej.: `--email compras@ejemplo.com`
 
 ### Salida
 

@@ -1,4 +1,5 @@
 import { DEPRECATED_BILLING_RESPONSE_KEYS } from '../../lib/json/deprecations';
+import { serializeEmailOutcome } from '../email/email-outcome.presenter';
 import { emissionJsonHeader } from '../emission/emission-json';
 import { rawResponseOrNotice } from '../emission/emission-result';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
@@ -35,6 +36,7 @@ function formatVoucherSummary(result: BillingExecutionResult): Record<string, un
     numero: result.voucherNumber ?? null,
     puntoVenta: result.payload.PtoVta,
     ...serializePdfOutcome(result.pdf),
+    ...serializeEmailOutcome(result.email),
     // Lo que se envio a ARCA, con el numero que le toco.
     solicitud:
       result.voucherNumber === undefined

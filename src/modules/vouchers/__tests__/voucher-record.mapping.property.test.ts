@@ -1,5 +1,5 @@
 import Big from 'big.js';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { ExportIssuedItem, ExportIssuedVoucher } from '../../export/export.types';
@@ -153,8 +153,8 @@ const exportIssuedVoucher: fc.Arbitrary<ExportIssuedVoucher> = fc
   .map(defined);
 
 describe('mapeos de LIBRO-1: ida y vuelta (propiedades)', () => {
-  it('IssuedVoucher → registro → IssuedVoucher da lo mismo', () => {
-    fc.assert(
+  it('IssuedVoucher → registro → IssuedVoucher da lo mismo', async () => {
+    await fc.assert(
       fc.property(
         issuedVoucher,
         fc.integer({ max: 999, min: 1 }),
@@ -174,8 +174,8 @@ describe('mapeos de LIBRO-1: ida y vuelta (propiedades)', () => {
     );
   });
 
-  it('ExportIssuedVoucher → registro → ExportIssuedVoucher da lo mismo', () => {
-    fc.assert(
+  it('ExportIssuedVoucher → registro → ExportIssuedVoucher da lo mismo', async () => {
+    await fc.assert(
       fc.property(exportIssuedVoucher, (voucher) => {
         const record = recordFromExportIssuedVoucher(voucher, {
           puntoVenta: voucher.pointOfSale,
@@ -190,8 +190,8 @@ describe('mapeos de LIBRO-1: ida y vuelta (propiedades)', () => {
   });
 
   // Los centavos del registro son la suma exacta: total en pesos × 100 sin errores de double.
-  it('los centavos son enteros exactos y la cotización tiene 6 decimales', () => {
-    fc.assert(
+  it('los centavos son enteros exactos y la cotización tiene 6 decimales', async () => {
+    await fc.assert(
       fc.property(issuedVoucher, (voucher) => {
         const record = recordFromIssuedVoucher(voucher, { puntoVenta: 1, tipo: 11 });
 

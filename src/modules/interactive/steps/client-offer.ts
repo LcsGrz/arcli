@@ -1,6 +1,7 @@
 import { clientDisplayName, proposeClientAlias } from '../../clients/client-rules';
 import type { ClientData } from '../../clients/client-store';
 import type { ClientOfferLookup } from '../../clients/client-to-save';
+import { clientDocumentType } from '../../clients/saved-client';
 
 /**
  * "¿Guardamos a … como cliente para la próxima?" después de emitir (CLIENTES-1 PR 5, diseño §1, criterios 11 y 13):
@@ -38,8 +39,8 @@ export interface ClientToSaveOptions {
 
 /**
  * Qué ofrecer guardar, o nada: no sin CAE, no si el receptor era un cliente guardado, no si su documento ya está, no
- * para un consumidor final sin documento (ni la E sin país), no con la clave en `false` y no si la base no se puede
- * leer (no se avisa de nuevo: ya avisó al facturar).
+ * para un consumidor final sin documento (ni la E sin país) o con uno que no se guarda (pasaporte), no con la clave en
+ * `false` y no si la base no se puede leer (no se avisa de nuevo: ya avisó al facturar).
  */
 export function clientToSave(options: ClientToSaveOptions): ClientOffer | undefined {
   const { data, lookup } = options;
@@ -49,6 +50,10 @@ export function clientToSave(options: ClientToSaveOptions): ClientOffer | undefi
   }
 
   if (data.numeroDocumento === undefined && data.pais === undefined) {
+    return undefined;
+  }
+
+  if (data.tipoDocumento !== undefined && clientDocumentType(data) === undefined) {
     return undefined;
   }
 

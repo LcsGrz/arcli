@@ -9,8 +9,9 @@ import { amountReason, EXCHANGE_RATE_DECIMALS, tooManyDecimalsReason } from '../
 import { assertRules } from '../../lib/rules/rules';
 import { foreignExchangeRateReason } from '../billing/billing.currency';
 import { type ExportVoucherKind, isExportNote } from '../catalog/export-kinds';
-import type { ExportType } from '../catalog/export-values';
+import { DEFAULT_EXPORT_CURRENCY_CODE, type ExportType } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
+import { assertSavedItemCurrencies } from '../items/saved-items';
 
 import { resolveExportType } from './export.catalogs';
 import { isForeignExportCurrency, writtenRateHint } from './export.currency';
@@ -57,6 +58,11 @@ export function assertExportLocalFields(input: ExportVoucherInput, kind: ExportV
 
   if (isExportNote(kind)) {
     assertExportNoteFields(input, kind);
+  }
+
+  // Sin moneda escrita se mira después (`resolveExportRequest`): la de una nota puede salir de su asociado.
+  if (input.currencyCode?.trim()) {
+    assertSavedItemCurrencies(input.items, input.currencyCode.trim());
   }
 
   assertExportTextLengths(input);
@@ -116,6 +122,7 @@ export function resolveExportRequest(options: {
   const activityCode = input.activity ?? config.exportacion?.actividad;
 
   assertRequiredFields(input);
+  assertSavedItemCurrencies(input.items, input.currencyCode?.trim() || DEFAULT_EXPORT_CURRENCY_CODE);
 
   // Como el asistente, que no deja escribirla. Solo la escrita: una nota puede heredar la de su asociado.
   const localRateReason = foreignExchangeRateReason(rawInput.exchangeRate);

@@ -5,6 +5,7 @@
 import type { InvoicePdfMissingCharacters } from '@arcli/pdf';
 
 import type { ErrorCode } from '../../lib/errors/error-codes';
+import type { FacturaA } from '../catalog/voucher-values';
 
 export type {
   InvoicePdfData,
@@ -15,11 +16,13 @@ export type {
   InvoicePdfOptions,
 } from '@arcli/pdf';
 
-/** Datos que no estan en ARCA y se pasan por flag o en el JSON de --cargar. Solo se usan en el PDF. */
+/** Datos que no estan en ARCA y solo se usan en el PDF: se pasan por flag o en el JSON de --cargar, o salen de la config. */
 export interface PdfVoucherExtras {
   /** Clave de `SALE_CONDITION_LABELS` o texto libre. */
   readonly condicionVenta?: string;
   readonly descripcion?: string;
+  /** `emisor.facturaA`: decide la leyenda junto a la letra (`voucherLetterLegend`). */
+  readonly facturaA?: FacturaA;
   readonly receptorDomicilio?: string;
   readonly receptorNombre?: string;
 }

@@ -1,7 +1,8 @@
 import Big from 'big.js';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { parseItemArgument } from '../../../cli/item-option';
 import { resolveRelativeDateInput } from '../../../lib/dates/relative-date';
 import { AppError } from '../../../lib/errors/app-error';
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
@@ -10,7 +11,7 @@ import { at } from '../../../testing/indices';
 import { EXPORT_TYPES_WITH_PAYMENT_DATE, type ExportType } from '../../catalog/export-values';
 import { arcliConfigSchema } from '../../config/config.schemas';
 import type { ExportGateway } from '../export.gateway';
-import { buildExportItems, parseExportItemArgument, sumExportItems } from '../export.items';
+import { buildExportItems, sumExportItems } from '../export.items';
 import { readExportJsonInput } from '../export.json-input';
 import { ExportService } from '../export.service';
 import type { ExportItemInput, ExportUnit, ExportVoucherInput } from '../export.types';
@@ -84,8 +85,8 @@ afterAll(() => {
 });
 
 describe('items de la E (propiedades)', () => {
-  it('cada renglón es cantidad × precio al centavo y el total es la suma de los renglones (1610)', () => {
-    fc.assert(
+  it('cada renglón es cantidad × precio al centavo y el total es la suma de los renglones (1610)', async () => {
+    await fc.assert(
       fc.property(fc.array(item, { maxLength: 6, minLength: 1 }), (items) => {
         const amount = sumExportItems(items);
         const result = buildExportItems(items, amount, UNITS, 'Según detalle');
@@ -103,8 +104,8 @@ describe('items de la E (propiedades)', () => {
     );
   });
 
-  it('si --monto no es la suma de los ítems, es un error de entrada', () => {
-    fc.assert(
+  it('si --monto no es la suma de los ítems, es un error de entrada', async () => {
+    await fc.assert(
       fc.property(fc.array(item, { maxLength: 4, minLength: 1 }), decimal(2, 1_000_000), (items, amount) => {
         fc.pre(amount !== sumExportItems(items));
 
@@ -113,17 +114,26 @@ describe('items de la E (propiedades)', () => {
     );
   });
 
-  it('parseExportItemArgument lee cualquier texto como un ítem o un error de entrada', () => {
+  it('parseItemArgument lee cualquier texto como un ítem o un error de entrada', async () => {
     const itemLike = fc
       .array(fc.oneof(fc.string({ maxLength: 8 }), fc.constantFrom('1', '1,5', '1.000,25', 'unidad', '')), {
         maxLength: 6,
       })
       .map((parts) => parts.join('|'));
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), itemLike), (raw) => {
         try {
-          const parsed = parseExportItemArgument(raw);
+          const parsed = parseItemArgument(raw);
+
+          // Con `@` adelante es uno guardado: su descripción sale de `arcli items`.
+          if ('item' in parsed) {
+            expect(raw.trim()).toMatch(/^@/);
+            expect(parsed.item).not.toBe('');
+            expect(parsed.cantidad).toBeGreaterThan(0);
+
+            return;
+          }
 
           expect(parsed.description.trim()).not.toBe('');
           expect(parsed.quantity).toBeGreaterThan(0);
@@ -141,8 +151,8 @@ describe('items de la E (propiedades)', () => {
 });
 
 describe('readExportJsonInput (propiedades)', () => {
-  it('cualquier valor da un comprobante o un error de entrada', () => {
-    fc.assert(
+  it('cualquier valor da un comprobante o un error de entrada', async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.anything({ maxDepth: 2 }), fc.dictionary(fc.string(), fc.jsonValue())), (value) => {
         try {
           readExportJsonInput(value);
@@ -161,7 +171,7 @@ describe('ExportService.resolve (propiedades)', () => {
 
   it('arma un Cmp con fechas AAAAMMDD, Imp_total igual a los ítems y Fecha_pago solo donde va', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         exportType,
         fc.option(fc.array(item, { maxLength: 4, minLength: 1 }), { nil: undefined }),
         decimal(2, 10_000_000),
@@ -255,7 +265,7 @@ describe('ExportService.resolve (propiedades)', () => {
     });
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.record({
           amount: noisyNumber,
           clientAddress: noisyText,

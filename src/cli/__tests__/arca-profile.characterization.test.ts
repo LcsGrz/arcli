@@ -9,11 +9,8 @@ import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { FileTicketStorage } from '../../services/arca/file-ticket-storage';
 import { stripAnsi } from '../../ui';
 import { exportCertificateWarnings, resolveArcaRuntime } from '../arca-runtime';
-import {
-  type BillingCommandGateways,
-  executeBillingCommand,
-  registerBillingCommandOptions,
-} from '../commands/billing.command.shared';
+import { registerBillingCommandOptions } from '../commands/billing.command.options';
+import { type BillingCommandGateways, executeBillingCommand } from '../commands/billing.command.shared';
 
 import { PROFILE_CUIT, useArcaProfileFixture } from './arca-profile.fixture';
 

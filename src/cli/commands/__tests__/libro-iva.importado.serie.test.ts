@@ -209,13 +209,6 @@ describe('frena', () => {
 
   describe('toda importada, y el texto manda a importar los días que faltan', () => {
     it.each<[string, readonly CsvVoucher[], 'fin' | 'mes', string]>([
-      ['uno guardado después, que no es el siguiente', [...SERIES, inFile(140, '2026-12-20')], 'fin', 'fa --pv 3'],
-      [
-        'el mes vacío, con uno antes y otro después que no es el siguiente',
-        [inFile(102, '2026-10-20'), inFile(140, '2026-12-20')],
-        'mes',
-        'fa --pv 3',
-      ],
       ['comprobantes solo después del mes', [inFile(140, '2026-12-20')], 'mes', 'fa --pv 3'],
       [
         'una E con otra más adelante',
@@ -232,6 +225,25 @@ describe('frena', () => {
       expect(error).toMatch(/^1\. .*los días que faltan: `arcli comprobantes importar <archivo>`/m);
       expect(error).not.toContain('arcli ultimos');
     });
+  });
+
+  it.each<[string, readonly CsvVoucher[], 'fin' | 'mes']>([
+    ['uno guardado después, que no es el siguiente', [...SERIES, inFile(140, '2026-12-20')], 'fin'],
+    [
+      'el mes vacío, con uno antes y otro después que no es el siguiente',
+      [inFile(102, '2026-10-20'), inFile(140, '2026-12-20')],
+      'mes',
+    ],
+  ])('toda importada, %s: manda a importar los números que faltan', async (_name, rows, lado) => {
+    await importIssued(rows);
+
+    const { bordes, error } = await incompleteNovember();
+
+    expect(bordes).toEqual([{ comando: 'arcli ultimos fa --pv 3', lado, puntoVenta: 3, tipo: 1 }]);
+    expect(error).toMatch(
+      /^1\. .*no sé si hubo después de lo guardado\. `arcli comprobantes importar emitidos\.csv`\. .*un archivo que incluya del 103 al 139$/m,
+    );
+    expect(error).not.toContain('arcli ultimos');
   });
 
   it('toda importada, sin el anterior al primero', async () => {

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { vatBookFiles } from '../vat-book.records';
@@ -13,7 +13,7 @@ import { byteLines } from './fixtures/vat-book-lines';
 
 describe('vatBookFiles: propiedades', () => {
   it('266 y 62 bytes por línea antes del CRLF, y tantas alícuotas como suma el campo 19', async () => {
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.oneof(abRecord(anyCurrency), exportRecord(anyCurrency)), { maxLength: 12, minLength: 1 }),
         (records) => {

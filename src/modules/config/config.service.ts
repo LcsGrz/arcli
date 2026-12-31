@@ -8,7 +8,12 @@ import type { LocalFiles } from '../../lib/files/local-files';
 import { parseCbu } from '../../lib/identity/cbu';
 import { deleteAtPath, setAtPath } from '../../lib/json/object-path';
 import { parseZodInput } from '../../lib/json/zod-issues';
-import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
+import { looksLikePastedPem, PASTED_PEM } from '../../lib/security/pasted-pem';
+import {
+  EMAIL_PASSWORD_SECRET,
+  PRIVATE_KEY_SECRET,
+  secretPermissionWarning,
+} from '../../lib/security/secret-permissions';
 
 import {
   addBankAccount,
@@ -55,13 +60,14 @@ import { configFilePath, type ConfigStore, type StoredConfig } from './config-st
 import { withUnknownKeys } from './config-unknown-keys';
 import { parseConfigValue } from './config-value-parser';
 
-/** Las claves con la ruta de una clave privada: al guardarlas se avisa si otros usuarios la pueden leer. */
-const PRIVATE_KEY_PATH_KEYS: ReadonlySet<CanonicalConfigKey> = new Set([
-  'exportacion.key.produccion',
-  'exportacion.key.testing',
-  'key.produccion',
-  'key.testing',
-]);
+/** Las claves con la ruta de un secreto, y cuál es: al guardarlas se avisa si otros usuarios lo pueden leer. */
+const SECRET_PATH_KEYS: Readonly<Partial<Record<CanonicalConfigKey, string>>> = {
+  'email.claveArchivo': EMAIL_PASSWORD_SECRET,
+  'exportacion.key.produccion': PRIVATE_KEY_SECRET,
+  'exportacion.key.testing': PRIVATE_KEY_SECRET,
+  'key.produccion': PRIVATE_KEY_SECRET,
+  'key.testing': PRIVATE_KEY_SECRET,
+};
 
 /**
  * Claves guardadas que se borran al cambiar o borrar la clave publica: la deprecada no puede quedar en el archivo
@@ -179,7 +185,7 @@ function lacksDefaults(stored: StoredConfig): boolean {
 
 /**
  * La config de arcli sobre el puerto `ConfigStore`. Cada operacion publica que escribe es un solo `update` y decide
- * sobre lo que relee ahi: lo que otro proceso guardo en el medio se conserva. Sin bloqueo entre procesos (ARQ-26).
+ * sobre lo que relee ahi: lo que otro proceso guardo en el medio se conserva.
  */
 export class ConfigService {
   private readonly files: LocalFiles;
@@ -249,6 +255,11 @@ export class ConfigService {
   /** Carpeta de `arcli certificado`, junto a config.json: una subcarpeta por CUIT. */
   public getCertificatesPath(): string {
     return join(dirname(this.store.path), 'certificados');
+  }
+
+  /** Donde `arcli email configurar` guarda la contraseña del email, junto a config.json. */
+  public getEmailPasswordPath(): string {
+    return join(dirname(this.store.path), 'email.clave');
   }
 
   public resolvePaths(config: ArcliConfig): {
@@ -357,9 +368,8 @@ export class ConfigService {
     }
 
     // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
-    const permissionWarning = PRIVATE_KEY_PATH_KEYS.has(canonicalKey)
-      ? privateKeyPermissionWarning(this.files, String(parsedValue))
-      : undefined;
+    const secret = SECRET_PATH_KEYS[canonicalKey];
+    const permissionWarning = secret && secretPermissionWarning(this.files, String(parsedValue), secret);
 
     return {
       apply: (draft) => {
@@ -432,10 +442,13 @@ export class ConfigService {
     };
   }
 
-  /** Completa los defaults que falten, solo si lo guardado esta sano. Si no falta nada, no escribe. */
+  /**
+   * Completa los defaults que falten, solo si lo guardado esta sano. Si no falta nada, no escribe. Corre al abrir, tambien
+   * para leer: si otro ARCLI esta cambiando la config no lo espera, y quedan para la proxima (`getConfig` los suma igual).
+   */
   private completeDefaults(): void {
     if (lacksDefaults(this.store.read())) {
-      this.store.update((stored) => (lacksDefaults(stored) ? withDefaults(stored) : undefined));
+      this.store.update((stored) => (lacksDefaults(stored) ? withDefaults(stored) : undefined), { ifBusy: 'skip' });
     }
   }
 
@@ -540,10 +553,12 @@ export class ConfigService {
     const result = configPublicKeySchema.safeParse(key);
 
     if (!result.success) {
+      const pasted = looksLikePastedPem(key);
+
       throw new InputIssuesError(
-        `La clave \`${key}\` no existe.`,
+        pasted ? PASTED_PEM.message : `La clave \`${key}\` no existe.`,
         describeConfigIssues(result.error),
-        CONFIG_SET_HELP_SUGGESTION,
+        pasted ? PASTED_PEM.suggestion : CONFIG_SET_HELP_SUGGESTION,
       );
     }
 

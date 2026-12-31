@@ -13,6 +13,7 @@ import {
   OPENSSL_WARM_UP_TIMEOUT_MS,
   removeSelfSignedCertificates,
 } from '../../../lib/security/__tests__/self-signed-certificate';
+import { IS_PROGRAM } from '../../../testing/arcli-program';
 
 /**
  * El `arcli` compilado con ARCA y npm que aceptan la conexion y no contestan (TUI-49). Sin red externa: un preload
@@ -23,6 +24,10 @@ import {
 const CLI = resolve('dist/cli/index.js');
 /** Lo que tarda el equipo en arrancar, de sobra, y bastante menos que los topes. */
 const MAX_WAIT_MS = 20_000;
+/** ARCA y npm. El programa armado no busca versiones nuevas: no va a npm. */
+const HUNG_CONNECTIONS = IS_PROGRAM ? 1 : 2;
+/** Los que esperan el aviso de una versión nueva. */
+const NOTIFIES = { skip: IS_PROGRAM, timeout: 70_000 };
 
 let directory = '';
 let server: Server;
@@ -111,7 +116,7 @@ async function run(
       keys = undefined;
 
       const send = (): void => {
-        if (sockets.size >= 2) {
+        if (sockets.size >= HUNG_CONNECTIONS) {
           child.stdin.write(pressed);
         } else {
           setTimeout(send, 20);
@@ -200,7 +205,7 @@ describe('un comando con npm colgado', () => {
     expect(lastCheckedAt()).toBe(0);
   }, 70_000);
 
-  it('con una versión más nueva ya guardada, avisa con esa por stderr', async () => {
+  it('con una versión más nueva ya guardada, avisa con esa por stderr', NOTIFIES, async () => {
     cacheVersion('99.0.0');
 
     const result = await run(['config', 'ruta']);
@@ -210,7 +215,7 @@ describe('un comando con npm colgado', () => {
     expect(result.stdout).not.toContain('99.0.0');
     expect(result.elapsed).toBeLessThan(MAX_WAIT_MS);
     expect(lastCheckedAt()).toBe(1);
-  }, 70_000);
+  });
 
   it('si el comando falla, tampoco espera ni avisa', async () => {
     cacheVersion('99.0.0');
@@ -225,7 +230,7 @@ describe('un comando con npm colgado', () => {
 });
 
 describe('un comando sin npm colgado', () => {
-  it('lo que llega antes de terminar se avisa y se anota', async () => {
+  it('lo que llega antes de terminar se avisa y se anota', NOTIFIES, async () => {
     const result = await run(['estado'], {
       registry: `${slowStatus()} answer('{"version":"99.0.0"}');`,
     });
@@ -233,7 +238,7 @@ describe('un comando sin npm colgado', () => {
     expect(result.code).toBe(0);
     expect(result.stderr).toContain('99.0.0');
     expect(lastCheckedAt()).toBeGreaterThan(1);
-  }, 70_000);
+  });
 
   it('con npm caído, termina igual y no avisa', async () => {
     const result = await run(['config', 'ruta'], {
@@ -316,7 +321,8 @@ describe('el asistente con ARCA y npm colgados', () => {
   it.each([
     ['Esc', '\u001B'],
     ['Ctrl+C', '\u0003'],
-    ['Salir', `${'\u001B[B'.repeat(9)}\r`],
+    // Es la última y el cursor no pasa de ahí: flechas de más, para no contar las opciones del menú.
+    ['Salir', `${'\u001B[B'.repeat(30)}\r`],
   ])(
     '%s cierra el proceso enseguida',
     async (_name, keys) => {
@@ -343,12 +349,13 @@ describe.skipIf(process.platform === 'win32')('Ctrl+C en el asistente con ARCA c
     let isLeaving = false;
     let inQueries = false;
     const result = await run([], {
-      // "Consultas" es la séptima opción, y adentro "Estado de ARCA" es la última (la décima).
+      // "Consultas" es la séptima opción. Adentro, "Estado de ARCA" es la última antes de "Volver": flechas de más y
+      // una para arriba, para no contar las opciones.
       keys: `${'\u001B[B'.repeat(6)}\r`,
       onOutput: ({ stderr, stdout }, child) => {
         if (!inQueries && stripVTControlCharacters(stdout).includes('¿Qué querés consultar?')) {
           inQueries = true;
-          child.stdin.write(`${'\u001B[B'.repeat(9)}\r`);
+          child.stdin.write(`${'\u001B[B'.repeat(30)}\u001B[A\r`);
         } else if (
           menusAtCut === undefined &&
           stripVTControlCharacters(stderr + stdout).includes('Consultando ARCA...')

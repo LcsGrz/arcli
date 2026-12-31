@@ -1,3 +1,5 @@
+import { AppError } from './app-error';
+
 const queryErrors = new WeakSet<object>();
 
 /**
@@ -31,6 +33,23 @@ export const VERIFY_BEFORE_RETRY =
 
 /** Que hacer si ARCA contesta una consulta con un error. */
 export const ARCA_QUERY_ERROR_SUGGESTION = `Revisá el mensaje de ARCA: si es pasajero, volvé a consultar en unos minutos; si no, corregí lo que dice. Si se repite, no insistas. ${VERIFY_BEFORE_RETRY}`;
+
+/**
+ * WSFEv1 11002: el punto de venta no esta habilitado para el web service.
+ * 10005 es el mismo problema cuando ARCA lo informa al emitir.
+ */
+export const POINT_OF_SALE_ERROR_CODES: ReadonlySet<unknown> = new Set([10005, 11002]);
+
+/** Si ARCA contesto solo que ese punto de venta no es de web service, por los codigos de `detalles.errores`. */
+export function isPointOfSaleError(error: unknown): boolean {
+  const errores = error instanceof AppError ? error.details?.errores : undefined;
+
+  return (
+    Array.isArray(errores) &&
+    errores.length > 0 &&
+    errores.every(({ codigo }: { readonly codigo?: unknown }) => POINT_OF_SALE_ERROR_CODES.has(codigo))
+  );
+}
 
 /** Para que se pide el ultimo numero: al consultar se puede estar verificando una emision. */
 export type LastNumberPurpose = 'consultar' | 'emitir';

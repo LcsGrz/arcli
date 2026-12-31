@@ -380,14 +380,14 @@ describe('el menú Clientes sin certificado', () => {
 });
 
 describe('"Clientes (nuevo)" en el menú principal (CLIENTES-1 PR 4, P2 a)', () => {
-  it('va entre Consultas y Configuración, marcado como nuevo', async () => {
+  it('va entre Consultas e Ítems, marcado como nuevo', async () => {
     await walk([SALIR]);
 
     const [menu = []] = optionsOf(MAIN);
     const at = (name: string) => menu.findIndex((option) => option.startsWith(name));
 
     expect(menu[at('Consultas') + 1]).toBe('Clientes (nuevo)');
-    expect(at('Configuración')).toBe(at('Clientes') + 1);
+    expect(menu[at('Clientes') + 1]).toBe('Ítems (nuevo)');
   });
 
   it('adentro: buscar y agregar; Esc vuelve al menú principal', async () => {

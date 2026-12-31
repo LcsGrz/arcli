@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { parseCbu } from '../cbu';
@@ -36,8 +36,8 @@ const validCbu = fc.tuple(digits(7), digits(13)).map(([bank, account]) => {
 const separator = fc.constantFrom('', '-', '.', ' ');
 
 describe('parseCuit (propiedades)', () => {
-  it('acepta un CUIT válido con cualquier separador y devuelve sus 11 dígitos', () => {
-    fc.assert(
+  it('acepta un CUIT válido con cualquier separador y devuelve sus 11 dígitos', async () => {
+    await fc.assert(
       fc.property(validCuit, separator, separator, (cuit, first, second) => {
         const written = `${cuit.slice(0, 2)}${first}${cuit.slice(2, 10)}${second}${cuit.slice(10)}`;
 
@@ -47,8 +47,8 @@ describe('parseCuit (propiedades)', () => {
     );
   });
 
-  it('cambiar un solo dígito de un CUIT válido lo vuelve inválido', () => {
-    fc.assert(
+  it('cambiar un solo dígito de un CUIT válido lo vuelve inválido', async () => {
+    await fc.assert(
       fc.property(validCuit, fc.integer({ max: 10, min: 0 }), fc.integer({ max: 9, min: 1 }), (cuit, index, delta) => {
         const changed = `${cuit.slice(0, index)}${(Number(cuit[index]) + delta) % 10}${cuit.slice(index + 1)}`;
 
@@ -57,8 +57,8 @@ describe('parseCuit (propiedades)', () => {
     );
   });
 
-  it('formatCuit y parseCuit se deshacen', () => {
-    fc.assert(
+  it('formatCuit y parseCuit se deshacen', async () => {
+    await fc.assert(
       fc.property(validCuit, (cuit) => {
         expect(formatCuit(cuit)).toMatch(/^\d{2}-\d{8}-\d$/);
         expect(parseCuit(formatCuit(cuit))).toEqual({ ok: true, value: cuit });
@@ -66,10 +66,10 @@ describe('parseCuit (propiedades)', () => {
     );
   });
 
-  it('cualquier texto o número da ok con 11 dígitos o un motivo, nunca una excepción', () => {
+  it('cualquier texto o número da ok con 11 dígitos o un motivo, nunca una excepción', async () => {
     const input = fc.oneof(fc.string(), fc.string({ unit: 'grapheme' }), digits(11), fc.double(), fc.integer());
 
-    fc.assert(
+    await fc.assert(
       fc.property(input, (raw) => {
         const result = parseCuit(raw);
 
@@ -86,16 +86,16 @@ describe('parseCuit (propiedades)', () => {
 });
 
 describe('parseCbu (propiedades)', () => {
-  it('acepta un CBU con los dos verificadores bien', () => {
-    fc.assert(
+  it('acepta un CBU con los dos verificadores bien', async () => {
+    await fc.assert(
       fc.property(validCbu, (cbu) => {
         expect(parseCbu(` ${cbu} `)).toEqual({ ok: true, value: cbu });
       }),
     );
   });
 
-  it('cambiar un solo dígito de un CBU válido lo vuelve inválido', () => {
-    fc.assert(
+  it('cambiar un solo dígito de un CBU válido lo vuelve inválido', async () => {
+    await fc.assert(
       fc.property(validCbu, fc.integer({ max: 21, min: 0 }), fc.integer({ max: 9, min: 1 }), (cbu, index, delta) => {
         // Los pesos 1, 3, 7 y 9 son coprimos con 10: un dígito cambiado siempre cambia el verificador.
         const changed = `${cbu.slice(0, index)}${(Number(cbu[index]) + delta) % 10}${cbu.slice(index + 1)}`;
@@ -105,8 +105,8 @@ describe('parseCbu (propiedades)', () => {
     );
   });
 
-  it('cualquier texto da ok o un motivo, nunca una excepción', () => {
-    fc.assert(
+  it('cualquier texto da ok o un motivo, nunca una excepción', async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), digits(22)), (raw) => {
         const result = parseCbu(raw);
 

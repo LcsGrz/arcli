@@ -27,6 +27,16 @@ describe('buildPosixLauncher', () => {
     expect(script).toContain('exit 127');
   });
 
+  it('con el programa armado lo abre solo, sin Node, y si se movió no manda a usar npm', () => {
+    const script = buildPosixLauncher({ cliPath: "/Users/Ana O'Neil/arcli" });
+
+    expect(script).toContain(
+      `if [ -x '/Users/Ana O'\\''Neil/arcli' ]; then\n  '/Users/Ana O'\\''Neil/arcli'\nelif command -v arcli`,
+    );
+    expect(script).toContain('No se encontró el programa de ARCLI. Si lo moviste');
+    expect(script).not.toContain('npm');
+  });
+
   it('espera un Enter si hubo un error, salvo con Ctrl+C', () => {
     const script = buildPosixLauncher(target);
 
@@ -67,6 +77,20 @@ describe('buildWindowsLauncher', () => {
     expect(script).toContain('if not errorlevel 1 exit /b 0');
     expect(script).toContain('pause');
     expect(script.replaceAll('\r\n', '')).not.toContain('\n');
+  });
+
+  it('con el programa armado lo abre solo, sin Node, y si se movió no manda a usar npm', () => {
+    const script = buildWindowsLauncher({ cliPath: 'C:\\Ana\\arcli.exe' });
+
+    expect(script.split('\r\n')).toEqual(
+      expect.arrayContaining([
+        'set "ARCLI_CLI=C:\\Ana\\arcli.exe"',
+        'if exist "%ARCLI_CLI%" goto directo',
+        '"%ARCLI_CLI%"',
+      ]),
+    );
+    expect(script).toContain('No se encontró el programa de ARCLI. Si lo moviste');
+    expect(script).not.toMatch(/npm|ARCLI_NODE/);
   });
 
   it('escapa el % de las rutas', () => {

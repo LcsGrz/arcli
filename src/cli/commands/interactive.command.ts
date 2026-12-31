@@ -4,7 +4,6 @@ import { InputValidationError } from '../../lib/errors/app-error';
 import { explicitEnvironment } from '../../modules/config/arca-profile';
 import { getGlobalOptions, registerEnvironmentOptions } from '../global-options';
 import { configureSpanishHelp } from '../help';
-import { runInteractiveMode } from '../interactive/interactive-mode';
 import { withOutputGuard } from '../interactive/output-guard';
 import { isInteractiveTerminal } from '../interactive-terminal';
 
@@ -29,6 +28,8 @@ export function registerInteractiveCommand(program: Command): void {
         'El modo interactivo necesita una terminal interactiva. Usá los comandos con flags.',
       );
     }
+
+    const { runInteractiveMode } = await import('../interactive/interactive-mode');
 
     await withOutputGuard(() => runInteractiveMode({ produccion, testing }));
   });

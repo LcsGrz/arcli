@@ -1,11 +1,11 @@
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
-import { DEFAULT_EXPORT_UNIT_CODE } from '../catalog/export-values';
+import { DEFAULT_EXPORT_UNIT_CODE, EXPORT_OTHER_UNIT_CODE } from '../catalog/export-values';
 import { formatMoneyLabel } from '../catalog/labels';
+import { COMMON_UNITS } from '../catalog/units';
 import { DEFAULT_EXPORT_ITEM_DESCRIPTION, sumExportItems } from '../export/export.items';
 import type { ExportItemInput, ExportUnit, ExportVoucherInput } from '../export/export.types';
 
-import { applyRowEdits, type RowEdits } from './row-marks';
 import { amountCurrencyCode } from './steps/amount';
 
 /**
@@ -40,7 +40,9 @@ export function exportItemsTotal(items: readonly ExportItemInput[] | undefined):
  * (`buildExportItems`), asi que la forma rapida `-m <total> --descripcion` le manda a ARCA lo mismo.
  */
 function isSummaryItem(item: ExportItemInput, total: number): boolean {
+  // Uno guardado va como `--item`: es el que anota su último uso.
   return (
+    !item.savedItem &&
     !item.code?.trim() &&
     item.quantity === 1 &&
     (item.unit ?? DEFAULT_EXPORT_UNIT_CODE) === DEFAULT_EXPORT_UNIT_CODE &&
@@ -69,6 +71,20 @@ export function exportItemsEntry(
   }
 
   return { amount, items };
+}
+
+/**
+ * La unidad de un renglón de la E como se guarda en un ítem: la común con ese código ("kg") o el nombre de la tabla.
+ * Las horas comparten el 98 con las que ARCA no tiene: el 98 va por su nombre.
+ */
+export function savedUnitOfExport(unit: ExportItemInput['unit'], units: readonly ExportUnit[]): string {
+  if (typeof unit === 'string') {
+    return unit;
+  }
+
+  const common = COMMON_UNITS.find(({ arcaCode }) => arcaCode === unit && arcaCode !== EXPORT_OTHER_UNIT_CODE);
+
+  return common?.singular ?? unitName(unit, units);
 }
 
 /** Como se ve un item en el editor: la descripcion, cantidad, unidad y precio, y su total. */
@@ -114,21 +130,4 @@ export function describeExportItem(
     title: item.description.trim(),
     total: formatMoneyLabel(sumExportItems([item]), currencyCode),
   };
-}
-
-/**
- * Lo que hace Enter en el editor: los items sin los borrados y, de esos, cuales se vuelven a preguntar (posicion en la
- * lista nueva). Nunca deja la lista vacia: si las marcas borrarian todo, no borra nada (el editor ya no lo permite).
- */
-export function applyExportItemEdits(
-  items: readonly ExportItemInput[],
-  edits: Pick<RowEdits, 'edit' | 'remove'>,
-): { readonly edit: number[]; readonly items: ExportItemInput[] } {
-  const applied = applyRowEdits(items, edits);
-
-  if (applied.rows.length === 0) {
-    return { edit: [...edits.edit], items: [...items] };
-  }
-
-  return { edit: applied.edit, items: applied.rows };
 }

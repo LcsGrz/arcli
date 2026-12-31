@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { BACK, NOT_ASKED, runWizard, type WizardDependency, type WizardFinalize, type WizardStep } from '../wizard';
@@ -515,7 +515,7 @@ describe('runWizard sobre grafos al azar (propiedades)', () => {
 
   it('el memo y la respuesta se recuerdan y se olvidan juntos', async () => {
     await fc.assert(
-      fc.asyncProperty(graph, script, async (shape, answers) => {
+      fc.property(graph, script, async (shape, answers) => {
         const { runs, steps } = build(shape, [...answers]);
 
         await runWizard(steps, {}, new Map(), { finalize });
@@ -530,7 +530,7 @@ describe('runWizard sobre grafos al azar (propiedades)', () => {
 
   it('el estado final es lo respondido en el camino, y pasa `finalize`', async () => {
     await fc.assert(
-      fc.asyncProperty(graph, script, async (shape, answers) => {
+      fc.property(graph, script, async (shape, answers) => {
         const recorded = new Map<string, Partial<State>>();
         const { steps } = build(shape, [...answers]);
         const result = await runWizard(steps, {}, recorded, { finalize });
@@ -559,7 +559,7 @@ describe('runWizard sobre grafos al azar (propiedades)', () => {
 
   it('el error de `finalize` llega solo al paso dueño del campo y en la corrida siguiente al fallo', async () => {
     await fc.assert(
-      fc.asyncProperty(graph, script, async (shape, answers) => {
+      fc.property(graph, script, async (shape, answers) => {
         const { runs, steps } = build(shape, [...answers]);
         let failures = 0;
 

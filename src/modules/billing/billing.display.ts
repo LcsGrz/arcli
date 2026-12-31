@@ -1,24 +1,30 @@
+import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
-import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE, isTaxIdDocumentType } from '../catalog/arca-codes';
+import { CONSUMER_DOCUMENT_TYPE_CODE, CONSUMER_IVA_CONDITION_CODE } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
   formatDateLabel,
   formatDecimalLabel,
+  formatDocumentNumber,
   formatDocumentTypeLabel,
   formatFceOptionalRow,
   formatIvaConditionLabel,
   formatMoneyLabel,
-  formatNumericLabel,
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
 } from '../catalog/labels';
+import { unitForQuantity } from '../catalog/units';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
+import { emailPreviewRow } from '../email/email-outcome.presenter';
+import { itemAmount } from '../vouchers/voucher-item';
+import { formatItemLines, itemAmountWidth, type ItemLine } from '../vouchers/voucher-item.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 
 import { resolveIvaRateLabel } from './billing.amounts';
 import { FCE_OPTIONAL_IDS } from './billing.fce';
+import { billingItemText } from './billing.items';
 import type { BillingExecutionResult } from './billing.types.internal';
 import type { VoucherRequestIva } from './voucher-request';
 
@@ -46,8 +52,11 @@ function formatIvaRows(iva: readonly VoucherRequestIva[], currency: string): Row
   );
 }
 
+/** Lo que muestra la tabla de un comprobante: la solicitud y lo que ARCA no recibe. */
+type ShownVoucher = Pick<BillingExecutionResult, 'bankAccount' | 'payload' | 'receiver'>;
+
 /** El receptor: consumidor final sin identificar es una sola fila; su IVA solo si es otro. */
-function formatReceiverRows(result: BillingExecutionResult): Row[] {
+function formatReceiverRows(result: ShownVoucher): Row[] {
   const payload = result.payload;
   const ivaRow = [
     'IVA receptor',
@@ -63,10 +72,7 @@ function formatReceiverRows(result: BillingExecutionResult): Row[] {
 
   return [
     ['Tipo de documento', formatDocumentTypeLabel(payload.DocTipo)],
-    [
-      'Número de documento',
-      isTaxIdDocumentType(payload.DocTipo) ? formatTaxIdLabel(payload.DocNro) : formatNumericLabel(payload.DocNro),
-    ],
+    ['Número de documento', formatDocumentNumber(payload.DocTipo, payload.DocNro)],
     ...(result.receiver?.name ? [['Receptor', result.receiver.name] as const] : []),
     ivaRow,
   ];
@@ -81,7 +87,7 @@ function formatOptionalMoneyRow(label: string, value: number | undefined, curren
 }
 
 /** "01/10/2026 al 31/10/2026"; con una sola punta, "desde ..." o "hasta ..."; sin ninguna, la fila no va. */
-function formatAssociatedPeriod(period: {
+export function formatAssociatedPeriod(period: {
   readonly FchDesde?: string;
   readonly FchHasta?: string;
 }): string | undefined {
@@ -99,7 +105,8 @@ function formatAssociatedPeriod(period: {
   return to ? `hasta ${to}` : undefined;
 }
 
-function formatFriendlyPayloadRows(result: BillingExecutionResult): Row[] {
+/** Las filas de la vista previa de A, B, C y FCE: las muestran la terminal y el cuadro de `arcli mcp`. */
+export function billingPayloadRows(result: ShownVoucher): Row[] {
   const payload = result.payload;
   const rows: Row[] = [
     ['Concepto', formatConceptLabel(payload.Concepto)],
@@ -163,12 +170,25 @@ function formatFriendlyPayloadRows(result: BillingExecutionResult): Row[] {
   return rows;
 }
 
-export function formatPayloadTable(result: BillingExecutionResult): string {
-  const rows = formatFriendlyPayloadRows(result);
+/** Los ítems del PDF como en la vista previa de la E, con el precio como se escribió (IVA incluido). */
+function itemLines({ items = [], payload }: BillingExecutionResult): ItemLine[] {
+  return items.map((item) => ({
+    amount: formatMoneyLabel(itemAmount(item).toNumber(), payload.MonId),
+    description: `${formatExchangeRate(item.quantity)} x ${billingItemText(item)}${
+      item.unit ? ` (${unitForQuantity(item.unit, item.quantity)})` : ''
+    }`,
+  }));
+}
 
-  return renderKeyValueRows(rows, { labelWidth: resolveKeyValueLabelWidth('ticket', rows), panel: 'ticket' }).join(
-    '\n',
-  );
+export function formatPayloadTable(result: BillingExecutionResult): string {
+  const rows = [...billingPayloadRows(result), ...emailPreviewRow(result)];
+  const labelWidth = resolveKeyValueLabelWidth('ticket', rows);
+  const items = itemLines(result);
+
+  return [
+    ...renderKeyValueRows(rows, { labelWidth, panel: 'ticket' }),
+    ...(items.length > 0 ? ['', ...formatItemLines(items, { amountWidth: itemAmountWidth(items), labelWidth })] : []),
+  ].join('\n');
 }
 
 /** CAE, vencimiento, numero e importe: el resumen del resultado. Sin CAE, la fila lo dice y el vencimiento no va. */

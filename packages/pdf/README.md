@@ -26,6 +26,36 @@ const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], 
 { cbteTipo: 13, periodoAsociado: { desde: '20261001', hasta: '20261031' } }
 ```
 
+## Precio unitario y recibos
+
+- **Precio unitario:** la A lo imprime con los decimales que trae, de 2 a 6 (`9.917356` sale "$ 9,917356"), para que cantidad por precio dé el subtotal. La B y la C, con 2; la E, con 6.
+- **Recibos** (tipos 4, 9, 15 y 54): no llevan tabla. Dicen "Recibí(mos) la suma de …" y el concepto, que son las descripciones de los ítems. Con `conceptoDetallado: true`, el concepto lleva un renglón por ítem con su cantidad, su precio y su total.
+
+## Leyenda junto a la letra
+
+`leyendaLetra` sale debajo de la letra y del código, en la cabecera. Es la que pide la RG 5762/2025 en los A con pago en CBU informada (art. 21) y en los sujetos a retención (art. 10):
+
+```js
+{ cbteLetra: 'A', cbteTipo: 1, leyendaLetra: 'PAGO EN CBU INFORMADA' }
+{ cbteLetra: 'A', cbteTipo: 51, leyendaLetra: 'OPERACIÓN SUJETA A RETENCIÓN' }
+```
+
+El paquete no puede saber si corresponde y ARCA no lo informa: la dibuja si viene, con cualquier letra. Mandala solo en los A.
+
+## Transparencia fiscal y otras leyendas
+
+`transparenciaFiscal` dibuja el recuadro del Régimen de Transparencia Fiscal al Consumidor (RG 5614, Ley 27.743) debajo de los totales, con un renglón por importe. `leyendas` son textos que salen debajo del CAE tal cual vienen, uno por renglón; `observaciones` sale después, con "Observaciones:" adelante:
+
+```js
+{
+  transparenciaFiscal: { ivaContenido: 2100, otrosImpuestosNacionalesIndirectos: 0 },
+  leyendas: ['Una leyenda obligatoria'],
+  observaciones: 'Entregar por la tarde.',
+}
+```
+
+Los tres son opcionales. El paquete no deduce a qué comprobantes les toca cada leyenda: las dibuja si vienen.
+
 ## Moneda
 
 `moneda` es el código de ARCA. Los pesos salen con `$`, el dólar (`DOL` y `002`) con `US$` y las demás con su código ISO: `EUR 15.000,00`.
@@ -38,7 +68,7 @@ El paquete conoce solo las más usadas (euro, real, peso uruguayo, chileno y bol
 
 ## Tema
 
-`options.theme` cambia colores, fuentes, medidas y textos sobre `DEFAULT_THEME`, parte por parte. La letra, el código del comprobante, el CAE, el QR y las leyendas no dependen del tema.
+`options.theme` cambia colores, fuentes, medidas y textos sobre `DEFAULT_THEME`, parte por parte. La letra y su leyenda, el código del comprobante, el CAE, el QR y las leyendas no dependen del tema.
 
 `resolveTheme` y `generateInvoicePdf` rechazan con un error el tema que deja datos ilegibles:
 

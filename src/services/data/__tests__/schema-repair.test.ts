@@ -497,7 +497,7 @@ describe('una columna que falta al guardar', () => {
       openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
 
     await openClients().create(companyClient({ alias: 'uno', numeroDocumento: '20111111112' }));
-    inspect(file, (database) => database.exec('ALTER TABLE clientes DROP COLUMN contacto; PRAGMA user_version = 1002'));
+    inspect(file, (database) => database.exec('ALTER TABLE clientes DROP COLUMN contacto; PRAGMA user_version = 1003'));
 
     await expectLocalDataError(openClients().create(companyClient()), 'newer-version');
     expect(readdirSync(dirname(file)).filter((name) => name.startsWith('clientes.'))).toEqual(['clientes.db']);
@@ -640,16 +640,16 @@ describe('migraciones entera con un paso pendiente', () => {
 });
 
 describe('clientes.db: migraciones borrada con un paso pendiente', () => {
-  it('la primera escritura la vuelve a crear y migra a la 1001', async () => {
+  it('la primera escritura la vuelve a crear y migra a la última', async () => {
     const dataDirectory = temporaryDataDirectory();
     const file = clientsFile(dataDirectory);
     const openClients = () =>
       openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version: VERSION });
 
     await openClients().create(companyClient({ alias: 'uno', numeroDocumento: '20111111112' }));
-    // Como la dejaba la 2.7: sin las columnas de la 1001 ni su índice, en la v1.
+    // Como la dejaba la 2.7: sin las columnas de la 1001 ni su índice, y sin los ítems de la 1002, en la v1.
     inspect(file, (database) =>
-      database.exec(`DROP INDEX clientes_por_uso; ALTER TABLE clientes DROP COLUMN nombre_fantasia;
+      database.exec(`DROP TABLE items; DROP INDEX clientes_por_uso; ALTER TABLE clientes DROP COLUMN nombre_fantasia;
         ALTER TABLE clientes DROP COLUMN contacto; ALTER TABLE clientes DROP COLUMN ultimo_uso_el;
         DROP TABLE migraciones; PRAGMA user_version = ${SCHEMA_V1}`),
     );
@@ -658,7 +658,8 @@ describe('clientes.db: migraciones borrada con un paso pendiente', () => {
 
     inspect(file, (database) => {
       expect(scalar(database, 'PRAGMA user_version')).toBe(latestVersion(CLIENTS_MIGRATIONS));
-      expect(scalar(database, 'SELECT count(*) FROM migraciones')).toBe(1);
+      // La fila de la v1 se perdió con la tabla: quedan los pasos que se corrieron ahora.
+      expect(scalar(database, 'SELECT count(*) FROM migraciones')).toBe(CLIENTS_MIGRATIONS.length - 1);
       expect(scalar(database, 'SELECT count(*) FROM clientes')).toBe(2);
     });
   });

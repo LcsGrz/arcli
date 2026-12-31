@@ -5,11 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { fakeBillingGateway } from '../../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../../arca-runtime';
-import {
-  type BillingCommandGateways,
-  executeBillingCommand,
-  registerBillingCommandOptions,
-} from '../billing.command.shared';
+import { registerBillingCommandOptions } from '../billing.command.options';
+import { type BillingCommandGateways, executeBillingCommand } from '../billing.command.shared';
 
 /**
  * Los lotes de `ejemplos/` (ver `ejemplos/README.md`), por el comando `fc --cargar` real y sin red: los validos

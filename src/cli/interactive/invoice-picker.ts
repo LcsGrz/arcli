@@ -129,7 +129,7 @@ interface PickVoucherOptions<T> {
    */
   readonly accept?: (picked: PickedVoucher<T>) => string | undefined;
   /** El elegido con lo que hay que buscar aparte antes de usarlo, con la base de esta computadora. Va antes de `accept`. */
-  readonly complete?: (invoice: T, records: VoucherRecordStore | undefined) => Promise<T>;
+  readonly complete?: (invoice: T, records: VoucherRecordStore | undefined, pointOfSale: number) => Promise<T>;
   /** Sin mirar lo guardado en esta computadora, tambien en produccion: el asociado de la nota E (LIBRO-1 PR 3b). */
   readonly arcaOnly?: boolean;
   readonly message: string;
@@ -742,9 +742,9 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
       }
 
       if (complete) {
-        const { invoice } = picked;
+        const { invoice, pointOfSale: chosen } = picked;
 
-        picked = { ...picked, invoice: await lookup.search(() => complete(invoice, lookup.options.records)) };
+        picked = { ...picked, invoice: await lookup.search(() => complete(invoice, lookup.options.records, chosen)) };
       }
 
       const rejection = accept?.(picked);

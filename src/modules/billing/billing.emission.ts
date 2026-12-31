@@ -14,6 +14,7 @@ import type { EmissionInterruption } from '../emission/emission-interruption';
 import { type EmissionOutcome, notifyEmitted, type OnEmitted } from '../emission/emission-outcome';
 import { type BatchScope, emitBatch, type RetriedPending } from '../emission/emit-batch';
 import { shouldEmit } from '../emission/emit-decision';
+import type { ItemStore } from '../items/item-store';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
@@ -23,6 +24,7 @@ import type { VoucherHistoryGateway } from '../vouchers/voucher-history';
 import { recordFromBillingEmission } from '../vouchers/voucher-record.mapping';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 
+import { usedDescription } from './billing.items';
 import { pendingFromBilling } from './billing.pending';
 import type { BillingPreviewItem } from './billing.preview';
 import { clientDataFromBillingInput } from './billing.save-client';
@@ -104,6 +106,8 @@ export interface EmitBillingOptions extends EmissionInterruption {
    * guardan con cada comprobante como estaban al emitir.
    */
   readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'condicionVenta' | 'emisor'> };
+  /** Los ítems guardados, para anotar el último uso de los que se facturaron, como el del cliente. Sin base, no se anota. */
+  readonly savedItems?: Pick<ItemStore, 'touch'>;
   readonly scope: BatchScope;
 }
 
@@ -209,7 +213,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
           buildRecord: () =>
             recordFromBillingEmission(result, {
               condicionVenta: resolveSaleCondition(input, runtime.config),
-              descripcion: input.pdfDescription,
+              descripcion: usedDescription(input),
               clienteId: input.savedClient?.id,
               emisor: runtime.config.emisor,
               loteId,
@@ -217,6 +221,7 @@ export async function emitBilling(options: EmitBillingOptions): Promise<Emission
               receptorNombre: input.receiverName,
             }),
           cae,
+          items: input.items,
           savedClient: input.savedClient,
         }),
       );

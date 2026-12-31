@@ -6,6 +6,7 @@ import { isReceipt } from '../../modules/catalog/voucher-kind-map';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
 import { amountInputText } from '../../modules/interactive/amount-input';
+import { itemsFit } from '../../modules/interactive/billing-items';
 import { initialAdvancedOptions } from '../../modules/interactive/billing-optionals';
 import {
   conceptChoices,
@@ -63,10 +64,12 @@ import {
 import { type Choice, chooseStep } from './prompts';
 import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
+import { assistantItems } from './saved-items';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
+import { passportNameStep } from './steps/passport-name';
 import {
   habitualDependency,
   habitualReceiverStep,
@@ -144,6 +147,7 @@ export function invoiceSteps(
   const rules = (state: InvoiceState) => invoiceRuleScope(state, () => billingRuleEnv(session.runtime, new Date()));
   // Uno por flujo: la lista se lee una vez y el aviso de la base ilegible sale una sola vez (CLIENTES-1 PR 4).
   const clients = assistantClients(config);
+  const items = assistantItems(config);
   // El punto de venta elegido para la E: al volver a elegirla, su lista arranca en ese (TUI-38).
   const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
@@ -154,6 +158,7 @@ export function invoiceSteps(
       consumer: invoiceConsumer(state, `${state.documentType}`),
       defaultIvaRate: defaultIvaRate(config),
       exchangeRateSuggestion,
+      itemized: state.items !== undefined,
       rules: rules(state),
       savedClientPdf: savedClientPdfOf(state, state.voucherKind, config),
       totalAmount: state.totalAmount,
@@ -237,6 +242,12 @@ export function invoiceSteps(
       amountStep<InvoiceState>({
         amount: fieldLens('totalAmount'),
         currency: (state) => state.advanced.currencyCode,
+        items: {
+          list: fieldLens('items'),
+          offered: (state, latest) => itemsFit(state.advanced) && (!latest || itemsFit(latest.advanced)),
+          saved: items,
+          voucherKind: (state) => requireStepValue(state.voucherKind, 'voucherKind'),
+        },
         label: 'Monto total',
         // Los opcionales pueden cambiar la moneda despues: `finalize` vuelve aca si cambio.
         retry,
@@ -261,6 +272,13 @@ export function invoiceSteps(
       name: 'cf-final',
       official: officialExchangeRate,
     }).map((step) => editable(step, consumer)),
+    // El pasaporte puede ser el del receptor o el del consumidor final: va cuando ya se sabe.
+    passportNameStep<InvoiceState>({
+      answer: (passportName) => ({ passportName }),
+      dependsOn: ['receptor', 'documento'],
+      letter: (state) => state.voucherKind?.letter ?? 'c',
+      optionals: 'avanzadas',
+    }),
   ];
 
   return withFinalizeNotice([

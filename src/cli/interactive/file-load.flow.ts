@@ -2,10 +2,11 @@ import { statSync } from 'node:fs';
 
 import { AppError } from '../../lib/errors/app-error';
 import { describeFileError, errorText } from '../../lib/files/file-error';
+import type { LimitWarning } from '../../modules/billed-summary/limit-warning';
 import { billingDefaultsFromConfig } from '../../modules/billing/billing.defaults';
 import { emitBilling, planBillingEmission } from '../../modules/billing/billing.emission';
 import type { BillingInputPlan } from '../../modules/billing/billing.input-plan';
-import { type BillingPreviewItem, previewBilling } from '../../modules/billing/billing.preview';
+import { type BillingPreviewItem, previewBilling, withLimitWarning } from '../../modules/billing/billing.preview';
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import { unsentAfterBillingPreview } from '../../modules/billing/billing.unsent';
 import { isEnvironmentError } from '../../modules/billing/voucher-review';
@@ -27,8 +28,10 @@ import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-text
 import { recordEmission } from '../emitted-vouchers';
 import { savedClientsAccess } from '../local-clients';
 import { batchIdFor, LOCAL_RECORDS_WAITING_TEXT, openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { ReportedError } from '../reported-error';
+import { voucherEmailWarner } from '../voucher-email';
 
 import { emitWaitingForArca, waitForArca } from './arca-wait';
 import { reviewBatch } from './batch-review';
@@ -41,6 +44,7 @@ import { chooseKindInTwoSteps } from './kind-two-steps';
 import { failOfferingPending, showErrorAndOffer } from './offer-pending';
 import { assertOutputVisible } from './output-guard';
 import { askPathStep } from './prompts';
+import { assistantItems, itemsUseStore } from './saved-items';
 import { assistantPreviewGateways, billingEmissionClosing, type InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
 
@@ -115,6 +119,7 @@ function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | '
     billingDefaultsFromConfig(config),
     {
       find: file.savedClients.find,
+      items: file.savedClients.items,
       list: file.savedClients.list,
       padron: canCompleteSavedClientFromPadron(environment, isPadronLookupEnabled(config)),
     },
@@ -122,13 +127,23 @@ function loadPlan(session: InteractiveSession, file: Pick<LoadedFile, 'kind' | '
   );
 }
 
-function previewPlan(session: InteractiveSession, plan: BillingInputPlan): Promise<BillingPreviewItem[]> {
+/** Sin `limitWarning` para uno editado de un lote: el aviso del tope es de todos (`withLimitWarning`). */
+function previewPlan(
+  session: InteractiveSession,
+  plan: BillingInputPlan,
+  limitWarning?: LimitWarning,
+): Promise<BillingPreviewItem[]> {
+  const emailWarnings = voucherEmailWarner(session.runtime.config);
+
   return waitForArca(
     'Consultando ARCA...',
     () =>
       previewBilling({
         clock: systemClock,
         gateways: assistantPreviewGateways(session),
+        inputWarnings: (input) => emailWarnings(input, true),
+        limitWarning,
+        namesOptions: false,
         plan,
         runtime: session.runtime,
       }),
@@ -144,7 +159,7 @@ async function previewOrLeave(session: InteractiveSession, plan: BillingInputPla
   const { runtime } = session;
 
   try {
-    return await previewPlan(session, plan);
+    return await previewPlan(session, plan, limitWarningFor(runtime));
   } catch (error) {
     const left = await showErrorAndOffer(error, {
       environment: runtime.environment,
@@ -186,7 +201,7 @@ async function loadFile(
   kind: VoucherKindDefinition,
   path: string,
 ): Promise<LoadedFile | undefined> {
-  // Se abre solo si el archivo nombra un cliente guardado o pide guardar uno.
+  // Se abre solo si el archivo nombra un cliente o un ítem guardado, o pide guardar uno.
   const savedClients = savedClientsAccess(session.runtime.config);
 
   try {
@@ -205,6 +220,19 @@ async function loadFile(
 }
 
 /**
+ * El JSON no lleva de qué ítem guardado salió cada renglón: se vuelve a poner, para anotar su último uso. `links` son
+ * los renglones editados o, sin tocar los ítems, los del comprobante de antes; con el monto escrito, ninguno.
+ */
+function withSavedLinks(item: BillingPreviewItem, links: BillingCommandInput['items']) {
+  const items = item.input.items?.map((line, position) => ({
+    ...line,
+    savedItem: links?.[position]?.savedItem ?? line.savedItem,
+  }));
+
+  return items ? { ...item, input: { ...item.input, items } } : item;
+}
+
+/**
  * Vuelve a validar solo el comprobante `index` con lo editado, como `--cargar` validaría el archivo con ese cambio, y
  * arma su vista previa. Si no pasa, muestra el error (con su lugar en el lote) y devuelve `undefined`: queda como
  * estaba.
@@ -212,9 +240,10 @@ async function loadFile(
 async function revalidate(
   session: InteractiveSession,
   file: LoadedFile,
-  index: number,
+  previous: BillingPreviewItem,
   patch: Partial<BillingCommandInput>,
 ): Promise<BillingPreviewItem | undefined> {
+  const { index } = previous;
   const source = { ...file.sources.get(index), ...toJsonKeys(patch) };
 
   try {
@@ -239,7 +268,7 @@ async function revalidate(
 
     file.sources.set(index, source);
 
-    return item;
+    return withSavedLinks(item, 'items' in patch ? patch.items : previous.input.items);
   } catch (error) {
     await showFileError(error, EDIT_REJECTED_NOTICE);
 
@@ -256,7 +285,7 @@ async function editBatchItem(
   file: LoadedFile,
   item: BillingPreviewItem,
 ): Promise<BillingPreviewItem | undefined> {
-  const edits = fileEdits(file.kind);
+  const edits = fileEdits(file.kind, assistantItems(session.runtime.config));
   let marked: readonly string[] = [];
 
   for (;;) {
@@ -269,7 +298,7 @@ async function editBatchItem(
     marked = ids;
 
     const patch = await askEdits(edits, item.input, ids);
-    const edited = patch === BACK ? undefined : await revalidate(session, file, item.index, patch);
+    const edited = patch === BACK ? undefined : await revalidate(session, file, item, patch);
 
     if (edited) {
       return edited;
@@ -322,7 +351,10 @@ async function reviewAndEmitBatch(
       const replaced = item ? await editBatchItem(session, file, item) : undefined;
 
       if (replaced) {
-        items = items.map((other) => (other.index === replaced.index ? replaced : other));
+        items = await withLimitWarning(
+          items.map((other) => (other.index === replaced.index ? replaced : other)),
+          limitWarningFor(runtime),
+        );
         edited = true;
       }
 
@@ -349,7 +381,7 @@ async function reviewAndEmitBatch(
     const count = chosen.length;
     const issuer = createEmissionIssuer(
       runtime.config,
-      chosen.map(({ input }) => input.pdf),
+      chosen.map(({ input }) => input),
       issuerMemo,
     );
     const choice = await issuer.confirm((plan) =>
@@ -378,7 +410,7 @@ async function reviewAndEmitBatch(
 
     await emitBatch(session, file, {
       config: issuer.config(),
-      decided: applyEmitDecision(chosen, choice),
+      decided: applyEmitDecision(chosen, choice, issuer),
       excluded: items.filter((item) => !chosen.includes(item)).map(({ index }) => index),
     });
 
@@ -401,6 +433,14 @@ async function emitBatch(
   const { config, decided, excluded } = chosen;
   const { isBatch, total } = file.plan;
   const pendings = openLocalPendings(runtime);
+
+  // Los ítems elegidos o guardados al editar: su base, para anotar el último uso.
+  const usedItems = file.savedClients.itemStore()
+    ? undefined
+    : itemsUseStore(
+        runtime.config,
+        decided.flatMap(({ input }) => input.items ?? []),
+      );
 
   await assertOutputVisible();
   await emitUnlessRepeated(
@@ -429,6 +469,7 @@ async function emitBatch(
             pending: pendings.store,
             records: openLocalVoucherRecords(runtime, { onWaiting: () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT) }),
             runtime: { ...runtime, config },
+            savedItems: file.savedClients.itemStore() ?? usedItems?.store,
             scope: { excluded, isBatch, total },
             seenSales,
           }),
@@ -482,7 +523,7 @@ async function emitSingle(
   file: LoadedFile,
   issuerMemo: IssuerMemo,
 ): Promise<Back | undefined> {
-  const edits = fileEdits(file.kind);
+  const edits = fileEdits(file.kind, assistantItems(session.runtime.config));
   let [item] = file.items;
   let edited = false;
 
@@ -508,7 +549,7 @@ async function emitSingle(
     }
 
     const patch = await askEdits(edits, shown.input, result.edit);
-    const replaced = patch === BACK ? undefined : await revalidate(session, file, shown.index, patch);
+    const replaced = patch === BACK ? undefined : await revalidate(session, file, shown, patch);
 
     if (replaced) {
       item = replaced;

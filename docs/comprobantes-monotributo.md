@@ -102,6 +102,7 @@ arcli rc -m 15000 --cs --cfinal
 ```bash
 arcli comprobantes --periodo año      # cuánto facturaste en el año, con su total
 arcli comprobantes --desde -364       # en los últimos 12 meses
+arcli resumen                         # cuánto te queda del tope de tu categoría (experimental)
 arcli monotributo                     # los topes y las cuotas de cada categoría
 arcli pdf generar fc 125              # el PDF de una ya emitida
 ```

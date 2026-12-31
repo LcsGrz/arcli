@@ -10,14 +10,20 @@ import {
   type LocalLookupReport,
   type LookedUpVoucherDetail,
   type LookedUpVoucherList,
-  lookupVoucher,
+  lookupVoucherByShortcut,
 } from '../modules/vouchers/voucher-lookup';
-import { type QueryableVoucher, resolveQueryPointOfSale, type VoucherSource } from '../modules/vouchers/voucher-query';
+import {
+  type QueryableVoucher,
+  type RequestedVoucher,
+  resolveQueryPointOfSale,
+  type VoucherSource,
+} from '../modules/vouchers/voucher-query';
 import type { VoucherRecordStore } from '../modules/vouchers/voucher-record-store';
 import { ArcaVoucherHistoryGateway } from '../services/arca/arca-voucher-history.gateway';
 
 import { createArcaQuery, createExportQuery, withQuerySpinner } from './arca-query';
 import { type CliArcaRuntime, type CliLocalRuntime, loadLocalRuntime } from './arca-runtime';
+import { commandNames } from './command-exits';
 import { type ExportCountryNames, readExportCountryNames } from './export-country-names';
 import { getGlobalOptions } from './global-options';
 import {
@@ -26,25 +32,16 @@ import {
   writeLocalDataNotices,
   writeLocalDataNoticesAfterJson,
 } from './local-records';
-import { integerOption } from './option-parsers';
 import { startSpinner } from './spinner';
+import type { VoucherQueryOptions } from './voucher-query-options';
 
 /*
- * Lo común de los comandos que miran comprobantes emitidos (`ultimos`, `consultar` y `pdf generar`): el punto de venta y
+ * Lo común de los comandos que miran comprobantes emitidos (`ultimos`, `consultar`, `pdf generar` y `email enviar`): el punto de venta y
  * `--arca`, el gateway de cada servicio, la espera de la base y los avisos de lo que pasó con ella.
  */
 
-export interface PointOfSaleOptions {
-  readonly pv?: number;
-  readonly puntoVenta?: number;
-}
-
-export interface ArcaOption {
-  readonly arca?: boolean;
-}
-
 export function requestedPointOfSale(
-  { pv, puntoVenta }: PointOfSaleOptions,
+  { pv, puntoVenta }: VoucherQueryOptions,
   runtime: Pick<CliLocalRuntime, 'pointOfSale'>,
 ): number {
   return resolveQueryPointOfSale(pv ?? puntoVenta, runtime.pointOfSale);
@@ -161,13 +158,6 @@ export function withLocalLookupNotices(
     : error;
 }
 
-export function addPointOfSaleOptions(command: Command): Command {
-  return command
-    .option('--pv <numero>', 'punto de venta; por defecto el de la config', integerOption('--pv'))
-    .option('--punto-venta <numero>', 'punto de venta; por defecto el de la config', integerOption('--punto-venta'))
-    .option('--arca', 'consultar en ARCA aunque esté guardado en esta computadora');
-}
-
 /** Lo que trajo `lookupDetailForCommand`, y la base con que se buscó, por si hay que leer algo más. */
 export interface CommandLookup {
   /** En la E, si contestó ARCA. */
@@ -179,15 +169,15 @@ export interface CommandLookup {
   readonly waiting: ReturnType<typeof waitingSpinner>;
 }
 
-/** Un comprobante para un comando: primero lo guardado y, si no está, ARCA (`lookupVoucher`), con sus spinners. */
+/** Un comprobante para un comando: primero lo guardado y, si no está, ARCA (`lookupVoucherByShortcut`), con sus spinners. */
 export async function lookupDetailForCommand(
   command: Command,
-  options: ArcaOption & PointOfSaleOptions,
+  options: VoucherQueryOptions,
   {
     forPdf = false,
     number,
     voucher,
-  }: { readonly forPdf?: boolean; readonly number: number; readonly voucher: QueryableVoucher },
+  }: { readonly forPdf?: boolean; readonly number: number; readonly voucher: RequestedVoucher },
 ): Promise<CommandLookup> {
   // Primero lo guardado, sin leer el certificado: el runtime de ARCA se arma solo si hay que ir a ARCA.
   const local = loadLocalRuntime(getGlobalOptions(command));
@@ -200,11 +190,13 @@ export async function lookupDetailForCommand(
   // La E nombra el país de destino con la tabla de WSFEX, en paralelo con el comprobante y bajo el mismo spinner.
   // Si contesta lo guardado en esta computadora no se consulta: esa respuesta no toca ARCA.
   let countryNames: ExportCountryNames | undefined;
-  const detail = await lookupVoucher(
+  const detail = await lookupVoucherByShortcut(
     voucher,
     { environment: local.environment, number, pointOfSale },
     {
       arcaOnly: isArcaOnly(options, local),
+      command: commandNames(command).join(' '),
+      facturaA: local.config.emisor.facturaA,
       lacks: forPdf ? lacksPrintedNames : undefined,
       queryArca: (run) => {
         // Lo que se esperó al leer ya pasó: el aviso del certificado y el spinner de ARCA van limpios.

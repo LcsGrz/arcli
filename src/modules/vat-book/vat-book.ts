@@ -1,19 +1,20 @@
 import { AppError } from '../../lib/errors/app-error';
 import { centsInPesos, partsInPesos } from '../../lib/numbers/pesos';
-import { documentTypeFromCode, isMonotributoIvaCondition } from '../catalog/arca-codes';
+import { isMonotributoIvaCondition } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import { isCreditNoteType } from '../catalog/voucher-types';
-import type { BillingIvaCondition } from '../catalog/voucher-values';
+import type { BillingIvaCondition, FacturaA } from '../catalog/voucher-values';
+import { clientDocumentType } from '../clients/saved-client';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import { withClientName } from '../vouchers/voucher-client-name';
-import { voucherShortcut } from '../vouchers/voucher-fetch-command';
 import type { StoredVoucherRecord, VoucherNumber, VoucherRecordStore } from '../vouchers/voucher-record-store';
-import { readOutOfPeriod } from '../vouchers/voucher-series';
+import { consultCommand, readOutOfPeriod } from '../vouchers/voucher-series';
 
 import {
   checkVatBookCompleteness,
   exportLookups,
   isFixedByImporting,
+  type NumberSpan,
   type OutOfOrderSeries,
   type UnconfirmedSeries,
 } from './vat-book.completeness';
@@ -100,8 +101,11 @@ export type VatBookResult =
   | {
       readonly details: VatBookIncompleteDetails;
       readonly kind: 'incomplete';
-      /** Los `comando` de `bordes` que en el texto se cambian por importar otro archivo de ARCA. */
-      readonly porImportar: readonly string[];
+      /**
+       * De cada borde de `details.bordes`, si en el texto se manda a importar otro archivo de ARCA: qué números tiene que
+       * traer, o `true` si no se sabe cuáles.
+       */
+      readonly porImportar: ReadonlyArray<NumberSpan | boolean>;
     };
 
 export interface BuildVatBookInput {
@@ -110,11 +114,14 @@ export interface BuildVatBookInput {
    * la misma base que el libro. Sin indicar, sin el flag.
    */
   readonly commandEnvironment?: ArcliEnvironment;
+  /** El del libro. */
+  readonly environment: ArcliEnvironment;
   /**
    * El cliente guardado con ese documento (clientes.db), para los comprobantes guardados sin nombre: su nombre, o que
    * existe sin nombre (entonces se sugiere `clientes editar` y no `agregar`).
    */
   readonly findClient: (numeroDocumento: string) => Promise<{ readonly nombre?: string } | undefined>;
+  readonly facturaA?: FacturaA;
   /** `emisor.condicionIva` de la config, si está. */
   readonly issuerIvaCondition?: BillingIvaCondition;
   readonly period: VatBookPeriod;
@@ -182,7 +189,13 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
 
   const range = { desde, hasta };
   const searched = await readOutOfPeriod(input.store, (found) => exportLookups({ ...read, ...found, periodo: range }));
-  const completeness = checkVatBookCompleteness({ ...read, ...searched, periodo: range });
+  const completeness = checkVatBookCompleteness({
+    ...read,
+    ...searched,
+    environment: input.environment,
+    facturaA: input.facturaA,
+    periodo: range,
+  });
   const savedWithoutName = new Set<string>();
   const named = await Promise.all(
     inBook.map((record) => withClientName(record, input.findClient, (document) => savedWithoutName.add(document))),
@@ -197,13 +210,19 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
       ? files.noRepresentables
           // Los que no tienen el detalle ya están en `sinDetalle`, con su comando.
           .filter(({ motivo }) => motivo !== 'sin-detalle')
-          .map((entry) => sortKeys(unrepresentableEntry(entry, named, suffix, savedWithoutName)))
+          .map((entry) =>
+            sortKeys(unrepresentableEntry(entry, named, { facturaA: input.facturaA, savedWithoutName, suffix })),
+          )
       : [];
 
   if (!completeness.completo || noRepresentables.length > 0) {
     return {
       details: {
-        bordes: completeness.completo ? [] : completeness.bordes.map(withEnvironment),
+        bordes: completeness.completo
+          ? []
+          : completeness.bordes.map(({ comando, lado, puntoVenta, tipo }) =>
+              withEnvironment({ comando, lado, puntoVenta, tipo }),
+            ),
         huecos: completeness.completo ? [] : completeness.huecos.map(withEnvironment),
         noRepresentables,
         periodo,
@@ -223,9 +242,7 @@ export async function buildVatBook(input: BuildVatBookInput): Promise<VatBookRes
       kind: 'incomplete',
       porImportar: completeness.completo
         ? []
-        : completeness.bordes
-            .filter((edge) => isFixedByImporting(read, edge))
-            .map((edge) => withEnvironment(edge).comando),
+        : completeness.bordes.map((edge) => edge.archivo ?? isFixedByImporting(read, edge)),
     };
   }
 
@@ -266,16 +283,23 @@ const NAME_PLACEHOLDER = '"<nombre>"';
 function unrepresentableEntry(
   entry: VoucherNumber & { readonly motivo: VatBookUnrepresentableReason },
   records: readonly StoredVoucherRecord[],
-  suffix: string,
-  savedWithoutName: ReadonlySet<string>,
+  {
+    facturaA,
+    savedWithoutName,
+    suffix,
+  }: {
+    readonly facturaA: FacturaA | undefined;
+    readonly savedWithoutName: ReadonlySet<string>;
+    readonly suffix: string;
+  },
 ): VatBookUnrepresentableEntry {
   const record = records.find(
     ({ numero, puntoVenta, tipo }) => numero === entry.numero && puntoVenta === entry.puntoVenta && tipo === entry.tipo,
   );
   const document = record?.receptorNumeroDocumento;
   // El flag de `arcli clientes agregar` para el documento: `--cuit`, `--cuil` o `--dni`.
-  const documentType = documentTypeFromCode(record?.receptorTipoDocumento ?? 0);
-  const flag = documentType && documentType !== 'consumidor-final' ? `--${documentType}` : undefined;
+  const documentType = clientDocumentType({ tipoDocumento: record?.receptorTipoDocumento });
+  const flag = documentType && `--${documentType}`;
 
   // clientes.db es la misma para los dos entornos: los comandos de clientes no llevan `--testing`. Sin `--nombre`,
   // `clientes agregar` lo guardaría sin nombre (fuera de producción no lo completa del padrón) y el libro lo volvería
@@ -291,7 +315,7 @@ function unrepresentableEntry(
   if (entry.motivo === 'sin-dato-de-cabecera') {
     return {
       ...entry,
-      comando: `arcli consultar ${voucherShortcut(entry.tipo)} ${entry.numero} --pv ${entry.puntoVenta} --arca${suffix}`,
+      comando: `${consultCommand({ facturaA, puntoVenta: entry.puntoVenta, tipo: entry.tipo }, entry.numero)} --arca${suffix}`,
     };
   }
 

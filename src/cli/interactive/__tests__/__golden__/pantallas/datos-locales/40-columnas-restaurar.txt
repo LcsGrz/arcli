@@ -1,7 +1,7 @@
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: (ninguna)
   · Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
-  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  · Copias — Las de comprobantes de este entorno y las de clientes e ítems, como `arcli datos copias`
   · Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
   = Restaurar una copia
 
@@ -11,8 +11,8 @@
   · comprobantes-2026-11-27-120000.db — 27/11/2026 12:00 - diaria - 140 KB
   · comprobantes-2026-11-26-120000.db — 26/11/2026 12:00 - diaria - 140 KB
     ---
-    --- Clientes (ambos entornos)
-  · clientes-2026-11-26-120000.db — 26/11/2026 12:00 - diaria - 52 KB
+    --- Clientes e ítems (ambos entornos)
+  · clientes-2026-11-26-120000.db — 26/11/2026 12:00 - diaria - 64 KB
   = comprobantes-2026-11-26-120000.db
 
 == pantalla ==
@@ -66,7 +66,7 @@
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: Restaurar una copia
   · Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
-  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  · Copias — Las de comprobantes de este entorno y las de clientes e ítems, como `arcli datos copias`
   > Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
   = Ver datos locales
 
@@ -92,11 +92,11 @@
 |    Apartadas                         |
 |      reemplazada-2026-12-02-100000   |
 |                                      |
-|  Clientes (ambos entornos)           |
+|  Clientes e ítems (ambos entornos)   |
 |    Base                              |
-|      52 KB - 2 clientes              |
+|      64 KB - 2 clientes y 0 ítems    |
 |    Última copia                      |
-|      26/11/2026 12:00 - diaria - 52  |
+|      26/11/2026 12:00 - diaria - 64  |
 |      KB                              |
 |                                      |
 +--------------------------------------+
@@ -107,6 +107,6 @@ Las copias diarias se apagan con `arcli
 ? [lista] ¿Qué hacemos con los datos locales?
   arranca en: Ver datos locales
   > Ver datos locales — Dónde están, cuánto ocupan y su última copia, como `arcli datos`
-  · Copias — Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`
+  · Copias — Las de comprobantes de este entorno y las de clientes e ítems, como `arcli datos copias`
   · Restaurar una copia — Volver a una copia: la base actual queda apartada, no se borra
   = ← Volver

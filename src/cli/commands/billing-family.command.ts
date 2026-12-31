@@ -15,9 +15,7 @@ import { GLOBAL_OPTION_FLAGS } from '../ignored-global-options';
 import { findPassedOptions, formatSkippedOptionsWarning } from '../skipped-options';
 import { familyScope } from '../voucher-scope';
 
-import { hideInapplicableBillingOptions } from './billing.command.options';
-import { executeBillingCommand, registerBillingCommandOptions } from './billing.command.shared';
-import { executeExportCommand } from './export.command';
+import { hideInapplicableBillingOptions, registerBillingCommandOptions } from './billing.command.options';
 import { exportOptionFlags, registerExportOptions } from './export.command.options';
 
 function skippedWarnings(command: Command, options: readonly Option[], voucherLabel: string): string[] {
@@ -68,6 +66,8 @@ export function registerBillingFamilyCommands(program: Command): void {
 
     command.action(async (letter: string) => {
       if (exportKind && letter === exportKind.letter) {
+        const { executeExportCommand } = await import('./export.command');
+
         await executeExportCommand(command, {
           extraWarnings: skippedWarnings(command, billingOnlyOptions, exportKind.displayName),
           voucherKind: exportKind,
@@ -85,6 +85,8 @@ export function registerBillingFamilyCommands(program: Command): void {
       if (!definition) {
         throw new InputValidationError(`No existe un comprobante para la familia "${family}" y letra "${letter}".`);
       }
+
+      const { executeBillingCommand } = await import('./billing.command.shared');
 
       await executeBillingCommand(command, definition.shortcut, {
         extraWarnings: skippedWarnings(command, exportOnlyOptions, definition.displayName),

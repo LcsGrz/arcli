@@ -271,6 +271,7 @@ export class ExportService {
     readonly runtime: ExportRuntime;
     readonly saveBeforeSending?: SaveBeforeSending<ExportVoucherPayload>;
     readonly warnings?: readonly string[];
+    readonly withEmail?: boolean;
   }): Promise<ExportExecutionResult> {
     const { payload } = options.resolved;
     const sent: SentVoucher = {
@@ -280,6 +281,7 @@ export class ExportService {
       requestId: payload.Id,
       shortcut: options.resolved.voucherKind.shortcut,
       voucherNumber: payload.Cbte_nro,
+      ...(options.withEmail ? { withEmail: true } : {}),
     };
     const response = await sendVoucher({
       beforeSending: options.beforeSending,

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { buildExportItems } from '../../export/export.items';
 import {
-  applyExportItemEdits,
   describeExportItem,
   exportItemsEntry,
   exportItemsTotal,
   FIRST_EXPORT_ITEM_DEFAULTS,
   summaryExportItem,
 } from '../export-items';
+import { applyItemEdits } from '../row-marks';
 
 const UNITS = [
   { id: 5, name: 'litros' },
@@ -60,15 +60,15 @@ describe('ítems de la E en el asistente (NAV-10)', () => {
   });
 
   it('aplicar las marcas del editor: borra, y vuelve a preguntar los marcados en su posición nueva', () => {
-    expect(applyExportItemEdits([JUICE, FREIGHT, JUICE], { edit: [2], remove: [1] })).toEqual({
+    expect(applyItemEdits([JUICE, FREIGHT, JUICE], { edit: [2], remove: [1] })).toEqual({
       edit: [1],
       items: [JUICE, JUICE],
     });
   });
 
   it('nunca deja la lista vacía: si las marcas borrarían todo, no borra nada', () => {
-    expect(applyExportItemEdits([JUICE], { edit: [], remove: [0] })).toEqual({ edit: [], items: [JUICE] });
-    expect(applyExportItemEdits([JUICE, FREIGHT], { edit: [1], remove: [0, 1] })).toEqual({
+    expect(applyItemEdits([JUICE], { edit: [], remove: [0] })).toEqual({ edit: [], items: [JUICE] });
+    expect(applyItemEdits([JUICE, FREIGHT], { edit: [1], remove: [0, 1] })).toEqual({
       edit: [1],
       items: [JUICE, FREIGHT],
     });

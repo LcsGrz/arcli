@@ -264,7 +264,7 @@ export function createPendingRecorder(
       },
       async cut() {
         if (isOurs) {
-          await recordQuietly({ dejarPendiente: false, hecho: 'cortado' });
+          await recordQuietly({ hecho: 'cortado' });
         }
       },
       id: () => ref?.id,

@@ -290,6 +290,8 @@ describe('el flag gana al archivo', () => {
     ['"cuenta"', { cuenta: 'sinalias' }],
     ['"cbu" y "aliasCbu"', { aliasCbu: 'alias.archivo', cbu: AJENO }],
     ['"cbu" sin alias', { cbu: SIN_ALIAS }],
+    ['"aliasCbu" sin CBU', { aliasCbu: 'alias.archivo' }],
+    ['"aliasCbu" con el "cbu" de esa misma cuenta', { aliasCbu: 'alias.archivo', cbu: GALICIA }],
   ])('`--cuenta` descarta %s del archivo', async (_name, file) => {
     await emit(['fcea', '--cuenta', 'galicia', ...cargar({ ...ITEM, ...file })]);
 

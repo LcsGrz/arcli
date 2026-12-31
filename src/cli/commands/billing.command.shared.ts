@@ -21,7 +21,7 @@ import { certificateWarnings, type CliArcaRuntime, resolveArcaRuntime } from '..
 import { type BillingGateways, createBillingGateways } from '../billing-gateways';
 import { recordEmission, recordFailedPdfs } from '../emitted-vouchers';
 import { reportCliError } from '../error-output';
-import { getGlobalOptions, registerGlobalOptions } from '../global-options';
+import { getGlobalOptions } from '../global-options';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { type DeliveryInterruption, guardEmission, isCutting, type WhileAskingOptions } from '../interruption';
 import { failLeavingPending } from '../leave-pending';
@@ -35,15 +35,17 @@ import {
   writeLocalSaveNotices,
   writeLocalSaveNoticesAfterJson,
 } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { withPendingSpinner } from '../pending-spinner';
 import type { CorrectableRecords } from '../record-correction';
 import { emitUnlessRepeated } from '../repeated-sale';
 import { startSpinner } from '../spinner';
+import { voucherEmailWarner } from '../voucher-email';
 
 import { showsBatchResult, writeBatchResult } from './billing.command.batch-result';
 import { asksEmission, runInteractiveBillingPreview } from './billing.command.interactive-preview';
 import { writeBillingCommandResults, writePartialResultsFailure, writePdfOutcomes } from './billing.command.output';
-import { loadBillingCommandPlan, registerBillingOptions } from './billing.command.parser';
+import { loadBillingCommandPlan } from './billing.command.parser';
 import {
   attachPdfs,
   defaultPdfStepDependencies,
@@ -66,11 +68,6 @@ export function setExitCodeForResults(results: readonly BillingExecutionResult[]
   if (results.some((result) => !result.dryRun && result.response.status === 'rechazado')) {
     process.exitCode = REJECTED_EXIT_CODE;
   }
-}
-
-export function registerBillingCommandOptions(command: Command): void {
-  registerGlobalOptions(command);
-  registerBillingOptions(command);
 }
 
 /**
@@ -319,7 +316,8 @@ export async function executeBillingCommand(
     const reviewing = readReviewFlag(command);
     const leavesPending = readLeavePendingFlag(command);
     const runtime = dependencies.resolveRuntime(globalOptions);
-    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1).
+    // La base de clientes se abre solo con `--cliente` o `--guardar-cliente` (o sus claves de `--cargar`, CLIENTES-1), o
+    // con un ítem guardado.
     const savedClients = savedClientsAccess(runtime.config, { quiet: runtime.outputJson });
     const plan = await loadBillingCommandPlan(
       command,
@@ -327,6 +325,7 @@ export async function executeBillingCommand(
       billingDefaultsFromConfig(runtime.config),
       {
         find: savedClients.find,
+        items: savedClients.items,
         list: savedClients.list,
         padron: canCompleteSavedClientFromPadron(runtime.environment, isPadronLookupEnabled(runtime.config)),
       },
@@ -352,10 +351,14 @@ export async function executeBillingCommand(
     };
     const gateways = dependencies.createGateways(runtime);
     const useRaw = typeof globalOptions.bruto === 'boolean' ? globalOptions.bruto : runtime.outputRaw;
+    const emailWarnings = voucherEmailWarner(runtime.config);
     const previewOptions = {
       clock: systemClock,
       extraWarnings: [...certificateWarnings(runtime), ...(options.extraWarnings ?? [])],
       gateways,
+      // `--revisar` no emite, pero revisa lo que se va a emitir.
+      inputWarnings: (input: BillingCommandInput) => emailWarnings(input, reviewing || wasForEmission(input)),
+      limitWarning: limitWarningFor(runtime),
       plan,
       runtime,
     };
@@ -474,6 +477,7 @@ export async function executeBillingCommand(
               pending: pendings.store,
               records,
               runtime: { ...runtime, config },
+              savedItems: savedClients.itemStore(),
               scope: { ...plan, excluded },
               seenSales,
             }),

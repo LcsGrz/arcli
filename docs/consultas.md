@@ -29,7 +29,7 @@ Muestra los comprobantes de esos días, cuántos son y el total de cada moneda, 
 
 **Son los guardados en esta computadora.** No va a ARCA ni necesita el certificado: ve lo que emitiste con ARCLI, lo que trajiste con `arcli ultimos` o `arcli consultar` y lo que [importaste de ARCA](#importar-lo-que-facturaste-en-la-web-de-arca). Un tipo o punto de venta que nunca pasó por ARCLI no aparece.
 
-**Si pueden faltar comprobantes, avisa** y dice con qué comando traer cada uno (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`). El total sale igual, con lo que hay. En un período que todavía no terminó, el final se avisa solo si ARCA ya informó un número mayor que el último guardado. ARCA deja fechar un comprobante hasta 10 días antes de emitirlo: para confirmar un mes, corré `arcli ultimos` desde el día 11 del siguiente. Un comprobante autorizado con CAEA no se puede traer con `arcli consultar`: su número sigue apareciendo como faltante.
+**Si pueden faltar comprobantes, avisa** y dice con qué comando traer cada uno (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`). El total sale igual, con lo que hay. En un período que todavía no terminó, el final se avisa solo si ARCA ya informó un número mayor que el último guardado. ARCA deja fechar un comprobante hasta 10 días antes de emitirlo: para confirmar un mes, corré `arcli ultimos` desde el día 11 del siguiente. Si faltan varios seguidos y ningún comando los trae juntos, en producción te manda a [importarlos](#importar-lo-que-facturaste-en-la-web-de-arca) y dice de qué número a qué número tiene que traer el archivo; en la E no, porque el archivo no sirve para las que están en moneda extranjera. Un comprobante autorizado con CAEA no se puede traer con `arcli consultar`: su número sigue apareciendo como faltante.
 
 **Exportar.** `--exportar` escribe un `.csv` (con las columnas separadas por `;` y coma decimal, para Excel en español) o un `.json`, según cómo termina el nombre. En los dos, las notas de crédito van en negativo. El archivo queda solo para tu usuario, porque tiene datos de tus clientes, y si ya existe no lo pisa salvo con `--reemplazar`. Excel puede mostrar el CAE en notación científica: para verlo entero, dale formato de número sin decimales a la columna.
 
@@ -39,7 +39,7 @@ Detalle: [referencia](cli-reference.md#comprobantes-de-un-período) y [JSON y CS
 
 Para tener en esta computadora también lo que no hiciste con ARCLI:
 
-1. En la web de ARCA, entrá a **Mis Comprobantes**, después a **Emitidos**, elegí el período y bajá el **CSV**. Si baja un ZIP, descomprimilo.
+1. En la web de ARCA, entrá a **Mis Comprobantes**, después a **Emitidos**, elegí el período y bajá el **CSV**. Si baja un ZIP, descomprimilo. ARCA deja pedir hasta 365 días por archivo: para más, bajá otro. Repetir días no duplica nada.
 2. Importalo como viene, sin abrirlo ni guardarlo desde Excel:
 
 ```bash
@@ -87,6 +87,41 @@ Para saber si uno existe en ARCA, usá [`arcli constatar`](#un-comprobante-que-r
 
 Detalle: [referencia](cli-reference.md#importar-comprobantes-de-arca) y [JSON y CSV](input-output.md#recibidos).
 
+## Cuánto te queda del tope del monotributo
+
+**Función experimental.** El número sale de los comprobantes guardados en esta computadora: antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.
+
+```bash
+arcli resumen                     # los 12 meses que cierran con el semestre en curso, hasta hoy
+arcli resumen --anterior          # los 12 meses que ya cerraron
+```
+
+También está en el asistente, en [Consultas](modo-interactivo.md#cuánto-te-queda-del-tope-del-monotributo).
+
+Suma lo que facturaste en los 12 meses que ARCA mira en la próxima recategorización y, **si comprueba que no falta ningún comprobante**, muestra el tope de tu categoría, qué parte usaste y cuánto te queda.
+
+**Qué 12 meses.** Los que terminan con cada semestre ([RG 4309/2018, arts. 18 a 21](https://www.argentina.gob.ar/normativa/nacional/norma-314485/texto)): de julio a diciembre, del 1/1 al 31/12 de este año; de enero a junio, del 1/7 del año pasado al 30/6. En los meses de la recategorización (enero, febrero, julio y agosto) el que cuenta es el que ya cerró: `--anterior`.
+
+**Qué suma.** Facturas, notas de débito y recibos, menos las notas de crédito, por la fecha del comprobante. Lo que está en otra moneda, en pesos con su cotización. Nunca los recibidos.
+
+**Cuándo da el tope.** Tienen que cumplirse las tres:
+
+1. No falta ningún número desde antes del período hasta el último que ARCA informa en ese momento, en cada punto de venta de web service, también los de exportación, y en todo lo guardado.
+2. Todas las consultas a ARCA contestaron. Dos cosas no frenan: que rechace un punto de venta de A, B o C que no lista, porque es de la web, y que el certificado no esté autorizado para la exportación si no hay ninguna E emitida con ARCLI. En los dos casos los números salteados cuentan igual, y que no falte ninguno al final lo cubre lo que confirmás.
+3. Confirmaste que está guardado todo lo que no emitiste con ARCLI en esta computadora: en la web de ARCA, con otro programa, en otra computadora o con un controlador fiscal. ARCLI no lo ve, así que te lo pregunta cada vez (Esc es no contestar: en el comando queda sin confirmar y en el asistente vuelve atrás). Los que la [importación](#importar-lo-que-facturaste-en-la-web-de-arca) dejó afuera, por ejemplo en moneda extranjera, no cuentan como guardados, y los tiques de un controlador fiscal no se pueden importar: si te falta alguno, no confirmes. En un script lo afirmás con `--todo-importado`.
+
+Si algo no se cumple, el total sale como parcial, sin tope ni porcentaje ni resto, con la lista de lo que falta y el comando que lo trae. En testing nunca se puede comprobar.
+
+**Si faltan varios seguidos.** Cuando ningún comando los trae juntos, te manda a importarlos: bajá de Mis Comprobantes un archivo que incluya del primero al último que falta. Pasa, por ejemplo, entre un archivo que ya importaste y lo que emitiste con ARCLI.
+
+**Si falta algo de antes del período en lo importado.** Hace falta el número anterior al primero, para saber que no hay otro en el medio. Bajá de Mis Comprobantes un archivo que empiece antes, con ese número incluido: importar el mismo otra vez no alcanza.
+
+**Qué más avisa.** Si en los últimos 12 meses corridos llegaste al 90 % del tope de la categoría más alta, o si ya lo pasaste: pasarlo en cualquier momento es causa de [exclusión](https://www.arca.gob.ar/monotributo/ayuda/exclusion.asp). Y si tu categoría empezó dentro del período: quien se inscribió entonces puede tener que proyectar lo facturado a 12 meses, y ARCLI no lo hace. La categoría también mira la superficie, la luz y el alquiler.
+
+**Al emitir.** Si con lo que vas a emitir pasás el tope, la vista previa lo avisa, en el comando, en `avisos` del `--json` y en el asistente; en un lote, una vez, con la suma de todos. No frena ni cambia el código de salida. Suma lo guardado en esta computadora, sin preguntarle nada a ARCA, así que puede faltar algo. Usa `monotributo.tope` o tu categoría, que queda guardada al correr `arcli resumen` o `arcli monotributo`, y siempre el de la categoría más alta en los últimos 12 meses. No avisa en testing, con una nota de crédito, si no consta que sos monotributista (con la categoría, `monotributo.tope` o `emisor.condicionIva`), ni si la tabla de categorías guardada quedó vieja y no hay `monotributo.tope`.
+
+Necesita autorizar el [padrón](certificado-testing.md#qué-servicios-autorizar) para saber tu categoría; sin eso, muestra el total sin tope. Detalle: [referencia](cli-reference.md#resumen-del-monotributo) y [JSON](input-output.md#resumen-del-monotributo-resumen).
+
 ## Libro IVA Digital
 
 Arma los dos archivos de ventas del Libro IVA Digital de un mes (`LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt` y `LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt`), con el [diseño de registro de ARCA](https://www.arca.gob.ar/iva/documentos/libro-iva-digital-diseno-registros.pdf), desde los comprobantes guardados en esta computadora. No va a ARCA ni necesita el certificado. Los deja en una carpeta `libro-iva-<CUIT>-<AAAAMM>` (con `-testing` al final si son de prueba), solo para tu usuario, porque tienen datos de tus clientes. Si ya existe, no la pisa salvo con `--reemplazar`; `--carpeta` elige dónde crearla.
@@ -106,11 +141,11 @@ Paso a paso:
 
 En el Portal IVA (los responsables inscriptos, en el Módulo Registración Electrónica de Operaciones de IVA Simple), en el Libro de Ventas del mes, "Importar archivos" y, cuando pregunta en qué moneda están los importes, **"Moneda Original del Comprobante"**: cada comprobante va en su moneda, con su cotización. El Portal también puede traer tus comprobantes electrónicos solo, con "Importar desde ARCA"; el archivo sirve para controlar lo que emitiste o para pasárselo a quien te lleva los libros. La pantalla muestra el total y el IVA del mes en pesos, con las notas de crédito restando, para compararlos.
 
-**Si falta algo, no escribe nada.** Revisa, para cada tipo y punto de venta, que estén todos los números del mes, que el anterior al primero y el siguiente al último estén guardados (o que `arcli ultimos` diga cuál es el último, corrido después de que terminó el plazo para fechar en ese mes), que cada comprobante tenga el detalle completo y que se pueda escribir como pide ARCA. Dice todo lo que falta junto, con el comando que lo completa (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`, `arcli consultar fb 201 --pv 3 --arca`, `arcli clientes agregar --cuit … --nombre "<nombre>"` para un receptor sin nombre, o `clientes editar` si ya está guardado sin nombre). Corrés esos comandos y lo volvés a generar con el comando que dice la sugerencia (el mismo mes y la misma carpeta).
+**Si falta algo, no escribe nada.** Revisa, para cada tipo y punto de venta, que estén todos los números del mes, que el anterior al primero y el siguiente al último estén guardados (o que `arcli ultimos` diga cuál es el último, corrido después de que terminó el plazo para fechar en ese mes), que cada comprobante tenga el detalle completo y que se pueda escribir como pide ARCA. Dice todo lo que falta junto, con el comando que lo completa (`arcli consultar fa 102 --pv 3`, `arcli ultimos fb --pv 3`, `arcli consultar fb 201 --pv 3 --arca`, `arcli clientes agregar --cuit … --nombre "<nombre>"` para un receptor sin nombre, o `clientes editar` si ya está guardado sin nombre). Si faltan varios seguidos y ningún comando los trae juntos, en producción te manda a [importarlos](#importar-lo-que-facturaste-en-la-web-de-arca) y dice de qué número a qué número; en la E, no. Corrés esos comandos y lo volvés a generar con el comando que dice la sugerencia (el mismo mes y la misma carpeta).
 
 **Solo ve lo que pasó por ARCLI.** Un tipo o punto de venta que nunca usaste con ARCLI (por ejemplo, uno que solo usás en Comprobantes en línea) no aparece: la salida dice siempre qué tipos y puntos de venta revisó, y lo de otros lo sumás antes: con `arcli ultimos`, si ARCA lo informa, o [importándolo de ARCA](#importar-lo-que-facturaste-en-la-web-de-arca).
 
-**Lo importado de ARCA.** Una A o B importada entra con los importes del archivo si cierran al centavo (las alícuotas suman el neto y el IVA, y todo junto, el total), y un aviso dice cuántas son. Si no cierran, el libro pide el detalle a ARCA, que puede no tenerlo si la hiciste en la web. Una E importada lo pide siempre. Si todo lo de un tipo y punto de venta es importado, no hay ninguno guardado después del mes y ARCA nunca informó su último número, el libro sale con un aviso que dice hasta qué número hay: comparalo con Mis Comprobantes, porque los que no se importaron (como los que están en moneda extranjera) no están en el libro. Si falta el anterior al primero del mes, o hay uno guardado después y faltan los del medio, frena y te pide importar un archivo que incluya los días que faltan. Si ARCA ya informó el último número y no hay ninguno guardado después, frena y se confirma con `arcli ultimos`. Un número que falta en el medio del mes también frena.
+**Lo importado de ARCA.** Una A o B importada entra con los importes del archivo si cierran al centavo (las alícuotas suman el neto y el IVA, y todo junto, el total), y un aviso dice cuántas son. Si no cierran, el libro pide el detalle a ARCA, que puede no tenerlo si la hiciste en la web. Una E importada lo pide siempre. Si todo lo de un tipo y punto de venta es importado, no hay ninguno guardado después del mes y ARCA nunca informó su último número, el libro sale con un aviso que dice hasta qué número hay: comparalo con Mis Comprobantes, porque los que no se importaron (como los que están en moneda extranjera) no están en el libro. Si falta el anterior al primero del mes, o hay uno guardado después y faltan los del medio, frena y te pide importar un archivo que incluya los días que faltan (o los números, si son varios seguidos). Si ARCA ya informó el último número y no hay ninguno guardado después, frena y se confirma con `arcli ultimos`. Un número que falta en el medio del mes también frena.
 
 Un mes sin comprobantes no escribe archivos: si de verdad no emitiste nada (ARCLI solo cuenta lo emitido o consultado con él), en el Portal se informa como "Sin movimiento". En testing lo arma igual, desde la base de testing, con un aviso: no son comprobantes válidos para presentar.
 
@@ -173,10 +208,20 @@ Tablas disponibles y lo que devuelve cada una: [estado y parámetros](cli-refere
 
 ```bash
 arcli padron 20201797064          # nombre, domicilio y condición frente al IVA
-arcli fce-obligado 30546689979    # si está obligado a recibir FCE y desde qué monto
+arcli fce obligado 30546689979    # si está obligado a recibir FCE y desde qué monto
 ```
 
 Los dos necesitan autorizar servicios aparte de `wsfe` ([cuáles](certificado-testing.md#qué-servicios-autorizar)). Detalle: [padrón](cli-reference.md#consultar-el-padrón) y [régimen FCE](cli-reference.md#consultar-el-régimen-fce).
+
+## Si aceptaron tus FCE
+
+```bash
+arcli fce estado                          # las que emitiste en los últimos 90 días, con su estado
+arcli fce estado --recibidas              # las que te hicieron, primero las que vencen antes
+arcli fce estado --estado rechazado --desde 1/12/2026
+```
+
+Dice si el comprador la recibió, la aceptó o la rechazó, y hasta cuándo se puede contestar. Necesita autorizar `wsfecred` ([cuáles](certificado-testing.md#qué-servicios-autorizar)). Detalle: [estado de las FCE](cli-reference.md#consultar-el-estado-de-las-fce).
 
 ## Un comprobante que recibiste
 

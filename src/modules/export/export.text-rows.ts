@@ -1,15 +1,6 @@
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
-import {
-  padEndVisible,
-  padStartVisible,
-  panelContentWidth,
-  renderKeyValueRows,
-  resolveKeyValueLabelWidth,
-  stacksAtColumn,
-  visibleWidth,
-  wrapPlainText,
-} from '../../ui/primitives';
-import { UI_THEME } from '../../ui/theme';
+import { padStartVisible, renderKeyValueRows, resolveKeyValueLabelWidth } from '../../ui/primitives';
+import { formatItemLines, itemAmountWidth, type ItemLine } from '../vouchers/voucher-item.presenter';
 
 import { isAmountOnlyUnit } from './export.items';
 
@@ -20,12 +11,6 @@ import { isAmountOnlyUnit } from './export.items';
 
 /** Una fila sin valor no se muestra (renderKeyValueRows). */
 export type ExportTextRow = readonly [string, string | undefined];
-
-/** Un renglon del comprobante: la descripcion con cantidad y unidad, y su importe. */
-export interface ExportItemLine {
-  readonly amount: string;
-  readonly description: string;
-}
 
 /** `212 - ESTADOS UNIDOS`; sin el nombre de la tabla de ARCA, solo el codigo. */
 export function formatExportCountryLabel(code: number, name: string | undefined): string {
@@ -68,34 +53,6 @@ export function formatExportItemDescription(
   return `${count}${description}${unit ? ` (${unit})` : ''}`.replace(/\s+/g, ' ');
 }
 
-/** La sangria de un valor apilado debajo de su etiqueta (`wrapPanelLines`). */
-const STACKED_VALUE_INDENT = '  ';
-
-/**
- * Un renglon por item, con la cantidad y la unidad en la descripcion y el importe en la columna de valores del
- * comprobante, alineado a la derecha con el importe total (`amountWidth`). La descripcion va en la columna de las
- * etiquetas (`labelWidth`) y, si es larga, se parte dentro de ella. Si las filas del comprobante ya se apilan en esta
- * terminal, cada item va como ellas: la descripcion arriba y el importe debajo, con sangria.
- */
-function formatExportItemLines(
-  rows: readonly ExportItemLine[],
-  { amountWidth, labelWidth }: { amountWidth: number; labelWidth: number },
-): string[] {
-  const width = panelContentWidth('ticket');
-  const gap = ' '.repeat(UI_THEME.table.gap);
-
-  if (stacksAtColumn(labelWidth + gap.length, width)) {
-    // Como las filas apiladas del panel: la descripcion arriba y el importe debajo, con la sangria de los valores.
-    return rows.flatMap((row) => [...wrapPlainText(row.description, width), `${STACKED_VALUE_INDENT}${row.amount}`]);
-  }
-
-  return rows.flatMap((row) => {
-    const [first = '', ...rest] = wrapPlainText(row.description, labelWidth);
-
-    return [`${padEndVisible(first, labelWidth)}${gap}${padStartVisible(row.amount, amountWidth)}`, ...rest];
-  });
-}
-
 /**
  * Los datos del comprobante, una linea en blanco, los items, otra linea en blanco y el importe total con lo que siga
  * (`after`, como el CAE del detalle). Los importes de los items y el total van en la columna de valores de los datos,
@@ -103,13 +60,13 @@ function formatExportItemLines(
  */
 export function formatExportTicketContent(
   rows: readonly ExportTextRow[],
-  items: readonly ExportItemLine[],
+  items: readonly ItemLine[],
   total: readonly [string, string],
   after: readonly ExportTextRow[] = [],
 ): string[] {
   const [totalLabel, totalAmount] = total;
   const labelWidth = resolveKeyValueLabelWidth('ticket', [...rows, [totalLabel], ...after]);
-  const amountWidth = Math.max(visibleWidth(totalAmount), ...items.map((row) => visibleWidth(row.amount)));
+  const amountWidth = itemAmountWidth(items, [totalAmount]);
   const options = { labelWidth, panel: 'ticket' } as const;
   const closing = renderKeyValueRows([[totalLabel, padStartVisible(totalAmount, amountWidth)], ...after], options);
 
@@ -120,7 +77,7 @@ export function formatExportTicketContent(
   return [
     ...renderKeyValueRows([...rows], options),
     '',
-    ...formatExportItemLines(items, { amountWidth, labelWidth }),
+    ...formatItemLines(items, { amountWidth, labelWidth }),
     '',
     ...closing,
   ];

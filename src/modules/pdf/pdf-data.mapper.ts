@@ -1,16 +1,27 @@
+import Big from 'big.js';
+
 import { roundToCents } from '../../lib/numbers/argentine-amount';
 import { resolveIvaRateLabel } from '../billing/billing.amounts';
 import { FCE_OPTIONAL_IDS, FCE_TRANSFER_MODE_NAMES } from '../billing/billing.fce';
+import { type BillingItem, billingItemText } from '../billing/billing.items';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { DEFAULT_PDF_DESCRIPTION } from '../billing/pdf-description';
 import type { VoucherRequestIva, VoucherRequestOptional } from '../billing/voucher-request';
-import { conceptCode, CONSUMER_DOCUMENT_TYPE_CODE, documentTypeLabel } from '../catalog/arca-codes';
+import {
+  conceptCode,
+  CONSUMER_DOCUMENT_TYPE_CODE,
+  documentTypeLabel,
+  ivaRateFactor,
+  ivaRateFromId,
+} from '../catalog/arca-codes';
 import { findArcaCurrency, toIsoCurrencyCode } from '../catalog/currency-codes';
 import { DEFAULT_EXPORT_UNIT_CODE, SERVICES_EXPORT_TYPE } from '../catalog/export-values';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import { formatSaleCondition } from '../catalog/sale-condition';
+import { DEFAULT_UNIT, unitForQuantity } from '../catalog/units';
 import { discriminatesIva, isReceipt } from '../catalog/voucher-kind-map';
 import type { ExportExecutionResult } from '../export/export.types';
+import { itemAmount } from '../vouchers/voucher-item';
 
 import { PdfError } from './pdf.errors';
 import type {
@@ -21,7 +32,7 @@ import type {
   InvoicePdfIva,
   PdfVoucherExtras,
 } from './pdf.types';
-import { buildPdfLegends, EXPORT_IVA_LEGEND } from './pdf-legends';
+import { buildPdfLegends, EXPORT_IVA_LEGEND, voucherLetterLegend } from './pdf-legends';
 
 /**
  * El nombre del tipo de documento, el que usa `@arcli/pdf` para calcular el tipo del QR (`CUIT`, `CUIL`,
@@ -31,8 +42,8 @@ function documentTypeName(code: number): string {
   return (code === CONSUMER_DOCUMENT_TYPE_CODE ? undefined : documentTypeLabel(code)) ?? String(code);
 }
 
-// Un solo guion para el dato que falta.
-const EMPTY_TEXT = '-';
+/** Un solo guion para el dato que falta. */
+export const EMPTY_PDF_TEXT = '-';
 
 function capitalizeWords(value: string): string {
   return value.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => `${space}${letter.toUpperCase()}`);
@@ -54,19 +65,76 @@ function buildIvaEntries(iva: readonly VoucherRequestIva[] | undefined): Invoice
   }));
 }
 
+/** Los decimales del precio unitario neto de la A: los menos que alcancen. */
+const NET_PRICE_DECIMALS = [2, 3, 4, 5, 6] as const;
+
+/**
+ * El precio unitario neto con los menos decimales con los que cantidad x precio, redondeado al centavo, da el subtotal
+ * del renglon. Sale de dividir el subtotal; con menos de una unidad eso agranda el redondeo, asi que antes se prueba el
+ * precio escrito sin IVA. Hasta 10.000 unidades siempre hay uno; con mas, si ni con 6 da, va el mas cercano con 6.
+ */
+function netUnitPrice(quantity: number, writtenNet: Big, subtotal: Big): number {
+  const divided = subtotal.div(quantity);
+  const bases = quantity < 1 ? [writtenNet, divided] : [divided];
+  const price = NET_PRICE_DECIMALS.flatMap((decimals) =>
+    bases.map((base) => base.round(decimals, Big.roundHalfUp)),
+  ).find((candidate) => candidate.times(quantity).round(2, Big.roundHalfUp).eq(subtotal));
+
+  return (price ?? divided.round(6, Big.roundHalfUp)).toNumber();
+}
+
+/**
+ * Los items escritos, con el precio con IVA incluido. La A discrimina el IVA (`iva`): cada renglon va con su neto,
+ * redondeado al centavo, y lo que falta o sobra para el neto que recibio ARCA va en el ultimo que no es sin cargo. Asi
+ * suman exacto lo que dice el comprobante. En las demas letras y en los recibos van como se escribieron.
+ */
+function buildWrittenItems(items: readonly BillingItem[], iva: VoucherRequestIva | undefined): InvoicePdfItem[] {
+  const rate = iva && ivaRateFromId(iva.Id);
+  const factor = new Big(rate ? ivaRateFactor(rate) : 0).plus(1);
+  const subtotals = items.map((item) => itemAmount(item).div(factor).round(2, Big.roundHalfUp));
+
+  if (iva) {
+    const last = items.findLastIndex((item) => itemAmount(item).gt(0));
+    const difference = subtotals.reduce((left, subtotal) => left.minus(subtotal), new Big(iva.BaseImp));
+
+    subtotals[last] = difference.plus(subtotals[last] ?? 0);
+  }
+
+  return items.map((item, index) => {
+    const subtotal = subtotals[index] ?? new Big(0);
+
+    return {
+      alicuotaIva: iva && resolveIvaRateNumber(iva.Id),
+      cantidad: item.quantity,
+      descripcion: billingItemText(item),
+      precioUnitario: iva ? netUnitPrice(item.quantity, new Big(item.unitPrice).div(factor), subtotal) : item.unitPrice,
+      subtotal: subtotal.toNumber(),
+      unidadMedida: unitForQuantity(item.unit ?? DEFAULT_UNIT, item.quantity),
+    };
+  });
+}
+
 /**
  * wsfe no guarda items: se arma un renglon por alicuota con la descripcion del usuario, o uno solo con
  * el total cuando no se discrimina IVA (letra C). Exento y no gravado van en renglones aparte.
  */
 function buildItems(result: BillingExecutionResult, description: string): InvoicePdfItem[] {
-  const { payload, voucherKind } = result;
+  const { items: written, payload, voucherKind } = result;
+
+  if (written) {
+    // El recibo no discrimina el IVA en el detalle: dice la suma recibida, asi que sus items van con el IVA incluido.
+    const netOfIva = voucherKind.letter === 'a' && !isReceipt(voucherKind);
+
+    return buildWrittenItems(written, netOfIva ? payload.Iva?.[0] : undefined);
+  }
+
   const line = (subtotal: number, alicuotaIva?: number, suffix = ''): InvoicePdfItem => ({
     alicuotaIva,
     cantidad: 1,
     descripcion: `${description}${suffix}`,
     precioUnitario: subtotal,
     subtotal,
-    unidadMedida: 'unidad',
+    unidadMedida: DEFAULT_UNIT,
   });
 
   if (!discriminatesIva(voucherKind.letter)) {
@@ -164,6 +232,7 @@ export function mapBillingResultToPdfData(
     cae,
     caeFechaVencimiento: caeVencimiento,
     ...(isReceipt(voucherKind) ? { cbteDescripcion: 'RECIBO' } : {}),
+    ...(isReceipt(voucherKind) && result.items ? { conceptoDetallado: true } : {}),
     cbteDesde: number,
     cbteFecha: payload.CbteFch,
     cbteLetra: voucherKind.letter.toUpperCase(),
@@ -193,8 +262,9 @@ export function mapBillingResultToPdfData(
     importeTotal: roundToCents(payload.ImpTotal),
     items: buildItems(result, extras.descripcion?.trim() || DEFAULT_PDF_DESCRIPTION),
     iva: iva.length > 0 ? iva : undefined,
+    leyendaLetra: voucherLetterLegend(voucherKind, extras.facturaA),
     ...currencyFields(payload.MonId),
-    observaciones: buildPdfLegends(result),
+    ...buildPdfLegends(result),
     periodoAsociado: payload.PeriodoAsoc && {
       desde: payload.PeriodoAsoc.FchDesde,
       hasta: payload.PeriodoAsoc.FchHasta,
@@ -204,12 +274,12 @@ export function mapBillingResultToPdfData(
       // 0 no es una condicion: uno de antes de que ARCA la pidiera, que no la informo.
       condicionIva: payload.CondicionIVAReceptorId
         ? capitalizeWords(formatIvaConditionLabel(payload.CondicionIVAReceptorId))
-        : EMPTY_TEXT,
+        : EMPTY_PDF_TEXT,
       // Consumidor final sin documento: el QR igual sale con tipo 99 y numero 0 (`Number(nro) || 0`).
-      documentoNro: isUnidentified ? EMPTY_TEXT : String(payload.DocNro),
+      documentoNro: isUnidentified ? EMPTY_PDF_TEXT : String(payload.DocNro),
       documentoTipo: isUnidentified ? 'Documento' : documentTypeName(payload.DocTipo),
-      domicilio: extras.receptorDomicilio?.trim() || EMPTY_TEXT,
-      razonSocial: extras.receptorNombre?.trim() || (isConsumer ? 'Consumidor Final' : EMPTY_TEXT),
+      domicilio: extras.receptorDomicilio?.trim() || EMPTY_PDF_TEXT,
+      razonSocial: extras.receptorNombre?.trim() || (isConsumer ? 'Consumidor Final' : EMPTY_PDF_TEXT),
     },
   };
 }
@@ -281,7 +351,7 @@ export function mapExportResultToPdfData(result: ExportExecutionResult, issuer: 
     subtotal: item.Pro_total_item,
     unidadMedida:
       display.unitNames[item.Pro_umed] ??
-      (item.Pro_umed === DEFAULT_EXPORT_UNIT_CODE ? 'unidad' : String(item.Pro_umed)),
+      (item.Pro_umed === DEFAULT_EXPORT_UNIT_CODE ? DEFAULT_UNIT : String(item.Pro_umed)),
   }));
   const observaciones = [payload.Obs_comerciales, payload.Obs].map((value) => value.trim()).filter(Boolean);
 

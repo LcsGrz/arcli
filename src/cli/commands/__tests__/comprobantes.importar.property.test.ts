@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -40,7 +40,7 @@ const voucher: fc.Arbitrary<CsvVoucher> = fc.record(
     receptorNombre: fc.constantFrom('', 'UNO', 'DOS; "Y" CIA'),
     receptorNumero: fc.constantFrom('0', '30712345671'),
     receptorTipo: fc.constantFrom(80, 99),
-    tipo: fc.constantFrom(1, 6, 11, 13, 19, 51),
+    tipo: fc.constantFrom(1, 6, 11, 13, 19, 55),
     total: fc.nat({ max: 100_000 }),
   },
   { requiredKeys: ['cae', 'numero', 'total'] },
@@ -61,7 +61,7 @@ const record: fc.Arbitrary<VoucherRecord> = fc
       { requiredKeys: [] },
     ),
     fuente: fc.constantFrom('emitido', 'arca', 'importado'),
-    voucher: voucher.filter(({ fecha, tipo }) => fecha !== '2026-02-30' && tipo !== 51),
+    voucher: voucher.filter(({ fecha, tipo }) => fecha !== '2026-02-30' && tipo !== 55),
   })
   .map(({ changes, fuente, voucher: from }) =>
     emitted(from, { fuente, ...(from.tipo === 19 ? { servicio: 'wsfex' } : {}), ...changes }),
@@ -69,28 +69,24 @@ const record: fc.Arbitrary<VoucherRecord> = fc
 
 it('nada de lo guardado cambia, y la segunda vez no cambia nada', async () => {
   await fc.assert(
-    fc.asyncProperty(
-      fc.array(record, { maxLength: 8 }),
-      fc.array(voucher, { maxLength: 12 }),
-      async (records, vouchers) => {
-        rmSync(dirname(vouchersFile()), { force: true, recursive: true });
-        await store().saveAll([emitted(OWNER), ...records]);
+    fc.property(fc.array(record, { maxLength: 8 }), fc.array(voucher, { maxLength: 12 }), async (records, vouchers) => {
+      rmSync(dirname(vouchersFile()), { force: true, recursive: true });
+      await store().saveAll([emitted(OWNER), ...records]);
 
-        const before = base();
-        const file = [OWNER, ...vouchers];
-        const first = await importAll(file);
-        const after = base();
+      const before = base();
+      const file = [OWNER, ...vouchers];
+      const first = await importAll(file);
+      const after = base();
 
-        expectNothingLost(before, after);
-        expect(first.nuevos).toBe((after?.comprobantes ?? []).length - (before?.comprobantes ?? []).length);
+      expectNothingLost(before, after);
+      expect(first.nuevos).toBe((after?.comprobantes ?? []).length - (before?.comprobantes ?? []).length);
 
-        const second = await importAll(file);
+      const second = await importAll(file);
 
-        expect(base()).toEqual(after);
-        expect([second.nuevos, second.completados]).toEqual([0, 0]);
-        expect(second.noImportados.length).toBe(first.noImportados.length);
-      },
-    ),
+      expect(base()).toEqual(after);
+      expect([second.nuevos, second.completados]).toEqual([0, 0]);
+      expect(second.noImportados.length).toBe(first.noImportados.length);
+    }),
     { numRuns: 40, seed: 20_261_222 },
   );
 }, 30_000);

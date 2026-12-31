@@ -1,5 +1,6 @@
 import { DEPRECATED_EXPORT_RESPONSE_KEYS } from '../../lib/json/deprecations';
 import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { serializeEmailOutcome } from '../email/email-outcome.presenter';
 import { emissionJsonHeader } from '../emission/emission-json';
 import { rawResponseOrNotice } from '../emission/emission-result';
 import { serializeLocalSave } from '../local-data/local-save.presenter';
@@ -85,6 +86,7 @@ export function serializeExportResult(
     observaciones: result.response.observaciones,
     observacion: result.response.observacion,
     ...serializePdfOutcome(result.pdf),
+    ...serializeEmailOutcome(result.email),
     previsualizacion: result.dryRun,
     puntoVenta: result.payload.Punto_vta,
     resultado: result.response.resultado,

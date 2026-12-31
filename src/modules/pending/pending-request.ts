@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { defined } from '../../lib/objects/defined';
 import type { UnnumberedVoucherRequest } from '../billing/voucher-request';
+import { haveSameShortcut } from '../catalog/voucher-kind-map';
 import type { ExportVoucherPayload } from '../export/export.types';
 import { isoDate, toCents, withoutCredentials } from '../vouchers/voucher-record.values';
 
@@ -71,6 +72,13 @@ export const saleKeyText = ({ moneda, puntoVenta, tipo, totalCentavos }: SaleKey
  */
 export const isEqualSale = (a: SaleRequest, b: SaleRequest): boolean =>
   saleKeyText(saleKeyOf(a)) === saleKeyText(saleKeyOf(b)) && hasSameContent(a, b);
+
+/**
+ * El tipo con que va uno que nunca se mandó. Una nota A cargada sin saber si su asociado es el común o el sujeto a
+ * retención toma el código recién cuando ARCA lo dice.
+ */
+export const typeToSend = ({ tipo }: Pick<StoredPending, 'tipo'>, request: SaleRequest): number =>
+  'CbteTipo' in request && haveSameShortcut(tipo, request.CbteTipo) ? request.CbteTipo : tipo;
 
 /** Los campos que cambian al mandar la misma venta con otro número: no entran en la huella. */
 const NUMBER_FIELDS = new Set(['CbteDesde', 'CbteHasta', 'Cbte_nro', 'Id']);

@@ -35,7 +35,7 @@ export const toAccepted = ({ from, to }: ArcaDateRange): AcceptedDates | undefin
 
 /**
  * Los que no se pueden mandar con su fecha, con las que sirven: ARCA numera en orden de fecha (10016 en A, B y C, WSFEv1
- * v4.7; 1535 en la E, WSFEX v3.1.0), así que cuentan el último autorizado y los que se mandan antes en esta corrida.
+ * v4.8; 1535 en la E, WSFEX v3.1.0), así que cuentan el último autorizado y los que se mandan antes en esta corrida.
  */
 export function findMisdated(
   candidates: readonly Candidate[],

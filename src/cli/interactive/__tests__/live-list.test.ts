@@ -21,31 +21,30 @@ const options = (count: number, name = 'Opción', description?: string): Array<L
 const separators = (count: number) => Array.from({ length: count }, () => new Separator(' '));
 
 /**
- * El alto justo, con 3 opciones: 8 fijas + 3 opciones + 2 (filtro o separadores) + 1 de descripcion + 1 de ayuda de
- * teclas = 15, mas lo de arriba y su linea en blanco.
+ * El alto justo, con 3 opciones: 8 fijas + 3 opciones + 1 de descripcion + 1 de ayuda de teclas = 13, mas lo de arriba,
+ * su linea en blanco y los separadores.
  */
 const CASES: ReadonlyArray<readonly [name: string, columns: number, choices: Choices, tops: string[], rows: number]> = [
-  ['sin nada arriba', 80, options(3), [], 15],
-  ['vacío arriba es como nada', 80, options(3), [''], 15],
-  ['una línea arriba y su línea en blanco', 80, options(3), ['barra'], 17],
-  ['varias líneas arriba', 80, options(3), ['barra\n\n┌\naviso\n└'], 21],
-  ['el más alto de los de arriba', 80, options(3), ['a\nb\nc', 'a', 'a\nb'], 19],
-  ['una línea justo del ancho no se parte', 80, options(3), ['x'.repeat(80)], 17],
-  ['una más ancha se parte', 80, options(3), ['x'.repeat(81)], 18],
-  ['dos separadores entran en el lugar del filtro', 80, [...options(3), ...separators(2)], [], 15],
-  ['el tercero suma', 80, [...options(3), ...separators(3)], [], 16],
-  ['una opción más', 80, options(4), [], 16],
+  ['sin nada arriba', 80, options(3), [], 13],
+  ['vacío arriba es como nada', 80, options(3), [''], 13],
+  ['una línea arriba y su línea en blanco', 80, options(3), ['barra'], 15],
+  ['varias líneas arriba', 80, options(3), ['barra\n\n┌\naviso\n└'], 19],
+  ['el más alto de los de arriba', 80, options(3), ['a\nb\nc', 'a', 'a\nb'], 17],
+  ['una línea justo del ancho no se parte', 80, options(3), ['x'.repeat(80)], 15],
+  ['una más ancha se parte', 80, options(3), ['x'.repeat(81)], 16],
+  ['los separadores suman', 80, [...options(3), ...separators(2)], [], 15],
+  ['una opción más', 80, options(4), [], 14],
   // El cursor ocupa dos columnas: 78 entran, 79 no.
-  ['un nombre que entra justo', 80, options(3, 'x'.repeat(78)), [], 15],
-  ['un nombre que se parte', 80, options(3, 'x'.repeat(79)), [], 18],
-  ['los colores no ocupan', 80, options(3, `\u001B[31m${'x'.repeat(78)}\u001B[39m`), [], 15],
-  ['la descripción que se parte', 80, options(3, 'a', 'x'.repeat(81)), [], 16],
-  ['la descripción más alta', 80, [...options(2), { description: 'x'.repeat(161), name: 'a', value: 9 }], [], 17],
-  ['más ancha no cambia', 200, options(3), [], 15],
+  ['un nombre que entra justo', 80, options(3, 'x'.repeat(78)), [], 13],
+  ['un nombre que se parte', 80, options(3, 'x'.repeat(79)), [], 16],
+  ['los colores no ocupan', 80, options(3, `\u001B[31m${'x'.repeat(78)}\u001B[39m`), [], 13],
+  ['la descripción que se parte', 80, options(3, 'a', 'x'.repeat(81)), [], 14],
+  ['la descripción más alta', 80, [...options(2), { description: 'x'.repeat(161), name: 'a', value: 9 }], [], 15],
+  ['más ancha no cambia', 200, options(3), [], 13],
   // La ayuda de teclas, de hasta 80 columnas, se parte en dos.
-  ['angosta', 79, options(3), [], 16],
-  ['muy angosta', 40, options(3, 'x'.repeat(39), 'x'.repeat(41)), ['x'.repeat(41)], 23],
-  ['sin ancho conocido, 80 columnas', 0, options(3, 'x'.repeat(79)), [], 18],
+  ['angosta', 79, options(3), [], 14],
+  ['muy angosta', 40, options(3, 'x'.repeat(39), 'x'.repeat(41)), ['x'.repeat(41)], 21],
+  ['sin ancho conocido, 80 columnas', 0, options(3, 'x'.repeat(79)), [], 16],
 ];
 
 describe('liveListFits', () => {
@@ -58,7 +57,7 @@ describe('liveListFits', () => {
 
   it('sin alto conocido, 24 filas', () => {
     resize(80, 0);
-    expect(liveListFits(options(12), [])).toBe(true);
-    expect(liveListFits(options(13), [])).toBe(false);
+    expect(liveListFits(options(14), [])).toBe(true);
+    expect(liveListFits(options(15), [])).toBe(false);
   });
 });

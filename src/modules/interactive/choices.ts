@@ -1,7 +1,6 @@
 import { formatArgentinePercentage } from '../../lib/numbers/argentine-amount';
-import { listAssociableFamilies } from '../billing/billing.associated-vouchers';
-import { listAllowedIvaConditions } from '../billing/billing.iva-receptor';
 import { ivaConditionCode } from '../catalog/arca-codes';
+import { listAssociableFamilies } from '../catalog/associable-families';
 import {
   ARCA_CURRENCIES,
   ARCA_LOCAL_CURRENCY_CODE,
@@ -21,19 +20,23 @@ import {
   OTHER_EXPORT_TYPE,
   SERVICES_EXPORT_TYPE,
 } from '../catalog/export-values';
+import { listAllowedIvaConditions } from '../catalog/iva-conditions';
 import { formatIvaConditionLabel } from '../catalog/labels';
 import type { VoucherKindDefinition, VoucherLetter, VoucherShortcut } from '../catalog/voucher-kind.types';
 import {
   getVoucherKindByFamilyAndLetter,
   isNote,
+  isWithheld,
   VOUCHER_FAMILIES,
   VOUCHER_KIND_MAP,
+  voucherKindsOf,
 } from '../catalog/voucher-kind-map';
 import type {
   BillingConcept,
   BillingDocumentType,
   BillingIvaCondition,
   BillingIvaRate,
+  FacturaA,
 } from '../catalog/voucher-values';
 
 export interface InteractiveChoice<T> {
@@ -109,6 +112,24 @@ export function invoiceKindChoices(): Array<InteractiveChoice<VoucherKindDefinit
 
     return { description, keywords: voucherKindKeywords(definition), name: definition.displayName, value: definition };
   });
+}
+
+/**
+ * Para elegir uno ya emitido: con `emisor.facturaA` configurada, al lado de cada A va el sujeto a retención, que tiene su
+ * propia numeración. Al emitir no se elige: lo dice la config.
+ */
+export function withWithheldChoices<T extends InteractiveChoice<ExportVoucherKind | VoucherKindDefinition>>(
+  choices: readonly T[],
+  facturaA: FacturaA | undefined,
+): T[] {
+  return facturaA === undefined
+    ? [...choices]
+    : choices.flatMap((choice) => [
+        choice,
+        ...voucherKindsOf(choice.value.shortcut)
+          .filter(isWithheld)
+          .map((kind) => ({ ...choice, keywords: voucherKindKeywords(kind), name: kind.displayName, value: kind })),
+      ]);
 }
 
 const RECEIPT_DESCRIPTIONS: Record<VoucherLetter, string> = {
@@ -191,7 +212,7 @@ export function noteKindChoices(kind: 'credito' | 'debito', invoice: VoucherKind
 
 /**
  * A quien puede ir el comprobante: la A solo a un CUIT (10013; consumidor final tampoco, 10243) y la FCE, en
- * cualquier letra, tambien solo a un CUIT (10015, WSFEv1 v4.7).
+ * cualquier letra, tambien solo a un CUIT (10015, ver `validateDocumentTypeForVoucher`).
  */
 export function receiverChoices(
   letter: VoucherLetter,
@@ -211,7 +232,11 @@ export function receiverChoices(
   choices.push({ name: 'Con CUIT', value: 'cuit' });
 
   if (letter !== 'a') {
-    choices.push({ name: 'Con DNI', value: 'dni' }, { name: 'Con CUIL', value: 'cuil' });
+    choices.push(
+      { name: 'Con DNI', value: 'dni' },
+      { name: 'Con CUIL', value: 'cuil' },
+      { name: 'Con pasaporte', value: 'pasaporte' },
+    );
   }
 
   return choices;

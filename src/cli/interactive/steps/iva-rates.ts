@@ -53,6 +53,8 @@ export interface IvaRateStepsDef<S> {
    */
   readonly totalProblem?: (state: S, total: number) => string | undefined;
   readonly skip?: (state: S) => boolean;
+  /** Con ítems va una sola alícuota: no se ofrece "Varias alícuotas". */
+  readonly single?: (state: S) => boolean;
 }
 
 /** Una alicuota mientras se carga: la tasa elegida y, si ya se respondio, su monto. */
@@ -70,15 +72,14 @@ const MAX_RATES = ivaRateChoices().length;
 /** La pregunta de cada alicuota y su monto, y el resumen despues de la segunda. */
 type Question = 'amount' | 'more' | 'rate';
 
-/** "Alícuota de IVA:" con las tasas y, al final, "Varias alícuotas". */
-function rateListChoices(): Array<Choice<IvaRateAnswer>> {
-  return [
-    ...ivaRateChoices(),
-    markIfNew<IvaRateAnswer>(
-      { description: 'Cada una con su monto, IVA incluido', name: 'Varias alícuotas', value: SEVERAL_IVA_RATES },
-      'varias-alicuotas',
-    ),
-  ];
+/** "Alícuota de IVA:" con las tasas y, al final, "Varias alícuotas" (salvo con `single`). */
+function rateListChoices(single: boolean): Array<Choice<IvaRateAnswer>> {
+  const several = markIfNew<IvaRateAnswer>(
+    { description: 'Cada una con su monto, IVA incluido', name: 'Varias alícuotas', value: SEVERAL_IVA_RATES },
+    'varias-alicuotas',
+  );
+
+  return [...ivaRateChoices(), ...(single ? [] : [several])];
 }
 
 /** Las tasas de la alicuota `index`: sin las de las otras ya cargadas. */
@@ -115,9 +116,15 @@ export function ivaRateSteps<S>(def: IvaRateStepsDef<S>): Array<WizardStep<S>> {
         : def.amounts.get(state)?.length
           ? SEVERAL_IVA_RATES
           : def.rate.get(state);
-      const answer = await chooseStep(def.message(state), rateListChoices(), marked ?? def.initial(state), undefined, {
-        filter: true,
-      });
+      const answer = await chooseStep(
+        def.message(state),
+        rateListChoices(def.single?.(state) === true),
+        marked ?? def.initial(state),
+        undefined,
+        {
+          filter: true,
+        },
+      );
 
       if (answer === BACK) {
         return BACK;

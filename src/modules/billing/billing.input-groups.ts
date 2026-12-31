@@ -4,16 +4,20 @@ import type { DateInputRole } from '../../lib/dates/date-input-text';
 import { resolveRelativeDateInput } from '../../lib/dates/relative-date';
 import { InputValidationError } from '../../lib/errors/app-error';
 import { isSameCbu } from '../../lib/identity/cbu';
+import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import type { VoucherShortcut } from '../catalog/voucher-kind.types';
 import { discriminatesIva, getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
 import { formatVoucherSubject } from '../catalog/voucher-names';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import { type BankAccount, describeBankAccounts, requireBankAccount } from '../config/bank-accounts';
+import type { StoredItem } from '../items/item-store';
+import { assertSavedItemCurrencies, voucherItemsOf } from '../items/saved-items';
 import { isForeignAssociated, mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
 
 import { resolveConfigExchangeRate } from './billing.currency';
 import { type BillingDefaults, savedBankAccounts } from './billing.defaults';
 import { missingFceCbuError, missingHabitualBankAccountError } from './billing.fce';
+import { billingItemsTotal, parseBillingItems } from './billing.items';
 import { missingIvaReceiverMessage } from './billing.iva-receptor';
 import type { BillingFlagInput, BillingJsonInput } from './billing.json-input';
 import type { HabitualAccountLayer } from './billing.saved-client';
@@ -37,6 +41,8 @@ export interface BillingInputLayers {
   readonly flags: BillingFlagInput;
   /** La referencia de las fechas relativas. */
   readonly now: Date;
+  /** Los ítems guardados, si se nombró alguno (`lookupSavedItems`). */
+  readonly savedItems?: readonly StoredItem[];
   readonly shortcut: VoucherShortcut;
 }
 
@@ -256,24 +262,75 @@ function defaultIvaRateFor({ defaults, shortcut }: BillingInputLayers): BillingD
   return !voucherKind || discriminatesIva(voucherKind.letter) ? defaults.defaultIvaRate : undefined;
 }
 
-export function resolveAmounts(layers: BillingInputLayers) {
+/** Los ítems escritos. Con ellos el total es su suma: no van con el monto ni, por ahora, con más de una alícuota. */
+function resolveItems(
+  layers: BillingInputLayers,
+  currencyCode: string | undefined,
+  taxed: Pick<BillingCommandInput, 'exemptAmount' | 'untaxedAmount'> & { readonly rateAmounts?: unknown },
+) {
+  const { file, flags, shortcut } = layers;
+  const items = flags.items ?? file.items;
+
+  if (!items?.length) {
+    return undefined;
+  }
+
+  // Los de distinto nivel ya se descartaron (`discardOverridden`).
+  if (flags.items && flags.montoTotal !== undefined) {
+    throw new InputValidationError('Usá `--monto` o `--item`, pero no los dos: con ítems, el total es su suma.');
+  }
+
+  if (!flags.items && file.montoTotal !== undefined) {
+    throw new InputValidationError(
+      'En el JSON de `--cargar`, usá "montoTotal" o "items", pero no los dos: con ítems, el total es su suma.',
+    );
+  }
+
+  const voucherKind = getVoucherKindByShortcut(shortcut);
+
+  // En la C no van con ítems ni sin ellos: lo dice su propio error.
+  if (!voucherKind || discriminatesIva(voucherKind.letter)) {
+    if (taxed.rateAmounts) {
+      throw new InputValidationError(
+        'Con `--item` (`items`) va una sola alícuota para todos los ítems: usá `--alicuota TASA` (`alicuotaIva`), sin montos. Para varias alícuotas usá `--alicuota TASA:MONTO`, sin ítems.',
+      );
+    }
+
+    if (taxed.exemptAmount !== undefined || taxed.untaxedAmount !== undefined) {
+      throw new InputValidationError(
+        'Los ítems (`--item`, `items`) van todos gravados con la misma alícuota: no se combinan con un importe exento (`--exento`) ni no gravado (`--nogravado`). Para esos importes usá `--monto`.',
+      );
+    }
+  }
+
+  const voucherItems = voucherItemsOf(items, layers.savedItems);
+
+  assertSavedItemCurrencies(voucherItems, resolveBillingCurrencyCode(currencyCode));
+
+  return parseBillingItems(voucherItems);
+}
+
+/** `currencyCode`: la del comprobante, ya resuelta (`resolveCurrency`). */
+export function resolveAmounts(layers: BillingInputLayers, currencyCode: string | undefined) {
   const { file, flags } = layers;
   // --alicuota TASA tambien pisa las "alicuotas" del archivo.
   const rateAmounts = flags.alicuotas ?? (flags.alicuotaIva ? undefined : file.alicuotas);
   // En el archivo, un 0 es "no hay" (un JSON generado suele traer los ceros); con el flag sigue siendo error.
   const exemptAmount = flags.importeExento ?? (file.importeExento || undefined);
   const untaxedAmount = flags.importeNoGravado ?? (file.importeNoGravado || undefined);
+  const items = resolveItems(layers, currencyCode, { exemptAmount, rateAmounts, untaxedAmount });
   // Sin redondear: un monto con mas de 2 decimales es un error del schema, no se ajusta en silencio.
-  const totalAmount = written(layers, 'montoTotal');
+  const totalAmount = items ? billingItemsTotal(items) : written(layers, 'montoTotal');
 
   if (!rateAmounts) {
     const ivaRate = written(layers, 'alicuotaIva') ?? defaultIvaRateFor(layers);
 
-    return { exemptAmount, ivaRate, totalAmount, untaxedAmount };
+    return { exemptAmount, items, ivaRate, totalAmount, untaxedAmount };
   }
 
   return {
     exemptAmount,
+    items,
     ivaRateAmounts: rateAmounts.map(({ monto, tasa }) => ({ amount: monto, rate: tasa })),
     // Con varias alicuotas el monto total se puede omitir: es la suma de cada una mas exento y no gravado.
     totalAmount: totalAmount ?? sumRateAmounts(rateAmounts, exemptAmount, untaxedAmount),
@@ -372,8 +429,10 @@ type FileField = NonNullable<BillingCommandInput['fromFile']>[number];
 
 const FILE_FIELD_KEYS: Readonly<Record<FileField, keyof BillingJsonInput>> = {
   billingDate: 'fechaComprobante',
+  documentType: 'tipoDocumento',
   dueDay: 'dia',
   exchangeRate: 'cotizacionMoneda',
+  items: 'items',
   pdfDescription: 'descripcion',
   receiverAddress: 'receptorDomicilio',
   receiverName: 'receptorNombre',
@@ -391,6 +450,11 @@ export function resolveFileFields({ file, flags }: BillingInputLayers): FileFiel
 
     // La fecha avisa solo si vino vacia.
     if (field === 'billingDate' && file.fechaComprobante?.trim()) {
+      return false;
+    }
+
+    // El documento, solo si es un pasaporte (`passportWithoutNameWarnings`).
+    if (field === 'documentType' && file.tipoDocumento !== 'pasaporte') {
       return false;
     }
 

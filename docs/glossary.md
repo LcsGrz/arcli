@@ -28,7 +28,7 @@ Base de datos de ARCA con la situación fiscal de cada CUIT. Un comprobante pued
 
 ### wsfe / wsfex / wsfecred / ws_sr_constancia_inscripcion / wscdc
 
-Servicios web de ARCA que usa ARCLI: `wsfe` emite las facturas, notas y recibos A, B y C; `wsfex`, la factura de exportación E; `wsfecred` consulta el régimen FCE del receptor y el estado de una FCE en el Registro; `ws_sr_constancia_inscripcion` es el padrón (`arcli padron` y el IVA receptor desde el padrón). `wscdc` constata comprobantes recibidos (`arcli constatar`). Cada uno se autoriza aparte en ARCA. Ver [Qué servicios autorizar](certificado-testing.md#qué-servicios-autorizar).
+Servicios web de ARCA que usa ARCLI: `wsfe` emite las facturas, notas y recibos A, B y C; `wsfex`, la factura de exportación E; `wsfecred` consulta el régimen FCE del receptor y el estado de las FCE en el Registro; `ws_sr_constancia_inscripcion` es el padrón (`arcli padron` y el IVA receptor desde el padrón). `wscdc` constata comprobantes recibidos (`arcli constatar`). Cada uno se autoriza aparte en ARCA. Ver [Qué servicios autorizar](certificado-testing.md#qué-servicios-autorizar).
 
 ### CSR y alias
 
@@ -43,6 +43,8 @@ Formas de identificar al receptor de un comprobante:
 - **CUIT**: Clave Única de Identificación Tributaria, 11 dígitos. Identifica personas jurídicas o autónomos.
 - **CUIL**: Clave Única de Identificación Laboral, 11 dígitos. Identifica trabajadores en relación de dependencia.
 - **DNI**: Documento Nacional de Identidad, de 6 a 8 dígitos. Se usa cuando el receptor no tiene CUIT/CUIL a mano.
+
+Un extranjero sin ninguno va con el número de su **pasaporte** (`--pasaporte`), sin letras: ARCA solo recibe números.
 
 ### Consumidor final
 
@@ -74,7 +76,7 @@ El comprobante original que una nota de crédito o débito ajusta o anula. `Cbte
 
 ### `DocTipo` / `DocNro`
 
-Campos del payload de ARCA para la identidad del receptor: `DocTipo` indica el tipo de documento (CUIT, CUIL, DNI o consumidor final) y `DocNro` el número. Por ejemplo, consumidor final se envía como `DocTipo 99` y `DocNro 0`.
+Campos del payload de ARCA para la identidad del receptor: `DocTipo` indica el tipo de documento (CUIT, CUIL, DNI, pasaporte o consumidor final) y `DocNro` el número. Por ejemplo, consumidor final se envía como `DocTipo 99` y `DocNro 0`.
 
 ### `CbteTipo` / tipo ARCA
 

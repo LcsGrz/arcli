@@ -11,7 +11,12 @@ import { type BillingCommandInput, billingCommandSchema } from '../billing.schem
  */
 
 const CLIENT_CUIT = 30709965812;
-const runtime = { config: { verificarFce: false }, cuit: 20111111112, environment: 'testing' as const, pointOfSale: 3 };
+const runtime = {
+  config: { emisor: {}, verificarFce: false },
+  cuit: 20111111112,
+  environment: 'testing' as const,
+  pointOfSale: 3,
+};
 
 /** Lo que se leyo: el comprobante, que no esta en ARCA y no es de web service, o que existe y no se entiende. */
 type ReadAssociated =

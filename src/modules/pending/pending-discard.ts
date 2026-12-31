@@ -6,6 +6,7 @@ import { type Look, lookUp, type LookUpOptions, type NumberSeen, saveIssued } fr
 import { createPendingRecorder, type PendingSaveReport, type PendingSending } from './pending-recorder';
 import type { PendingOutcome, PendingStore, StoredPending } from './pending-store';
 import { sendingTimeLeft } from './pending-times';
+import { isClosed, isDoubtful } from './pending-transitions';
 
 /*
  * `arcli pendientes descartar`: sacar de la cola uno que ya se resolvió. Antes consulta su número en ARCA: si está
@@ -89,9 +90,6 @@ export async function findRequestedPendings(
 
   return { repeated, requested: [...requested.values()] };
 }
-
-const isClosed = ({ estado }: StoredPending) => estado === 'emitido' || estado === 'descartado';
-const isDoubtful = ({ estado, motivo }: StoredPending) => estado === 'a-revisar' && motivo === 'dudoso';
 
 /** Si antes de descartarlo hay que consultar su número. Uno sin solicitud nunca se mandó, o su número es de otro. */
 export const needsArca = (pending: StoredPending) => !isClosed(pending) && pending.solicitud !== undefined;

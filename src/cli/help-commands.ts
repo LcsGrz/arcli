@@ -1,3 +1,4 @@
+import { MCP_GUIDE_URL } from '../lib/links';
 import { uiSymbol } from '../ui';
 
 import { compactList, section } from './help-format';
@@ -98,7 +99,7 @@ export function createFceObligationHelp(): string {
     '',
     section(
       'Ejemplos',
-      ['  - arcli fce-obligado 30546689979', '  - arcli fce-obligado 30546689979 --fecha 15/10 --json'].join('\n'),
+      ['  - arcli fce obligado 30546689979', '  - arcli fce obligado 30546689979 --fecha 15/10 --json'].join('\n'),
     ),
     '',
     section(
@@ -107,6 +108,39 @@ export function createFceObligationHelp(): string {
         '  - El certificado tiene que estar autorizado para el servicio wsfecred en ARCA.',
         '  - Para chequearlo en cada factura: arcli config establecer verificarFce true',
       ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createFceStatusHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Saber si el comprador recibió, aceptó o rechazó las FCE que emitiste, y hasta cuándo puede contestar.',
+        'Con --recibidas, ver las que te hicieron a vos: primero las que vencen antes.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli fce estado',
+        'arcli fce estado --recibidas',
+        'arcli fce estado --desde 1/12/2026 --hasta 31/12/2026 --estado rechazado',
+        'arcli fce estado --cuit 30546689979 --json',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'Sin --desde, las de los últimos 90 días.',
+        'Solo consulta: aceptar o rechazar se hace en la web de ARCA.',
+        'El certificado tiene que estar autorizado para el servicio wsfecred en ARCA.',
+      ]),
     ),
     '',
   ].join('\n');
@@ -159,7 +193,7 @@ export function createVoucherCheckHelp(): string {
     section(
       'Detalles',
       compactList([
-        'El tipo es el atajo (fa, fb, fc, nca, fcea…) o el código de ARCA: también se constatan los que ARCLI no emite, como la A con leyenda "Operación sujeta a retención" (51).',
+        'El tipo es el atajo (fa, fb, fc, nca, fcea…) o el código de ARCA: también se constatan los que ARCLI no emite, como el tique factura A (81). La A sujeta a retención va con 51.',
         'En clase A (también la A con leyenda) y en FCE (A, B y C) va --cuit con el CUIT del receptor. En B y C comunes, el documento del receptor solo si el importe supera $ 10.000.000.',
         'El importe coincide aunque difiera hasta $ 1 o un 0,01 %: ARCA tiene ese margen.',
         'Constatado: exit 0. No constatado (no existe o no coincide): exit 2, con el motivo de ARCA. Un error: exit 1.',
@@ -246,6 +280,78 @@ export function createVatBookHelp(): string {
   ].join('\n');
 }
 
+export function createSummaryHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Saber cuánto facturaste en los 12 meses que ARCA mira en la próxima recategorización del monotributo.',
+        'Si se comprueba que no falta ningún comprobante, también el tope de tu categoría y cuánto te queda.',
+        'Es una función experimental: antes de decidir, compará el número con el del Portal Monotributo de ARCA.',
+      ]),
+    ),
+    '',
+    section(
+      'Ejemplos',
+      compactList([
+        'arcli resumen',
+        'arcli resumen --anterior',
+        'arcli resumen --todo-importado',
+        'arcli resumen --todo-importado --json',
+      ]),
+    ),
+    '',
+    section(
+      'Detalles',
+      compactList([
+        'Los 12 meses van de enero a diciembre, o de julio a junio: los que cierran con el semestre en curso.',
+        '--anterior muestra los que cerraron con el último semestre, que son los que cuentan al recategorizarte.',
+        'Le pide a ARCA el último número de cada punto de venta y controla que no falte ninguno en esta computadora.',
+        'También mira los de exportación. Lo que no emitiste con ARCLI en esta computadora no lo ve: te pregunta.',
+        'En un script lo afirmás con --todo-importado, si ya está todo guardado. Lo que la importación dejó afuera no cuenta.',
+        'Si falta algo o no se puede comprobar, el total es parcial, no hay tope y dice qué comando trae lo que falta.',
+        'Las notas de crédito restan. En otra moneda, se suma en pesos con la cotización de cada comprobante.',
+        'En testing nunca se puede comprobar.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createMcpHelp(): string {
+  return [
+    '',
+    section(
+      'Para qué sirve',
+      compactList([
+        'Preguntarle a tu programa de IA, como Claude, cuánto facturaste, cómo venís con el monotributo o qué dice ARCA de un CUIT.',
+        'Emitir un comprobante A, B o C conversando: antes ves la vista previa y la confirmás. Sin tu sí, no se emite.',
+        'Importar el archivo de Mis Comprobantes, cargar clientes e ítems, cambiar precios y datos de la configuración: antes de guardar, ves qué cambia y lo confirmás.',
+      ]),
+    ),
+    '',
+    section(
+      'Cómo se conecta',
+      compactList([
+        'Sirve para cualquier programa de IA que abra servidores MCP locales (stdio). Este comando no se usa a mano: lo abre ese programa. Por ejemplo, en Claude Code se conecta una vez, con:',
+        'claude mcp add --scope user arcli -- arcli mcp',
+        `Los demás programas: ${MCP_GUIDE_URL}`,
+      ]),
+    ),
+    '',
+    section(
+      'Qué datos salen',
+      compactList([
+        'Lo que ARCLI contesta queda en la conversación: llega al servicio de IA que uses.',
+        'Nunca salen el certificado, la clave, los tickets de ARCA, dónde están guardados ni tus cuentas bancarias.',
+        'En las listas no va de quién es cada comprobante, salvo que lo pidas.',
+      ]),
+    ),
+    '',
+  ].join('\n');
+}
+
 export function createPeriodVouchersHelp(): string {
   return [
     '',
@@ -295,6 +401,7 @@ export function createImportVouchersHelp(): string {
       compactList([
         'Tener en esta computadora todo lo que facturaste, también lo que hiciste desde la web de ARCA.',
         'En Mis Comprobantes de ARCA, entrá a Emitidos, elegí el período y bajá el CSV. Si baja un ZIP, descomprimilo.',
+        'ARCA deja pedir hasta 365 días por archivo: para más, bajá otro. Repetir días no duplica nada.',
         'También los que te hicieron otros, con el CSV de Recibidos: van aparte y se ven con arcli comprobantes --recibidos.',
       ]),
     ),
@@ -331,7 +438,7 @@ export function createLocalDataHelp(): string {
     section(
       'Para qué sirve',
       compactList([
-        'Ver dónde guarda ARCLI tus comprobantes y clientes en esta computadora, cuánto ocupan y su última copia.',
+        'Ver dónde guarda ARCLI tus comprobantes, clientes e ítems en esta computadora, cuánto ocupan y su última copia.',
         'Volver a una copia si la base se dañó o se perdió algo: la actual queda apartada, no se borra.',
       ]),
     ),
@@ -435,10 +542,68 @@ export function createVoucherQueryHelp(): string {
       'Detalles',
       [
         '  - El tipo es el atajo del comprobante: fa, fb, fc, nca, ndb, fcea, fe, nce, etc. La E se consulta en WSFEX.',
+        '  - También va el código de ARCA: `arcli consultar 51 5` es la factura A sujeta a retención número 5.',
         '  - Sin --pv usa el punto de venta de la config.',
         '  - En producción usa primero lo guardado en esta computadora; lo que no está lo pide a ARCA y lo guarda.',
         '  - Con --arca, o en testing, va siempre a ARCA (y guarda lo que trae).',
         '  - No emite nada.',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createEmailSendHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli email enviar fc 42 --email ana@dominio.com                     la factura C número 42',
+        '  - arcli email enviar fa 42 --email "ana@dominio.com,juan@dominio.com"  a los dos, en el mismo email',
+        '  - arcli email enviar fe 12 --email ana@dominio.com --asunto "Va la {tipo} {numero}"',
+        '  - arcli email enviar fc 42 --email ana@dominio.com --borrador          lo revisás y lo enviás vos',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - No emite nada: hace el PDF como `arcli pdf generar`, con las mismas opciones, y lo manda.',
+        '  - El asunto y el cuerpo son los de siempre: los de `email.asunto` y `email.cuerpo` o, si no hay, los de ARCLI.',
+        '  - Sale de verdad, también en testing, donde empieza con [PRUEBA].',
+        '  - Con `--borrador`, o en una terminal sin el email configurado, ARCLI no lo manda: abre un borrador en tu programa de correo.',
+        '  - El borrador lleva el PDF adjunto en una Mac con Mail; en lo demás, se adjunta a mano desde su carpeta.',
+        '  - Las direcciones, el asunto y, para mandarlo, la configuración del email se controlan antes de buscar el comprobante.',
+        '  - En una terminal, si al PDF le falta algo, lo muestra y pregunta antes de mandarlo.',
+        '  - Si el email no sale, termina con error y dice dónde quedó el PDF.',
+      ].join('\n'),
+    ),
+    '',
+  ].join('\n');
+}
+
+export function createEmailHelp(): string {
+  return [
+    '',
+    section(
+      'Ejemplos',
+      [
+        '  - arcli email                                        cómo está configurado y qué falta',
+        '  - arcli email configurar                             paso a paso, para Gmail o tu proveedor',
+        '  - arcli email probar                                 un email de prueba a tu casilla',
+        '  - arcli email probar --email otro@dominio.com        a otra dirección',
+        '  - arcli email enviar fc 42 --email ana@dominio.com   mandar la factura C número 42, ya emitida',
+      ].join('\n'),
+    ),
+    '',
+    section(
+      'Detalles',
+      [
+        '  - La contraseña queda en un archivo que solo podés leer vos; la config guarda solo la ruta.',
+        '  - Con Gmail va una contraseña de aplicación, no la de tu cuenta: `arcli email configurar` te dice cómo crearla.',
+        '  - Siempre va cifrado y con el certificado del servidor verificado.',
+        '  - Sin terminal, los datos se cargan con `arcli config establecer` (`email.servidor`, `email.usuario`, `email.claveArchivo`).',
       ].join('\n'),
     ),
     '',

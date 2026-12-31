@@ -24,9 +24,10 @@ import {
 } from '../arca-runtime';
 import { withConfigService } from '../config-service';
 import { confirmBelow } from '../confirm-below';
-import { getGlobalOptions, resolveOutputJson } from '../global-options';
+import { getGlobalOptions } from '../global-options';
 import { isPromptCancellation } from '../interactive/prompts';
 import { type LocalPendings, openLocalPendings } from '../local-records';
+import { resolveOutputJson } from '../output-json';
 
 /* Lo común de `arcli pendientes`, `descartar` y `reintentar`; lo de descartar y el otro entorno, también del asistente. */
 

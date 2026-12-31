@@ -1,6 +1,5 @@
 import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
-import { formatCuit } from '../../lib/identity/format-cuit';
 import { formatExchangeRate } from '../../lib/numbers/argentine-amount';
 import { joinWithAnd } from '../../lib/text/join-with-and';
 import {
@@ -18,24 +17,25 @@ import {
   CONSUMER_IVA_CONDITION_CODE,
   documentTypeFromCode,
   documentTypeLabel,
-  isTaxIdDocumentType,
 } from '../catalog/arca-codes';
 import { ARCA_LOCAL_CURRENCY_CODE } from '../catalog/currency-codes';
 import {
   formatConceptLabel,
   formatCurrencyLabel,
+  formatDocumentNumber,
   formatFceOptionalRow,
   formatIvaConditionLabel,
   formatMoneyLabel,
-  formatNumericLabel,
   formatTaxIdLabel,
   MISSING_CAE_TEXT,
 } from '../catalog/labels';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
 import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
 import { formatLatestVouchersTitle, formatNoVouchersEmitted, type NamedVoucher } from '../catalog/voucher-names';
+import type { FacturaA } from '../catalog/voucher-values';
 import { formatEnvironmentLabel } from '../config/config.schemas';
 
+import { voucherCommandType } from './voucher-fetch-command';
 import type { IssuedVoucher, ListedVoucher, UnreadableVoucher } from './voucher-history';
 import { formatVoucherListingPanel, type VoucherListRow, type VoucherPickerColumns } from './voucher-list.presenter';
 import type { VoucherOrigin } from './voucher-lookup';
@@ -65,11 +65,7 @@ export function formatReceiver(voucher: Pick<IssuedVoucher, 'documentNumber' | '
     ? documentTypeLabel(voucher.documentTypeCode)
     : `Doc ${voucher.documentTypeCode}`;
 
-  const number = isTaxIdDocumentType(voucher.documentTypeCode)
-    ? formatCuit(voucher.documentNumber)
-    : formatNumericLabel(voucher.documentNumber);
-
-  return `${label} ${number}`;
+  return `${label} ${formatDocumentNumber(voucher.documentTypeCode, voucher.documentNumber)}`;
 }
 
 /**
@@ -241,7 +237,7 @@ export function formatEmptyVoucherList(voucherKind: NamedVoucher, pointOfSale: n
 /** `legend`: lo que va debajo del listado (de dónde salieron los datos), como en `listingPanel`. */
 export function formatVoucherListAsText(
   report: VoucherListReport,
-  { legend }: { readonly legend?: readonly string[] } = {},
+  { facturaA, legend }: { readonly facturaA?: FacturaA; readonly legend?: readonly string[] } = {},
 ): string {
   const { pointOfSale, voucherKind, vouchers } = report;
 
@@ -252,6 +248,7 @@ export function formatVoucherListAsText(
   const listing = formatVoucherListingPanel(
     {
       ...report,
+      commandType: voucherCommandType(voucherKind.arcaType, facturaA),
       rows: vouchers.map((voucher) => voucherListRow(pointOfSale, voucher)),
       title: formatVoucherListTitle(report),
     },

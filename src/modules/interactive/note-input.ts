@@ -2,13 +2,16 @@ import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import type { AssociatedPointOfSaleOrigin, ReadAssociated } from '../billing/billing.associated-lookup';
 import type { VerifiedAssociated } from '../billing/billing.associated-verify';
 import { resolveRequiredCancellation } from '../billing/billing.associated-vouchers';
+import type { BillingItem } from '../billing/billing.items';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isAmbiguousShortcut } from '../catalog/voucher-kind-map';
 import type { BillingConcept } from '../catalog/voucher-values';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
 
+import type { CopyableInvoice } from './billing-items';
 import { type AdvancedOptions, type BillingRuleScope, initialAdvancedOptions } from './billing-optionals';
 import { noteKindChoices } from './choices';
 import { resolveReceiverIdentity } from './consumer-identification';
@@ -16,7 +19,7 @@ import { habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { copyInvoiceAmounts, copyInvoiceReceiver } from './invoice-copy';
 import { explicitIvaRate } from './iva-rate';
 import { type NoteCurrency, resolveNoteCurrency } from './note-currency';
-import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
+import { type PassportName, type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize, ruleValidator } from './rule-validator';
 import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
@@ -85,6 +88,8 @@ export interface NoteState {
    * linea, controlador fiscal): no hay de donde copiar sus datos, asi que se preguntan como en una de periodo.
    */
   readonly otherSystemInvoice?: OtherSystemInvoice;
+  /** El nombre de un receptor con pasaporte, en la B (`passportNameStep`). */
+  readonly passportName?: PassportName;
   readonly periodFrom?: string;
   readonly periodTo?: string;
   /** El punto de venta de la nota, elegido en el flujo porque la config no tiene uno (TUI-38). */
@@ -92,11 +97,14 @@ export interface NoteState {
   /** Sobre una factura de la lista o sobre un periodo (solo notas comunes). */
   readonly target?: 'factura' | 'periodo';
   readonly totalAmount?: number;
+  /** Los ítems copiados o cargados en lugar del monto: `totalAmount` es su suma. */
+  readonly items?: BillingItem[];
 }
 
 /** Lo que la entrada de la nota toma del emisor y de la config, como el CLI sin el flag. */
 export interface NoteInputEnv {
-  readonly config: Pick<ArcliConfig, 'alicuotaPorDefecto' | 'cotizacionPorDefecto' | 'monedaPorDefecto'>;
+  readonly config: Partial<Pick<ArcliConfig, 'emisor'>> &
+    Pick<ArcliConfig, 'alicuotaPorDefecto' | 'cotizacionPorDefecto' | 'monedaPorDefecto'>;
   /** El CUIT emisor: el del asociado, que es del mismo emisor. */
   readonly issuerCuit: number;
   /** El punto de venta del flujo: el del asociado elegido de la lista, si no se ingreso a mano en otro. */
@@ -195,7 +203,7 @@ export function noteReadAssociated(
  * deducida de sus importes. La moneda vuelve a elegirse. `undefined` si su tipo de documento no lo maneja ARCLI.
  */
 export function copyNoteInvoice(
-  invoice: IssuedVoucher,
+  invoice: CopyableInvoice,
   letter: VoucherKindDefinition['letter'],
 ):
   | Pick<
@@ -208,12 +216,14 @@ export function copyNoteInvoice(
       | 'ivaCondition'
       | 'ivaRate'
       | 'ivaRateAmounts'
+      | 'items'
     >
   | undefined {
   const receiver = copyInvoiceReceiver(invoice);
-  const { ivaRate, ivaRateAmounts } = copyInvoiceAmounts(invoice, letter);
+  const { ivaRate, ivaRateAmounts, limitation } = copyInvoiceAmounts(invoice, letter);
+  const items = limitation ? undefined : invoice.savedItems;
 
-  return receiver ? { ...receiver, currency: undefined, invoice, ivaRate, ivaRateAmounts } : undefined;
+  return receiver ? { ...receiver, currency: undefined, invoice, items, ivaRate, ivaRateAmounts } : undefined;
 }
 
 /**
@@ -226,7 +236,12 @@ export function noteInvoiceFromArca(
   arca: IssuedVoucher,
   letter: VoucherKindDefinition['letter'],
 ): Partial<NoteState> {
-  return { ...previous, ...(copyNoteInvoice(arca, letter) ?? { invoice: arca }), invoiceSavedAt: undefined };
+  // Los ítems copiados son los de lo guardado, que no coincidió.
+  return {
+    ...previous,
+    ...(copyNoteInvoice(arca, letter) ?? { invoice: arca, items: undefined }),
+    invoiceSavedAt: undefined,
+  };
 }
 
 /**
@@ -249,6 +264,10 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
   const advanced = state.advanced ?? initialAdvancedOptions(env.config);
   const receiver = resolveReceiverIdentity(state, advanced);
   const cuit = String(env.issuerCuit);
+  // Con `--ac` solo no se sabría si es el A común o el sujeto a retención.
+  const tipo = isAmbiguousShortcut(invoiceKind.arcaType, env.config.emisor?.facturaA)
+    ? invoiceKind.arcaType
+    : undefined;
   // El cliente guardado solo en una nota por período: sobre un asociado, el receptor es el del asociado.
   const receiverFields = receiverInputFields(period ? state : { ...state, savedClient: undefined }, receiver);
   const savedClient = receiverFields.savedClient ? activeSavedClient(state) : undefined;
@@ -256,7 +275,9 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
   const fields = {
     ...noteCurrency(state, advanced),
     // La descripción y la condición de venta del cliente guardado (solo en una nota por período).
-    pdfDescription: period ? advanced.pdfDescription : undefined,
+    // Con ítems, el detalle es el de ellos: la descripción no se usa.
+    pdfDescription: period && !state.items ? advanced.pdfDescription : undefined,
+    items: state.items,
     saleCondition: period ? advanced.saleCondition : undefined,
     associatedPeriod: period ? { desde: state.periodFrom, hasta: state.periodTo } : undefined,
     associatedVoucher: state.otherSystemInvoice
@@ -266,6 +287,7 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
           numero: state.otherSystemInvoice.number,
           puntoVenta: state.otherSystemInvoice.pointOfSale,
           shortcut: invoiceKind.shortcut,
+          tipo,
         }
       : !period && invoice
         ? {
@@ -274,6 +296,7 @@ function noteInputFields(state: NoteState, env: NoteInputEnv): Partial<BillingCo
             numero: invoice.number,
             puntoVenta: state.invoicePointOfSale ?? env.pointOfSale,
             shortcut: invoiceKind.shortcut,
+            tipo,
           }
         : undefined,
     billingDate: advanced.billingDate,
@@ -374,8 +397,13 @@ export function noteFinalize(env: NoteRuleEnvOf): WizardFinalize<NoteState> {
   });
 
   return (state) =>
-    (state.exported ? undefined : amountCurrencyFinalize(state.amountCurrency, noteFinalCurrency(state, env(state)))) ??
-    rules(state);
+    (state.exported
+      ? undefined
+      : amountCurrencyFinalize(
+          state.amountCurrency,
+          noteFinalCurrency(state, env(state)),
+          state.items !== undefined,
+        )) ?? rules(state);
 }
 
 /** La moneda con que sale la nota: la de la factura (o pesos) o, en una de periodo, la de los opcionales. */

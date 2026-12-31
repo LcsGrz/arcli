@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, expect } from 'vitest';
 
 import { writeArcaPreload } from '../../../testing/arca-preload';
 import { type ArcaServer, PROXY_VARIABLES, startArcaServer } from '../../../testing/arca-server';
+import { withProgram } from '../../../testing/arcli-program';
 import { removeFolder } from '../../../testing/remove-folder';
 
 /**
@@ -32,11 +33,8 @@ export const file = (name: string): string => join(directory, name);
 /** Dónde está la cola (`readPendingRows`). */
 export const location = () => ({ cuit: CUIT, dataDirectory: directory });
 
-/**
- * Lanza `arcli` en su propio proceso. A los `HANG_MS` se mata, y el código `null` hace fallar el test. `closed` da cómo
- * terminó.
- */
-export function startArcli(...args: readonly string[]) {
+/** Con qué se lanza `arcli`: el ARCA falso, y su carpeta de config también como HOME. */
+export function arcliCommand(...args: readonly string[]) {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ARCLI_CONFIG_DIR: directory,
@@ -48,7 +46,24 @@ export function startArcli(...args: readonly string[]) {
 
   PROXY_VARIABLES.forEach((name) => delete env[name]);
 
-  const child = spawn(process.execPath, ['--import', writeArcaPreload(directory, server), CLI, ...args], {
+  const nodeArgs = ['--import', writeArcaPreload(directory, server), CLI, ...args];
+  const [command, commandArgs, options] = withProgram(process.env.ARCLI_PROGRAMA, [
+    process.execPath,
+    nodeArgs,
+    { env },
+  ]);
+
+  // El cliente de MCP lo lanza por su cuenta, sin pasar por el `spawn` de e2e-setup.ts.
+  return { args: [...commandArgs], command, env: options.env };
+}
+
+/**
+ * Lanza `arcli` en su propio proceso. A los `HANG_MS` se mata, y el código `null` hace fallar el test. `closed` da cómo
+ * terminó.
+ */
+export function startArcli(...args: readonly string[]) {
+  const { args: nodeArgs, command, env } = arcliCommand(...args);
+  const child = spawn(command, nodeArgs, {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: HANG_MS,

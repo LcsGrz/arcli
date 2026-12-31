@@ -15,12 +15,13 @@ import { runQueriesMenu } from '../queries.flow';
 import type { InteractiveSession } from '../session';
 import { runStatusFlow } from '../status.flow';
 
-import { createScript, type ScriptedAnswer } from './script';
+import { createScript, RETURN_TO_QUERIES, type ScriptedAnswer } from './script';
 
 let script = createScript([]);
 
 const getTaxpayer = vi.fn<(cuit: number) => Promise<null | Taxpayer>>();
 const getObligation = vi.fn(async () => ({ minimumAmount: 3_958_316, obligated: true }));
+const listVouchers = vi.fn(async () => []);
 const listTable = vi.fn<(table: string) => Promise<ParameterEntry[]>>();
 const getQuotation = vi.fn(async (currency: string) => ({ currency, date: '20261116', rate: 1234.5 }));
 
@@ -32,6 +33,11 @@ vi.mock('../../../services/arca/arca-padron.gateway', () => ({
 vi.mock('../../../services/arca/arca-fce-obligation.gateway', () => ({
   ArcaFceObligationGateway: class {
     public getObligation = getObligation;
+  },
+}));
+vi.mock('../../../services/arca/arca-fce-status.gateway', () => ({
+  ArcaFceStatusGateway: class {
+    public listVouchers = listVouchers;
   },
 }));
 vi.mock('../../../services/arca/arca-parameters.gateway', () => ({
@@ -171,10 +177,7 @@ describe('Consultas del modo interactivo', () => {
   it('"Estado de ARCA" es la última opción, avisa que se mostró y vuelve al submenú', async () => {
     const onStatusShown = vi.fn();
 
-    script = createScript([
-      [/consultar/, 'Estado de ARCA'],
-      [/consultar/, BACK],
-    ]);
+    script = createScript([[/consultar/, 'Estado de ARCA'], RETURN_TO_QUERIES, [/consultar/, BACK]]);
 
     await runQueriesMenu(createSession(), onStatusShown);
 
@@ -250,6 +253,7 @@ describe('Consultas del modo interactivo', () => {
       script = createScript([
         [/consultar/, 'Datos de un CUIT'],
         [/CUIT a consultar/, '20333333334'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -264,6 +268,7 @@ describe('Consultas del modo interactivo', () => {
       script = createScript([
         [/consultar/, 'Datos de un CUIT'],
         [/CUIT a consultar/, '20333333334'],
+        RETURN_TO_QUERIES,
         [/consultar/, BACK],
       ]);
 
@@ -289,6 +294,7 @@ describe('Consultas del modo interactivo', () => {
     script = createScript([
       [/consultar/, 'Si un cliente recibe FCE'],
       [/CUIT del cliente/, '20201797064'],
+      RETURN_TO_QUERIES,
       [/consultar/, BACK],
     ]);
 
@@ -296,6 +302,33 @@ describe('Consultas del modo interactivo', () => {
 
     expect(getObligation).toHaveBeenCalledWith(20201797064, expect.stringMatching(/^\d{8}$/));
     expect(stripAnsi(output)).toContain('RÉGIMEN FCE MIPYMES');
+  });
+
+  it('estado de las FCE: las que te hicieron, como `arcli fce estado --recibidas`', async () => {
+    script = createScript([
+      [/consultar/, 'Estado de las FCE'],
+      [/Cuáles/, 'Las que te hicieron'],
+      RETURN_TO_QUERIES,
+      [/consultar/, BACK],
+    ]);
+
+    await runQueriesMenu(createSession());
+
+    expect(listVouchers).toHaveBeenCalledWith(expect.objectContaining({ rol: 'receptor' }));
+    expect(stripAnsi(output)).toContain('No hay FCE recibidas');
+  });
+
+  it('estado de las FCE: volver desde la pregunta no consulta', async () => {
+    listVouchers.mockClear();
+    script = createScript([
+      [/consultar/, 'Estado de las FCE'],
+      [/Cuáles/, BACK],
+      [/consultar/, BACK],
+    ]);
+
+    await runQueriesMenu(createSession());
+
+    expect(listVouchers).not.toHaveBeenCalled();
   });
 
   it('monedas y cotizaciones: dólar primero y sin pesos; muestra la cotización y vuelve a la lista', async () => {
@@ -519,6 +552,7 @@ describe('Consultas: volver, datos que faltan y tablas vacias', () => {
     script = createScript([
       [/consultar/, 'Tablas de ARCA'],
       [/tabla/, 'Conceptos'],
+      RETURN_TO_QUERIES,
       [/consultar/, BACK],
     ]);
 

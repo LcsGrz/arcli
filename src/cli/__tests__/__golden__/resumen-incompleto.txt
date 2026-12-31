@@ -1,0 +1,54 @@
+$ arcli resumen --produccion --json
+exit: 0
+--- stdout ---
+
+{
+  "anterior": false,
+  "avisos": [
+    "Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.",
+    "El total es parcial: no está comprobado que estén todos los comprobantes, así que no se calcula cuánto te queda del tope."
+  ],
+  "cantidad": 3,
+  "categoria": null,
+  "completo": false,
+  "cuit": 20111111112,
+  "entorno": "produccion",
+  "faltantes": [
+    {
+      "comando": "arcli ultimos fc --pv 3 --cantidad 2 --produccion",
+      "desde": 3,
+      "detalle": null,
+      "hasta": 3,
+      "motivo": "numeracion",
+      "puntoVenta": 3,
+      "tipoArca": 11
+    },
+    {
+      "comando": "arcli resumen --todo-importado --produccion",
+      "desde": null,
+      "detalle": null,
+      "hasta": null,
+      "motivo": "sin-confirmar",
+      "puntoVenta": null,
+      "tipoArca": null
+    }
+  ],
+  "periodo": {
+    "cierre": "2026-12-31",
+    "desde": "2026-01-01",
+    "hasta": "2026-11-18"
+  },
+  "porcentaje": null,
+  "posteriores": {
+    "cantidad": 0,
+    "total": 0
+  },
+  "resto": null,
+  "sinTope": "incompleto",
+  "tope": null,
+  "topeOrigen": null,
+  "total": 1749999.5
+}
+
+
+--- stderr ---

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../../lib/errors/app-error';
@@ -19,8 +19,8 @@ const value = fc.oneof(
 );
 
 describe('parseBillingJsonInput (propiedades)', () => {
-  it('cualquier objeto da un comprobante o un InputValidationError que nombra cada clave', () => {
-    fc.assert(
+  it('cualquier objeto da un comprobante o un InputValidationError que nombra cada clave', async () => {
+    await fc.assert(
       fc.property(fc.dictionary(key, value, { maxKeys: 6 }), (input) => {
         try {
           const parsed = parseBillingJsonInput(input);
@@ -39,8 +39,8 @@ describe('parseBillingJsonInput (propiedades)', () => {
     );
   });
 
-  it('cualquier valor de JSON en la raíz da items o un InputValidationError', () => {
-    fc.assert(
+  it('cualquier valor de JSON en la raíz da items o un InputValidationError', async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.jsonValue({ maxDepth: 2 }), fc.anything({ maxDepth: 1 })), (source) => {
         try {
           const items = readBillingJsonItems(source);

@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { SoapClient } from '@arcasdk/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../../lib/errors/app-error';
 import { summarizeError } from '../../../../lib/errors/error-summary';
 import type { VoucherCheckRequest } from '../../../../modules/voucher-check/voucher-check';
-import { readConstatarAnswer, toCmpReq } from '../arca-voucher-check.gateway';
+import { ArcaVoucherCheckGateway, readConstatarAnswer, toCmpReq } from '../arca-voucher-check.gateway';
 
 const REQUEST: VoucherCheckRequest = {
   authorizationCode: '76463926585341',
@@ -48,6 +49,25 @@ describe('toCmpReq', () => {
   it('sin receptor no manda ni el tipo ni el número de documento', () => {
     expect(toCmpReq({ ...REQUEST, receiver: null })).not.toHaveProperty('DocTipoReceptor');
     expect(toCmpReq({ ...REQUEST, receiver: null })).not.toHaveProperty('DocNroReceptor');
+  });
+});
+
+describe('ArcaVoucherCheckGateway', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['testing', 'wscdc.wsdl'],
+    ['produccion', 'wscdc-production.wsdl'],
+  ] as const)('en %s arma el cliente con su WSDL y sin reusar una conexión de WSFE', async (environment, wsdl) => {
+    const createClient = vi.spyOn(SoapClient.prototype, 'createClient').mockResolvedValue({
+      ComprobanteConstatarAsync: async () => [{ ComprobanteConstatarResult: { Resultado: 'A' } }],
+    } as never);
+    const authenticate = async () => ({ Cuit: 20111111112, Sign: 'FIRMA', Token: 'TOKEN' });
+
+    await expect(new ArcaVoucherCheckGateway({ authenticate, environment }).check(REQUEST)).resolves.toMatchObject({
+      result: 'A',
+    });
+    expect(createClient).toHaveBeenCalledExactlyOnceWith(wsdl, { keepAlive: false });
   });
 });
 

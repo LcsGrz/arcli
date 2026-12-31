@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { BACK, NOT_ASKED, runWizard, type WizardStep } from '../../../modules/interactive/wizard';
@@ -233,7 +233,7 @@ describe('asistente al azar: "No, editar datos" (TUI-29)', () => {
     let edits = 0;
 
     await fc.assert(
-      fc.asyncProperty(fc.gen(), async (g) => {
+      fc.property(fc.gen(), async (g) => {
         edits += await walkEditing(g);
       }),
       { endOnFailure: true, numRuns: 300, seed: 20261127 },
@@ -247,7 +247,7 @@ describe('asistente al azar: "No, editar datos" (TUI-29)', () => {
     let edits = 0;
 
     await fc.assert(
-      fc.asyncProperty(fc.gen(), async (g) => {
+      fc.property(fc.gen(), async (g) => {
         edits += await walkEditing(g, NESTED_FLOW);
       }),
       { endOnFailure: true, numRuns: 300, seed: 20261128 },

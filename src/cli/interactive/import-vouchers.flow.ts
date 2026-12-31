@@ -17,12 +17,12 @@ import {
 import { OWNER_CHECK_TEXT, planImport, readImportFile } from '../import-vouchers-run';
 import { LOCAL_RECORDS_BUSY_TEXT, LOCAL_RECORDS_WAITING_TEXT, writeLocalDataNotices } from '../local-records';
 
-import { actionChoice } from './action-choice';
 import { waitForArca, waitForLocalSaves } from './arca-wait';
 import { equivalentCommandPanel } from './equivalent-command-panel';
-import { askPathStep, chooseOne, isPromptCancellation } from './prompts';
+import { askPathStep, isPromptCancellation } from './prompts';
 import type { InteractiveSession } from './session';
 import { showAssistantError } from './show-assistant-error';
+import { waitBeforeLeaving } from './wait-before-leaving';
 
 /*
  * "Importar de ARCA", en "Mis comprobantes": lo mismo que `arcli comprobantes importar`, con los pasos para bajar el
@@ -96,27 +96,21 @@ function writeCommand({ runtime }: InteractiveSession, path: string, commandEnvi
   }
 }
 
-/** La lista de Mis comprobantes ocupa la pantalla entera: el resultado queda a la vista hasta que se pida volver. */
-async function waitBeforeLeaving(): Promise<void> {
-  await chooseOne('¿Y ahora?', [actionChoice('back', 'Volver a Mis comprobantes', true)], true, {
-    escapeValue: true,
-    filter: false,
-  });
-}
-
-/** Lo que se haría y, si se confirma, lo que se hizo. */
+/** Lo que se haría y, si se confirma, lo que se hizo. Devuelve si se llegó al final: se guardó o ya estaba todo. */
 async function confirmAndSave(
   session: InteractiveSession,
   path: string,
   { hasChanges, planned, preview, save }: Awaited<ReturnType<typeof plan>>,
-): Promise<void> {
+  backLabel: string,
+): Promise<boolean> {
   const shown = formatImportAsText({ ...preview, assistant: true });
 
   if (!hasChanges) {
     writeTerminalOutput([shown, nothingToImportPanel(planned)].join('\n\n'));
     writeCommand(session, path, preview.commandEnvironment);
+    await waitBeforeLeaving(backLabel);
 
-    return waitBeforeLeaving();
+    return true;
   }
 
   let confirmed: boolean;
@@ -134,7 +128,7 @@ async function confirmAndSave(
   if (!confirmed) {
     writeTerminalOutput(importCancelledPanel());
 
-    return;
+    return false;
   }
 
   const { notices, result } = await save();
@@ -142,19 +136,27 @@ async function confirmAndSave(
   writeTerminalOutput(formatImportAsText({ ...result, assistant: true }));
   writeLocalDataNotices(notices);
   writeCommand(session, path, preview.commandEnvironment);
+  await waitBeforeLeaving(backLabel);
 
-  return waitBeforeLeaving();
+  return true;
 }
 
-/** Explica cómo bajar el archivo, lo pide hasta que sirva uno y lo importa; Esc vuelve sin guardar. */
-export async function runImportVouchersFlow(session: InteractiveSession): Promise<void> {
+/**
+ * Explica cómo bajar el archivo, lo pide hasta que sirva uno y lo importa; Esc vuelve sin guardar. `backLabel` es a
+ * dónde se vuelve después. Devuelve si se llegó al
+ * final (se guardó o ya estaba todo); `false` es haberse ido sin importar.
+ */
+export async function runImportVouchersFlow(
+  session: InteractiveSession,
+  backLabel = 'Volver a Mis comprobantes',
+): Promise<boolean> {
   writeTerminalOutput(formatImportInstructions());
 
   for (;;) {
     const path = await askPathStep(FILE_QUESTION, { extensions: FILE_EXTENSIONS });
 
     if (path === BACK) {
-      return;
+      return false;
     }
 
     let planned: Awaited<ReturnType<typeof plan>>;
@@ -171,8 +173,6 @@ export async function runImportVouchersFlow(session: InteractiveSession): Promis
       continue;
     }
 
-    await confirmAndSave(session, path, planned);
-
-    return;
+    return confirmAndSave(session, path, planned, backLabel);
   }
 }

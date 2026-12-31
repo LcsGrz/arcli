@@ -1,5 +1,5 @@
 import { Separator } from '@inquirer/core';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { RowEdits } from '../../../modules/interactive/row-marks';

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ArcliConfig, ArcliEnvironment } from '../../../modules/config/config.schemas';
 import { createProgram } from '../../program';
-import { buildRuntimeChecks } from '../config.command';
+import { buildRuntimeChecks } from '../config.action';
 
 const validate = vi.fn();
 const checked: ArcliEnvironment[] = [];

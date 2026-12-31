@@ -8,7 +8,7 @@ import { type BillingCommandInput, billingCommandSchema } from '../billing.schem
 /** Un lote en moneda extranjera consulta la cotizacion oficial una vez por moneda (y fecha), no una por comprobante. */
 
 const runtime = {
-  config: { verificarFce: false },
+  config: { emisor: {}, verificarFce: false },
   cuit: 20111111112,
   environment: 'testing' as const,
   pointOfSale: 3,

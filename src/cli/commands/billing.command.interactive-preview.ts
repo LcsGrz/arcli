@@ -7,7 +7,7 @@ import type { CliArcaRuntime } from '../arca-runtime';
 import { EmissionCancelledError } from '../emission-cancelled';
 import { formatEmissionQuestion, NOTHING_EMITTED_NOTICE } from '../emission-texts';
 import { reviewBatch } from '../interactive/batch-review';
-import { createEmissionIssuer } from '../interactive/issuer';
+import { createEmissionIssuer, type EmissionIssuer } from '../interactive/issuer';
 import { isInteractiveTerminal } from '../interactive-terminal';
 import { isPromptCancellation } from '../prompt-cancellation';
 
@@ -38,10 +38,15 @@ export interface InteractiveBillingPreviewOutcome {
  * flag decidio el PDF, la pregunta tambien lo decide: despues de emitir no se pregunta nada mas. También la usa "Cargar
  * un archivo" del asistente.
  */
-export function applyEmitDecision(items: readonly BillingPreviewItem[], choice: EmissionChoice): BillingDecidedItem[] {
+export function applyEmitDecision(
+  items: readonly BillingPreviewItem[],
+  choice: EmissionChoice,
+  { currentWarnings }: Pick<EmissionIssuer, 'currentWarnings'>,
+): BillingDecidedItem[] {
   return items.map((item) => ({
     ...item,
     confirmed: true,
+    warnings: currentWarnings(item.warnings),
     input: { ...item.input, emit: true, pdf: resolvePdfAfterConfirmation(item.input.pdf, choice) },
   }));
 }
@@ -100,7 +105,7 @@ export async function runInteractiveBillingPreview(options: {
   const { config } = options.runtime;
   const issuer = createEmissionIssuer(
     config,
-    chosen.map(({ input }) => input.pdf),
+    chosen.map(({ input }) => input),
   );
   const choice = await confirmEmissionOrNotify(
     formatEmissionQuestion(count > 1 ? `los ${count} comprobantes` : options.voucherLabel, options.runtime.environment),
@@ -121,7 +126,7 @@ export async function runInteractiveBillingPreview(options: {
     batchViewShown: inBatchView,
     ...(issuer.config() === config ? {} : { completedConfig: issuer.config() }),
     excluded,
-    items: applyEmitDecision(chosen, choice),
+    items: applyEmitDecision(chosen, choice, issuer),
     previewShown,
     proceed: true,
   };

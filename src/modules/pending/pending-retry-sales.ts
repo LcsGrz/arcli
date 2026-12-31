@@ -33,6 +33,7 @@ import {
 import { emitExport, previewExport } from '../export/export.emission';
 import { resolveExportInput } from '../export/export.input';
 import { readExportJsonInput } from '../export/export.json-input';
+import { withSavedItems } from '../export/export.pending';
 import { ExportService, resolveExportNumbers } from '../export/export.service';
 import type { ExportIssuedVoucher, ExportVoucherInput, ExportVoucherPayload } from '../export/export.types';
 import type { IssuedVoucher } from '../vouchers/voucher-history';
@@ -163,8 +164,16 @@ function billingSale(pending: StoredPending, options: SaleOptions): RetriedSale 
     now: loadedAt,
     shortcut: kind.shortcut,
   });
-  const input: BillingCommandInput = { ...resolved.input, savedClient: clientLink(pending) };
   const request = pending.solicitud as undefined | VoucherRequest;
+  const [associated] = request?.CbtesAsoc ?? [];
+  const { associatedVoucher } = resolved.input;
+  // Con el código con que se intentó, y sobre el que iba, aunque `emisor.facturaA` haya cambiado.
+  const input: BillingCommandInput = {
+    ...resolved.input,
+    ...(associated && associatedVoucher && { associatedVoucher: { ...associatedVoucher, tipo: associated.Tipo } }),
+    savedClient: clientLink(pending),
+    voucherType: pending.tipo,
+  };
 
   async function arm(fecha: string) {
     const today = formatDateAsArcaDate(clock.now());
@@ -292,6 +301,7 @@ function exportSale(pending: StoredPending, options: SaleOptions): RetriedSale {
   });
   const input: ExportVoucherInput = {
     ...resolved.input,
+    items: withSavedItems(resolved.input.items, pending.contexto?.itemsGuardados),
     requestId: request?.Id,
     savedClient: clientLink(pending),
     voucherNumber: request?.Cbte_nro,

@@ -17,8 +17,17 @@ clave copias
 clave cotizacion
 clave cuenta
 clave cuit
+clave email.asunto
+clave email.claveArchivo
+clave email.copia
+clave email.cuerpo
+clave email.puerto
+clave email.remitente
+clave email.servidor
+clave email.usuario
 clave emisor.condicionIva
 clave emisor.domicilio
+clave emisor.facturaA
 clave emisor.iibb
 clave emisor.inicioActividades
 clave emisor.logo
@@ -71,19 +80,35 @@ comando arcli datos
 comando arcli datos copias
 comando arcli datos restaurar
 comando arcli ejemplos
+comando arcli email
+comando arcli email configurar
+comando arcli email enviar
+comando arcli email estado
+comando arcli email probar
 comando arcli estado
 comando arcli fa
 comando arcli factura
 comando arcli factura-credito-electronica
 comando arcli fb
 comando arcli fc
+comando arcli fce
+comando arcli fce estado
+comando arcli fce obligado
 comando arcli fce-obligado
 comando arcli fcea
 comando arcli fceb
 comando arcli fcec
 comando arcli fe
 comando arcli interactivo
+comando arcli items
+comando arcli items agregar
+comando arcli items aumentar
+comando arcli items editar
+comando arcli items eliminar
+comando arcli items reducir
+comando arcli items ver
 comando arcli libro-iva
+comando arcli mcp
 comando arcli monotributo
 comando arcli nca
 comando arcli ncb
@@ -117,6 +142,7 @@ comando arcli ra
 comando arcli rb
 comando arcli rc
 comando arcli recibo
+comando arcli resumen
 comando arcli ultimos
 flag arcli --bruto
 flag arcli --json
@@ -300,6 +326,25 @@ flag arcli datos restaurar --produccion
 flag arcli datos restaurar --recibidos
 flag arcli datos restaurar --reemplazar
 flag arcli datos restaurar --testing
+flag arcli email --json
+flag arcli email configurar --json
+flag arcli email enviar --arca
+flag arcli email enviar --asunto
+flag arcli email enviar --borrador
+flag arcli email enviar --condicion-venta
+flag arcli email enviar --cv
+flag arcli email enviar --descripcion
+flag arcli email enviar --email
+flag arcli email enviar --json
+flag arcli email enviar --produccion
+flag arcli email enviar --punto-venta
+flag arcli email enviar --pv
+flag arcli email enviar --receptor-domicilio
+flag arcli email enviar --receptor-nombre
+flag arcli email enviar --testing
+flag arcli email estado --json
+flag arcli email probar --email
+flag arcli email probar --json
 flag arcli estado --json
 flag arcli estado --produccion
 flag arcli estado --testing
@@ -312,6 +357,7 @@ flag arcli fa --anulacion
 flag arcli fa --apv
 flag arcli fa --ar
 flag arcli fa --asociado-punto-venta
+flag arcli fa --asunto
 flag arcli fa --at
 flag arcli fa --bruto
 flag arcli fa --cargar
@@ -334,6 +380,7 @@ flag arcli fa --dejar-pendiente
 flag arcli fa --descripcion
 flag arcli fa --dia
 flag arcli fa --dni
+flag arcli fa --email
 flag arcli fa --emitir
 flag arcli fa --exento
 flag arcli fa --exportar-pdf
@@ -351,6 +398,7 @@ flag arcli fa --ir-ri
 flag arcli fa --ir-rm
 flag arcli fa --ir-se
 flag arcli fa --ir-snc
+flag arcli fa --item
 flag arcli fa --iva-receptor
 flag arcli fa --json
 flag arcli fa --mda
@@ -358,6 +406,7 @@ flag arcli fa --misma-moneda
 flag arcli fa --moneda
 flag arcli fa --monto
 flag arcli fa --nogravado
+flag arcli fa --pasaporte
 flag arcli fa --pd
 flag arcli fa --pdf
 flag arcli fa --periodo-desde
@@ -394,6 +443,7 @@ flag arcli factura --anulacion
 flag arcli factura --apv
 flag arcli factura --ar
 flag arcli factura --asociado-punto-venta
+flag arcli factura --asunto
 flag arcli factura --at
 flag arcli factura --bruto
 flag arcli factura --cargar
@@ -418,6 +468,7 @@ flag arcli factura --descripcion
 flag arcli factura --dia
 flag arcli factura --dni
 flag arcli factura --domicilio-cliente
+flag arcli factura --email
 flag arcli factura --emitir
 flag arcli factura --exento
 flag arcli factura --exportar-pdf
@@ -454,6 +505,7 @@ flag arcli factura --numero
 flag arcli factura --obs-comerciales
 flag arcli factura --observaciones
 flag arcli factura --pais-destino
+flag arcli factura --pasaporte
 flag arcli factura --pd
 flag arcli factura --pdf
 flag arcli factura --periodo-desde
@@ -492,6 +544,7 @@ flag arcli factura-credito-electronica --anulacion
 flag arcli factura-credito-electronica --apv
 flag arcli factura-credito-electronica --ar
 flag arcli factura-credito-electronica --asociado-punto-venta
+flag arcli factura-credito-electronica --asunto
 flag arcli factura-credito-electronica --at
 flag arcli factura-credito-electronica --bruto
 flag arcli factura-credito-electronica --cargar
@@ -514,6 +567,7 @@ flag arcli factura-credito-electronica --dejar-pendiente
 flag arcli factura-credito-electronica --descripcion
 flag arcli factura-credito-electronica --dia
 flag arcli factura-credito-electronica --dni
+flag arcli factura-credito-electronica --email
 flag arcli factura-credito-electronica --emitir
 flag arcli factura-credito-electronica --exento
 flag arcli factura-credito-electronica --exportar-pdf
@@ -531,6 +585,7 @@ flag arcli factura-credito-electronica --ir-ri
 flag arcli factura-credito-electronica --ir-rm
 flag arcli factura-credito-electronica --ir-se
 flag arcli factura-credito-electronica --ir-snc
+flag arcli factura-credito-electronica --item
 flag arcli factura-credito-electronica --iva-receptor
 flag arcli factura-credito-electronica --json
 flag arcli factura-credito-electronica --mda
@@ -538,6 +593,7 @@ flag arcli factura-credito-electronica --misma-moneda
 flag arcli factura-credito-electronica --moneda
 flag arcli factura-credito-electronica --monto
 flag arcli factura-credito-electronica --nogravado
+flag arcli factura-credito-electronica --pasaporte
 flag arcli factura-credito-electronica --pd
 flag arcli factura-credito-electronica --pdf
 flag arcli factura-credito-electronica --periodo-desde
@@ -573,6 +629,7 @@ flag arcli fb --anulacion
 flag arcli fb --apv
 flag arcli fb --ar
 flag arcli fb --asociado-punto-venta
+flag arcli fb --asunto
 flag arcli fb --at
 flag arcli fb --bruto
 flag arcli fb --cargar
@@ -595,6 +652,7 @@ flag arcli fb --dejar-pendiente
 flag arcli fb --descripcion
 flag arcli fb --dia
 flag arcli fb --dni
+flag arcli fb --email
 flag arcli fb --emitir
 flag arcli fb --exento
 flag arcli fb --exportar-pdf
@@ -612,6 +670,7 @@ flag arcli fb --ir-ri
 flag arcli fb --ir-rm
 flag arcli fb --ir-se
 flag arcli fb --ir-snc
+flag arcli fb --item
 flag arcli fb --iva-receptor
 flag arcli fb --json
 flag arcli fb --mda
@@ -619,6 +678,7 @@ flag arcli fb --misma-moneda
 flag arcli fb --moneda
 flag arcli fb --monto
 flag arcli fb --nogravado
+flag arcli fb --pasaporte
 flag arcli fb --pd
 flag arcli fb --pdf
 flag arcli fb --periodo-desde
@@ -654,6 +714,7 @@ flag arcli fc --anulacion
 flag arcli fc --apv
 flag arcli fc --ar
 flag arcli fc --asociado-punto-venta
+flag arcli fc --asunto
 flag arcli fc --at
 flag arcli fc --bruto
 flag arcli fc --cargar
@@ -676,6 +737,7 @@ flag arcli fc --dejar-pendiente
 flag arcli fc --descripcion
 flag arcli fc --dia
 flag arcli fc --dni
+flag arcli fc --email
 flag arcli fc --emitir
 flag arcli fc --exento
 flag arcli fc --exportar-pdf
@@ -693,6 +755,7 @@ flag arcli fc --ir-ri
 flag arcli fc --ir-rm
 flag arcli fc --ir-se
 flag arcli fc --ir-snc
+flag arcli fc --item
 flag arcli fc --iva-receptor
 flag arcli fc --json
 flag arcli fc --mda
@@ -700,6 +763,7 @@ flag arcli fc --misma-moneda
 flag arcli fc --moneda
 flag arcli fc --monto
 flag arcli fc --nogravado
+flag arcli fc --pasaporte
 flag arcli fc --pd
 flag arcli fc --pdf
 flag arcli fc --periodo-desde
@@ -726,6 +790,19 @@ flag arcli fc -c
 flag arcli fc -d
 flag arcli fc -f
 flag arcli fc -m
+flag arcli fce estado --cuit
+flag arcli fce estado --desde
+flag arcli fce estado --estado
+flag arcli fce estado --hasta
+flag arcli fce estado --json
+flag arcli fce estado --produccion
+flag arcli fce estado --recibidas
+flag arcli fce estado --testing
+flag arcli fce obligado --fecha
+flag arcli fce obligado --json
+flag arcli fce obligado --produccion
+flag arcli fce obligado --testing
+flag arcli fce obligado -f
 flag arcli fce-obligado --fecha
 flag arcli fce-obligado --json
 flag arcli fce-obligado --produccion
@@ -740,6 +817,7 @@ flag arcli fcea --anulacion
 flag arcli fcea --apv
 flag arcli fcea --ar
 flag arcli fcea --asociado-punto-venta
+flag arcli fcea --asunto
 flag arcli fcea --at
 flag arcli fcea --bruto
 flag arcli fcea --cargar
@@ -762,6 +840,7 @@ flag arcli fcea --dejar-pendiente
 flag arcli fcea --descripcion
 flag arcli fcea --dia
 flag arcli fcea --dni
+flag arcli fcea --email
 flag arcli fcea --emitir
 flag arcli fcea --exento
 flag arcli fcea --exportar-pdf
@@ -779,6 +858,7 @@ flag arcli fcea --ir-ri
 flag arcli fcea --ir-rm
 flag arcli fcea --ir-se
 flag arcli fcea --ir-snc
+flag arcli fcea --item
 flag arcli fcea --iva-receptor
 flag arcli fcea --json
 flag arcli fcea --mda
@@ -786,6 +866,7 @@ flag arcli fcea --misma-moneda
 flag arcli fcea --moneda
 flag arcli fcea --monto
 flag arcli fcea --nogravado
+flag arcli fcea --pasaporte
 flag arcli fcea --pd
 flag arcli fcea --pdf
 flag arcli fcea --periodo-desde
@@ -821,6 +902,7 @@ flag arcli fceb --anulacion
 flag arcli fceb --apv
 flag arcli fceb --ar
 flag arcli fceb --asociado-punto-venta
+flag arcli fceb --asunto
 flag arcli fceb --at
 flag arcli fceb --bruto
 flag arcli fceb --cargar
@@ -843,6 +925,7 @@ flag arcli fceb --dejar-pendiente
 flag arcli fceb --descripcion
 flag arcli fceb --dia
 flag arcli fceb --dni
+flag arcli fceb --email
 flag arcli fceb --emitir
 flag arcli fceb --exento
 flag arcli fceb --exportar-pdf
@@ -860,6 +943,7 @@ flag arcli fceb --ir-ri
 flag arcli fceb --ir-rm
 flag arcli fceb --ir-se
 flag arcli fceb --ir-snc
+flag arcli fceb --item
 flag arcli fceb --iva-receptor
 flag arcli fceb --json
 flag arcli fceb --mda
@@ -867,6 +951,7 @@ flag arcli fceb --misma-moneda
 flag arcli fceb --moneda
 flag arcli fceb --monto
 flag arcli fceb --nogravado
+flag arcli fceb --pasaporte
 flag arcli fceb --pd
 flag arcli fceb --pdf
 flag arcli fceb --periodo-desde
@@ -902,6 +987,7 @@ flag arcli fcec --anulacion
 flag arcli fcec --apv
 flag arcli fcec --ar
 flag arcli fcec --asociado-punto-venta
+flag arcli fcec --asunto
 flag arcli fcec --at
 flag arcli fcec --bruto
 flag arcli fcec --cargar
@@ -924,6 +1010,7 @@ flag arcli fcec --dejar-pendiente
 flag arcli fcec --descripcion
 flag arcli fcec --dia
 flag arcli fcec --dni
+flag arcli fcec --email
 flag arcli fcec --emitir
 flag arcli fcec --exento
 flag arcli fcec --exportar-pdf
@@ -941,6 +1028,7 @@ flag arcli fcec --ir-ri
 flag arcli fcec --ir-rm
 flag arcli fcec --ir-se
 flag arcli fcec --ir-snc
+flag arcli fcec --item
 flag arcli fcec --iva-receptor
 flag arcli fcec --json
 flag arcli fcec --mda
@@ -948,6 +1036,7 @@ flag arcli fcec --misma-moneda
 flag arcli fcec --moneda
 flag arcli fcec --monto
 flag arcli fcec --nogravado
+flag arcli fcec --pasaporte
 flag arcli fcec --pd
 flag arcli fcec --pdf
 flag arcli fcec --periodo-desde
@@ -975,6 +1064,7 @@ flag arcli fcec -d
 flag arcli fcec -f
 flag arcli fcec -m
 flag arcli fe --actividad
+flag arcli fe --asunto
 flag arcli fe --bruto
 flag arcli fe --cargar
 flag arcli fe --cliente
@@ -984,6 +1074,7 @@ flag arcli fe --cuit-pais
 flag arcli fe --dejar-pendiente
 flag arcli fe --descripcion
 flag arcli fe --domicilio-cliente
+flag arcli fe --email
 flag arcli fe --emitir
 flag arcli fe --exportar-pdf
 flag arcli fe --fecha
@@ -1022,6 +1113,33 @@ flag arcli fe -f
 flag arcli fe -m
 flag arcli interactivo --produccion
 flag arcli interactivo --testing
+flag arcli items --json
+flag arcli items agregar --alias
+flag arcli items agregar --codigo
+flag arcli items agregar --json
+flag arcli items agregar --moneda
+flag arcli items agregar --precio
+flag arcli items agregar --unidad
+flag arcli items aumentar --confirmar
+flag arcli items aumentar --json
+flag arcli items aumentar --moneda
+flag arcli items aumentar --redondear
+flag arcli items editar --alias
+flag arcli items editar --codigo
+flag arcli items editar --descripcion
+flag arcli items editar --json
+flag arcli items editar --moneda
+flag arcli items editar --precio
+flag arcli items editar --sin-alias
+flag arcli items editar --sin-codigo
+flag arcli items editar --unidad
+flag arcli items eliminar --confirmar
+flag arcli items eliminar --json
+flag arcli items reducir --confirmar
+flag arcli items reducir --json
+flag arcli items reducir --moneda
+flag arcli items reducir --redondear
+flag arcli items ver --json
 flag arcli libro-iva --carpeta
 flag arcli libro-iva --json
 flag arcli libro-iva --periodo
@@ -1043,6 +1161,7 @@ flag arcli nca --anulacion
 flag arcli nca --apv
 flag arcli nca --ar
 flag arcli nca --asociado-punto-venta
+flag arcli nca --asunto
 flag arcli nca --at
 flag arcli nca --bruto
 flag arcli nca --cargar
@@ -1065,6 +1184,7 @@ flag arcli nca --dejar-pendiente
 flag arcli nca --descripcion
 flag arcli nca --dia
 flag arcli nca --dni
+flag arcli nca --email
 flag arcli nca --emitir
 flag arcli nca --exento
 flag arcli nca --exportar-pdf
@@ -1082,6 +1202,7 @@ flag arcli nca --ir-ri
 flag arcli nca --ir-rm
 flag arcli nca --ir-se
 flag arcli nca --ir-snc
+flag arcli nca --item
 flag arcli nca --iva-receptor
 flag arcli nca --json
 flag arcli nca --mda
@@ -1089,6 +1210,7 @@ flag arcli nca --misma-moneda
 flag arcli nca --moneda
 flag arcli nca --monto
 flag arcli nca --nogravado
+flag arcli nca --pasaporte
 flag arcli nca --pd
 flag arcli nca --pdf
 flag arcli nca --periodo-desde
@@ -1124,6 +1246,7 @@ flag arcli ncb --anulacion
 flag arcli ncb --apv
 flag arcli ncb --ar
 flag arcli ncb --asociado-punto-venta
+flag arcli ncb --asunto
 flag arcli ncb --at
 flag arcli ncb --bruto
 flag arcli ncb --cargar
@@ -1146,6 +1269,7 @@ flag arcli ncb --dejar-pendiente
 flag arcli ncb --descripcion
 flag arcli ncb --dia
 flag arcli ncb --dni
+flag arcli ncb --email
 flag arcli ncb --emitir
 flag arcli ncb --exento
 flag arcli ncb --exportar-pdf
@@ -1163,6 +1287,7 @@ flag arcli ncb --ir-ri
 flag arcli ncb --ir-rm
 flag arcli ncb --ir-se
 flag arcli ncb --ir-snc
+flag arcli ncb --item
 flag arcli ncb --iva-receptor
 flag arcli ncb --json
 flag arcli ncb --mda
@@ -1170,6 +1295,7 @@ flag arcli ncb --misma-moneda
 flag arcli ncb --moneda
 flag arcli ncb --monto
 flag arcli ncb --nogravado
+flag arcli ncb --pasaporte
 flag arcli ncb --pd
 flag arcli ncb --pdf
 flag arcli ncb --periodo-desde
@@ -1205,6 +1331,7 @@ flag arcli ncc --anulacion
 flag arcli ncc --apv
 flag arcli ncc --ar
 flag arcli ncc --asociado-punto-venta
+flag arcli ncc --asunto
 flag arcli ncc --at
 flag arcli ncc --bruto
 flag arcli ncc --cargar
@@ -1227,6 +1354,7 @@ flag arcli ncc --dejar-pendiente
 flag arcli ncc --descripcion
 flag arcli ncc --dia
 flag arcli ncc --dni
+flag arcli ncc --email
 flag arcli ncc --emitir
 flag arcli ncc --exento
 flag arcli ncc --exportar-pdf
@@ -1244,6 +1372,7 @@ flag arcli ncc --ir-ri
 flag arcli ncc --ir-rm
 flag arcli ncc --ir-se
 flag arcli ncc --ir-snc
+flag arcli ncc --item
 flag arcli ncc --iva-receptor
 flag arcli ncc --json
 flag arcli ncc --mda
@@ -1251,6 +1380,7 @@ flag arcli ncc --misma-moneda
 flag arcli ncc --moneda
 flag arcli ncc --monto
 flag arcli ncc --nogravado
+flag arcli ncc --pasaporte
 flag arcli ncc --pd
 flag arcli ncc --pdf
 flag arcli ncc --periodo-desde
@@ -1283,6 +1413,7 @@ flag arcli nce --acuit
 flag arcli nce --apv
 flag arcli nce --ar
 flag arcli nce --asociado-punto-venta
+flag arcli nce --asunto
 flag arcli nce --at
 flag arcli nce --bruto
 flag arcli nce --cargar
@@ -1293,6 +1424,7 @@ flag arcli nce --cuit-pais
 flag arcli nce --dejar-pendiente
 flag arcli nce --descripcion
 flag arcli nce --domicilio-cliente
+flag arcli nce --email
 flag arcli nce --emitir
 flag arcli nce --exportar-pdf
 flag arcli nce --fecha
@@ -1335,6 +1467,7 @@ flag arcli ncea --anulacion
 flag arcli ncea --apv
 flag arcli ncea --ar
 flag arcli ncea --asociado-punto-venta
+flag arcli ncea --asunto
 flag arcli ncea --at
 flag arcli ncea --bruto
 flag arcli ncea --cargar
@@ -1357,6 +1490,7 @@ flag arcli ncea --dejar-pendiente
 flag arcli ncea --descripcion
 flag arcli ncea --dia
 flag arcli ncea --dni
+flag arcli ncea --email
 flag arcli ncea --emitir
 flag arcli ncea --exento
 flag arcli ncea --exportar-pdf
@@ -1374,6 +1508,7 @@ flag arcli ncea --ir-ri
 flag arcli ncea --ir-rm
 flag arcli ncea --ir-se
 flag arcli ncea --ir-snc
+flag arcli ncea --item
 flag arcli ncea --iva-receptor
 flag arcli ncea --json
 flag arcli ncea --mda
@@ -1381,6 +1516,7 @@ flag arcli ncea --misma-moneda
 flag arcli ncea --moneda
 flag arcli ncea --monto
 flag arcli ncea --nogravado
+flag arcli ncea --pasaporte
 flag arcli ncea --pd
 flag arcli ncea --pdf
 flag arcli ncea --periodo-desde
@@ -1416,6 +1552,7 @@ flag arcli nceb --anulacion
 flag arcli nceb --apv
 flag arcli nceb --ar
 flag arcli nceb --asociado-punto-venta
+flag arcli nceb --asunto
 flag arcli nceb --at
 flag arcli nceb --bruto
 flag arcli nceb --cargar
@@ -1438,6 +1575,7 @@ flag arcli nceb --dejar-pendiente
 flag arcli nceb --descripcion
 flag arcli nceb --dia
 flag arcli nceb --dni
+flag arcli nceb --email
 flag arcli nceb --emitir
 flag arcli nceb --exento
 flag arcli nceb --exportar-pdf
@@ -1455,6 +1593,7 @@ flag arcli nceb --ir-ri
 flag arcli nceb --ir-rm
 flag arcli nceb --ir-se
 flag arcli nceb --ir-snc
+flag arcli nceb --item
 flag arcli nceb --iva-receptor
 flag arcli nceb --json
 flag arcli nceb --mda
@@ -1462,6 +1601,7 @@ flag arcli nceb --misma-moneda
 flag arcli nceb --moneda
 flag arcli nceb --monto
 flag arcli nceb --nogravado
+flag arcli nceb --pasaporte
 flag arcli nceb --pd
 flag arcli nceb --pdf
 flag arcli nceb --periodo-desde
@@ -1497,6 +1637,7 @@ flag arcli ncec --anulacion
 flag arcli ncec --apv
 flag arcli ncec --ar
 flag arcli ncec --asociado-punto-venta
+flag arcli ncec --asunto
 flag arcli ncec --at
 flag arcli ncec --bruto
 flag arcli ncec --cargar
@@ -1519,6 +1660,7 @@ flag arcli ncec --dejar-pendiente
 flag arcli ncec --descripcion
 flag arcli ncec --dia
 flag arcli ncec --dni
+flag arcli ncec --email
 flag arcli ncec --emitir
 flag arcli ncec --exento
 flag arcli ncec --exportar-pdf
@@ -1536,6 +1678,7 @@ flag arcli ncec --ir-ri
 flag arcli ncec --ir-rm
 flag arcli ncec --ir-se
 flag arcli ncec --ir-snc
+flag arcli ncec --item
 flag arcli ncec --iva-receptor
 flag arcli ncec --json
 flag arcli ncec --mda
@@ -1543,6 +1686,7 @@ flag arcli ncec --misma-moneda
 flag arcli ncec --moneda
 flag arcli ncec --monto
 flag arcli ncec --nogravado
+flag arcli ncec --pasaporte
 flag arcli ncec --pd
 flag arcli ncec --pdf
 flag arcli ncec --periodo-desde
@@ -1578,6 +1722,7 @@ flag arcli nda --anulacion
 flag arcli nda --apv
 flag arcli nda --ar
 flag arcli nda --asociado-punto-venta
+flag arcli nda --asunto
 flag arcli nda --at
 flag arcli nda --bruto
 flag arcli nda --cargar
@@ -1600,6 +1745,7 @@ flag arcli nda --dejar-pendiente
 flag arcli nda --descripcion
 flag arcli nda --dia
 flag arcli nda --dni
+flag arcli nda --email
 flag arcli nda --emitir
 flag arcli nda --exento
 flag arcli nda --exportar-pdf
@@ -1617,6 +1763,7 @@ flag arcli nda --ir-ri
 flag arcli nda --ir-rm
 flag arcli nda --ir-se
 flag arcli nda --ir-snc
+flag arcli nda --item
 flag arcli nda --iva-receptor
 flag arcli nda --json
 flag arcli nda --mda
@@ -1624,6 +1771,7 @@ flag arcli nda --misma-moneda
 flag arcli nda --moneda
 flag arcli nda --monto
 flag arcli nda --nogravado
+flag arcli nda --pasaporte
 flag arcli nda --pd
 flag arcli nda --pdf
 flag arcli nda --periodo-desde
@@ -1659,6 +1807,7 @@ flag arcli ndb --anulacion
 flag arcli ndb --apv
 flag arcli ndb --ar
 flag arcli ndb --asociado-punto-venta
+flag arcli ndb --asunto
 flag arcli ndb --at
 flag arcli ndb --bruto
 flag arcli ndb --cargar
@@ -1681,6 +1830,7 @@ flag arcli ndb --dejar-pendiente
 flag arcli ndb --descripcion
 flag arcli ndb --dia
 flag arcli ndb --dni
+flag arcli ndb --email
 flag arcli ndb --emitir
 flag arcli ndb --exento
 flag arcli ndb --exportar-pdf
@@ -1698,6 +1848,7 @@ flag arcli ndb --ir-ri
 flag arcli ndb --ir-rm
 flag arcli ndb --ir-se
 flag arcli ndb --ir-snc
+flag arcli ndb --item
 flag arcli ndb --iva-receptor
 flag arcli ndb --json
 flag arcli ndb --mda
@@ -1705,6 +1856,7 @@ flag arcli ndb --misma-moneda
 flag arcli ndb --moneda
 flag arcli ndb --monto
 flag arcli ndb --nogravado
+flag arcli ndb --pasaporte
 flag arcli ndb --pd
 flag arcli ndb --pdf
 flag arcli ndb --periodo-desde
@@ -1740,6 +1892,7 @@ flag arcli ndc --anulacion
 flag arcli ndc --apv
 flag arcli ndc --ar
 flag arcli ndc --asociado-punto-venta
+flag arcli ndc --asunto
 flag arcli ndc --at
 flag arcli ndc --bruto
 flag arcli ndc --cargar
@@ -1762,6 +1915,7 @@ flag arcli ndc --dejar-pendiente
 flag arcli ndc --descripcion
 flag arcli ndc --dia
 flag arcli ndc --dni
+flag arcli ndc --email
 flag arcli ndc --emitir
 flag arcli ndc --exento
 flag arcli ndc --exportar-pdf
@@ -1779,6 +1933,7 @@ flag arcli ndc --ir-ri
 flag arcli ndc --ir-rm
 flag arcli ndc --ir-se
 flag arcli ndc --ir-snc
+flag arcli ndc --item
 flag arcli ndc --iva-receptor
 flag arcli ndc --json
 flag arcli ndc --mda
@@ -1786,6 +1941,7 @@ flag arcli ndc --misma-moneda
 flag arcli ndc --moneda
 flag arcli ndc --monto
 flag arcli ndc --nogravado
+flag arcli ndc --pasaporte
 flag arcli ndc --pd
 flag arcli ndc --pdf
 flag arcli ndc --periodo-desde
@@ -1818,6 +1974,7 @@ flag arcli nde --acuit
 flag arcli nde --apv
 flag arcli nde --ar
 flag arcli nde --asociado-punto-venta
+flag arcli nde --asunto
 flag arcli nde --at
 flag arcli nde --bruto
 flag arcli nde --cargar
@@ -1828,6 +1985,7 @@ flag arcli nde --cuit-pais
 flag arcli nde --dejar-pendiente
 flag arcli nde --descripcion
 flag arcli nde --domicilio-cliente
+flag arcli nde --email
 flag arcli nde --emitir
 flag arcli nde --exportar-pdf
 flag arcli nde --fecha
@@ -1870,6 +2028,7 @@ flag arcli ndea --anulacion
 flag arcli ndea --apv
 flag arcli ndea --ar
 flag arcli ndea --asociado-punto-venta
+flag arcli ndea --asunto
 flag arcli ndea --at
 flag arcli ndea --bruto
 flag arcli ndea --cargar
@@ -1892,6 +2051,7 @@ flag arcli ndea --dejar-pendiente
 flag arcli ndea --descripcion
 flag arcli ndea --dia
 flag arcli ndea --dni
+flag arcli ndea --email
 flag arcli ndea --emitir
 flag arcli ndea --exento
 flag arcli ndea --exportar-pdf
@@ -1909,6 +2069,7 @@ flag arcli ndea --ir-ri
 flag arcli ndea --ir-rm
 flag arcli ndea --ir-se
 flag arcli ndea --ir-snc
+flag arcli ndea --item
 flag arcli ndea --iva-receptor
 flag arcli ndea --json
 flag arcli ndea --mda
@@ -1916,6 +2077,7 @@ flag arcli ndea --misma-moneda
 flag arcli ndea --moneda
 flag arcli ndea --monto
 flag arcli ndea --nogravado
+flag arcli ndea --pasaporte
 flag arcli ndea --pd
 flag arcli ndea --pdf
 flag arcli ndea --periodo-desde
@@ -1951,6 +2113,7 @@ flag arcli ndeb --anulacion
 flag arcli ndeb --apv
 flag arcli ndeb --ar
 flag arcli ndeb --asociado-punto-venta
+flag arcli ndeb --asunto
 flag arcli ndeb --at
 flag arcli ndeb --bruto
 flag arcli ndeb --cargar
@@ -1973,6 +2136,7 @@ flag arcli ndeb --dejar-pendiente
 flag arcli ndeb --descripcion
 flag arcli ndeb --dia
 flag arcli ndeb --dni
+flag arcli ndeb --email
 flag arcli ndeb --emitir
 flag arcli ndeb --exento
 flag arcli ndeb --exportar-pdf
@@ -1990,6 +2154,7 @@ flag arcli ndeb --ir-ri
 flag arcli ndeb --ir-rm
 flag arcli ndeb --ir-se
 flag arcli ndeb --ir-snc
+flag arcli ndeb --item
 flag arcli ndeb --iva-receptor
 flag arcli ndeb --json
 flag arcli ndeb --mda
@@ -1997,6 +2162,7 @@ flag arcli ndeb --misma-moneda
 flag arcli ndeb --moneda
 flag arcli ndeb --monto
 flag arcli ndeb --nogravado
+flag arcli ndeb --pasaporte
 flag arcli ndeb --pd
 flag arcli ndeb --pdf
 flag arcli ndeb --periodo-desde
@@ -2032,6 +2198,7 @@ flag arcli ndec --anulacion
 flag arcli ndec --apv
 flag arcli ndec --ar
 flag arcli ndec --asociado-punto-venta
+flag arcli ndec --asunto
 flag arcli ndec --at
 flag arcli ndec --bruto
 flag arcli ndec --cargar
@@ -2054,6 +2221,7 @@ flag arcli ndec --dejar-pendiente
 flag arcli ndec --descripcion
 flag arcli ndec --dia
 flag arcli ndec --dni
+flag arcli ndec --email
 flag arcli ndec --emitir
 flag arcli ndec --exento
 flag arcli ndec --exportar-pdf
@@ -2071,6 +2239,7 @@ flag arcli ndec --ir-ri
 flag arcli ndec --ir-rm
 flag arcli ndec --ir-se
 flag arcli ndec --ir-snc
+flag arcli ndec --item
 flag arcli ndec --iva-receptor
 flag arcli ndec --json
 flag arcli ndec --mda
@@ -2078,6 +2247,7 @@ flag arcli ndec --misma-moneda
 flag arcli ndec --moneda
 flag arcli ndec --monto
 flag arcli ndec --nogravado
+flag arcli ndec --pasaporte
 flag arcli ndec --pd
 flag arcli ndec --pdf
 flag arcli ndec --periodo-desde
@@ -2114,6 +2284,7 @@ flag arcli nota-credito --anulacion
 flag arcli nota-credito --apv
 flag arcli nota-credito --ar
 flag arcli nota-credito --asociado-punto-venta
+flag arcli nota-credito --asunto
 flag arcli nota-credito --at
 flag arcli nota-credito --bruto
 flag arcli nota-credito --cargar
@@ -2138,6 +2309,7 @@ flag arcli nota-credito --descripcion
 flag arcli nota-credito --dia
 flag arcli nota-credito --dni
 flag arcli nota-credito --domicilio-cliente
+flag arcli nota-credito --email
 flag arcli nota-credito --emitir
 flag arcli nota-credito --exento
 flag arcli nota-credito --exportar-pdf
@@ -2173,6 +2345,7 @@ flag arcli nota-credito --numero
 flag arcli nota-credito --obs-comerciales
 flag arcli nota-credito --observaciones
 flag arcli nota-credito --pais-destino
+flag arcli nota-credito --pasaporte
 flag arcli nota-credito --pd
 flag arcli nota-credito --pdf
 flag arcli nota-credito --periodo-desde
@@ -2210,6 +2383,7 @@ flag arcli nota-credito-electronica --anulacion
 flag arcli nota-credito-electronica --apv
 flag arcli nota-credito-electronica --ar
 flag arcli nota-credito-electronica --asociado-punto-venta
+flag arcli nota-credito-electronica --asunto
 flag arcli nota-credito-electronica --at
 flag arcli nota-credito-electronica --bruto
 flag arcli nota-credito-electronica --cargar
@@ -2232,6 +2406,7 @@ flag arcli nota-credito-electronica --dejar-pendiente
 flag arcli nota-credito-electronica --descripcion
 flag arcli nota-credito-electronica --dia
 flag arcli nota-credito-electronica --dni
+flag arcli nota-credito-electronica --email
 flag arcli nota-credito-electronica --emitir
 flag arcli nota-credito-electronica --exento
 flag arcli nota-credito-electronica --exportar-pdf
@@ -2249,6 +2424,7 @@ flag arcli nota-credito-electronica --ir-ri
 flag arcli nota-credito-electronica --ir-rm
 flag arcli nota-credito-electronica --ir-se
 flag arcli nota-credito-electronica --ir-snc
+flag arcli nota-credito-electronica --item
 flag arcli nota-credito-electronica --iva-receptor
 flag arcli nota-credito-electronica --json
 flag arcli nota-credito-electronica --mda
@@ -2256,6 +2432,7 @@ flag arcli nota-credito-electronica --misma-moneda
 flag arcli nota-credito-electronica --moneda
 flag arcli nota-credito-electronica --monto
 flag arcli nota-credito-electronica --nogravado
+flag arcli nota-credito-electronica --pasaporte
 flag arcli nota-credito-electronica --pd
 flag arcli nota-credito-electronica --pdf
 flag arcli nota-credito-electronica --periodo-desde
@@ -2292,6 +2469,7 @@ flag arcli nota-debito --anulacion
 flag arcli nota-debito --apv
 flag arcli nota-debito --ar
 flag arcli nota-debito --asociado-punto-venta
+flag arcli nota-debito --asunto
 flag arcli nota-debito --at
 flag arcli nota-debito --bruto
 flag arcli nota-debito --cargar
@@ -2316,6 +2494,7 @@ flag arcli nota-debito --descripcion
 flag arcli nota-debito --dia
 flag arcli nota-debito --dni
 flag arcli nota-debito --domicilio-cliente
+flag arcli nota-debito --email
 flag arcli nota-debito --emitir
 flag arcli nota-debito --exento
 flag arcli nota-debito --exportar-pdf
@@ -2351,6 +2530,7 @@ flag arcli nota-debito --numero
 flag arcli nota-debito --obs-comerciales
 flag arcli nota-debito --observaciones
 flag arcli nota-debito --pais-destino
+flag arcli nota-debito --pasaporte
 flag arcli nota-debito --pd
 flag arcli nota-debito --pdf
 flag arcli nota-debito --periodo-desde
@@ -2388,6 +2568,7 @@ flag arcli nota-debito-electronica --anulacion
 flag arcli nota-debito-electronica --apv
 flag arcli nota-debito-electronica --ar
 flag arcli nota-debito-electronica --asociado-punto-venta
+flag arcli nota-debito-electronica --asunto
 flag arcli nota-debito-electronica --at
 flag arcli nota-debito-electronica --bruto
 flag arcli nota-debito-electronica --cargar
@@ -2410,6 +2591,7 @@ flag arcli nota-debito-electronica --dejar-pendiente
 flag arcli nota-debito-electronica --descripcion
 flag arcli nota-debito-electronica --dia
 flag arcli nota-debito-electronica --dni
+flag arcli nota-debito-electronica --email
 flag arcli nota-debito-electronica --emitir
 flag arcli nota-debito-electronica --exento
 flag arcli nota-debito-electronica --exportar-pdf
@@ -2427,6 +2609,7 @@ flag arcli nota-debito-electronica --ir-ri
 flag arcli nota-debito-electronica --ir-rm
 flag arcli nota-debito-electronica --ir-se
 flag arcli nota-debito-electronica --ir-snc
+flag arcli nota-debito-electronica --item
 flag arcli nota-debito-electronica --iva-receptor
 flag arcli nota-debito-electronica --json
 flag arcli nota-debito-electronica --mda
@@ -2434,6 +2617,7 @@ flag arcli nota-debito-electronica --misma-moneda
 flag arcli nota-debito-electronica --moneda
 flag arcli nota-debito-electronica --monto
 flag arcli nota-debito-electronica --nogravado
+flag arcli nota-debito-electronica --pasaporte
 flag arcli nota-debito-electronica --pd
 flag arcli nota-debito-electronica --pdf
 flag arcli nota-debito-electronica --periodo-desde
@@ -2503,6 +2687,7 @@ flag arcli ra --anulacion
 flag arcli ra --apv
 flag arcli ra --ar
 flag arcli ra --asociado-punto-venta
+flag arcli ra --asunto
 flag arcli ra --at
 flag arcli ra --bruto
 flag arcli ra --cargar
@@ -2525,6 +2710,7 @@ flag arcli ra --dejar-pendiente
 flag arcli ra --descripcion
 flag arcli ra --dia
 flag arcli ra --dni
+flag arcli ra --email
 flag arcli ra --emitir
 flag arcli ra --exento
 flag arcli ra --exportar-pdf
@@ -2542,6 +2728,7 @@ flag arcli ra --ir-ri
 flag arcli ra --ir-rm
 flag arcli ra --ir-se
 flag arcli ra --ir-snc
+flag arcli ra --item
 flag arcli ra --iva-receptor
 flag arcli ra --json
 flag arcli ra --mda
@@ -2549,6 +2736,7 @@ flag arcli ra --misma-moneda
 flag arcli ra --moneda
 flag arcli ra --monto
 flag arcli ra --nogravado
+flag arcli ra --pasaporte
 flag arcli ra --pd
 flag arcli ra --pdf
 flag arcli ra --periodo-desde
@@ -2584,6 +2772,7 @@ flag arcli rb --anulacion
 flag arcli rb --apv
 flag arcli rb --ar
 flag arcli rb --asociado-punto-venta
+flag arcli rb --asunto
 flag arcli rb --at
 flag arcli rb --bruto
 flag arcli rb --cargar
@@ -2606,6 +2795,7 @@ flag arcli rb --dejar-pendiente
 flag arcli rb --descripcion
 flag arcli rb --dia
 flag arcli rb --dni
+flag arcli rb --email
 flag arcli rb --emitir
 flag arcli rb --exento
 flag arcli rb --exportar-pdf
@@ -2623,6 +2813,7 @@ flag arcli rb --ir-ri
 flag arcli rb --ir-rm
 flag arcli rb --ir-se
 flag arcli rb --ir-snc
+flag arcli rb --item
 flag arcli rb --iva-receptor
 flag arcli rb --json
 flag arcli rb --mda
@@ -2630,6 +2821,7 @@ flag arcli rb --misma-moneda
 flag arcli rb --moneda
 flag arcli rb --monto
 flag arcli rb --nogravado
+flag arcli rb --pasaporte
 flag arcli rb --pd
 flag arcli rb --pdf
 flag arcli rb --periodo-desde
@@ -2665,6 +2857,7 @@ flag arcli rc --anulacion
 flag arcli rc --apv
 flag arcli rc --ar
 flag arcli rc --asociado-punto-venta
+flag arcli rc --asunto
 flag arcli rc --at
 flag arcli rc --bruto
 flag arcli rc --cargar
@@ -2687,6 +2880,7 @@ flag arcli rc --dejar-pendiente
 flag arcli rc --descripcion
 flag arcli rc --dia
 flag arcli rc --dni
+flag arcli rc --email
 flag arcli rc --emitir
 flag arcli rc --exento
 flag arcli rc --exportar-pdf
@@ -2704,6 +2898,7 @@ flag arcli rc --ir-ri
 flag arcli rc --ir-rm
 flag arcli rc --ir-se
 flag arcli rc --ir-snc
+flag arcli rc --item
 flag arcli rc --iva-receptor
 flag arcli rc --json
 flag arcli rc --mda
@@ -2711,6 +2906,7 @@ flag arcli rc --misma-moneda
 flag arcli rc --moneda
 flag arcli rc --monto
 flag arcli rc --nogravado
+flag arcli rc --pasaporte
 flag arcli rc --pd
 flag arcli rc --pdf
 flag arcli rc --periodo-desde
@@ -2746,6 +2942,7 @@ flag arcli recibo --anulacion
 flag arcli recibo --apv
 flag arcli recibo --ar
 flag arcli recibo --asociado-punto-venta
+flag arcli recibo --asunto
 flag arcli recibo --at
 flag arcli recibo --bruto
 flag arcli recibo --cargar
@@ -2768,6 +2965,7 @@ flag arcli recibo --dejar-pendiente
 flag arcli recibo --descripcion
 flag arcli recibo --dia
 flag arcli recibo --dni
+flag arcli recibo --email
 flag arcli recibo --emitir
 flag arcli recibo --exento
 flag arcli recibo --exportar-pdf
@@ -2785,6 +2983,7 @@ flag arcli recibo --ir-ri
 flag arcli recibo --ir-rm
 flag arcli recibo --ir-se
 flag arcli recibo --ir-snc
+flag arcli recibo --item
 flag arcli recibo --iva-receptor
 flag arcli recibo --json
 flag arcli recibo --mda
@@ -2792,6 +2991,7 @@ flag arcli recibo --misma-moneda
 flag arcli recibo --moneda
 flag arcli recibo --monto
 flag arcli recibo --nogravado
+flag arcli recibo --pasaporte
 flag arcli recibo --pd
 flag arcli recibo --pdf
 flag arcli recibo --periodo-desde
@@ -2818,6 +3018,11 @@ flag arcli recibo -c
 flag arcli recibo -d
 flag arcli recibo -f
 flag arcli recibo -m
+flag arcli resumen --anterior
+flag arcli resumen --json
+flag arcli resumen --produccion
+flag arcli resumen --testing
+flag arcli resumen --todo-importado
 flag arcli ultimos --arca
 flag arcli ultimos --cantidad
 flag arcli ultimos --json

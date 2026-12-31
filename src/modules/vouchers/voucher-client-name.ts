@@ -1,3 +1,5 @@
+import { isPassportDocumentType } from '../catalog/arca-codes';
+
 import type { StoredVoucherRecord } from './voucher-record-store';
 
 /**
@@ -25,7 +27,19 @@ export async function withClientName(
   return name ? { ...record, receptorNombre: name } : record;
 }
 
-/** Si no tiene el nombre y sí un documento con que buscarlo (el de un consumidor final sin identificar es 0). */
-export function lacksClientName({ receptorNombre, receptorNumeroDocumento }: StoredVoucherRecord): boolean {
-  return !receptorNombre?.trim() && !!receptorNumeroDocumento && !/^0*$/.test(receptorNumeroDocumento);
+/**
+ * Si no tiene el nombre y sí un documento con que buscarlo (el de un consumidor final sin identificar es 0). Con un
+ * pasaporte no se busca (`isPassportDocumentType`).
+ */
+export function lacksClientName({
+  receptorNombre,
+  receptorNumeroDocumento,
+  receptorTipoDocumento,
+}: StoredVoucherRecord): boolean {
+  return (
+    !receptorNombre?.trim() &&
+    !!receptorNumeroDocumento &&
+    !/^0*$/.test(receptorNumeroDocumento) &&
+    !isPassportDocumentType(receptorTipoDocumento)
+  );
 }

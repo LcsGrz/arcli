@@ -78,7 +78,7 @@ const PENDING_OUTPUT_TIMEOUT_MS = 30_000;
  * hasta un tope: vencido, lo que falta se pierde y no sale con 0.
  */
 export async function exitWhenWritten(
-  beforeExit: () => void,
+  beforeExit: () => Promise<void> | void,
   {
     exit = () => process.exit(),
     outputs = process,
@@ -105,7 +105,7 @@ export async function exitWhenWritten(
     process.exitCode ||= 1;
   }
 
-  beforeExit();
+  await beforeExit();
   exit();
 }
 

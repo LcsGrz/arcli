@@ -34,7 +34,7 @@ const titleOf = (database: LocalDatabaseRef) => formatLocalDatabaseTitle(databas
 
 /** Cuándo se hace la primera copia diaria de una base. */
 const FIRST_BACKUP: Readonly<Record<LocalDatabaseRef['base'], string>> = {
-  clientes: 'la primera se hace al guardar un cliente',
+  clientes: 'la primera se hace al guardar un cliente o un ítem',
   comprobantes: 'la primera se hace al emitir o consultar',
   recibidos: 'la primera se hace al importarlos',
 };
@@ -191,12 +191,11 @@ function savedAfterText(plan: LocalRestorePlan): string {
     return 'Después de la copia no se guardó nada más.';
   }
 
-  const count = formatRecordCount(plan.database.base, plan.savedAfter);
   const one = plan.savedAfter === 1;
   const where = one ? 'queda solo en la apartada' : 'quedan solo en la apartada';
 
   if (plan.database.base === 'clientes') {
-    return `${count} ${one ? 'se creó, cambió o eliminó' : 'se crearon, cambiaron o eliminaron'} después de la copia: ${where}.`;
+    return `${plan.savedAfter} ${one ? 'cliente o ítem se creó, cambió o eliminó' : 'clientes o ítems se crearon, cambiaron o eliminaron'} después de la copia: ${where}.`;
   }
 
   const again =
@@ -204,7 +203,7 @@ function savedAfterText(plan: LocalRestorePlan): string {
       ? 'Se vuelven a sumar con `arcli comprobantes importar <archivo>`.'
       : 'Se vuelven a traer de ARCA con `arcli consultar`.';
 
-  return `${count} ${one ? 'se guardó' : 'se guardaron'} después de la copia: ${where}. ${again}`;
+  return `${formatRecordCount(plan.database.base, plan.savedAfter)} ${one ? 'se guardó' : 'se guardaron'} después de la copia: ${where}. ${again}`;
 }
 
 /**

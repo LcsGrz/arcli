@@ -38,8 +38,8 @@ function mentionsCommand(doc: string, path: string[]): boolean {
   return parent !== '' && new RegExp(`${word(parent)} \\[[^\\]]*${word(leaf)}[^\\]]*\\]`).test(doc);
 }
 
-/** El script de autocompletado lo llama en cada Tab; no se usa a mano. */
-const UNDOCUMENTED_COMMANDS = new Set(['__completar']);
+/** No se usan a mano: el primero lo llama el script de autocompletado en cada Tab, y el otro, `arcli mcp`. */
+const UNDOCUMENTED_COMMANDS = new Set(['__completar', '__guardar-precios']);
 
 /** Herramientas de desarrollo ocultas en la ayuda: van en docs/development.md, no en llms.txt. */
 const INTERNAL_COMMANDS = new Set(['storybook']);

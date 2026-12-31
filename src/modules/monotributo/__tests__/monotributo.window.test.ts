@@ -26,8 +26,9 @@ const WIDTH = 66;
 describe('ventana de columnas', () => {
   it('si el bloque entra entero (con 2 entre columnas) no hay ventana', () => {
     expect(enterMonotributoColumnWindow(REPORT, 'limites', 'left', { width: 86 })).toBeUndefined();
-    // La cuota entra justo con 2: tampoco.
-    expect(enterMonotributoColumnWindow(REPORT, 'cuota', 'left', { width: 86 })).toBeUndefined();
+    // Los dos de la cuota, con `$`, también.
+    expect(enterMonotributoColumnWindow(REPORT, 'desglose', 'left', { width: 86 })).toBeUndefined();
+    expect(enterMonotributoColumnWindow(REPORT, 'total', 'left', { width: 86 })).toBeUndefined();
   });
 
   it('si no entra ni una columna, sin ventana: el bloque va apilado', () => {

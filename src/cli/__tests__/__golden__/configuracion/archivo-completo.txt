@@ -6,6 +6,7 @@
 	"emisor": {
 		"condicionIva": "responsable-inscripto",
 		"domicilio": "Calle Ficticia 123",
+		"facturaA": "cbu-informada",
 		"iibb": "901-123456-7",
 		"inicioActividades": "20200301",
 		"logo": "<config>/logo.png",
@@ -33,6 +34,16 @@
 	"aliasCbu": "mi.alias.cbu",
 	"conceptoPorDefecto": "productos-servicios",
 	"ivaReceptorPorDefecto": "consumidor-final",
+	"email": {
+		"asunto": "{tipo} {numero} de {emisor}",
+		"claveArchivo": "<config>/email.clave",
+		"copia": true,
+		"cuerpo": "Hola, {receptor}. Va el comprobante por {total}.",
+		"puerto": 465,
+		"remitente": "facturas@ficticia.test",
+		"servidor": "smtp.ficticia.test",
+		"usuario": "ana@ficticia.test"
+	},
 	"exportacion": {
 		"actividad": 620100,
 		"cert": {
@@ -60,7 +71,7 @@
 }
 
 alicuota
-    línea 26
+    línea 27
     - 	"alicuotaPorDefecto": "10.5",
 cert.produccion
     línea 3
@@ -71,21 +82,21 @@ cert.testing
     - 		"testing": "<config>/cert-testing.pem"
     + 		"produccion": "<config>/cert-produccion.pem"
 concepto
-    línea 34
+    línea 35
     - 	"conceptoPorDefecto": "productos-servicios",
 condicionVenta
-    línea 53
+    línea 64
     - 	"condicionVenta": "a 45 días",
 cuenta
-    línea 32
+    línea 33
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 cuit
-    línea 31
+    línea 32
     - 	"cuit": "20123456786",
 cotizacion
-    línea 20
+    línea 21
     - 	"cotizacionPorDefecto": 1350.5,
     + 	"cotizacionPorDefecto": 1,
 emisor.condicionIva
@@ -94,121 +105,150 @@ emisor.condicionIva
 emisor.domicilio
     línea 8
     - 		"domicilio": "Calle Ficticia 123",
-emisor.iibb
+emisor.facturaA
     línea 9
+    - 		"facturaA": "cbu-informada",
+emisor.iibb
+    línea 10
     - 		"iibb": "901-123456-7",
 emisor.inicioActividades
-    línea 10
+    línea 11
     - 		"inicioActividades": "20200301",
 emisor.logo
-    línea 11
+    línea 12
     - 		"logo": "<config>/logo.png",
 emisor.razonSocial
-    línea 11
+    línea 12
     - 		"logo": "<config>/logo.png",
     - 		"razonSocial": "Ana Ficticia"
     + 		"logo": "<config>/logo.png"
 entorno
-    línea 14
+    línea 15
     - 	"entornoPorDefecto": "produccion",
     + 	"entornoPorDefecto": "testing",
 emitir
-    línea 22
+    línea 23
     - 		"emitirPorDefecto": true,
     + 		"emitirPorDefecto": false,
 exportacion.actividad
-    línea 37
+    línea 48
     - 		"actividad": 620100,
 exportacion.cert.produccion
-    línea 39
+    línea 50
     - 			"produccion": "<config>/expo-cert-produccion.pem",
 exportacion.cert.testing
-    línea 39
+    línea 50
     - 			"produccion": "<config>/expo-cert-produccion.pem",
     - 			"testing": "<config>/expo-cert-testing.pem"
     + 			"produccion": "<config>/expo-cert-produccion.pem"
 exportacion.key.produccion
-    línea 43
+    línea 54
     - 			"produccion": "<config>/expo-key-produccion.pem",
 exportacion.key.testing
-    línea 43
+    línea 54
     - 			"produccion": "<config>/expo-key-produccion.pem",
     - 			"testing": "<config>/expo-key-testing.pem"
     + 			"produccion": "<config>/expo-key-produccion.pem"
 filasPorLista
-    línea 54
+    línea 65
     - 	"filasPorLista": 20,
 ivaReceptor
-    línea 35
+    línea 36
     - 	"ivaReceptorPorDefecto": "consumidor-final",
 json
     igual
 key.produccion
-    línea 16
+    línea 17
     - 		"produccion": "<config>/key-produccion.pem",
 key.testing
-    línea 16
+    línea 17
     - 		"produccion": "<config>/key-produccion.pem",
     - 		"testing": "<config>/key-testing.pem"
     + 		"produccion": "<config>/key-produccion.pem"
 moneda
-    línea 19
+    línea 20
     - 	"monedaPorDefecto": "USD",
     + 	"monedaPorDefecto": "PES",
 monotributo.tope
-    línea 47
+    línea 58
     - 	"monotributo": {
     - 		"tope": 30000000
     - 	},
     + 	"monotributo": {},
 bruto
-    línea 24
+    línea 25
     - 		"brutoPorDefecto": true
     + 		"brutoPorDefecto": false
 pdf
-    línea 50
+    línea 61
     - 	"pdf": "siempre",
 pdfCarpeta
-    línea 51
+    línea 62
     - 	"pdfCarpeta": "<config>/pdfs",
 pdfNavegador
-    línea 52
+    línea 63
     - 	"pdfNavegador": "<config>/navegador",
 puntoVenta
-    línea 55
+    línea 66
     - 	"puntoVentaPorDefecto": 3,
 ticketPath
-    línea 56
+    línea 67
     - 	"ticketPath": "<config>/tickets-propios",
 verificarFce
-    línea 58
+    línea 69
     - 	"copias": false,
     - 	"verificarFce": true
     + 	"copias": false
 consultarPadron
-    línea 57
+    línea 68
     - 	"consultarPadron": false,
 asistente.comandoEquivalente
-    línea 28
+    línea 29
     - 		"comandoEquivalente": false,
 asistente.ofrecerGuardarCliente
-    línea 28
+    línea 29
     - 		"comandoEquivalente": false,
     - 		"ofrecerGuardarCliente": false
     + 		"comandoEquivalente": false
 copias
-    línea 58
+    línea 69
     - 	"copias": false,
+email.servidor
+    línea 44
+    - 		"servidor": "smtp.ficticia.test",
+email.puerto
+    línea 42
+    - 		"puerto": 465,
+email.usuario
+    línea 44
+    - 		"servidor": "smtp.ficticia.test",
+    - 		"usuario": "ana@ficticia.test"
+    + 		"servidor": "smtp.ficticia.test"
+email.claveArchivo
+    línea 39
+    - 		"claveArchivo": "<config>/email.clave",
+email.remitente
+    línea 43
+    - 		"remitente": "facturas@ficticia.test",
+email.asunto
+    línea 38
+    - 		"asunto": "{tipo} {numero} de {emisor}",
+email.cuerpo
+    línea 41
+    - 		"cuerpo": "Hola, {receptor}. Va el comprobante por {total}.",
+email.copia
+    línea 40
+    - 		"copia": true,
 aliasCbu
-    línea 33
+    línea 34
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS La clave "aliasCbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config establecer cuenta <CBU>`, que deja la cuenta sin alias.
 cbu
-    línea 32
+    línea 33
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
     aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
 comprobantesPorLista
-    línea 54
+    línea 65
     - 	"filasPorLista": 20,
     aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.

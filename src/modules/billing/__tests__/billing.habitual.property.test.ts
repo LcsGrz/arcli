@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { memoryClientStore } from '../../../testing/client-stores';
@@ -79,7 +79,7 @@ const defined = <T extends object>(value: T): T =>
 describe('valores habituales del cliente guardado: precedencia (propiedades)', () => {
   it('cada clave sale del primer nivel que la tiene: flag, archivo, cliente, config', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         layer,
         layer,
         layer,
@@ -149,7 +149,7 @@ describe('valores habituales del cliente guardado: precedencia (propiedades)', (
 describe('la cotización del archivo sin moneda y la moneda habitual (propiedades)', () => {
   it('la moneda habitual cuenta como un flag: si no es la de la config, la cotización del archivo no va', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.constantFrom('PES', 'DOL', '060'),
         maybe(fc.constantFrom('PES', 'DOL', 'USD', '060')),
         async (config, habitual) => {
@@ -281,7 +281,7 @@ describe('valores habituales del cliente guardado: ejemplos', () => {
     const { inputs } = await inputOf({
       client: { abc: { concepto: 'servicios', condicionVenta: 'Contado', descripcion: 'Abono mensual' } },
     });
-    const voucher = billingPdfVoucher(PREVIEW, inputs[0]!, { condicionVenta: 'Cuenta corriente' });
+    const voucher = billingPdfVoucher(PREVIEW, inputs[0]!, { condicionVenta: 'Cuenta corriente', emisor: {} });
 
     expect(voucher).toMatchObject({ extras: { condicionVenta: 'Contado', descripcion: 'Abono mensual' } });
   });

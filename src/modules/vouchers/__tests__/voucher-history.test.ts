@@ -4,7 +4,6 @@ import {
   inferIvaRate,
   type IssuedVoucher,
   RECENT_VOUCHERS_LIMIT,
-  resolveDocumentType,
   type VoucherHistoryGateway,
   VoucherQueryError,
 } from '../voucher-history';
@@ -133,14 +132,5 @@ describe('inferIvaRate', () => {
     // 43 × 0,105 = 4,515: 4,50 y 4,53 no salen de redondearlo.
     expect(inferIvaRate(43, 4.5)).toBeUndefined();
     expect(inferIvaRate(43, 4.53)).toBeUndefined();
-  });
-});
-
-describe('resolveDocumentType', () => {
-  it('traduce los codigos de documento de ARCA', () => {
-    expect(resolveDocumentType(80)).toBe('cuit');
-    expect(resolveDocumentType(96)).toBe('dni');
-    expect(resolveDocumentType(99)).toBe('consumidor-final');
-    expect(resolveDocumentType(1)).toBeUndefined();
   });
 });

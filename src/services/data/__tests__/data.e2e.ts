@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -634,5 +634,62 @@ describe('la cola de pendientes con procesos reales', () => {
     } finally {
       connection.close();
     }
+  });
+});
+
+/**
+ * Los JSON de la carpeta de datos (config.json, monotributo.json) usan el mismo turno que las bases. Un ARCLI abierto
+ * mucho tiempo (`arcli mcp`) y la terminal los cambian a la vez.
+ */
+describe.each(['config', 'monotributo'])('dos procesos que cambian %s.json', (configName) => {
+  const folder = () => temporaryDataDirectory('arcli-e2e-json-');
+  const saved = (directory: string) =>
+    JSON.parse(readFileSync(join(directory, `${configName}.json`), 'utf8')) as Record<string, unknown>;
+
+  it('claves distintas a la vez, muchas veces: quedan todas', async () => {
+    const directory = folder();
+    const children = await together(
+      ['a', 'b', 'c', 'd'].map((prefix) => ['config-guardar', directory, configName, prefix, 15]),
+    );
+
+    for (const child of children) {
+      await child.closed;
+      expect(child.output.stderr).toBe('');
+    }
+
+    expect(Object.keys(saved(directory))).toHaveLength(4 * 15);
+  });
+
+  it('uno guarda mientras otro está en medio de un cambio: quedan las dos claves', async () => {
+    const directory = folder();
+    const barrier = join(folder(), 'ya');
+    const holder = start(['config-tener', directory, configName, 'primero'], barrier);
+
+    await untilSays(holder, 'listo');
+
+    const other = start(['config-guardar', directory, configName, 'segundo', 1]);
+
+    // Sin el turno, el segundo termina acá y el primero lo pisa. Con el turno sigue esperando: medio segundo alcanza.
+    await Promise.race([other.closed, pause(500)]);
+    writeFileSync(barrier, '');
+    await Promise.all([holder.closed, other.closed]);
+
+    expect(holder.output.stderr + other.output.stderr).toBe('');
+    expect(saved(directory)).toEqual({ primero: true, segundo0: 0 });
+  });
+
+  it('uno que muere en medio de un cambio no traba al siguiente ni deja nada a medias', async () => {
+    const directory = folder();
+    const victim = start(['config-tener', directory, configName, 'perdida'], join(folder(), 'nunca'));
+
+    await untilSays(victim, 'listo');
+    await kill(victim);
+
+    const next = start(['config-guardar', directory, configName, 'siguiente', 1]);
+
+    await next.closed;
+
+    expect(next.output.stderr).toBe('');
+    expect(saved(directory)).toEqual({ siguiente0: 0 });
   });
 });

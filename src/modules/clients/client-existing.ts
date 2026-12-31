@@ -16,7 +16,7 @@ import type { ClientData } from './client-store';
  * CUIL con el mismo número son la misma persona, y no se ofrece cambiar uno por el otro). El país tampoco cambia en
  * uno del exterior (es por donde se encontró), pero en uno con documento puede venir.
  */
-const COMPARABLE_CLIENT_FIELDS = [
+export const COMPARABLE_CLIENT_FIELDS = [
   'nombre',
   'nombreFantasia',
   'alias',

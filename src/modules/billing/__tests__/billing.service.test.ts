@@ -4,6 +4,7 @@ import { AppError } from '../../../lib/errors/app-error';
 import { POINT_OF_SALE_GUIDE_URL } from '../../../lib/links';
 import { systemClock } from '../../../services/time/system-clock';
 import { billingAnswer } from '../../../testing/arca-answers';
+import { VOUCHER_SHORTCUTS } from '../../catalog/voucher-kind-map';
 import { EmissionUncertainError } from '../../emission/emission.errors';
 import { emitBilling, planBillingEmission } from '../billing.emission';
 import { type BillingCommandInput, billingCommandSchema } from '../billing.schemas';
@@ -144,14 +145,23 @@ describe('billing.service', () => {
     expect(payload.FchVtoPago).toBe('20260325');
   });
 
-  it('never builds a payload while the IVA condition still waits for the padron', () => {
-    expect(() =>
-      new BillingService({ clock: systemClock }).buildVoucherPayload(
-        createBillingInput({ documentNumber: 20201797064, documentType: 'cuit', ivaConditionSource: 'missing' }),
-        createRuntime(),
-      ),
-    ).toThrow(/Falta IVA receptor/);
-  });
+  // ARCA 10246: la condición de IVA del receptor es obligatoria en todos los comprobantes.
+  it.each(VOUCHER_SHORTCUTS)(
+    '%s never builds a payload while the IVA condition still waits for the padron',
+    (shortcut) => {
+      expect(() =>
+        new BillingService({ clock: systemClock }).buildVoucherPayload(
+          createBillingInput({
+            documentNumber: 20201797064,
+            documentType: 'cuit',
+            ivaConditionSource: 'missing',
+            shortcut,
+          }),
+          createRuntime(),
+        ),
+      ).toThrow(/Falta IVA receptor/);
+    },
+  );
 
   it('keeps --dia in the next month when today is the 31st', () => {
     vi.setSystemTime(new Date('2026-03-31T12:00:00Z'));

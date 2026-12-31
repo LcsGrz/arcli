@@ -26,7 +26,7 @@ import type { OfficialExchangeRate } from '../official-exchange-rate';
 import { chooseStep } from '../prompts';
 import { askDocumentNumber } from '../receiver-padron';
 
-/** Con que documento se identifica al consumidor final: DNI, CUIT o CUIL. */
+/** Con que documento se identifica al consumidor final (`consumerDocumentChoices`). */
 async function askConsumerDocumentType(previous?: ConsumerDocumentType): Promise<Back | ConsumerDocumentType> {
   const choices = consumerDocumentChoices();
 

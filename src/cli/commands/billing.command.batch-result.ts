@@ -4,7 +4,7 @@ import { formatBillingResultAsText } from '../../modules/billing/billing.present
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import type { BatchPosition } from '../../modules/billing/voucher-text';
 import { describeSavedClientUse, hasSavedClientProblem } from '../../modules/clients/client-warnings.presenter';
-import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
+import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
 import {
   attentionNoticesPanel,
   type BatchOutcome,
@@ -37,7 +37,7 @@ export interface BatchResultItem {
   readonly panel: string;
   /** Quedó en vista previa: en un lote en que solo algunos dicen `"emitir": true`. No cuenta como procesado. */
   readonly pending?: boolean;
-  /** Rechazado, el PDF no se generó, o el receptor no quedó guardado o vinculado como cliente. */
+  /** Rechazado, el PDF no se generó, el email no salió (o no se sabe), o el receptor no quedó guardado o vinculado como cliente. */
   readonly problem: boolean;
   /**
    * Con avisos: los del comprobante, las observaciones de ARCA (salvo en un rechazado, que ya es un problema), lo del
@@ -122,10 +122,10 @@ function formatBatchResultItem(
     index: position.index,
     panel: [
       voucher,
-      ...(result.pdf ? [formatPdfOutcomeAsText(result.pdf)] : []),
+      ...deliveryPanels(result),
       ...(clientNotices.length > 0 ? [attentionNoticesPanel('Datos locales', clientNotices)] : []),
     ].join('\n\n'),
-    problem: rejected || pdfFailed || clientProblem,
+    problem: rejected || pdfFailed || result.email?.error !== undefined || clientProblem,
     warning:
       (result.warnings?.length ?? 0) > 0 ||
       (!rejected && result.response.observaciones.length > 0) ||

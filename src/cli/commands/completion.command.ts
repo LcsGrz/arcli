@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { listAssociableFamilies } from '../../modules/billing/billing.associated-vouchers';
+import { listAssociableFamilies } from '../../modules/catalog/associable-families';
 import { ISO_CURRENCY_ALIASES } from '../../modules/catalog/currency-codes';
 import {
   EXPORT_VOUCHER_KINDS,
@@ -43,15 +43,18 @@ import {
   type CompletionShell,
 } from '../../modules/completion/shell-scripts';
 import { BOOLEAN_CONFIG_KEYS, configPublicKeySchema } from '../../modules/config/config-key-table';
+import { FCE_REGISTRY_STATE_WORDS, FCE_REGISTRY_STATES } from '../../modules/fce/fce-registry';
 import { CONFIG_FIELDS } from '../../modules/interactive/config-fields';
 import { PARAMETER_TABLE_NAMES } from '../../modules/parameters/parameters';
 import { PERIOD_WORDS } from '../../modules/period-vouchers/period-vouchers.range';
 import { writeCommandOutput } from '../command-output';
-import { registerJsonOption, resolveOutputJson } from '../global-options';
+import { registerJsonOption } from '../global-options';
 import { configureSpanishHelp, createCompletionHelp } from '../help';
 
+import { SAVE_SEEN_PRICES_COMMAND } from './items.command';
+
 /** No se ofrecen: herramientas internas. */
-const INTERNAL_COMMANDS = new Set([COMPLETE_COMMAND, 'storybook']);
+const INTERNAL_COMMANDS = new Set([COMPLETE_COMMAND, SAVE_SEEN_PRICES_COMMAND, 'storybook']);
 
 /** Los atajos de `ultimos` y `consultar`: A, B, C, FCE, recibos y las E (`fe`, `nde`, `nce`). `constatar` va sin la E. */
 const ALL_SHORTCUTS = [...VOUCHER_SHORTCUTS, ...EXPORT_VOUCHER_KINDS.map((kind) => kind.shortcut)];
@@ -62,6 +65,7 @@ const IVA_RATES = [...new Set([...Object.values(IVA_RATE_ALIASES), '5', '2.5', .
 const OPTION_VALUES: Readonly<Record<string, CompletionValues>> = {
   '--alicuota': IVA_RATES,
   '--concepto': ['productos', 'servicios', 'productos-servicios'],
+  '--estado': FCE_REGISTRY_STATES.map((state) => FCE_REGISTRY_STATE_WORDS[state]),
   '--ir': billingIvaConditionSchema.options,
   '--iva-receptor': billingIvaConditionSchema.options,
   '--mda': ISO_CURRENCY_ALIASES,
@@ -223,8 +227,8 @@ function resolveShell(value: string | undefined, environment: CompletionEnvironm
 }
 
 /** El autocompletado no necesita la config: si está rota, `json` vale como no puesto y el comando igual anda. */
-function isJson(command: Command): boolean {
-  return resolveOutputJson(command);
+async function isJson(command: Command): Promise<boolean> {
+  return (await import('../output-json')).resolveOutputJson(command);
 }
 
 export function registerCompletionCommands(program: Command): void {
@@ -234,7 +238,7 @@ export function registerCompletionCommands(program: Command): void {
       .command('completado')
       .description('autocompletado con Tab para bash, zsh o fish: instalarlo, desinstalarlo o ver el script')
       .argument('[shell]', `${COMPLETION_SHELLS.join(', ')}: imprime el script; sin shell, muestra si está instalado`),
-  ).action((shell: string | undefined, _options: unknown, self: Command) => {
+  ).action(async (shell: string | undefined, _options: unknown, self: Command) => {
     if (shell) {
       process.stdout.write(buildCompletionScript(parseShell(shell)));
 
@@ -243,7 +247,7 @@ export function registerCompletionCommands(program: Command): void {
 
     const state = getCompletionState(resolveShell(undefined, environment), environment);
 
-    writeCommandOutput(isJson(self), {
+    writeCommandOutput(await isJson(self), {
       json: () => serializeCompletionState(state),
       text: () => formatCompletionStateAsText(state, environment.home),
     });
@@ -262,10 +266,10 @@ export function registerCompletionCommands(program: Command): void {
         .command(name)
         .description(description)
         .argument('[shell]', `${COMPLETION_SHELLS.join(', ')}; por defecto el de $SHELL`),
-    ).action((shell: string | undefined, _options: unknown, self: Command) => {
+    ).action(async (shell: string | undefined, _options: unknown, self: Command) => {
       const result = run(resolveShell(shell, environment), environment);
 
-      writeCommandOutput(isJson(self), {
+      writeCommandOutput(await isJson(self), {
         json: () => serializeCompletionState(result),
         text: () => formatCompletionResultAsText(result, environment.home),
       });

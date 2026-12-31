@@ -1,6 +1,6 @@
 /**
- * El único archivo que carga `node:sqlite` (ARQ-12): con `await import` y el aviso experimental de Node 22 oculto
- * solo mientras carga, `Database ?? DatabaseSync`. Lo demás de src/services/data habla con la base por acá.
+ * El único archivo que carga `node:sqlite` (ARQ-12): con `await import` o, sin esperar, con `process.getBuiltinModule`
+ * (`loadSqliteDriverSync`); con el aviso experimental de Node 22 oculto solo mientras carga, `Database ?? DatabaseSync`. Lo demás de src/services/data habla con la base por acá.
  */
 import { pathToFileURL } from 'node:url';
 
@@ -109,7 +109,8 @@ export function isSqliteExperimentalWarning(warning: unknown, typeOrOptions: unk
   return type === 'ExperimentalWarning' && text.startsWith('SQLite ');
 }
 
-async function importQuietly(): Promise<NativeSqliteModule> {
+/** Oculta el aviso de Node 22 mientras se carga `node:sqlite`; lo que devuelve deja `emitWarning` como estaba. */
+function hideSqliteWarning(): () => void {
   // eslint-disable-next-line @typescript-eslint/unbound-method -- se llama con `process` y se repone igual
   const original = process.emitWarning;
 
@@ -119,10 +120,18 @@ async function importQuietly(): Promise<NativeSqliteModule> {
     }
   };
 
+  return () => {
+    process.emitWarning = original;
+  };
+}
+
+async function importQuietly(): Promise<NativeSqliteModule> {
+  const restoreWarnings = hideSqliteWarning();
+
   try {
     return await import('node:sqlite');
   } finally {
-    process.emitWarning = original;
+    restoreWarnings();
   }
 }
 
@@ -336,6 +345,17 @@ export function loadSqliteDriver(): Promise<SqliteDriver> {
   );
 
   return loading;
+}
+
+/** Lo mismo sin `await`, para el turno de un archivo que se escribe de forma síncrona (`takeFileTurn`). */
+export function loadSqliteDriverSync(): SqliteDriver {
+  const restoreWarnings = hideSqliteWarning();
+
+  try {
+    return sqliteDriverOver(process.getBuiltinModule('node:sqlite'));
+  } finally {
+    restoreWarnings();
+  }
 }
 
 /** @internal Lo usan los tests del driver; el adaptador abre con `loadSqliteDriver`. */

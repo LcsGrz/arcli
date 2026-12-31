@@ -109,8 +109,8 @@ export function resolveBillingSaveClientRequest(
 
 /**
  * Con el receptor ya resuelto: un consumidor final sin documento no se guarda (en el lote de `--guardar-cliente` sin
- * alias, se saltea), y el alias no puede ser de otro cliente (`existing`, los guardados que se buscaron antes; sin
- * ellos se mira al guardar). Devuelve lo que va en la entrada.
+ * alias, se saltea), uno con pasaporte se saltea siempre (`SaveClientSkipReason`), y el alias no puede ser de otro
+ * cliente (`existing`, los guardados que se buscaron antes; sin ellos se mira al guardar). Devuelve lo que va en la entrada.
  */
 export function checkBillingSaveClient(
   start: BillingSaveClientStart,
@@ -136,6 +136,10 @@ export function checkBillingSaveClient(
     }
 
     throw consumerWithoutDocumentError(request);
+  }
+
+  if (documentType === 'pasaporte') {
+    return { saveClientSkipped: 'pasaporte' };
   }
 
   // Otro tipo sin número no es un consumidor final: el error es el número que falta, que da la validación del

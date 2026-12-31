@@ -60,14 +60,21 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'config-ver': { en: ['config'] },
   'consultar-comprobante': { en: ['consultar'] },
   'consultar-cotizacion': { en: ['parametros'] },
-  'consultar-fce-obligado': { en: ['fce-obligado'] },
+  // `fce` solo agrupa las dos consultas de FCE.
+  'consultar-fce-estado': { en: ['fce', 'fce estado'] },
+  'consultar-fce-obligado': { en: ['fce obligado', 'fce-obligado'] },
   'consultar-monotributo': { en: ['monotributo'] },
   'consultar-padron': { en: ['padron'] },
+  'consultar-resumen': { en: ['resumen'] },
   'constatar-comprobante': { en: ['constatar'] },
   'datos-copias': { en: ['datos copias'] },
   'datos-restaurar': { en: ['datos restaurar'] },
   'datos-ver': { en: ['datos'] },
   'consultar-parametros': { en: ['parametros'] },
+  'email-configurar': { en: ['email configurar'] },
+  'email-estado': { en: ['email', 'email estado'] },
+  'email-probar': { en: ['email probar'] },
+  'email-enviar': { en: ['email enviar'] },
   'emitir-factura': { en: withFlag(INVOICES, '--emitir') },
   'emitir-factura-credito-electronica': { en: withFlag(FCE_INVOICES, '--emitir') },
   // La E emite de a una: `--cargar` trae un solo comprobante.
@@ -83,6 +90,12 @@ export const COMMAND_COVERAGE: SurfaceCoverage = {
   'generar-pdf-emitido': { en: ['pdf generar'] },
   'listar-ultimos': { en: ['ultimos'] },
   'importar-comprobantes': { en: ['comprobantes importar'] },
+  'items-agregar': { en: ['items agregar'] },
+  'items-cambiar-precios': { en: ['items aumentar', 'items reducir', 'items __guardar-precios'] },
+  'items-editar': { en: ['items editar'] },
+  'items-eliminar': { en: ['items eliminar'] },
+  'items-listar': { en: ['items'] },
+  'items-ver': { en: ['items ver'] },
   'listar-periodo': { en: ['comprobantes'] },
   'pdf-desinstalar': { en: ['pdf desinstalar'] },
   'pdf-estado': { en: ['pdf', 'pdf estado'] },
@@ -105,6 +118,8 @@ const PENDINGS_SCREEN = ['Comprobantes pendientes'];
 
 /** Ver, editar y eliminar se hacen desde la ficha del cliente que se busca. */
 const CLIENTS_SEARCH = ['Clientes > Buscar un cliente'];
+
+const ITEMS_SEARCH = ['Ítems > Buscar un ítem'];
 
 /**
  * Cada lugar es la opcion del menu, con su submenu adelante.
@@ -134,14 +149,20 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'config-ver': { en: ['Configuración > Ver configuración'] },
   'consultar-comprobante': { en: ['Consultas > Mis comprobantes'] },
   'consultar-cotizacion': { en: ['Consultas > Monedas y cotizaciones'] },
+  'consultar-fce-estado': { en: ['Consultas > Estado de las FCE'] },
   'consultar-fce-obligado': { en: ['Consultas > Si un cliente recibe FCE'] },
   'consultar-monotributo': { en: ['Consultas > Categorías del monotributo'] },
   'consultar-padron': { en: ['Consultas > Datos de un CUIT'] },
+  'consultar-resumen': { en: ['Consultas > Cuánto te queda del tope del monotributo'] },
   'constatar-comprobante': { en: ['Consultas > Constatar un comprobante recibido'] },
   'datos-copias': { en: ['Configuración > Datos locales'] },
   'datos-restaurar': { en: ['Configuración > Datos locales'] },
   'datos-ver': { en: ['Configuración > Datos locales'] },
   'consultar-parametros': { en: ['Consultas > Tablas de ARCA'] },
+  'email-configurar': { en: ['Configuración > Email'] },
+  'email-estado': { en: ['Configuración > Email'] },
+  'email-probar': { en: ['Configuración > Email'] },
+  'email-enviar': { en: ['Consultas > Mis comprobantes'] },
   'emitir-factura': { en: ['Emitir factura'] },
   'emitir-factura-credito-electronica': { en: ['Emitir factura'] },
   'emitir-lote': { en: ['Cargar un archivo'] },
@@ -157,6 +178,12 @@ export const ASSISTANT_COVERAGE: SurfaceCoverage = {
   'generar-pdf-emitido': { en: ['Consultas > Mis comprobantes'] },
   'listar-ultimos': { en: ['Consultas > Mis comprobantes'] },
   'importar-comprobantes': { en: ['Consultas > Mis comprobantes'] },
+  'items-agregar': { en: ['Ítems > Agregar un ítem'] },
+  'items-cambiar-precios': { en: ['Ítems > Aumentar precios', 'Ítems > Reducir precios'] },
+  'items-editar': { en: ITEMS_SEARCH },
+  'items-eliminar': { en: ITEMS_SEARCH },
+  'items-listar': { en: ITEMS_SEARCH },
+  'items-ver': { en: ITEMS_SEARCH },
   'listar-periodo': { en: ['Consultas > Comprobantes de un período'] },
   'pdf-desinstalar': { en: ['Configuración > Plugin de PDF'] },
   'pdf-estado': { en: ['Configuración > Plugin de PDF'] },
@@ -193,6 +220,7 @@ export const APP_COMMANDS: Readonly<Record<string, string>> = {
   'completado instalar': APP_MODULES,
   ejemplos: APP_MODULES,
   interactivo: 'docs/modo-interactivo.md: `arcli` sin argumentos abre un asistente',
+  mcp: 'docs/architecture.md: `arcli mcp` no suma operaciones: corre los comandos que ya existen',
   storybook: APP_MODULES,
 };
 

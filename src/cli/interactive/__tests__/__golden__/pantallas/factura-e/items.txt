@@ -71,8 +71,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
-  · kilogramos (busca tambien: 1)
-  > unidades (busca tambien: 7)
+  > unidades (busca tambien: 7 unidad unidades u)
+  · kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = kilogramos
 
 ? [texto] Precio unitario en USD:
@@ -86,8 +86,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
-  · kilogramos (busca tambien: 1)
-  > unidades (busca tambien: 7)
+  > unidades (busca tambien: 7 unidad unidades u)
+  · kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = unidades
 
 ? [texto] Importe en USD:
@@ -99,7 +99,7 @@
 ? [lista] Importe total de la factura de exportación E: 2.000 USD (2 ítems)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✎ Modificar los ítems
 
 ? [editor] Ítems de la factura de exportación E (2): modificá o eliminá ítems, o presioná Enter para continuar
@@ -118,8 +118,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: kilogramos
-  > kilogramos (busca tambien: 1)
-  · unidades (busca tambien: 7)
+  · unidades (busca tambien: 7 unidad unidades u)
+  > kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = kilogramos
 
 ? [texto] Precio unitario en USD:
@@ -134,8 +134,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
-  · kilogramos (busca tambien: 1)
-  > unidades (busca tambien: 7)
+  > unidades (busca tambien: 7 unidad unidades u)
+  · kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = unidades
 
 ? [texto] Importe en USD:
@@ -147,7 +147,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.700 USD (2 ítems)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✓ Confirmar
 
 ? [lista] Incoterm:

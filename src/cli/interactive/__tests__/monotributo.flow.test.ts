@@ -130,7 +130,7 @@ describe('Categorías del monotributo', () => {
     expect(stripAnsi(output)).toContain('Es la categoría más alta.');
   });
 
-  it('"Ver todas las columnas" pasa entre límites y cuota con ←/→', async () => {
+  it('"Ver todas las columnas" pasa entre límites, desglose y total con ←/→', async () => {
     script = createScript([
       [/Y ahora/, 'Ver todas las columnas'],
       [/Y ahora/, BACK],
@@ -138,12 +138,14 @@ describe('Categorías del monotributo', () => {
 
     await runMonotributoQuery(createSession());
 
-    const [limits, fee, help] = (browsed[0] ?? []).map((text) => stripAnsi(text));
+    const [limits, fee, total, help] = (browsed[0] ?? []).map((text) => stripAnsi(text));
 
-    expect(limits).toContain('1/2  cuota mensual →');
+    expect(limits).toContain('1/3  desglose →');
     expect(limits).toContain('LÍMITES ANUALES');
-    expect(fee).toContain('← límites anuales  2/2');
-    expect(fee).toContain('CUOTA MENSUAL EN PESOS');
+    expect(fee).toContain('← límites anuales  2/3  total →');
+    expect(fee).toContain('CUOTA MENSUAL: DESGLOSE');
+    expect(total).toContain('← desglose  3/3');
+    expect(total).toContain('CUOTA MENSUAL: TOTAL');
     expect(help).toBe('←→ cambiar de bloque • ⏎ volver al menú');
   });
 

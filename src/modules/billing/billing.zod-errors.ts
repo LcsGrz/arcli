@@ -28,6 +28,7 @@ const ZOD_PATH_LABELS: Record<string, string> = {
   dueDay: 'día de vencimiento',
   exchangeRate: 'cotización',
   exemptAmount: 'importe exento',
+  items: 'ítems',
   ivaRate: 'alícuota de IVA',
   ivaCondition: 'IVA receptor',
   paymentDueDate: 'vencimiento de pago',

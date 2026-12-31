@@ -9,7 +9,8 @@ import { EXPORT_VOUCHER_KIND, type ExportVoucherKind } from '../../../modules/ca
 import type { VoucherShortcut } from '../../../modules/catalog/voucher-kind.types';
 import { arcliConfigSchema } from '../../../modules/config/config.schemas';
 import { readJsonFile } from '../../../services/files/read-json-file';
-import { parseBillingCommandPlan, registerBillingOptions } from '../billing.command.parser';
+import { registerBillingOptions } from '../billing.command.options';
+import { parseBillingCommandPlan } from '../billing.command.parser';
 import { registerExportOptions } from '../export.command.options';
 import { parseExportCommandPlan } from '../export.command.parser';
 

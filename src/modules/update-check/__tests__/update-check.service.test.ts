@@ -208,6 +208,15 @@ describe('checkForUpdate: cancelada', () => {
     expect(await cancelled(cwd, '0.2.0')).toBeNull();
   });
 
+  it('cancelada antes de empezar, no consulta ni la anota', async () => {
+    const cwd = createCwd();
+    const request = hangRegistry();
+
+    expect(await checkForUpdate('0.1.0', { cwd, signal: AbortSignal.abort() })).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    expect(existsSync(join(cwd, 'update-cache.json')) ? cached(cwd).lastCheckedAt : 0).toBe(0);
+  });
+
   it('corta el pedido en curso, sin esperar su tope', async () => {
     const controller = new AbortController();
     let received: AbortSignal | undefined;

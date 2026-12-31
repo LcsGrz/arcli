@@ -1,20 +1,40 @@
+import { formatArcaDateAsArgentineDate } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { AppError, InputValidationError } from '../../lib/errors/app-error';
 import { describeInvalidInput } from '../../lib/errors/input-issue';
 import { isPositiveInteger, parseStrictInteger, POSITIVE_INTEGER_REASON } from '../../lib/numbers/strict-integer';
 import { INVALID_POINT_OF_SALE_MESSAGE } from '../billing/billing.schemas';
-import { EXPORT_VOUCHER_KINDS, type ExportVoucherKind, getExportVoucherKindByShortcut } from '../catalog/export-kinds';
+import {
+  EXPORT_VOUCHER_KINDS,
+  type ExportVoucherKind,
+  getExportVoucherKindByArcaType,
+  getExportVoucherKindByShortcut,
+} from '../catalog/export-kinds';
+import { formatMoneyLabel } from '../catalog/labels';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
-import { getVoucherKindByShortcut, VOUCHER_SHORTCUTS } from '../catalog/voucher-kind-map';
+import {
+  getVoucherKindByArcaType,
+  getVoucherKindByShortcut,
+  issuedVoucherKind,
+  VOUCHER_SHORTCUTS,
+} from '../catalog/voucher-kind-map';
 import { formatSavedVoucher, formatVoucherWithArticle } from '../catalog/voucher-names';
-import { type ArcliEnvironment, formatEnvironmentLabel, MISSING_POINT_OF_SALE_MESSAGE } from '../config/config.schemas';
+import { parseVoucherTypeCode } from '../catalog/voucher-types';
+import {
+  type ArcliConfig,
+  type ArcliEnvironment,
+  formatEnvironmentLabel,
+  MISSING_POINT_OF_SALE_MESSAGE,
+} from '../config/config.schemas';
 import type { ExportGateway } from '../export/export.gateway';
 import type { ExportIssuedVoucher } from '../export/export.types';
+import { issuedVoucherCommand } from '../pdf/issued-command';
 
 import {
   type IssuedVoucher,
   type ListedVoucher,
   MAX_RECENT_VOUCHERS,
+  reasonOf,
   type VoucherHistoryGateway,
 } from './voucher-history';
 import { formatVoucherNumber } from './voucher-number';
@@ -38,6 +58,9 @@ interface VoucherScope {
 }
 
 export type QueryableVoucher = WsfeVoucher | WsfexVoucher;
+
+/** El que se pidió en un comando. `byCode`: con el código de ARCA, que dice exactamente cuál es (1 o 51, los dos `fa`). */
+export type RequestedVoucher = { readonly byCode?: true } & QueryableVoucher;
 
 /** El tipo con el gateway de su servicio. */
 export type VoucherSource =
@@ -67,9 +90,52 @@ export function resolveQueryableVoucher(shortcut: string): QueryableVoucher {
     return { service: 'wsfex', voucherKind: exportKind };
   }
 
-  throw new InputValidationError(
-    `El tipo "${shortcut}" no es válido. Usá un atajo: ${[...VOUCHER_SHORTCUTS, ...EXPORT_VOUCHER_KINDS.map((kind) => kind.shortcut)].join(', ')}.`,
-  );
+  throw new InputValidationError(`${invalidTypeMessage(shortcut)}.`);
+}
+
+const invalidTypeMessage = (type: string): string =>
+  `El tipo "${type}" no es válido. Usá un atajo: ${[...VOUCHER_SHORTCUTS, ...EXPORT_VOUCHER_KINDS.map((kind) => kind.shortcut)].join(', ')}`;
+
+/** El `<tipo>` de `consultar`, `ultimos`, `pdf generar` y `email enviar`: un atajo o el código de ARCA de uno que se emite. */
+export function resolveRequestedVoucher(type: string): RequestedVoucher {
+  const code = parseVoucherTypeCode(type);
+  const voucher = code === undefined ? undefined : queryableVoucherOf(code);
+
+  if (voucher) {
+    return { ...voucher, byCode: true };
+  }
+
+  if (/^\d+$/.test(type.trim())) {
+    throw new InputValidationError(`${invalidTypeMessage(type)}; o su código de ARCA, por ejemplo 1 o 51.`);
+  }
+
+  return resolveQueryableVoucher(type);
+}
+
+/** El de un código de ARCA, que dice exactamente cuál es (1 o 51, los dos `fa`). */
+export function queryableVoucherOf(arcaType: number): QueryableVoucher | undefined {
+  const voucherKind = getVoucherKindByArcaType(arcaType);
+
+  if (voucherKind) {
+    return { service: 'wsfe', voucherKind };
+  }
+
+  const exportKind = getExportVoucherKindByArcaType(arcaType);
+
+  return exportKind ? { service: 'wsfex', voucherKind: exportKind } : undefined;
+}
+
+/**
+ * Los que se emiten hoy con ese atajo, según `emisor.facturaA`: para lo que mira una sola numeración. Pedido con su
+ * código, ese.
+ */
+export function sourceOfIssued(
+  source: Pick<RequestedVoucher, 'byCode'> & VoucherSource,
+  { emisor }: Pick<ArcliConfig, 'emisor'>,
+): VoucherSource {
+  return source.service === 'wsfe' && !source.byCode
+    ? { ...source, voucherKind: issuedVoucherKind(source.voucherKind.shortcut, emisor.facturaA) }
+    : source;
 }
 
 /** Cuantos listar. Sin pedir una cantidad no hay nada que validar: la decide la config. */
@@ -120,6 +186,53 @@ export async function findVoucher(
   const voucher = await gateway.getVoucher(number, pointOfSale, voucherKind.arcaType);
 
   return voucher ? { environment, pointOfSale, service, voucher, voucherKind } : undefined;
+}
+
+/** Los comandos que piden cada uno con su código: el atajo solo no alcanza. */
+function byCodeSuggestion(
+  command: string,
+  vouchers: readonly QueryableVoucher[],
+  scope: VoucherScope & { readonly number: number },
+): string {
+  const commands = vouchers.map(
+    ({ voucherKind }) => `\`${issuedVoucherCommand(command, { ...scope, shortcut: String(voucherKind.arcaType) })}\``,
+  );
+
+  return `Pedilo con su código de ARCA: ${commands.join(' o ')}, con las mismas opciones.`;
+}
+
+/** Los dos A de un atajo, el común y el sujeto a retención, tienen ese número: no hay cómo saber cuál se pide. */
+export function twoVouchersError(
+  details: ReadonlyArray<VoucherDetail & WsfeVoucher>,
+  command: string,
+  scope: VoucherScope & { readonly number: number },
+): InputValidationError {
+  const names = details.map(
+    ({ pointOfSale, voucher, voucherKind }) =>
+      `${formatVoucherWithArticle(voucherKind)} ${formatVoucherNumber(pointOfSale, voucher.number)} (del ${formatArcaDateAsArgentineDate(voucher.date)}, por ${formatMoneyLabel(voucher.total, voucher.currency)})`,
+  );
+
+  return new InputValidationError(
+    `Hay dos comprobantes con ese atajo y ese número: ${names.join(' y ')}.`,
+    undefined,
+    byCodeSuggestion(command, details, scope),
+  );
+}
+
+/** Hay uno guardado, pero ARCA no contestó si existe el otro A de ese atajo con ese número: no se adivina. */
+export function unverifiedVoucherError(
+  vouchers: readonly QueryableVoucher[],
+  command: string,
+  { cause, ...scope }: VoucherScope & { readonly cause: unknown; readonly number: number },
+): InputValidationError {
+  const names = vouchers.map(({ voucherKind }) => formatVoucherWithArticle(voucherKind)).join(' o ');
+
+  return new InputValidationError(
+    `No se pudo consultar en ARCA si el ${formatVoucherNumber(scope.pointOfSale, scope.number)} es ${names}: ${reasonOf(cause)}`,
+    undefined,
+    byCodeSuggestion(command, vouchers, scope),
+    cause,
+  );
 }
 
 /**

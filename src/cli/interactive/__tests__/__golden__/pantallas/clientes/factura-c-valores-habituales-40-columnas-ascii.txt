@@ -16,6 +16,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Cliente guardado
 
 ? [lista con filtro] ¿A qué cliente?

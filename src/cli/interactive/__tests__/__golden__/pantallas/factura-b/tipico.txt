@@ -15,6 +15,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Con DNI
 
 ? [texto] DNI del receptor:

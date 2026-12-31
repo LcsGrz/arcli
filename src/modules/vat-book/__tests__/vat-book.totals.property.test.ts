@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
@@ -83,7 +83,7 @@ function cbteAmounts(line: Buffer) {
 describe('Libro IVA en moneda extranjera: los importes cierran', () => {
   it('en el archivo, el total de cada comprobante es la suma de sus importes y de sus alícuotas, como valida ARCA', async () => {
     await fc.assert(
-      fc.asyncProperty(foreignMonth, async (records) => {
+      fc.property(foreignMonth, async (records) => {
         const { files } = await novemberBook(records);
         const alicuotas = byteLines(files.alicuotas).map((line) => ({
           clave: field(line, 1, 28),
@@ -110,7 +110,7 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
 
   it('en pesos, neto + IVA + exento + no gravado da el total, aunque cada parte redondee para otro lado', async () => {
     await fc.assert(
-      fc.asyncProperty(foreignMonth, async (records) => {
+      fc.property(foreignMonth, async (records) => {
         const { exento, iva, neto, noGravado, total } = (await novemberBook(records)).summary.totales;
 
         expect(neto + iva + exento + noGravado).toBe(total);
@@ -121,7 +121,7 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
 
   it('en pesos, el total y el IVA son los del archivo por su tipo de cambio, con el medio centavo para arriba y las notas restando', async () => {
     await fc.assert(
-      fc.asyncProperty(foreignMonth, async (records) => {
+      fc.property(foreignMonth, async (records) => {
         const { files, summary } = await novemberBook(records);
         const taxes = byteLines(files.alicuotas).map((line) => ({
           clave: field(line, 1, 28),
@@ -148,7 +148,7 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
 
   it('en pesos, el exento y el no gravado quedan a menos de un centavo por comprobante de su conversión', async () => {
     await fc.assert(
-      fc.asyncProperty(foreignMonth, async (records) => {
+      fc.property(foreignMonth, async (records) => {
         const { files, summary } = await novemberBook(records);
         const lines = byteLines(files.cbte);
         const expected = { exento: 0, noGravado: 0 };
@@ -171,7 +171,7 @@ describe('Libro IVA en moneda extranjera: los importes cierran', () => {
 
   it('sin neto ni IVA en ningún comprobante, el neto y el IVA en pesos son 0', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(abRecord(foreignCurrency).map(withoutTaxedAmounts), { minLength: 1, maxLength: 12 }),
         async (records) => {
           const { iva, neto } = (await novemberBook(records)).summary.totales;

@@ -197,7 +197,7 @@ arcli config eliminar entorno
 
 - **Severidad:** a veces
 - **Síntoma:** "No se pudo abrir .../arcli/config.json: no tenés permiso." o parecido (`UNEXPECTED_ERROR` con `--json`; en el PDF, `PDF_GENERATION_ERROR` en `pdf.error`).
-- **Causa:** tu usuario no tiene permiso en ese archivo o carpeta (pasa si alguna vez corriste ARCLI con `sudo`), la ruta es una carpeta y tenía que ser un archivo, o el disco está lleno o es de solo lectura.
+- **Causa:** tu usuario no tiene permiso en ese archivo o carpeta (pasa si alguna vez corriste ARCLI con `sudo`), la ruta es una carpeta y tenía que ser un archivo, o el disco está lleno o es de solo lectura. Si dice que lo está usando otro programa y es `config.json` o `monotributo.json`, otro ARCLI lo tuvo ocupado más de 5 segundos, casi siempre uno pausado con Ctrl+Z.
 - **Solución:** revisá la ruta que nombra el error y seguí la sugerencia. No corras ARCLI con `sudo`: deja archivos que después tu usuario no puede leer.
 - **Documentación relacionada:** [Códigos de error](input-output.md#códigos-de-error)
 
@@ -227,7 +227,7 @@ arcli fc ayuda
 
 - **Severidad:** frecuente
 - **Síntoma:** error pidiendo usar una sola identidad de receptor.
-- **Causa:** se combinaron `--cuit`, `--cuil`, `--dni` o `--consumidor-final`.
+- **Causa:** se combinaron `--cuit`, `--cuil`, `--dni`, `--pasaporte` o `--consumidor-final`.
 - **Solución:** dejar una sola forma de identificar al receptor.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md)
 
@@ -268,7 +268,7 @@ arcli fc ayuda
 - **Severidad:** ocasional
 - **Síntoma:** `... de $ 10.000.000 o más requiere identificar al consumidor final.`
 - **Causa:** la RG 5700/2025 obliga a identificar al consumidor final desde ese monto.
-- **Solución:** reemplazar `--consumidor-final` por `--dni`, `--cuit` o `--cuil`, manteniendo `--ir-cf`. En el modo interactivo no hace falta: desde ese monto el asistente pide el documento.
+- **Solución:** reemplazar `--consumidor-final` por `--dni`, `--cuit`, `--cuil` o, si es extranjero y no tiene, `--pasaporte`, manteniendo `--ir-cf`. En el modo interactivo no hace falta: desde ese monto el asistente pide el documento.
 - **Documentación relacionada:** [Consumidor final](validation-rules.md#consumidor-final)
 
 ### Fecha del comprobante fuera de rango
@@ -348,7 +348,7 @@ arcli fc ayuda
 
 ### `wsfecred` no autorizado
 
-- **Severidad:** frecuente, si usás `fce-obligado`, `verificarFce` o notas FCE con `--anulacion`
+- **Severidad:** frecuente, si usás `fce obligado`, `fce estado`, `verificarFce` o notas FCE con `--anulacion`
 - **Síntoma:** `El certificado no está autorizado para el servicio wsfecred ...` (ARCA responde `coe.notAuthorized`). En una nota FCE con `--anulacion` sale como aviso en la vista previa y la nota se puede emitir igual.
 - **Causa:** el certificado solo tiene autorizado `wsfe`. La consulta del régimen FCE y la del Registro de FCE usan otro servicio.
 - **Solución:** crear la autorización para `wsfecred` igual que la de `wsfe`, en WSASS (testing) o en el Administrador de Relaciones (producción). Si no la necesitás, desactivá el chequeo con `arcli config eliminar verificarFce`.
@@ -492,7 +492,7 @@ Si ARCA sigue sin contestar, queda en la lista: probá más tarde. Descartarlo n
 - **Severidad:** frecuente, en testing
 - **Síntoma:** el comprobante sale `rechazado` con la observación "… DocNro 20201797064 no se encuentra registrado en los padrones de AFIP …" (código `10015`) y `errores` vacío.
 - **Causa:** ARCA no encuentra el documento del receptor. En testing, el padrón de facturación es otro que el de `arcli padron`, y muchos CUITs que este encuentra no están.
-- **Solución:** revisar `--cuit`, `--cuil` o `--dni` (o el documento del JSON de `--cargar`). En testing, usar un CUIT de prueba, como `20333333334`, o emitir a consumidor final. No se emitió nada.
+- **Solución:** revisar `--cuit`, `--cuil`, `--dni` o `--pasaporte` (o el documento del JSON de `--cargar`). En testing, usar un CUIT de prueba, como `20333333334`, o emitir a consumidor final. No se emitió nada.
 - **Documentación relacionada:** [Reglas de validación](validation-rules.md)
 
 ### ARCA rechaza por punto de venta
@@ -823,3 +823,51 @@ arcli config establecer emisor.inicioActividades 1/03/2020
 - **Causa habitual:** no se puede escribir en la carpeta de los PDF, o el logo no es una imagen PNG o JPG de verdad (por ejemplo, un WebP con la extensión cambiada). Si nombra un archivo o una carpeta: ver [No se pudo abrir, leer o escribir un archivo](#no-se-pudo-abrir-leer-o-escribir-un-archivo).
 - **Con `arcli pdf generar`:** si dice que el comprobante tiene otros tributos o que está autorizado con CAEA, lo emitió otro sistema y ARCLI todavía no arma ese PDF: pedilo en ese sistema.
 - **Solución:** arreglá lo que diga el error y generá el PDF con el comando que lo acompaña. Para seguir sin logo: `arcli config eliminar emisor.logo`.
+
+## Email
+
+Primero mirá cómo está con `arcli email`, y probá con `arcli email probar`. La guía: [Email](email.md).
+
+Si falló al emitir, el comprobante **ya está emitido**: no lo emitas de nuevo. Arreglá la configuración para el próximo y mandá ese PDF desde tu correo.
+
+### No se abrió el borrador
+
+- **Síntoma:** `No se pudo abrir el borrador: …`, o ARCLI dice que quedó abierto y no ves nada.
+- **Causa:** no hay un programa de correo elegido en la computadora (en Linux, tampoco anda sin `xdg-open`).
+- **Solución:** elegí uno como programa de correo por defecto, o escribí el email desde tu correo y adjuntá el PDF: ARCLI te dice dónde está.
+
+### `EMAIL_AUTH_ERROR`: no aceptó el usuario o la contraseña
+
+- **Síntoma:** `smtp.gmail.com contestó, pero no aceptó el usuario … o su contraseña.`
+- **Causa:** en Gmail, casi siempre es la contraseña de la cuenta en lugar de la de aplicación, o cambiaste la de la cuenta y Google borró las de aplicación. En Outlook, Hotmail y Microsoft 365, que Microsoft ya no acepta una contraseña desde otros programas.
+- **Solución:** en Gmail, [creá otra](email.md#con-gmail) y escribila con `arcli email configurar`. Con Microsoft, usá una casilla de [otro proveedor](email.md#con-outlook-hotmail-o-microsoft-365).
+
+### `EMAIL_CONNECTION_ERROR`: no se pudo conectar
+
+- **Síntoma:** `No se encontró el servidor …`, `No se pudo conectar con …`, `… no contestó a tiempo` o `No se pudo cifrar la conexión con …`.
+- **Causa:** el servidor o el puerto están mal escritos, no hay internet, o la red, un antivirus o el proveedor de internet no dejan salir por ese puerto.
+- **Solución:** revisalos con `arcli email`. Si están bien, probá el otro puerto: `arcli config establecer email.puerto 465` (o `587`).
+
+### El servidor no deja entrar con usuario y contraseña
+
+- **Síntoma:** `… no deja entrar con usuario y contraseña, así que no se mandó nada.`
+- **Causa:** es un servidor que solo recibe emails, o ese puerto no es para mandar desde otros programas.
+- **Solución:** pedile a tu proveedor el servidor y el puerto para mandar (SMTP) desde otros programas.
+
+### `EMAIL_UNCERTAIN`: puede haber salido
+
+- **Síntoma:** `… recibió el email, pero no confirmó si lo mandó.`
+- **Causa:** la conexión se cortó, o el servidor dejó de contestar, justo después de recibir el email entero.
+- **Solución:** fijate si llegó antes de mandarlo de nuevo. Un comprobante ya emitido se manda con [`arcli email enviar`](email.md#mandar-uno-ya-emitido).
+
+### El certificado del servidor de email no es válido
+
+- **Síntoma:** `El certificado de … no es válido, así que no se le mandó la contraseña.`
+- **Causa:** el nombre del servidor no es el que dice su certificado (pasa con el email de un hosting), el certificado venció, o un antivirus revisa las conexiones.
+- **Solución:** pedile a tu proveedor el nombre exacto del servidor. ARCLI no tiene cómo saltear este control, a propósito: del otro lado podría haber alguien quedándose con tu contraseña.
+
+### `EMAIL_SEND_ERROR`: no aceptó el email
+
+- **Si dice que no puede mandarlo en este momento**, es pasajero: esperá unos minutos y probá de nuevo. No hace falta otra contraseña.
+- **Causa:** muchos servidores solo dejan mandar desde la misma dirección del usuario. También puede ser un destinatario que no existe o el tope de envíos del día.
+- **Solución:** revisá el remitente con `arcli email`. Para volver a usar el usuario, `arcli config eliminar email.remitente`.

@@ -21,6 +21,8 @@ import { chooseOrTypeInitialTerm, createScript, enterOnChooseOrType } from './sc
 
 let script = createScript([]);
 
+// El email después del PDF se prueba en email.assistant.test.ts.
+vi.mock('../email-offer', () => ({ offerEmittedEmail: vi.fn() }));
 vi.mock('../prompts', () => {
   const askText = vi.fn();
 
@@ -474,6 +476,23 @@ describe('offerPdf corrige lo guardado con lo que usó el PDF', () => {
     expect(vi.mocked(writeLocalDataNotices)).toHaveBeenLastCalledWith([
       { text: expect.stringContaining('lo que escribiste para él no se pudo guardar') },
     ]);
+    askTextMock.mockReset();
+  });
+
+  it('con ítems no pregunta la descripción ni la guarda: el PDF lleva la de cada uno', async () => {
+    const records = fakeVoucherRecordStore();
+    const items = [{ description: 'Remera', quantity: 1, unitPrice: 1000 }];
+
+    generated();
+    askTextMock.mockClear();
+    askTextMock.mockResolvedValue('');
+    await offerPdf(CONFIG, { ...input, items, pdf: true, pdfDescription: 'Ropa' }, saved, DELIVERY, () => records);
+
+    expect(askTextMock.mock.calls.map(([message]) => message)).toEqual([
+      expect.stringMatching(/^Nombre/),
+      expect.stringMatching(/^Domicilio/),
+    ]);
+    expect(records.corrections).toMatchObject([{ correction: { descripcion: null } }]);
     askTextMock.mockReset();
   });
 });

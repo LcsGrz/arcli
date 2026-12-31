@@ -48,6 +48,7 @@ const ultimo = (numero: number, consultadoEl = AFTER_WINDOW, tipo = 19, puntoVen
 
 const input = (parts: Partial<VatBookCompletenessInput>): VatBookCompletenessInput => ({
   boundaries: [],
+  environment: 'produccion',
   lastNumbers: [],
   periodo: NOVEMBER,
   records: [],
