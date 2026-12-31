@@ -262,8 +262,6 @@ const LATER_ERRORS: readonly RegExp[] = [
   /^Todavía no guardaste ítems/,
   /^El CUIT .* ya está configurado/,
   // Contra otra fecha.
-  // El último día del mes, "mañana" ya es otro mes y una E de servicios no llega (1500).
-  /^La fecha del comprobante \(.*\) está fuera de lo que acepta ARCA: .* no después del fin de mes/,
   /^El \S+ ya pasó: `--programar` lleva la fecha de hoy o una posterior/,
   /^`--desde` \(.*\) es posterior a /,
   /^La fecha de inicio de servicio no puede ser posterior a la fecha de fin/,
