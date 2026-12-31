@@ -8,6 +8,43 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [2.10.0] - 2026-12-31 · Email, ítems e IA
+
+Mandá tus comprobantes por email al emitirlos, facturá desde tu programa de IA y guardá con su precio lo que vendés siempre. También podés ver cuánto te queda del tope del monotributo y si aceptaron tus Facturas de Crédito Electrónicas.
+
+#### El comprobante, por email
+
+Sale con su PDF apenas lo emitís, desde tu casilla. Si no querés cargar una contraseña, ARCLI abre un borrador en tu programa de correo y lo mandás vos.
+
+```sh
+arcli fc --monto 15000 --consumidor-final --email cliente@ejemplo.com
+```
+
+#### Desde tu programa de IA
+
+Conectá ARCLI con Claude, ChatGPT u otro y pedile en tus palabras una factura o cuánto facturaste. Nada se emite sin que lo confirmes vos. En Claude Code, se conecta una sola vez:
+
+```sh
+claude mcp add --scope user arcli -- arcli mcp
+```
+
+#### Lo que vendés siempre, guardado
+
+Guardá cada ítem con su precio y facturá poniendo solo la cantidad. El PDF detalla cada uno, y podés aumentar todos los precios juntos.
+
+```sh
+arcli items agregar "Remera lisa" --precio 15000 --alias remera
+arcli fc --item "@remera|2" --consumidor-final
+```
+
+#### Cuánto te queda del tope
+
+Lo que facturaste en los 12 meses que mira ARCA para el monotributo y, si no falta ningún comprobante, cuánto te queda. Es experimental: comparalo con el Portal Monotributo.
+
+```sh
+arcli resumen
+```
+
 > [!WARNING]
 > **Puede afectar scripts**
 >
@@ -24,33 +61,33 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### ✨ Agregado
 
 - **Facturas:** `--email` manda el comprobante con su PDF al emitir, también en `--cargar` y en lotes; `--asunto` cambia el asunto (#589).
+- **Consultas:** `arcli mcp` conecta ARCLI con tu programa de IA: preguntale cuánto facturaste, buscá comprobantes o armá una vista previa (#578).
+- **Facturas:** desde la IA, con `arcli mcp`, emitís facturas, notas y recibos A, B y C; antes ves la vista previa y la confirmás (#586).
+- **Datos locales:** `arcli items` guarda lo que vendés siempre, con su precio, y aumenta o reduce todos juntos en un porcentaje (#617).
 - **Monotributo:** `arcli resumen` (experimental) suma lo facturado en los 12 meses que mira ARCA y, si no falta nada, cuánto te queda del tope (#572).
-- **Consultas:** `arcli mcp` conecta ARCLI con Claude: preguntale cuánto facturaste, buscá comprobantes o armá una vista previa (#578).
-- **Facturas:** desde Claude, con `arcli mcp`, emitís facturas, notas y recibos A, B y C; antes ves la vista previa y la confirmás (#586).
+- **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604, #613).
+- **Facturas:** facturá con un ítem guardado: `--item "@remera|2"`, en todos los comprobantes y en `--cargar` (#619).
+- **Asistente:** en Consultas, cuánto te queda del tope del monotributo, con el período anterior y la opción de importar lo que falta (#574).
+- **Monotributo:** la vista previa avisa si con lo que vas a emitir pasás el tope, según lo guardado en esta computadora. No frena (#585).
 - **Asistente:** mandá el comprobante por email al emitirlo o desde Mis comprobantes, y configurá el correo en Configuración (#591).
 - **Asistente:** sin configurar el email, ARCLI abre un borrador en tu programa de correo y vos apretás enviar (#593).
 - **Facturas:** `arcli email enviar <tipo> <numero> --email <direccion>` manda un comprobante ya emitido, con su PDF; con `--borrador`, abre un borrador (#590).
 - **Config:** `arcli email configurar` prepara la casilla desde la que manda ARCLI, con Gmail u otro proveedor, y `arcli email probar` manda una prueba (#584).
 - **Config:** `email.copia` te manda una copia oculta de cada comprobante que mandás por email: tu cliente no la ve (#594).
 - **Facturas:** con `--email` y el correo sin configurar, en una terminal ofrece configurarlo antes de emitir (#592).
-- **Asistente:** en Consultas, cuánto te queda del tope del monotributo, con el período anterior y la opción de importar lo que falta (#574).
-- **Monotributo:** la vista previa avisa si con lo que vas a emitir pasás el tope, según lo guardado en esta computadora. No frena (#585).
-- **Datos locales:** desde Claude, con `arcli mcp`, importás comprobantes, cargás clientes y cambiás la configuración, siempre con tu confirmación (#581).
-- **Facturas:** desde Claude, con `arcli mcp`, ves los comprobantes pendientes y resolvés uno; antes de emitirlo lo confirmás (#599).
-- **Facturas:** la confirmación de `arcli mcp` dice en tres renglones qué se hace, a quién y por cuánto, también en una ventana propia (#644, #645).
-- **Salida:** `pendientes --json` suma `comprobantesAsociados` y `periodoAsociado`: sobre qué va una nota pendiente (#645).
-- **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604, #613).
-- **Asistente:** cargá ítems con cantidad y precio en A, B y C con Tab en "Monto total:", o dictáselos a tu IA (#609).
-- **Datos locales:** `arcli items` guarda lo que vendés siempre, con su precio, y aumenta o reduce todos juntos en un porcentaje (#617).
-- **Facturas:** facturá con un ítem guardado: `--item "@remera|2"`, en todos los comprobantes y en `--cargar` (#619).
-- **Asistente:** al cargar un comprobante elegís un ítem guardado y ponés solo la cantidad; con G guardás uno que escribiste (#623).
 - **Asistente:** menú Ítems para buscar, agregar, editar y eliminar tus ítems guardados, y aumentar o reducir sus precios (#620).
-- **Facturas:** desde Claude, con `arcli mcp`, usás tus ítems guardados y, con tu confirmación, los agregás, editás o les cambiás el precio (#621).
+- **Asistente:** al cargar un comprobante elegís un ítem guardado y ponés solo la cantidad; con G guardás uno que escribiste (#623).
+- **Asistente:** cargá ítems con cantidad y precio en A, B y C con Tab en "Monto total:", o dictáselos a tu IA (#609).
 - **Facturas:** el asistente pregunta la unidad de cada ítem en A, B y C, y la factura E acepta `kg`, `hora` y otras comunes (#616).
+- **Facturas:** la confirmación de `arcli mcp` dice en tres renglones qué se hace, a quién y por cuánto, también en una ventana propia (#644, #645).
+- **Facturas:** desde la IA, con `arcli mcp`, ves los comprobantes pendientes y resolvés uno; antes de emitirlo lo confirmás (#599).
+- **Datos locales:** desde la IA, con `arcli mcp`, importás comprobantes, cargás clientes y cambiás la configuración, siempre con tu confirmación (#581).
+- **Facturas:** desde la IA, con `arcli mcp`, usás tus ítems guardados y, con tu confirmación, los agregás, editás o les cambiás el precio (#621).
 - **FCE:** `arcli fce estado` muestra si aceptaron o rechazaron las que emitiste y, con `--recibidas`, las que tenés para contestar (#622).
 - **Facturas:** `--pasaporte <numero>` identifica a un extranjero sin CUIT ni DNI en facturas, notas y recibos B y C (#624).
 - **Facturas:** `emisor.facturaA` dice qué A emitís: común, con pago en CBU informada o sujeta a retención (51 a 54), con su leyenda en el PDF (#597, #608).
 - **Consultas:** `consultar`, `ultimos`, `pdf generar` y `email enviar` aceptan el código de ARCA en lugar del atajo: `arcli consultar 51 5` (#608).
+- **Salida:** `pendientes --json` suma `comprobantesAsociados` y `periodoAsociado`: sobre qué va una nota pendiente (#645).
 - **Docs:** skill para que tu programa de IA use ARCLI sin que sepas los comandos y te acompañe en la página de ARCA (#595).
 
 <details><summary>Detalle</summary>
@@ -59,7 +96,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **`arcli resumen`.** Suma los comprobantes guardados en esta computadora de los 12 meses de la próxima recategorización, con las notas de crédito restando y la moneda extranjera en pesos. Con `--anterior`, los del último semestre cerrado. Le pide a ARCA el último número de cada punto de venta y solo muestra tope, porcentaje y lo que queda si no falta ninguno y confirmás que importaste lo que emitiste fuera de esta computadora (`--todo-importado` en un script). Si no, el total es parcial y dice qué falta y qué comando lo trae, también en `faltantes` de `--json`. Es una función experimental: compará el número con el del Portal Monotributo de ARCA.
 
-**`arcli mcp`.** Conecta ARCLI con Claude u otro programa de IA de la misma computadora. Consulta el resumen, los comprobantes, los datos de un CUIT, las categorías y el estado de ARCA. Las respuestas no llevan certificados, claves, rutas ni cuentas bancarias, y las listas no dicen de quién es cada comprobante salvo que se pida. Cómo conectarlo y qué datos salen: [Conectar ARCLI con Claude](docs/conectar-con-ia.md).
+**`arcli mcp`.** Conecta ARCLI con Claude, ChatGPT u otro programa de IA de la misma computadora. Consulta el resumen, los comprobantes, los datos de un CUIT, las categorías y el estado de ARCA. Las respuestas no llevan certificados, claves, rutas ni cuentas bancarias, y las listas no dicen de quién es cada comprobante salvo que se pida. Cómo conectarlo y qué datos salen: [Conectar ARCLI con Claude u otro programa de IA](docs/conectar-con-ia.md).
 
 **Emitir desde la IA.** Antes de emitir, el programa de IA te muestra la vista previa en un cuadro, que dice si es testing o producción. Si no lo confirmás no se emite, y te pasa el comando para correrlo a mano. Si algo cambió mientras confirmabas, hay que confirmar de nuevo. La Factura E, la FCE y los lotes siguen en la terminal.
 
@@ -3122,7 +3159,8 @@ arcli fc --monto 15000 --cs --ir-cf --cfinal
 
 - **Instalación:** se publica en npm con Trusted Publishers (OIDC).
 
-[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.9.0...HEAD
+[Sin publicar]: https://github.com/LcsGrz/arcli/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/LcsGrz/arcli/compare/v2.9.0...v2.10.0
 [2.9.0]: https://github.com/LcsGrz/arcli/compare/v2.8.1...v2.9.0
 [2.8.1]: https://github.com/LcsGrz/arcli/compare/v2.8.0...v2.8.1
 [2.8.0]: https://github.com/LcsGrz/arcli/compare/v2.7.0...v2.8.0
