@@ -152,11 +152,14 @@ arcli planilla facturas.csv
 - **Facturas:** un pendiente de A o B sin alícuota escrita sale con el 21 % que se vio, aunque después cambies la config (#637).
 - **Datos locales:** una ruta con `~` va a tu carpeta personal en todos los comandos (#636).
 - **Fechas:** `mes`, `mes-pasado` y `mañana` valen igual en todos los comandos (#636).
+- **Factura E:** las notas y **Repetir** andan sobre una E hecha solo con el ID impositivo; antes fallaban por el CUIT de país 0 (#673).
 - **Factura E:** `--cuit-pais` acepta guiones (#636).
 - **Facturas:** un pendiente rechazado en moneda extranjera, sin cotización escrita, se reintenta con la oficial del momento (#643).
 - **Instalación:** ARCLI vuelve a sugerir el comando que corresponde para actualizarlo si lo instalaste con pnpm 11 (#641).
 
 <details><summary>Detalle</summary>
+
+**Factura E sin CUIT de país.** ARCA informa un 0 cuando la factura no lleva CUIT del país. ARCLI ya no lo copia: la nota va con el CUIT de la tabla o, si el país no está, solo con el ID impositivo. En `arcli consultar --json`, `cuitPaisCliente` es `null` en esas facturas; antes era `0`.
 
 **El mismo dato se escribe igual en todos lados.** `arcli comprobantes --exportar='~/ventas.csv'` y `arcli planilla` guardan en tu carpeta personal en vez de crear una carpeta `~`. `libro-iva --periodo` y `comprobantes --periodo` aceptan `mes-pasado`, y el autocompletado lo ofrece en `libro-iva`. `mañana` vale donde valen `hoy` y `ayer`. Si escribís `monotributo.tope 1500.50`, el error explica que los decimales van con coma.
 
