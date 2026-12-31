@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { EXPORT_CREDIT_NOTE_KIND, type ExportVoucherKind } from '../../catalog/export-kinds';
+import { voucherWithoutCountryCuit } from '../../../testing/export-without-country-cuit';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND, type ExportVoucherKind } from '../../catalog/export-kinds';
 import { type ExportInputOptions, resolveExportInput } from '../export.input';
 
 import { BRAZIL_CUIT, NOW, resolveExportPayload } from './export-note.fixture';
@@ -80,6 +81,39 @@ describe('lo que la nota E toma de su asociado', () => {
   it('otro incoterm no lleva la descripción del asociado; el mismo, sí', async () => {
     expect(await payloadOf({ incoterm: 'CIF' })).toMatchObject({ Incoterms: 'CIF', Incoterms_Ds: 'Cost' });
     expect(await payloadOf({ incoterm: ' fob' })).toMatchObject({ Incoterms_Ds: 'Puerto de origen' });
+  });
+});
+
+describe.each([
+  ['NC', EXPORT_CREDIT_NOTE_KIND],
+  ['ND', EXPORT_DEBIT_NOTE_KIND],
+])('%s sobre una E que ARCA devuelve con el CUIT de país en 0', (_name, voucherKind) => {
+  const noteOn = async (destination: number) => {
+    const associated = await voucherWithoutCountryCuit({ Dst_cmp: destination });
+    const { input } = resolveExportInput({
+      flags: { comprobanteAsociado: { numero: 1, puntoVenta: 4 }, montoTotal: 500 },
+      now: NOW,
+      voucherKind,
+    });
+
+    return resolveExportPayload(input, {
+      getDestinationCountries: async () => [
+        { code: 212, name: 'Chile' },
+        { code: 438, name: 'Alemania' },
+      ],
+      getVoucher: async () => associated,
+    });
+  };
+
+  it('si la tabla trae el país, va el CUIT de la tabla, como al emitir una E', async () => {
+    expect(await noteOn(212)).toMatchObject({ Cuit_pais_cliente: 55000000052, Id_impositivo: '12-3456789' });
+  });
+
+  it('si no lo trae, va solo con el ID impositivo', async () => {
+    const payload = await noteOn(438);
+
+    expect(payload).toMatchObject({ Dst_cmp: 438, Id_impositivo: '12-3456789' });
+    expect(payload).not.toHaveProperty('Cuit_pais_cliente');
   });
 });
 
