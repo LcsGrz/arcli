@@ -5,7 +5,8 @@ import type { ArcliConfig } from '../config/config.schemas';
 import type { ExportExecutionResult } from '../export/export.types';
 
 import { interruptedPdfError } from './pdf.errors';
-import type { PdfOutcome, PdfVoucherExtras, SavedPdf } from './pdf.types';
+import type { InvoicePdfData, PdfOutcome, PdfVoucherExtras, SavedPdf } from './pdf.types';
+import { mapBillingResultToPdfData, mapExportResultToPdfData } from './pdf-data.mapper';
 import { toPdfFailure } from './pdf-failure';
 import { resolvePdfIssuer } from './pdf-issuer';
 
@@ -13,6 +14,15 @@ import { resolvePdfIssuer } from './pdf-issuer';
 export type PdfVoucher =
   | { readonly extras: PdfVoucherExtras; readonly family: 'billing'; readonly result: BillingExecutionResult }
   | { readonly family: 'export'; readonly result: ExportExecutionResult };
+
+/** Los datos que van en el PDF de un comprobante; el email dice los mismos. */
+export function pdfVoucherData(voucher: PdfVoucher, config: PdfIssuerConfig): InvoicePdfData {
+  const issuer = resolvePdfIssuer(config, voucher.result.voucherKind.letter);
+
+  return voucher.family === 'billing'
+    ? mapBillingResultToPdfData(voucher.result, issuer, voucher.extras)
+    : mapExportResultToPdfData(voucher.result, issuer);
+}
 
 type PdfIssuerConfig = Pick<ArcliConfig, 'cuit' | 'emisor'>;
 
@@ -27,16 +37,17 @@ export type BillingPdfInput = Pick<
   'pdfDescription' | 'receiverAddress' | 'receiverName' | 'saleCondition'
 >;
 
-/** Un comprobante A, B, C o FCE con los datos del PDF de su entrada; la condicion de venta puede salir de la config. */
+/** Un comprobante A, B, C o FCE con los datos del PDF de su entrada y los que salen de la config. */
 export function billingPdfVoucher(
   result: BillingExecutionResult,
   input: BillingPdfInput,
-  config: Pick<ArcliConfig, 'condicionVenta'>,
+  config: Pick<ArcliConfig, 'condicionVenta' | 'emisor'>,
 ): PdfVoucher {
   return {
     extras: {
       condicionVenta: resolveSaleCondition(input, config),
       descripcion: input.pdfDescription,
+      facturaA: config.emisor.facturaA,
       receptorDomicilio: input.receiverAddress,
       receptorNombre: input.receiverName,
     },

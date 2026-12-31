@@ -9,6 +9,8 @@ import {
 import { formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { StoredClient } from '../../modules/clients/client-store';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { deliveryPanels } from '../../modules/email/email-outcome.presenter';
+import { unsentEmail } from '../../modules/email/email-request';
 import { emitExport, type ExportPreview, previewExport } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { EXPORT_PAYMENT_TERMS_SUGGESTIONS } from '../../modules/export/export.payload';
@@ -41,22 +43,24 @@ import { activityToSave } from '../../modules/interactive/steps/config-offer';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { localSaveOfExport } from '../../modules/local-data/local-save.presenter';
-import { formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
+import { savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import { exportPdfCorrection } from '../../modules/vouchers/voucher-record-correction';
 import { systemClock } from '../../services/time/system-clock';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { interruptiblePdfSteps } from '../commands/billing.command.pdf';
-import { attachExportPdf } from '../commands/export.command.pdf';
+import { attachExportPdf, exportEmailable } from '../commands/export.command.pdf';
 import { recordExportEmission, recordFailedExportPdf, recordMissingExportPdf } from '../emitted-vouchers';
 import { createExportVoucherGateway } from '../export-voucher-gateway';
 import type { DeliveryInterruption } from '../interruption';
 import { openLocalClients } from '../local-clients';
 import { openLocalPendings, openLocalVoucherRecords } from '../local-records';
+import { limitWarningFor } from '../monotributo-report';
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
 import { waitForArca } from './arca-wait';
 import { editable, optionalsEdit } from './editable-data';
+import { offerEmittedEmail } from './email-offer';
 import { closeWithEmission, type EmissionContext, WITHOUT_EDIT } from './emission-closing';
 import {
   activityEdit,
@@ -98,6 +102,7 @@ import { askTextStep, chooseOrTypeStep, chooseStep, isPromptCancellation } from 
 import { offerSavingClient } from './save-client.flow';
 import { offerConfig } from './save-to-config';
 import { type AssistantClients, assistantClients, writeSavedClientUseNotices } from './saved-clients';
+import { type AssistantItems, assistantItems, itemsUseStore } from './saved-items';
 import { emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
@@ -161,6 +166,7 @@ function exportSteps(
   configuredActivity: number | undefined,
   loaders: ExportFlowLoaders,
   clients: AssistantClients,
+  savedItems: AssistantItems | undefined,
 ): Array<WizardStep<ExportFlowState>> {
   const ruleEnv = exportRuleEnv(configuredActivity);
   const exchangeRateCase = (state: ExportFlowState) => ({
@@ -379,6 +385,7 @@ function exportSteps(
     // se vuelve aca (HE3), y otro cliente con otra moneda habitual, que olvida la moneda, tampoco la pierde.
     editable(
       exportItemsStep<ExportFlowState>({
+        saved: savedItems,
         currency: currencyOf,
         dependsOn: [{ fields: ['currencyCode'], step: 'moneda' }],
         items: fieldLens('items'),
@@ -508,6 +515,8 @@ async function offerExportPdf(
   result: ExportExecutionResult,
   delivery: DeliveryInterruption,
   records?: CorrectableRecords,
+  /** El cliente con que quedó el comprobante del que se copia, solo para proponer su email. */
+  savedClientId?: () => Promise<string | undefined>,
 ): Promise<void> {
   try {
     const withPdf = await attachExportPdf(
@@ -519,7 +528,7 @@ async function offerExportPdf(
     recordFailedExportPdf(withPdf);
 
     if (withPdf.pdf) {
-      writeTerminalOutput(formatPdfOutcomeAsText(withPdf.pdf));
+      writeTerminalOutput(deliveryPanels(withPdf).join('\n'));
     }
 
     if (withPdf.pdf && 'path' in withPdf.pdf) {
@@ -528,6 +537,16 @@ async function offerExportPdf(
         { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
         exportPdfCorrection(config),
       );
+
+      if (!input.email) {
+        await offerEmittedEmail({
+          client: { clientId: input.savedClient?.id, savedClientId },
+          config,
+          delivery,
+          environment: result.environment,
+          emailable: (email) => exportEmailable({ ...withPdf, ...unsentEmail({ email }) }, input),
+        });
+      }
     }
   } catch (error) {
     if (!isPromptCancellation(error)) {
@@ -540,6 +559,16 @@ async function offerExportPdf(
 
     writeTerminalOutput(noticePanel('El comprobante ya quedó emitido; no se generó el PDF.', 'muted'));
   }
+}
+
+/** El cliente con que quedó guardado en esta computadora ese comprobante; sin guardado o si no se lee, ninguno. */
+async function savedClientIdOf(
+  runtime: InteractiveSession['runtime'],
+  { arcaType, cae, number, pointOfSale }: ExportIssuedVoucher,
+): Promise<string | undefined> {
+  const { record } = await savedRecordOf(openLocalVoucherRecords(runtime), { arcaType, cae, number, pointOfSale });
+
+  return record?.clienteId;
 }
 
 /**
@@ -556,12 +585,15 @@ export async function emitExportVoucher(
   options: {
     readonly activity?: number;
     readonly associated?: ExportIssuedVoucher;
+    /** En "Repetir", la factura que se copia. */
+    readonly repeated?: ExportIssuedVoucher;
     /** El cliente del exterior elegido (CLIENTES-1 PR 4): vínculo, último uso y `--cliente` en el comando equivalente. */
     readonly savedClient?: SavedExportClientChoice;
   } = {},
 ): Promise<typeof BACK | boolean | { readonly edit: readonly string[] }> {
   const { runtime } = session;
   const { activity, associated, savedClient } = options;
+  const source = associated ?? options.repeated;
   const timeouts = 'tableTimeouts' in gateway ? gateway.tableTimeouts : undefined;
   // Las tablas que no contestaron a tiempo en la ultima vista previa (`cacheExportTables`), sin repetir.
   let timedOut: readonly string[] = [];
@@ -571,12 +603,14 @@ export async function emitExportVoucher(
   const input: ExportVoucherInput = { ...rawInput, pointOfSale: rawInput.pointOfSale ?? session.typedPointOfSale };
   // La base de clientes que abrió la emisión: sus avisos salen después del resultado, con el spinner parado (`notices`).
   let clients: ReturnType<typeof openLocalClients> | undefined;
+  let usedItems: ReturnType<typeof itemsUseStore>;
   const pendings = openLocalPendings(runtime);
 
   return closeWithEmission<ExportExecutionResult, ExportPreview>(
     {
       emit: async ({ resolved, warnings }, interruption, onWaiting, config, seenSales) => {
         clients = input.savedClient ? openLocalClients(runtime.config) : undefined;
+        usedItems = itemsUseStore(runtime.config, input.items);
 
         return emitExport({
           ...interruption,
@@ -592,6 +626,7 @@ export async function emitExportVoucher(
           records: openLocalVoucherRecords(runtime, { onWaiting }),
           resolved,
           runtime: { ...runtime, config },
+          savedItems: usedItems?.store,
           seenSales,
           warnings,
         });
@@ -606,7 +641,7 @@ export async function emitExportVoucher(
       format: (result, { previewShown }) =>
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
       localSave: localSaveOfExport,
-      notices: (results) => writeSavedClientUseNotices(results, clients),
+      notices: (results) => writeSavedClientUseNotices(results, clients, usedItems),
       leavePending: {
         pendings,
         unsentAfterPreview: (error) =>
@@ -614,7 +649,14 @@ export async function emitExportVoucher(
       },
       pendingNotices: pendings.writeNotices,
       generatePdf: (result, _previewed, pdf, delivery, issuer) =>
-        offerExportPdf(issuer.config(), { ...input, pdf }, result, delivery, () => openLocalVoucherRecords(runtime)),
+        offerExportPdf(
+          issuer.config(),
+          { ...input, pdf },
+          result,
+          delivery,
+          () => openLocalVoucherRecords(runtime),
+          source && (() => savedClientIdOf(runtime, source)),
+        ),
       pdf: input.pdf,
       preview: async () => {
         const before = timeouts?.log().length ?? 0;
@@ -628,6 +670,7 @@ export async function emitExportVoucher(
             countsTableDeadlines: false,
             gateway,
             input,
+            limitWarning: limitWarningFor(runtime),
             namesOptions: false,
             onRead: (soFar) => {
               read = soFar;
@@ -708,6 +751,7 @@ async function runExportWizard(session: InteractiveSession, savedClient?: Stored
           units: () => gateway.asking.getUnits(),
         },
         clients,
+        assistantItems(config),
       ),
     ),
     fromMenu

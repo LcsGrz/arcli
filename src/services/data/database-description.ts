@@ -64,9 +64,11 @@ export interface ClientDatabaseDescription {
   readonly sizeBytes?: number;
   /** Los clientes sin eliminar. */
   readonly clients: number;
+  /** Los ítems sin eliminar; no están si la base no se pudo leer. */
+  readonly items?: number;
   /**
-   * Los creados, cambiados o eliminados (`actualizado_el`) después de `since`: lo que queda solo en la apartada al
-   * restaurar una copia de ese momento. Sin `since`, no está.
+   * Los clientes e ítems creados, cambiados o eliminados (`actualizado_el`) después de `since`: lo que queda solo en la
+   * apartada al restaurar una copia de ese momento. Sin `since`, no está.
    */
   readonly savedSince?: number;
   /** Como en `VoucherDatabaseDescription`: con un problema, `clients` es 0 (no se sabe). */
@@ -110,9 +112,11 @@ export async function describeClientDatabase(
   options: DescribeClientDatabaseOptions,
 ): Promise<ClientDatabaseDescription> {
   const { records, ...rest } = await describeDatabase(clientsDatabaseSpec(options), options, {
+    items: 'SELECT count(*) AS cantidad FROM items WHERE borrado_el IS NULL',
     records: 'SELECT count(*) AS cantidad FROM clientes WHERE borrado_el IS NULL',
     // Eliminar también cambia `actualizado_el`: un cliente eliminado después de la copia volvería al restaurarla.
-    since: 'SELECT count(*) AS cantidad FROM clientes WHERE actualizado_el > :since',
+    since: `SELECT (SELECT count(*) FROM clientes WHERE actualizado_el > :since)
+      + (SELECT count(*) FROM items WHERE actualizado_el > :since) AS cantidad`,
   });
 
   return { ...rest, clients: records };
@@ -144,12 +148,15 @@ interface DatabaseDescription {
   readonly sizeBytes?: number;
   readonly problem?: LocalDataErrorReason;
   readonly records: number;
+  readonly items?: number;
   readonly savedSince?: number;
   readonly setAside: readonly string[];
 }
 
 /** Las consultas de conteo de una base: los registros vigentes y, si se puede pedir, los guardados después de `:since`. */
 interface DescriptionQueries {
+  /** Los ítems guardados, en la base de clientes. */
+  readonly items?: string;
   readonly records: string;
   readonly since?: string;
 }
@@ -167,13 +174,14 @@ async function describeDatabase(
     version: options.version,
   });
   const setAside = listSetAsideFiles(spec.file).map(({ path }) => path);
-  let counts: { readonly records: number; readonly savedSince?: number; readonly sizeBytes: number } | undefined;
+  let counts: Pick<DatabaseDescription, 'items' | 'records' | 'savedSince' | 'sizeBytes'> | undefined;
 
   try {
     counts = await readExistingDatabase(
       spec,
       context,
       (connection) => ({
+        items: queries.items === undefined ? undefined : count(connection, queries.items),
         records: count(connection, queries.records),
         savedSince:
           options.since === undefined || queries.since === undefined
@@ -202,6 +210,7 @@ async function describeDatabase(
     records: counts.records,
     setAside,
     sizeBytes: counts.sizeBytes,
+    ...(counts.items === undefined ? {} : { items: counts.items }),
     ...(counts.savedSince === undefined ? {} : { savedSince: counts.savedSince }),
   };
 }

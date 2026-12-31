@@ -332,7 +332,7 @@ describe('las señales mientras se consulta', () => {
       times: 0,
     });
     // ARCA contesta: sigue en Consultas.
-    await runMenu([...STATUS.steps, [QUERY, BACK], EXIT]);
+    await runMenu([...STATUS.steps, [/¿Y ahora/, 'Volver a Consultas'], [QUERY, BACK], EXIT]);
 
     expect(whileWaiting?.SIGTERM).toEqual(listeners.SIGTERM);
   });

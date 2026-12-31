@@ -16,6 +16,11 @@ const VOUCHER_TYPE_NAMES: Readonly<Record<number, string>> = {
   19: 'FACTURA',
   20: 'NOTA DE DÉBITO',
   21: 'NOTA DE CRÉDITO',
+  // Los A "operación sujeta a retención" (RG 5762/2025).
+  51: 'FACTURA',
+  52: 'NOTA DE DÉBITO',
+  53: 'NOTA DE CRÉDITO',
+  54: 'RECIBO',
   201: 'FACTURA DE CRÉDITO ELECTRÓNICA MiPyME',
   202: 'NOTA DE DÉBITO ELECTRÓNICA MiPyME',
   203: 'NOTA DE CRÉDITO ELECTRÓNICA MiPyME',
@@ -29,14 +34,14 @@ const VOUCHER_TYPE_NAMES: Readonly<Record<number, string>> = {
 
 /** La letra de cada código de comprobante, para nombrar los asociados ("FACTURA C 00003-00000118"). */
 const VOUCHER_LETTERS: readonly (readonly [string, readonly number[]])[] = [
-  ['A', [1, 2, 3, 4, 201, 202, 203]],
+  ['A', [1, 2, 3, 4, 51, 52, 53, 54, 201, 202, 203]],
   ['B', [6, 7, 8, 9, 206, 207, 208]],
   ['C', [11, 12, 13, 15, 211, 212, 213]],
   ['E', [19, 20, 21]],
 ];
 
-/** Recibos A, B y C: en vez del detalle llevan "Recibí(mos) la suma de…". */
-const RECEIPT_TYPES: ReadonlySet<number> = new Set([4, 9, 15]);
+/** Recibos A (también el sujeto a retención), B y C: en vez del detalle llevan "Recibí(mos) la suma de…". */
+const RECEIPT_TYPES: ReadonlySet<number> = new Set([4, 9, 15, 54]);
 /** Facturas y notas de crédito electrónica MiPyME. */
 const FCE_TYPES: ReadonlySet<number> = new Set([201, 202, 203, 206, 207, 208, 211, 212, 213]);
 
@@ -125,9 +130,9 @@ export function formatDocument(number: string): string {
   return number.length === 11 ? formatCuit(number) : number;
 }
 
-/** 1234567.891 -> "1.234.567,89" */
-function formatNumber(value: number): string {
-  const [integer = '0', decimals = '00'] = value.toFixed(2).split('.');
+/** 1234567.891 -> "1.234.567,89"; con `digits`, otra cantidad de decimales. */
+function formatNumber(value: number, digits = 2): string {
+  const [integer = '0', decimals = '00'] = value.toFixed(digits).split('.');
 
   return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${decimals}`;
 }
@@ -161,6 +166,16 @@ export function currencySymbol(data: CurrencyData): string {
 /** El importe con el símbolo de su moneda; sin `data`, en pesos. */
 export function formatMoney(value: number, data: CurrencyData = {}): string {
   return `${currencySymbol(data)} ${formatNumber(value)}`;
+}
+
+/** Los decimales de un precio unitario, sin los ceros de más: de 2 a 6. */
+export function priceDecimals(value: number): number {
+  return Math.max(2, value.toFixed(6).replace(/0+$/, '').split('.')[1]?.length ?? 0);
+}
+
+/** Un precio unitario con los decimales que trae: "$ 100,00" o "$ 9,917356". */
+export function formatUnitPrice(value: number, data: CurrencyData): string {
+  return `${currencySymbol(data)} ${formatNumber(value, priceDecimals(value))}`;
 }
 
 /** "DÓLARES ESTADOUNIDENSES" (sin el código), para "Moneda:". */

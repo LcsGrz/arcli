@@ -183,7 +183,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
 
     expect(shown).toContain('DATOS LOCALES');
     expect(shown).toMatch(/Comprobantes · testing Base \d+ KB · 4 comprobantes/);
-    expect(shown).toMatch(/Clientes \(ambos entornos\) Base \d+ KB · 2 clientes/);
+    expect(shown).toMatch(/Clientes e ítems \(ambos entornos\) Base \d+ KB · 2 clientes y 0 ítems/);
     expect(shown).toMatch(/datos\/20111111112/);
     expect(shown).not.toContain(directory);
   });
@@ -258,7 +258,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
 
     expect(questions.find(({ message }) => message === '¿A qué copia volvemos?')?.titles).toEqual([
       'Comprobantes · testing',
-      'Clientes (ambos entornos)',
+      'Clientes e ítems (ambos entornos)',
     ]);
   });
 
@@ -268,7 +268,7 @@ describe('Configuración > Datos locales (DATOS-1)', () => {
 
     const list = questions.find(({ message }) => message === '¿A qué copia volvemos?');
 
-    expect(list?.titles).toEqual(['Clientes (ambos entornos)']);
+    expect(list?.titles).toEqual(['Clientes e ítems (ambos entornos)']);
     expect(list?.options).toEqual([CLIENTS_COPY_26]);
   });
 

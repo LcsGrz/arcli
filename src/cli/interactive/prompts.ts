@@ -10,7 +10,6 @@ import {
   codeSpans,
   colorize,
   keysHelpSeparator,
-  type RowActionsListRow,
   uiSymbol,
   usesAsciiBorders,
   withIcon,
@@ -30,9 +29,9 @@ import { listSelect, type ListSelectKey, type ListSelectState, type LiveList, to
 import { multiSelect } from './multi-select';
 import { openPrompt } from './output-guard';
 import { pathInput } from './path-input';
-import { rowActionsList } from './row-actions-list';
+import { rowActionsList, type RowActionsListConfig } from './row-actions-list';
 import { type HelpKey, terminalRows } from './terminal';
-import { SKIP_HINT, SKIP_ROW } from './text-hints';
+import { SKIP_HINT, SKIP_ROW, TAB_ANSWER } from './text-hints';
 import { textInput } from './text-input';
 
 export interface Choice<T> {
@@ -549,6 +548,18 @@ export interface TextStepOptions {
   readonly inputHelp?: string;
   /** Lo que muestra la linea "✔ pregunta respuesta" para una respuesta valida: por ejemplo, la fecha resuelta. */
   readonly answered?: (answer: string) => string;
+  /**
+   * Con esto, Tab deja la pregunta por otra cosa ("cargar ítems…"): lo dice la línea de ayuda, queda como respuesta y
+   * devuelve `TAB_ANSWER`.
+   */
+  readonly tab?: string;
+}
+
+/** "[tab] para cargar ítems • [esc] para volver", la línea atenuada debajo de una pregunta de texto. */
+function textStepHelp({ escapeLabel, tab }: TextStepOptions): string {
+  const escape = escapeLabel ? `[esc] para ${escapeLabel}` : ESCAPE_HELP;
+
+  return tab ? `[tab] para ${tab}${keysHelpSeparator()}${escape}` : escape;
 }
 
 /**
@@ -562,7 +573,8 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
       textInput(
         {
           default: options.defaultValue,
-          help: options.escapeLabel ? `[esc] para ${options.escapeLabel}` : ESCAPE_HELP,
+          help: textStepHelp(options),
+          tab: options.tab !== undefined,
           initial: previousAnswer,
           message: withHint(message, options.hint),
           placeholder: options.inputHelp,
@@ -572,7 +584,12 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
         context,
       ),
     (answer) => ({
-      answer: options.answered && answer.trim() !== BACK_TEXT ? options.answered(answer.trim()) : answer.trim(),
+      answer:
+        answer === TAB_ANSWER
+          ? (options.tab ?? '')
+          : options.answered && answer.trim() !== BACK_TEXT
+            ? options.answered(answer.trim())
+            : answer.trim(),
       message,
     }),
   );
@@ -581,9 +598,26 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
     return BACK;
   }
 
+  if (result.answer === TAB_ANSWER) {
+    return TAB_ANSWER;
+  }
+
   const answer = result.answer.trim();
 
   return answer === BACK_TEXT ? BACK : answer;
+}
+
+/** Una contraseña: no se ve al escribirla ni queda en la respuesta. Esc vuelve; `<` no, porque puede ser parte de ella. */
+export async function askSecretStep(
+  message: string,
+  { validate }: Pick<TextStepOptions, 'validate'> = {},
+): Promise<Back | string> {
+  const result = await runStepPrompt(
+    (context) => textInput({ help: ESCAPE_HELP, message, secret: true, theme: TEXT_THEME, validate }, context),
+    () => ({ answer: 'escrita (no se muestra)', message }),
+  );
+
+  return !('answer' in result) || result.answer === BACK ? BACK : result.answer.trim();
 }
 
 /**
@@ -639,6 +673,7 @@ function describeRowEdits(edits: RowEdits): string {
   const parts = [
     edits.edit.length > 0 ? `${edits.edit.length} para modificar` : undefined,
     edits.remove.length > 0 ? `${edits.remove.length} para borrar` : undefined,
+    edits.save ? `${edits.save.length} para guardar` : undefined,
     edits.add ? 'uno nuevo' : undefined,
   ].filter((part): part is string => part !== undefined);
 
@@ -660,7 +695,7 @@ export const ROW_ACTIONS_EXTRA_LINES = 9;
  */
 export async function editRowsStep(
   message: string,
-  rows: ReadonlyArray<Omit<RowActionsListRow, 'mark'>>,
+  rows: RowActionsListConfig['rows'],
   options: EditRowsOptions,
 ): Promise<Back | RowEdits> {
   const result = await runStepPrompt(

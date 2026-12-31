@@ -7,6 +7,7 @@ import type { ImportableRow, ImportedFileKind, ImportedRow, NotImportedRow } fro
 import { type ForeignVoucher, type ImportCandidate, type ImportOutcome, repeatedCodes } from './voucher-import.plan';
 import { formatVoucherNumber } from './voucher-number';
 import type { VoucherNumber, VoucherRecord } from './voucher-record-store';
+import { consultCommand } from './voucher-series';
 
 /* Lo que se hizo, o se haría, con un archivo de emitidos o de recibidos: los números de la vista previa, del resultado y del `--json`. */
 
@@ -104,15 +105,10 @@ export const importedVoucherLabel = ({ numero, puntoVenta, tipo }: VoucherNumber
  * El comando que lo trae de ARCA: con `--arca`, porque lo guardado de ese número puede estar completo. `commandEnvironment`
  * va solo si no es el de la config. Un tipo que ARCLI no conoce no se consulta: `undefined`.
  */
-export function fetchVoucherCommand(
-  { numero, puntoVenta, tipo }: VoucherNumber,
-  commandEnvironment?: 'produccion',
-): string | undefined {
-  const shortcut = voucherShortcutByArcaType(tipo);
-
+export function fetchVoucherCommand(voucher: VoucherNumber, commandEnvironment?: 'produccion'): string | undefined {
   return (
-    shortcut &&
-    `arcli consultar ${shortcut} ${numero} --pv ${puntoVenta} --arca${commandEnvironment ? ` --${commandEnvironment}` : ''}`
+    voucherShortcutByArcaType(voucher.tipo) &&
+    `${consultCommand(voucher, voucher.numero)} --arca${commandEnvironment ? ` --${commandEnvironment}` : ''}`
   );
 }
 

@@ -306,6 +306,29 @@ describe('runConfigMenu', () => {
     ]);
   });
 
+  it('la factura A que se emite se elige entre las tres, y dice de dónde sale', async () => {
+    vi.mocked(chooseOne).mockResolvedValueOnce('cambiar').mockResolvedValueOnce(BACK);
+    chooseStepMock
+      .mockImplementationOnce(
+        async (_message, choices) =>
+          onlyChoices(choices).find((choice) => /^Factura A que emitís/.test(choice.name))?.value,
+      )
+      .mockResolvedValueOnce('sujeta-a-retencion')
+      .mockResolvedValueOnce(BACK);
+
+    await runConfigMenu();
+
+    const choices = onlyChoices(chooseStepMock.mock.calls[1]?.[1] ?? []);
+
+    expect(choices.slice(0, 3).map(({ name }) => name)).toEqual([
+      'Común',
+      'Con pago en CBU informada',
+      'Sujeta a retención',
+    ]);
+    expect(choices[0]?.description).toContain('La que te habilitó ARCA');
+    expect(store['emisor.facturaA']).toBe('sujeta-a-retencion');
+  });
+
   it('preserva una condición de venta personalizada y muestra etiquetas amigables', async () => {
     store.condicionVenta = 'Billetera virtual';
     script = createScript([[/^Condición de venta/, '']]);

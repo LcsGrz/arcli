@@ -51,26 +51,19 @@ export function resolveDocumentIdentity(commandOptions: Record<string, unknown>)
   readonly documentType?: BillingCommandInput['documentType'];
 } {
   const candidates = [
-    typeof commandOptions.cuit === 'number'
-      ? { documentNumber: commandOptions.cuit, documentType: 'cuit' as const }
-      : null,
-    typeof commandOptions.cuil === 'number'
-      ? { documentNumber: commandOptions.cuil, documentType: 'cuil' as const }
-      : null,
-    typeof commandOptions.dni === 'number'
-      ? { documentNumber: commandOptions.dni, documentType: 'dni' as const }
-      : null,
-    commandOptions.cfinal || commandOptions.consumidorFinal
-      ? { documentNumber: 0, documentType: 'consumidor-final' as const }
-      : null,
-  ].filter(Boolean) as Array<{
-    readonly documentNumber: number;
-    readonly documentType: BillingCommandInput['documentType'];
-  }>;
+    ...(['cuit', 'cuil', 'dni', 'pasaporte'] as const).flatMap((documentType) => {
+      const documentNumber = commandOptions[documentType];
+
+      return typeof documentNumber === 'number' ? [{ documentNumber, documentType }] : [];
+    }),
+    ...(commandOptions.cfinal || commandOptions.consumidorFinal
+      ? [{ documentNumber: 0, documentType: 'consumidor-final' as const }]
+      : []),
+  ];
 
   if (candidates.length > 1) {
     throw new InputValidationError(
-      'Usá solo una identidad de receptor: `--cuit`, `--cuil`, `--dni`, `--consumidor-final` o `--cfinal`.',
+      'Usá solo una identidad de receptor: `--cuit`, `--cuil`, `--dni`, `--pasaporte`, `--consumidor-final` o `--cfinal`.',
     );
   }
 

@@ -27,6 +27,7 @@ import {
   FE_ARGS,
   FE_STEPS,
   invoiceFlow,
+  NO_EMAIL,
   NO_OPTIONALS,
   NOTE_E_STEPS,
   noteEArgs,
@@ -550,6 +551,7 @@ const PDF_QUESTIONS: Steps = [
   [/Nombre o razón social/, ''],
   [/Domicilio del receptor/, ''],
   [/Condición de venta/, 'Omitir'],
+  NO_EMAIL,
 ];
 
 interface AssistantFlow {
@@ -569,7 +571,7 @@ const FILE_STEPS = (...items: ReadonlyArray<Record<string, unknown>>): Steps => 
 /** Cada flujo del asistente que emite. */
 const FLOWS: ReadonlyArray<readonly [string, AssistantFlow]> = [
   ['Emitir factura', { after: PDF_QUESTIONS, flow: invoiceFlow, steps: () => FC_STEPS }],
-  ['Emitir factura E', { after: [], flow: invoiceFlow, steps: () => FE_STEPS }],
+  ['Emitir factura E', { after: [NO_EMAIL], flow: invoiceFlow, steps: () => FE_STEPS }],
   [
     'Emitir recibo',
     {
@@ -600,7 +602,7 @@ const FLOWS: ReadonlyArray<readonly [string, AssistantFlow]> = [
       steps: () => [...over('Factura C', TO_INVOICE), [/Monto de la nota de débito/, '100'], NO_OPTIONALS],
     },
   ],
-  ['Nota de crédito E', { after: [], flow: noteFlow('credito'), steps: () => NOTE_E_STEPS }],
+  ['Nota de crédito E', { after: [NO_EMAIL], flow: noteFlow('credito'), steps: () => NOTE_E_STEPS }],
   [
     'Repetir',
     {
@@ -618,7 +620,7 @@ const FLOWS: ReadonlyArray<readonly [string, AssistantFlow]> = [
   [
     'Repetir una E',
     {
-      after: [],
+      after: [NO_EMAIL],
       flow: repeatFlow,
       steps: () => [
         [/Qué comprobante querés repetir/, 'Factura de exportación E'],

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { VOUCHER_SHORTCUTS } from '../../../modules/catalog/voucher-kind-map';
+
 import { BILLING_BASE } from './billing-fields.fixtures';
 import { billingInput, billingPlan, type Json, mergeJson } from './input-precedence.fixtures';
 
@@ -18,7 +20,8 @@ interface Conflict {
 
 const IR_TWO = '`--iva-receptor` y `--ir` son el mismo dato y llegaron con valores distintos ("ri" y "cf")';
 const IR_MIXED = 'Usá `--iva-receptor`, `--ir` o un flag corto `--ir-*`, pero no varios a la vez.';
-const IDENTITY = 'Usá solo una identidad de receptor: `--cuit`, `--cuil`, `--dni`, `--consumidor-final` o `--cfinal`.';
+const IDENTITY =
+  'Usá solo una identidad de receptor: `--cuit`, `--cuil`, `--dni`, `--pasaporte`, `--consumidor-final` o `--cfinal`.';
 const CONCEPTS = 'Usá solo un flag de concepto entre `--cs`, `--cp` o `--csp`.';
 const CONCEPT_MIXED = 'Usá `--concepto` o un flag corto de concepto (`--cs`, `--cp`, `--csp`), pero no ambos.';
 const MONTH_IN_DAY = (word: string) => `\`${word}\` es un mes y esta fecha es de un día`;
@@ -65,6 +68,11 @@ const CONFLICTS: readonly Conflict[] = [
     args: ['--alicuota', 'general', '--alicuota', 'reducida:10'],
     message: 'No mezcles `--alicuota TASA` con `--alicuota TASA:MONTO`: usá una sola forma.',
     name: 'alícuotas mezcladas',
+  },
+  {
+    args: ['--item', 'Remera|1|1000'],
+    message: 'Usá `--monto` o `--item`, pero no los dos: con ítems, el total es su suma.',
+    name: '--item con --monto',
   },
   {
     args: ['--cv', 'contado', '--sin-condicion-venta'],
@@ -128,6 +136,13 @@ describe('datos incompatibles en A, B y C', () => {
       }
     },
   );
+
+  // ARCA 10246: sin el dato, ningún comprobante llega a armarse. Con el padrón prendido lo frena `buildVoucherPayload`.
+  it.each(VOUCHER_SHORTCUTS)('%s sin IVA receptor ni padrón que lo complete', (shortcut) => {
+    const written = { args: ['--monto', '1000', '--cs', '--cuit', '20111111112'], config: { consultarPadron: false } };
+
+    expect(() => billingInput(written, shortcut)).toThrow(/^Falta IVA receptor/);
+  });
 
   // Las demás formas de escribir lo mismo.
   it.each<[string[], string, Json?]>([

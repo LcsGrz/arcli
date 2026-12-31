@@ -464,7 +464,7 @@ describe('las tablas que faltaban y se volvieron a crear', () => {
 
   it('en clientes: lo que tenía solo está en las copias', () => {
     expect(restoredTablesText(['contactos'], { base: 'clientes' })).toBe(
-      'Faltaba la tabla `contactos` en la base de clientes y se volvió a crear vacía. Lo que tenía se recupera volviendo a una copia: mirá cuáles hay con `arcli datos copias --clientes` y volvé a una con `arcli datos restaurar <copia> --clientes`.',
+      'Faltaba la tabla `contactos` en la base de clientes e ítems y se volvió a crear vacía. Lo que tenía se recupera volviendo a una copia: mirá cuáles hay con `arcli datos copias --clientes` y volvé a una con `arcli datos restaurar <copia> --clientes`.',
     );
   });
 

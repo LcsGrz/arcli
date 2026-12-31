@@ -3,6 +3,7 @@ import { formatCuit } from '../../lib/identity/format-cuit';
 import { toIsoCurrencyCode } from '../../modules/catalog/currency-codes';
 import { resolveRowsPerList } from '../../modules/config/config.schemas';
 import { formatFceObligationAsText } from '../../modules/fce/fce-obligation.presenter';
+import { type FceStatusRole, listFceStatus, resolveFceStatusQuery } from '../../modules/fce/fce-status';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
 import { BACK } from '../../modules/interactive/wizard';
 import { taxpayerNotFoundError } from '../../modules/padron/padron';
@@ -24,9 +25,11 @@ import {
   PARAMETER_TABLE_HELP,
 } from '../../modules/parameters/parameters.presenter';
 import { ArcaFceObligationGateway } from '../../services/arca/arca-fce-obligation.gateway';
+import { ArcaFceStatusGateway } from '../../services/arca/arca-fce-status.gateway';
 import { ArcaPadronGateway } from '../../services/arca/arca-padron.gateway';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
 import { writeTerminalOutput } from '../../ui';
+import { formatFceStatusAsText } from '../fce-status-output';
 
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
@@ -53,9 +56,12 @@ import {
 } from './prompts';
 import { runOptionMenu } from './saved-list-menu';
 import type { InteractiveSession } from './session';
+import { showingErrors } from './show-assistant-error';
 import { runStatusFlow } from './status.flow';
+import { runSummaryQuery } from './summary.flow';
 import { runVatBookQuery } from './vat-book.flow';
 import { runVoucherCheckQuery } from './voucher-check.flow';
+import { waitBeforeLeaving } from './wait-before-leaving';
 
 type QueryOption =
   | 'comprobantes'
@@ -64,13 +70,18 @@ type QueryOption =
   | 'cuit'
   | 'estado'
   | 'fce'
+  | 'fce-estado'
   | 'libro-iva'
   | 'monotributo'
   | 'periodo'
+  | 'resumen'
   | 'tablas';
 
-/** Lo que pasa despues de una consulta: seguir en el submenu, o volver al menu principal (se emitio una factura). */
-type QueryOutcome = 'menu' | 'seguir';
+/**
+ * Lo que pasa despues de una consulta: seguir en el submenu, esperar antes porque lo que mostro quedaria tapado por el
+ * submenu, o volver al menu principal (se emitio una factura).
+ */
+type QueryOutcome = 'esperar' | 'menu' | 'seguir';
 
 /** Filas por pagina de las tablas de ARCA: las mismas que en las listas de comprobantes (`filasPorLista`). */
 function rowsPerPage(session: InteractiveSession): number {
@@ -165,12 +176,12 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
   }
 }
 
-/** "Si un cliente recibe FCE", como `arcli fce-obligado` con la fecha de hoy. */
-async function runFceObligationQuery(session: InteractiveSession): Promise<void> {
+/** "Si un cliente recibe FCE", como `arcli fce obligado` con la fecha de hoy. Devuelve si mostró la respuesta. */
+async function runFceObligationQuery(session: InteractiveSession): Promise<boolean> {
   const answer = await askTextStep('CUIT del cliente:', { validate: validateCuit });
 
   if (answer === BACK) {
-    return;
+    return false;
   }
 
   const cuit = normalizeDocumentNumber(answer);
@@ -184,6 +195,36 @@ async function runFceObligationQuery(session: InteractiveSession): Promise<void>
   writeTerminalOutput(
     formatFceObligationAsText({ cuit, environment: session.runtime.environment, issueDate, obligation }),
   );
+
+  return true;
+}
+
+/** "Estado de las FCE", como `arcli fce estado` sin filtros. Devuelve si mostró la respuesta. */
+async function runFceStatusQuery(session: InteractiveSession): Promise<boolean> {
+  const rol = await chooseStep<FceStatusRole>('¿Cuáles querés ver?', [
+    { description: 'Si el comprador las aceptó o las rechazó', name: 'Las que emitiste', value: 'emisor' },
+    { description: 'Primero las que vencen antes', name: 'Las que te hicieron', value: 'receptor' },
+  ]);
+
+  if (rol === BACK) {
+    return false;
+  }
+
+  const now = new Date();
+  const listing = await waitForArca(
+    'Consultando ARCA...',
+    () =>
+      listFceStatus(
+        new ArcaFceStatusGateway(session.arca),
+        resolveFceStatusQuery({ recibidas: rol === 'receptor' }, now),
+        now,
+      ),
+    { query: true },
+  );
+
+  writeTerminalOutput(formatFceStatusAsText(listing, session.runtime));
+
+  return true;
 }
 
 async function loadTable(session: InteractiveSession, table: ParameterTable): Promise<ParameterEntry[]> {
@@ -307,32 +348,34 @@ async function runQuery(session: InteractiveSession, option: QueryOption): Promi
     case 'cuit':
       return runPadronQuery(session);
     case 'constatar':
-      await runVoucherCheckQuery(session);
-      return 'seguir';
+      return (await runVoucherCheckQuery(session)) ? 'esperar' : 'seguir';
     case 'fce':
-      await runFceObligationQuery(session);
-      return 'seguir';
+      return (await runFceObligationQuery(session)) ? 'esperar' : 'seguir';
+    case 'fce-estado':
+      return (await runFceStatusQuery(session)) ? 'esperar' : 'seguir';
     case 'libro-iva':
-      await runVatBookQuery(session);
-      return 'seguir';
+      return (await runVatBookQuery(session)) ? 'esperar' : 'seguir';
     case 'cotizacion':
       await runQuotationQuery(session);
       return 'seguir';
     case 'monotributo':
       await runMonotributoQuery(session);
       return 'seguir';
+    case 'resumen':
+      await runSummaryQuery(session);
+      return 'seguir';
     case 'tablas':
       await runTablesQuery(session);
       return 'seguir';
     case 'estado':
       await runStatusFlow(session);
-      return 'seguir';
+      return 'esperar';
   }
 }
 
 /**
  * Submenu "Consultas": los comprobantes emitidos, el Libro IVA y lo que el CLI consulta con `padron`, `constatar`,
- * `fce-obligado`, `monotributo`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
+ * `fce obligado`, `fce estado`, `monotributo`, `resumen`, `parametros` y `estado`. Un error de ARCA se muestra y vuelve a este submenu; Ctrl+C vuelve al menu principal.
  */
 export async function runQueriesMenu(
   session: InteractiveSession,
@@ -354,6 +397,14 @@ export async function runQueriesMenu(
           value: 'periodo',
         },
         'comprobantes-periodo',
+      ),
+      markIfNew(
+        {
+          description: 'Lo facturado en los 12 meses que mira ARCA (experimental)',
+          name: 'Cuánto te queda del tope del monotributo',
+          value: 'resumen',
+        },
+        'resumen',
       ),
       markIfNew(
         {
@@ -385,6 +436,14 @@ export async function runQueriesMenu(
       ),
       markIfNew(
         {
+          description: 'Si aceptaron o rechazaron las que emitiste, o las que tenés para contestar',
+          name: 'Estado de las FCE',
+          value: 'fce-estado',
+        },
+        'fce-estado',
+      ),
+      markIfNew(
+        {
           description: 'Las monedas de ARCA y la cotización oficial de cada una',
           name: 'Monedas y cotizaciones',
           value: 'cotizacion',
@@ -411,15 +470,21 @@ export async function runQueriesMenu(
       { description: 'Servidores, punto de venta y cotización del dólar', name: 'Estado de ARCA', value: 'estado' },
     ],
     async (option) => {
-      if ((await runQuery(session, option)) === 'menu') {
-        return true;
-      }
+      let outcome = 'seguir' as QueryOutcome;
+      const failed = await showingErrors(async () => {
+        outcome = await runQuery(session, option);
+      });
 
-      if (option === 'estado') {
+      if (!failed && option === 'estado') {
         onStatusShown();
       }
 
-      return false;
+      // El submenu ocupa casi toda la pantalla: un error o un resultado quedarian arriba.
+      if (failed || outcome === 'esperar') {
+        await waitBeforeLeaving('Volver a Consultas');
+      }
+
+      return outcome === 'menu';
     },
   );
 }

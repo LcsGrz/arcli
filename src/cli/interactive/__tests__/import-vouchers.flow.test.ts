@@ -180,6 +180,7 @@ describe('cómo bajar el archivo (criterio 2)', () => {
     expect(text).toContain('Mis Comprobantes');
     expect(text).toContain('Emitidos');
     expect(text).toMatch(/período/);
+    expect(text).toContain('Hasta 365 días por archivo');
     expect(text).toContain('CSV');
     expect(text).toContain('ZIP');
     expect(lines().join('')).toContain(GUIDE);
@@ -408,6 +409,7 @@ describe('la base (criterio 8)', () => {
     await toImport();
     await typePath(csvFile(vouchers));
     await shows(/datos restaurar/);
+    await choose(/Volver a Consultas/);
     await asked();
 
     expect(shownText()).toContain('¿Qué querés consultar?');

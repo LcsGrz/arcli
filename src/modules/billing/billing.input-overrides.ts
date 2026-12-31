@@ -64,6 +64,9 @@ const DISCARDS: Discards<Levels, BillingJsonInput> = [
   // con el alias del flag.
   [({ flags }) => flags.cuenta !== undefined, ['aliasCbu', 'cbu', 'cuenta']],
   [({ flags }) => flags.cbu !== undefined, ['cuenta']],
+  // Con ítems el total es su suma: `--monto` y los ítems también son opuestos.
+  [({ flags }) => flags.items !== undefined, ['montoTotal']],
+  [({ flags }) => flags.montoTotal !== undefined, ['items']],
   // Vacio no elige nada.
   [({ flags }) => Boolean(flags.vencimientoPago), ['dia']],
   [({ flags }) => flags.dia !== undefined, ['vencimientoPago']],

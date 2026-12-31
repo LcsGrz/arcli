@@ -1,6 +1,7 @@
 import type { BillingCommandInput } from '../../modules/billing/billing.schemas';
 import type { BillingExecutionResult } from '../../modules/billing/billing.types.internal';
 import { DEFAULT_PDF_DESCRIPTION } from '../../modules/billing/pdf-description';
+import { documentTypeCode } from '../../modules/catalog/arca-codes';
 import {
   resolveSaleCondition,
   SALE_CONDITION_KEYS,
@@ -8,6 +9,7 @@ import {
   type SaleConditionKey,
 } from '../../modules/catalog/sale-condition';
 import type { ArcliConfig } from '../../modules/config/config.schemas';
+import { unsentEmail } from '../../modules/email/email-request';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { PDF_QUESTION } from '../../modules/pdf/pdf.presenter';
 import { decidePdfs } from '../../modules/pdf/pdf-decision';
@@ -15,11 +17,12 @@ import { billingPdfCorrection } from '../../modules/vouchers/voucher-record-corr
 import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isOutputLost } from '../closed-output';
 import { writePdfOutcomes } from '../commands/billing.command.output';
-import { attachPdfs, interruptiblePdfSteps } from '../commands/billing.command.pdf';
+import { attachPdfs, billingEmailable, interruptiblePdfSteps } from '../commands/billing.command.pdf';
 import { recordFailedPdfs, recordMissingPdf } from '../emitted-vouchers';
 import type { DeliveryInterruption } from '../interruption';
 import { type CorrectableRecords, correctRecordAfterPdf } from '../record-correction';
 
+import { offerEmittedEmail } from './email-offer';
 import type { WrittenReceiver } from './emission-closing';
 import { validateConfigValue } from './issuer';
 import { askText, chooseOrTypeStep, confirm, isPromptCancellation } from './prompts';
@@ -54,7 +57,9 @@ export async function askSaleCondition(current: string | undefined): Promise<Bac
   return answer === undefined ? null : answer;
 }
 
-const PDF_NOT_GENERATED = 'El comprobante ya quedó emitido; no se generó el PDF.';
+/** Sin el PDF tampoco sale el email que pedía el archivo. */
+const pdfNotGenerated = ({ email }: BillingCommandInput): string =>
+  `El comprobante ya quedó emitido; no se generó el PDF${email ? ' ni se mandó el email' : ''}.`;
 
 /** La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle". */
 export function askPdfDescription(current?: string): Promise<string> {
@@ -91,7 +96,8 @@ async function askPdfAnswers(
     return false;
   }
 
-  const description = await askPdfDescription(input.pdfDescription);
+  // Con ítems, el PDF lleva la descripción de cada uno.
+  const description = input.items ? undefined : await askPdfDescription(input.pdfDescription);
   const receiverName = await askReceiverName(input.receiverName);
   const receiverAddress = await askReceiverAddress(input.receiverAddress);
 
@@ -152,7 +158,7 @@ export async function offerPdf(
     }
 
     if (answers === BACK) {
-      writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
+      writeTerminalOutput(noticePanel(pdfNotGenerated(input), 'muted'));
 
       return written;
     }
@@ -167,12 +173,30 @@ export async function offerPdf(
     recordFailedPdfs(withPdf);
     writePdfOutcomes([result], withPdf);
 
-    if (withPdf[0]?.pdf && 'path' in withPdf[0].pdf) {
+    const [delivered] = withPdf;
+
+    if (delivered?.pdf && 'path' in delivered.pdf) {
       await correctRecordAfterPdf(
         records,
         { cae: result.response.cae, environment: result.environment, localRecord: result.localRecord },
         billingPdfCorrection(printed, config),
       );
+
+      // Con "email" en el archivo ya salió (`attachPdfs`): no se vuelve a preguntar.
+      if (!input.email) {
+        await offerEmittedEmail({
+          client: {
+            clientId: input.savedClient?.id,
+            document: input.documentNumber
+              ? { number: input.documentNumber, typeCode: documentTypeCode(input.documentType) }
+              : undefined,
+          },
+          config,
+          delivery,
+          environment: result.environment,
+          emailable: (email) => billingEmailable({ ...delivered, ...unsentEmail({ email }) }, printed, config),
+        });
+      }
     }
   } catch (error) {
     if (!isPromptCancellation(error)) {
@@ -184,7 +208,7 @@ export async function offerPdf(
       recordMissingPdf(result);
     }
 
-    writeTerminalOutput(noticePanel(PDF_NOT_GENERATED, 'muted'));
+    writeTerminalOutput(noticePanel(pdfNotGenerated(input), 'muted'));
   }
 
   return written;

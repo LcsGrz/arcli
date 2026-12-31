@@ -1,5 +1,5 @@
 import { joinWithAnd } from '../lib/text/join-with-and';
-import type { BillingExecutionResult } from '../modules/billing/billing.types.internal';
+import { type BillingExecutionResult, commandTypeOf } from '../modules/billing/billing.types.internal';
 import type { ExportExecutionResult } from '../modules/export/export.types';
 import type { PdfOutcome } from '../modules/pdf/pdf.types';
 import { fetchRangeCommand } from '../modules/vouchers/voucher-fetch-command';
@@ -11,12 +11,13 @@ interface EmittedVoucher {
   readonly name: string;
   readonly number: number;
   readonly pointOfSale: number;
+  /** El atajo o, si no alcanza para decir cuál es, el código. */
   readonly shortcut: string;
 }
 
 /** A, B, C, FCE y recibos: los de `results` que tienen CAE. Una vista previa o un rechazo no se emitieron. */
 export function listEmittedVouchers(results: readonly BillingExecutionResult[]): EmittedVoucher[] {
-  return results.flatMap(({ dryRun, environment, payload, response, voucherKind, voucherNumber }) =>
+  return results.flatMap(({ commandType, dryRun, environment, payload, response, voucherKind, voucherNumber }) =>
     !dryRun && response.cae && voucherNumber !== undefined
       ? [
           {
@@ -24,7 +25,7 @@ export function listEmittedVouchers(results: readonly BillingExecutionResult[]):
             name: voucherKind.displayName,
             number: voucherNumber,
             pointOfSale: payload.PtoVta,
-            shortcut: voucherKind.shortcut,
+            shortcut: commandTypeOf({ commandType, voucherKind }),
           },
         ]
       : [],
@@ -150,7 +151,7 @@ function groupVouchers(vouchers: readonly EmittedVoucher[]): VoucherGroup[] {
   const groups = new Map<string, VoucherGroup>();
 
   for (const voucher of vouchers) {
-    const key = `${voucher.environment} ${voucher.shortcut} ${voucher.pointOfSale}`;
+    const key = `${voucher.environment} ${voucher.name} ${voucher.pointOfSale}`;
     const group = groups.get(key);
 
     groups.set(key, group ? [...group, voucher] : [voucher]);

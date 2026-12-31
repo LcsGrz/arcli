@@ -38,8 +38,9 @@ const FAMILY_LABELS: Record<VoucherFamily, string> = {
 /** Lo que vale para cualquier comprobante. */
 const CORE_RULES = [
   'Usá --emitir o --previsualizar, no los dos.',
-  'Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf, --guardar-cliente ni --dejar-pendiente.',
-  'Una sola identidad del receptor: --cuit, --cuil, --dni o --consumidor-final.',
+  'Con --revisar se revisa el comprobante, o el lote de --cargar, sin emitir nada: no va con --emitir, --previsualizar, --exportar-pdf, --email, --guardar-cliente ni --dejar-pendiente.',
+  'Con --email el PDF se genera siempre: no va con --sin-pdf. Se manda solo si ARCA dio el CAE, desde la cuenta de arcli email configurar.',
+  'Una sola identidad del receptor: --cuit, --cuil, --dni, --pasaporte o --consumidor-final.',
   'Un solo IVA receptor: --iva-receptor o un flag --ir-*.',
   'Un solo concepto: --concepto o uno entre --cs, --cp y --csp.',
   'Con servicios: --servicio-desde y --servicio-hasta para el período, y --vto para el vencimiento.',
@@ -49,11 +50,15 @@ const CORE_RULES = [
 
 /** Las reglas que dependen del comprobante; la lista de opciones ya muestra solo las que aplican. */
 function createRules(scope: VoucherScope): string {
-  const rules = [...CORE_RULES];
+  const withIva = scope.letters.some(discriminatesIva);
+  const rules = [
+    ...CORE_RULES,
+    `Con --item (repetible) en lugar de --monto, el PDF detalla cada renglón y el total es la suma.${withIva ? ' En A y B, el precio va con IVA incluido.' : ''}`,
+  ];
 
-  if (scope.letters.some(discriminatesIva)) {
+  if (withIva) {
     rules.push(
-      'IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional.',
+      'IVA (A y B): --alicuota usa 21 por defecto, o la clave alícuota de la config. Para varias, repetí --alicuota TASA:MONTO con el IVA incluido; --monto pasa a ser opcional. Con --item va una sola alícuota, sin --exento ni --nogravado.',
     );
   }
 

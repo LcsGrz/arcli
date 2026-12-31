@@ -1,4 +1,5 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import type { BillingItem } from '../billing/billing.items';
 import { BILLING_RULES, type BillingRuleContext } from '../billing/billing.rules';
 import { type BillingCommandInput, billingCommandSchema } from '../billing/billing.schemas';
 import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
@@ -11,7 +12,7 @@ import { advancedInputFields, type AdvancedOptions, type BillingRuleScope } from
 import { resolveReceiverIdentity } from './consumer-identification';
 import { habitualBankAccountOf, habitualInputFields, hasHabitualIvaRate } from './habitual-prefill';
 import { defaultIvaRate, explicitIvaRate } from './iva-rate';
-import { type ReceiverFromPadron, receiverInputFields } from './receiver-document';
+import { type PassportName, type ReceiverFromPadron, receiverInputFields } from './receiver-document';
 import { rulesFinalize } from './rule-validator';
 import { activeSavedClient, type SavedClientChoice } from './saved-client-choice';
 import { amountCurrencyFinalize } from './steps/amount';
@@ -40,10 +41,14 @@ export interface InvoiceState {
   /** Se eligio la factura E: su asistente ya corrio y el resto de los pasos no aplica. */
   readonly exported?: boolean;
   readonly ivaCondition?: BillingCommandInput['ivaCondition'];
+  /** Los ítems cargados en lugar del monto: `totalAmount` es su suma. */
+  readonly items?: BillingItem[];
   /** El punto de venta, elegido en el flujo porque la config no tiene uno (TUI-38). */
   readonly pointOfSale?: number;
   /** "Emitir recibo": el selector muestra los recibos A, B y C en lugar de las facturas. */
   readonly receipt?: boolean;
+  /** El nombre de un receptor con pasaporte, en la B (`passportNameStep`). */
+  readonly passportName?: PassportName;
   readonly receiver?: ReceiverFromPadron;
   /**
    * El receptor llego cargado desde "Datos de un CUIT": no se pregunta a quien se factura, y la condicion IVA del
@@ -112,6 +117,9 @@ function invoiceInputFields(state: InvoiceState, env: InvoiceInputEnv): Partial<
     // Con una alícuota habitual, el 21% va escrito: sin `--alicuota`, `--cliente` pondría la del cliente.
     ivaRate: hasHabitualIvaRate(savedClient, voucherKind) ? ivaRate : explicitIvaRate(ivaRate, config),
     ivaRateAmounts,
+    items: state.items,
+    // Con ítems, el detalle es el de ellos: la descripción no se usa.
+    ...(state.items ? { pdfDescription: undefined } : {}),
     shortcut: voucherKind.shortcut,
     totalAmount: state.totalAmount,
     transferMode: fce ? state.advanced.transferMode : undefined,
@@ -183,5 +191,7 @@ export function invoiceFinalize<S extends InvoiceState>(env: () => InvoiceInputE
     rules: BILLING_RULES,
   });
 
-  return (state) => amountCurrencyFinalize(state.amountCurrency, state.advanced.currencyCode) ?? rules(state);
+  return (state) =>
+    amountCurrencyFinalize(state.amountCurrency, state.advanced.currencyCode, state.items !== undefined) ??
+    rules(state);
 }

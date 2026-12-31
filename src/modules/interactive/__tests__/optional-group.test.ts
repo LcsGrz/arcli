@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { InteractiveChoice } from '../choices';
@@ -433,8 +433,8 @@ describe('composeOptionals (propiedades)', () => {
   const owned = (value: Values, key: Key) => Object.fromEntries(OWNS[key].map((field) => [field, value[field]]));
   const PARAMETERS = { numRuns: 500, seed: 20261120 };
 
-  it('es idempotente: componer sobre lo compuesto da lo mismo', () => {
-    fc.assert(
+  it('es idempotente: componer sobre lo compuesto da lo mismo', async () => {
+    await fc.assert(
       fc.property(values, marked, context, answers, (initial, keys, ctx, recorded) => {
         const once = composeOptionals(initial, keys, options, ctx, recorded);
 
@@ -444,8 +444,8 @@ describe('composeOptionals (propiedades)', () => {
     );
   });
 
-  it('lo desmarcado y disponible queda como en `initial`, y lo que no es de nadie no cambia', () => {
-    fc.assert(
+  it('lo desmarcado y disponible queda como en `initial`, y lo que no es de nadie no cambia', async () => {
+    await fc.assert(
       fc.property(values, marked, context, answers, (initial, keys, ctx, recorded) => {
         const result = composeOptionals(initial, keys, options, ctx, recorded);
 
@@ -461,8 +461,8 @@ describe('composeOptionals (propiedades)', () => {
     );
   });
 
-  it('lo no disponible queda en `cleared` (por defecto, como en `initial`), este marcado o no', () => {
-    fc.assert(
+  it('lo no disponible queda en `cleared` (por defecto, como en `initial`), este marcado o no', async () => {
+    await fc.assert(
       fc.property(values, marked, context, answers, (initial, keys, ctx, recorded) => {
         const result = composeOptionals(initial, keys, options, ctx, recorded);
 
@@ -478,8 +478,8 @@ describe('composeOptionals (propiedades)', () => {
     );
   });
 
-  it('lo marcado, disponible y completo toma sus respuestas; a medias queda como en `initial`', () => {
-    fc.assert(
+  it('lo marcado, disponible y completo toma sus respuestas; a medias queda como en `initial`', async () => {
+    await fc.assert(
       fc.property(values, marked, context, answers, (initial, keys, ctx, recorded) => {
         const result = composeOptionals(initial, keys, options, ctx, recorded);
 
@@ -518,7 +518,7 @@ describe('optionalGroup con un asistente al azar (propiedades)', () => {
 
   it('el resultado es `composeOptionals` de lo marcado, y lo respondido se ofrece de nuevo mientras no cambie', async () => {
     await fc.assert(
-      fc.asyncProperty(scriptArbitrary, async (script) => {
+      fc.property(scriptArbitrary, async (script) => {
         const { options, seen } = catalog({ p: [...script.p], q: [...script.q], r: [...script.r], r2: [...script.r2] });
         const picks: Array<Key[] | Back> = [...script.picks];
         const { calls, pick } = scriptedPick(picks);

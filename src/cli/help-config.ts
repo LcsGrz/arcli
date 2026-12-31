@@ -1,4 +1,5 @@
 import { CERTIFICATE_GUIDE_URL } from '../lib/links';
+import { facturaASchema } from '../modules/catalog/voucher-values';
 import { CONFIG_LABELS, CONFIG_SECTIONS } from '../modules/config/config.sections';
 import { BOOLEAN_CONFIG_KEYS, type ConfigPublicKey } from '../modules/config/config-key-table';
 import { CONFIG_FIELDS } from '../modules/interactive/config-fields';
@@ -18,6 +19,15 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   consultarPadron: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
   'asistente.comandoEquivalente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
   'asistente.ofrecerGuardarCliente': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
+  'email.servidor': 'como smtp.miempresa.com',
+  'email.puerto': '587 o 465; por defecto 587',
+  'email.usuario': 'casi siempre es tu email',
+  'email.claveArchivo': 'ruta de un archivo con la contraseña; `arcli email configurar` lo crea',
+  'email.remitente': 'por defecto, el usuario',
+  'email.asunto': 'un texto; acepta variables como {tipo}, {receptor} y {total}',
+  'email.cuerpo': 'un texto, con las mismas variables',
+  'emisor.facturaA': `${facturaASchema.options.join(', ')}; por defecto comun`,
+  'email.copia': `${BOOLEAN_CONFIG_VALUES}; por defecto no`,
   copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
 };
 

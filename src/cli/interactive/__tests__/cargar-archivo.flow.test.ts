@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BillingPreviewItem } from '../../../modules/billing/billing.preview';
 import { BACK } from '../../../modules/interactive/wizard';
+import type { InvoicePdfData } from '../../../modules/pdf/pdf.types';
 import { readJsonFile } from '../../../services/files/read-json-file';
+import { pdfRenderer } from '../../../services/pdf/pdf-renderer';
 import { escapedLikeMacTerminal } from '../../../testing/dropped-paths';
 import { type BatchOutcome, batchOutcomeMark, stripAnsi } from '../../../ui';
 import { approveWsfe, CLIENT_CUIT, CLOCK_ASSISTANT_CONFIG, rejectWsfe, sdk } from '../../__tests__/clock.fixture';
@@ -14,8 +16,19 @@ import { CANCELLED_NOTICE, NOTHING_EMITTED_NOTICE } from '../../emission-texts';
 import type { ReviewBatchOptions, ReviewBatchResultOptions } from '../batch-review';
 import { runInteractiveMode } from '../interactive-mode';
 
-import { DO_NOT_EMIT, EMIT, type OnePathRun, runAssistant, runCommand, useOnePathFixture } from './one-path.fixture';
+import {
+  DO_NOT_EMIT,
+  EMIT,
+  EMIT_WITH_PDF,
+  invoiceFlow,
+  NO_OPTIONALS,
+  type OnePathRun,
+  runAssistant,
+  runCommand,
+  useOnePathFixture,
+} from './one-path.fixture';
 import { ctrlC, type Steps } from './one-path.prompts';
+import { editing, TAB } from './script';
 
 /*
  * Tests primero de "Cargar un archivo" en el asistente: el lote navegable de `--cargar` (la vista del lote, un
@@ -51,6 +64,10 @@ const reviewBatchResult = vi.hoisted(() => vi.fn<(options: ReviewBatchResultOpti
 const seen = vi.hoisted(() => ({
   /** Las teclas de cada "¿Emitimos?" (la c copia el comando equivalente). */
   emitKeys: [] as string[][],
+  /** La salida con Tab que ofreció cada pregunta del monto total. */
+  amountTabs: [] as Array<string | undefined>,
+  /** Las filas de cada "¿Qué datos cambiamos?". */
+  editRows: [] as string[][],
   inlineErrors: [] as string[],
   menus: [] as string[][],
   /** Las listas del menú de comprobantes: la pregunta, sus opciones y cuál arrancó marcada. */
@@ -106,8 +123,18 @@ vi.mock('../prompts', async (original) => {
   return {
     ...base,
     askPathStep: askPath,
-    askTextStep: (message: string, options?: TextOptions) =>
-      isFileQuestion(message) ? askPath(message, options) : base.askTextStep(message, options),
+    askTextStep: (message: string, options?: TextOptions) => {
+      if (/Monto total/.test(message)) {
+        seen.amountTabs.push(options?.tab);
+      }
+
+      return isFileQuestion(message) ? askPath(message, options) : base.askTextStep(message, options);
+    },
+    chooseManyStep: (...args: Parameters<typeof actual.chooseManyStep>) => {
+      seen.editRows.push(args[1].flatMap((choice) => ('name' in choice ? [String(choice.name)] : [])));
+
+      return base.chooseManyStep(...args);
+    },
     chooseStep: (...args: Parameters<typeof actual.chooseStep>) => {
       if (/Qué comprobante querés emitir|^¿Qué (factura|recibo|nota)/.test(args[0])) {
         const named = args[1].flatMap((choice) =>
@@ -158,6 +185,8 @@ let folder = '';
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'arcli-cargar-'));
+  seen.amountTabs = [];
+  seen.editRows = [];
   seen.inlineErrors = [];
   seen.menus = [];
   seen.kindLists = [];
@@ -436,6 +465,36 @@ describe('Cargar un archivo: un lote', () => {
 });
 
 describe('Cargar un archivo: editar uno del lote', () => {
+  it('el aviso del tope del monotributo sale una vez, con la suma de todos, también después de editar', async () => {
+    profile.writeConfig(
+      profile.configWith(profile.healthy, {
+        ...CLOCK_ASSISTANT_CONFIG,
+        entornoPorDefecto: 'produccion',
+        monotributo: { tope: 5000 },
+      }),
+    );
+    // Los tres suman 11.500; con el #2 en 2.600, 11.600.
+    reviewBatch.mockResolvedValueOnce({ edit: 2, kept: [1, 2, 3] }).mockResolvedValueOnce(false);
+
+    const steps: Steps = [
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, copyOf('lote-facturas.json')],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Monto total/, '2600'],
+      EXIT,
+    ];
+
+    expectRan(await assistant(steps), steps);
+
+    const limits = (call: number) =>
+      itemsOf(call).map(({ warnings }) => warnings.filter((warning) => warning.includes('Pasa el tope')));
+
+    expect(limits(0)).toEqual([[expect.stringMatching(/los 3 de este lote, \$\s11\.500\./)], [], []]);
+    expect(limits(1)).toEqual([[expect.stringMatching(/los 3 de este lote, \$\s11\.600\./)], [], []]);
+    expect(itemsOf(1)[0]?.preview.warnings).toEqual(itemsOf(1)[0]?.warnings);
+  });
+
   it('edita el #2: vuelve a validar solo ese y abre la vista de nuevo, parada en él', async () => {
     // Se sacó el #3 y después se eligió editar el #2.
     reviewBatch.mockResolvedValueOnce({ edit: 2, kept: [1, 2] }).mockResolvedValueOnce([1, 2]);
@@ -533,6 +592,176 @@ describe('Cargar un archivo: un solo comprobante', () => {
     // Solo antes de editar: con el monto cambiado, el archivo ya no dice lo mismo.
     expect(written.match(/--cargar/g)).toHaveLength(1);
     expect(amounts(run)).toEqual([1800]);
+  });
+
+  it('una B con pasaporte sin nombre avisa, y el nombre se carga con "No, editar datos"', async () => {
+    const path = writeJson(
+      'factura.json',
+      JSON.stringify({
+        concepto: 'servicios',
+        ivaReceptor: 'consumidor-final',
+        montoTotal: 1500,
+        numeroDocumento: 123456,
+        tipoDocumento: 'pasaporte',
+      }),
+    );
+    const steps: Steps = [
+      OPEN,
+      [/Qué comprobante querés emitir/, 'Facturas'],
+      [/Qué factura/, 'Factura B'],
+      [FILE, path],
+      [/Emitimos/, 'No, editar datos'],
+      [WHAT_TO_EDIT, ['Nombre del receptor']],
+      [/^Nombre o razón social del receptor/, 'Hans Ficticio'],
+      EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+    const written = compact([...run.before, ...run.after].join('\n'));
+
+    expectRan(run, steps);
+    expect(written.match(/armarelLibroIVA/g)).toHaveLength(1);
+    expect(written).not.toContain('--receptor-nombre');
+    expect(written).toContain('HansFicticio');
+  });
+
+  it('con ítems, editar el monto abre el editor de ítems y el total es su suma', async () => {
+    const path = writeJson(
+      'factura.json',
+      JSON.stringify({
+        concepto: 'servicios',
+        items: [{ cantidad: 2, descripcion: 'Remera', precioUnitario: 750 }],
+        ivaReceptor: 'consumidor-final',
+      }),
+    );
+    const steps: Steps = [
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, path],
+      [/Emitimos/, 'No, editar datos'],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Ítems de la factura C \(1\)/, editing({ edit: ['Remera'] })],
+      [/Descripción del ítem 1/, 'Remera'],
+      [/Cantidad/, '3'],
+      [/^Unidad:/, ''],
+      [/Importe|Precio unitario/, '750'],
+      [/Importe total de la factura C: \$ 2\.250/, 'Confirmar'],
+      EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(seen.editRows.join()).toContain('Monto total');
+    expect(amounts(run)).toEqual([2250]);
+  });
+});
+
+describe('Cargar un archivo: el monto y los ítems', () => {
+  it.each([
+    ['sin importe exento, ofrece cargar ítems con Tab', {}, 'cargar ítems (cantidad y precio)'],
+    ['con importe exento, no: con ítems va todo gravado', { importeExento: 100 }, undefined],
+  ])('%s', async (_name, extra, tab) => {
+    const path = writeJson(
+      'factura.json',
+      JSON.stringify({
+        concepto: 'productos',
+        ivaReceptor: 'responsable-inscripto',
+        montoTotal: 1500,
+        numeroDocumento: 30_709_965_812,
+        tipoDocumento: 'cuit',
+        ...extra,
+      }),
+    );
+    const steps: Steps = [
+      OPEN,
+      FAMILIA_FACTURAS,
+      [/Qué factura/, 'Factura A'],
+      [FILE, path],
+      [/Emitimos/, 'No, editar datos'],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Monto total/, '1500'],
+      DO_NOT_EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(seen.amountTabs).toEqual([tab]);
+  });
+
+  it('en un lote, editar el que trae ítems cambia sus ítems y solo ese', async () => {
+    reviewBatch.mockResolvedValueOnce({ edit: 1, kept: [1, 2] }).mockResolvedValueOnce([1, 2]);
+
+    const base = { concepto: 'servicios', ivaReceptor: 'consumidor-final' };
+    const items = [{ cantidad: 2, descripcion: 'Remera', precioUnitario: 750 }];
+    const path = writeJson(
+      'lote.json',
+      JSON.stringify([
+        { ...base, items },
+        { ...base, montoTotal: 1000 },
+      ]),
+    );
+    const steps: Steps = [
+      OPEN,
+      ...FACTURA_C_STEPS,
+      [FILE, path],
+      [WHAT_TO_EDIT, ['Monto total']],
+      [/Ítems de la factura C \(1\)/, editing({ edit: ['Remera'] })],
+      [/Descripción del ítem 1/, 'Remera'],
+      [/Cantidad/, '3'],
+      [/^Unidad:/, ''],
+      [/Precio unitario/, '750'],
+      [/Importe total de la factura C: \$ 2\.250/, 'Confirmar'],
+      EMIT,
+      EXIT,
+    ];
+    const run = await assistant(steps);
+
+    expectRan(run, steps);
+    expect(amounts(run)).toEqual([2250, 1000]);
+  });
+
+  it('los ítems cargados en el asistente son los renglones del PDF', async () => {
+    const render = vi.spyOn(pdfRenderer, 'render');
+
+    // Con los datos del emisor en la config, el PDF no los pregunta.
+    profile.writeConfig(
+      profile.configWith(profile.healthy, {
+        ...CLOCK_ASSISTANT_CONFIG,
+        emisor: { domicilio: 'Calle 123', inicioActividades: '20200301', razonSocial: 'Empresa de Prueba SA' },
+        pdfCarpeta: folder,
+      }),
+    );
+    const steps: Steps = [
+      [/comprobante/, 'Factura C'],
+      [/A quién/, 'Consumidor final'],
+      [/Qué estás facturando/, 'Productos'],
+      [/Monto total/, TAB],
+      [/Descripción del ítem 1:/, 'Remera'],
+      [/Cantidad/, '2'],
+      [/^Unidad:/, ''],
+      [/Precio unitario/, '150'],
+      [/Descripción del ítem 2/, 'Envío'],
+      [/Cantidad/, '1'],
+      [/^Unidad:/, ''],
+      [/Importe/, '100'],
+      [/Descripción del ítem 3/, ''],
+      [/Importe total de/, 'Confirmar'],
+      NO_OPTIONALS,
+      EMIT_WITH_PDF,
+      [/Nombre o razón social/, ''],
+      [/Domicilio del receptor/, ''],
+      [/Condición de venta/, 'Omitir'],
+    ];
+    const run = await runAssistant(invoiceFlow, { steps });
+
+    expect(run.error).toBeUndefined();
+    expect(amounts(run)).toEqual([400]);
+    expect((render.mock.calls.at(-1)?.[0] as InvoicePdfData).items).toMatchObject([
+      { cantidad: 2, descripcion: 'Remera', precioUnitario: 150, subtotal: 300 },
+      { cantidad: 1, descripcion: 'Envío', precioUnitario: 100, subtotal: 100 },
+    ]);
   });
 });
 

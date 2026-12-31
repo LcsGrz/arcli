@@ -65,7 +65,7 @@ describe('LOCAL_DATA_ERROR al mirar una base (DATOS-1)', () => {
 
   // Revisión de la galería de la 2.7: "La base está dañada." no decía cuál (hay una por entorno y la de clientes).
   it('dañada, con la base de clientes: el mensaje dice cuál', () => {
-    expect(appError('damaged', 'read', CLIENTS).error).toBe('La base de clientes está dañada.');
+    expect(appError('damaged', 'read', CLIENTS).error).toBe('La base de clientes e ítems está dañada.');
   });
 
   // `arcli datos` no sabe qué base falló al listar: no puede sugerir restaurar una.

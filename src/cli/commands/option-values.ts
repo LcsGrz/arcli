@@ -1,3 +1,11 @@
+import type { VoucherItemInput } from '../../modules/vouchers/voucher-item';
+import {
+  isSavedItemJson,
+  itemsToJson,
+  type SavedItemJson,
+  type WrittenItemJson,
+} from '../../modules/vouchers/voucher-item.json-input';
+
 /** Los valores de commander, sin tipo. */
 export type OptionValues = Record<string, unknown>;
 
@@ -17,4 +25,13 @@ export function pickSwitch(value: unknown): true | undefined {
 /** Un flag con valor opcional (`--guardar-cliente [alias]`): `true` sin valor, el texto con valor, o `undefined`. */
 export function pickSwitchOrString(value: unknown): string | true | undefined {
   return pickSwitch(value) ?? pickString(value);
+}
+
+/** Los `--item` escritos, con las claves de `items` de `--cargar`. */
+export function pickItems(value: unknown): WrittenItemJson[] | undefined {
+  return Array.isArray(value) && value.length > 0
+    ? (value as Array<SavedItemJson | VoucherItemInput>).flatMap<WrittenItemJson>((item) =>
+        isSavedItemJson(item) ? item : itemsToJson([item]),
+      )
+    : undefined;
 }

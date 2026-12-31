@@ -9,10 +9,12 @@ import type { ExportExecutionResult } from '../../modules/export/export.types';
 import { systemClock } from '../../services/time/system-clock';
 import { fakeBillingGateway, NO_SALES_POINTS } from '../../testing/arca-gateways';
 import type { CliArcaRuntime } from '../arca-runtime';
-import { executeBillingCommand, registerBillingCommandOptions } from '../commands/billing.command.shared';
+import { registerBillingCommandOptions } from '../commands/billing.command.options';
+import { executeBillingCommand } from '../commands/billing.command.shared';
 import { attachExportPdf } from '../commands/export.command.pdf';
 import { listSelect } from '../interactive/list-select';
 import { previewAndEmit } from '../interactive/session';
+import { emailDeliveryPorts } from '../voucher-email';
 
 /** Los spinners de consultar antes de la vista previa y de generar el PDF: cuándo arrancan y que no quedan girando. */
 const log = vi.hoisted(() => [] as string[]);
@@ -209,6 +211,7 @@ describe('"Generando PDF..." de la E', () => {
 
           return true;
         },
+        email: emailDeliveryPorts,
         // Falla: el test no escribe archivos, y el spinner para igual.
         renderer: () => ({ render: () => Promise.reject(new Error('boom')) }),
         resolveFolder: () => '/no-existe',

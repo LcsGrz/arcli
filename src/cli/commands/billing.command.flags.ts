@@ -12,7 +12,7 @@ import {
   resolveIvaReceptorFlags,
   resolveIvaShortcut,
 } from './billing.command.shortcuts';
-import { type OptionValues, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
+import { type OptionValues, pickItems, pickNumber, pickString, pickSwitch, pickSwitchOrString } from './option-values';
 
 const ASSOCIATED_FLAGS = ['ac', 'acuit', 'afecha', 'apv', 'ar', 'asociadoPuntoVenta', 'at'] as const;
 
@@ -194,18 +194,21 @@ function readOtherFlags(command: Command, options: OptionValues): BillingFlagInp
   return {
     aliasCbu: pickString(options.alias),
     anulacion: pickSwitch(options.anulacion),
+    asunto: pickString(options.asunto),
     cbu: pickString(options.cbu),
     // El cliente guardado (CLIENTES-1 PR 3). En `arcli factura e` es el de la E, que lee `readExportFlags`.
     cliente: pickString(options.cliente),
     cuenta: pickString(options.cuenta),
     descripcion: pickString(options.descripcion),
     dia: pickNumber(options.dia),
+    email: options.email as string[] | undefined,
     emitir: fromCli('emitir'),
     fechaComprobante: pickString(options.fecha),
     // Guardar el receptor como cliente después del CAE (CLIENTES-1 PR 5): `true` sin alias o el alias.
     guardarCliente: pickSwitchOrString(options.guardarCliente),
     importeExento: pickNumber(options.exento),
     importeNoGravado: pickNumber(options.nogravado),
+    items: pickItems(options.item),
     montoTotal: pickNumber(options.monto),
     periodoAsociado: readAssociatedPeriod(options),
     previsualizar: fromCli('previsualizar'),

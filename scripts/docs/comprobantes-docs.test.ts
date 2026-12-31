@@ -65,6 +65,13 @@ describe('docs/comprobantes', () => {
     for (const [file, text] of expected) expect(readFileSync(new URL(file, dir), 'utf8'), file).toBe(text);
   });
 
+  it('las de la C no hablan de IVA incluido', () => {
+    const pages = [...renderAll()].filter(([file]) => file.endsWith('-c.md'));
+
+    expect(pages).toHaveLength(7);
+    for (const [file, text] of pages) expect(text, file).not.toContain('IVA incluido');
+  });
+
   it('documenta todos los flags de los comprobantes', () => {
     const documented = documentedFlags();
     const missing = [...cliFlags()].filter(

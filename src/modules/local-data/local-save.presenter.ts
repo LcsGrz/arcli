@@ -24,16 +24,21 @@ import { LOCKED_NOTICE } from './locked-advice';
  * panel lo arma la app. Un guardado que falla no es un error (la emisión salió): es un aviso, sin código.
  */
 
+/** Antes de eliminar un cliente o un ítem, en el comando y en el asistente: lo emitido y las copias no cambian. */
+export const SAVED_REMOVAL_NOTE = 'Lo emitido no cambia. Las copias de esta computadora lo guardan hasta 7 días.';
+
 /** Un comprobante emitido y lo que pasó al guardarlo. */
 export interface LocalSaveSubject {
   readonly cae: string;
+  /** El tipo para los comandos, si no es el atajo. */
+  readonly commandType?: string;
   readonly environment: ArcliEnvironment;
   readonly number: number;
   /** Lo que no se pudo hacer en la cola de pendientes. */
   readonly pending?: PendingSaveReport;
   readonly pointOfSale: number;
   readonly report: LocalSaveReport;
-  /** El atajo del comando (`fc`, `fe`, `nce`): es con el que se consulta. */
+  /** El atajo (`fc`, `fe`, `nce`). */
   readonly shortcut: string;
 }
 
@@ -44,6 +49,7 @@ export function localSaveOfBilling(result: BillingExecutionResult): LocalSaveSub
   return result.localRecord && result.response.cae && number !== undefined
     ? {
         cae: result.response.cae,
+        ...(result.commandType && { commandType: result.commandType }),
         environment: result.environment,
         number,
         pending: result.pendingRecord,
@@ -143,7 +149,7 @@ export function reasonText(reason: LocalSaveFailureReason, cuit?: string): strin
 }
 
 const consultCommand = (subject: LocalSaveSubject, number: number | string): string =>
-  `\`arcli consultar ${subject.shortcut} ${number} --pv ${subject.pointOfSale} --${subject.environment}\``;
+  `\`arcli consultar ${subject.commandType ?? subject.shortcut} ${number} --pv ${subject.pointOfSale} --${subject.environment}\``;
 
 const voucherLabel = (subject: LocalSaveSubject): string =>
   `${subject.shortcut} ${subject.number} del punto de venta ${subject.pointOfSale}`;
@@ -198,9 +204,10 @@ function listNames(names: readonly string[]): string {
  */
 export function restoredTablesText(tables: readonly string[], database: LocalDatabaseRef): string {
   const plural = tables.length > 1;
+  const base = database.base === 'clientes' ? 'clientes e ítems' : database.base;
   const what = plural
-    ? `Faltaban las tablas ${listNames(tables)} en la base de ${database.base} y se volvieron a crear vacías.`
-    : `Faltaba la tabla ${listNames(tables)} en la base de ${database.base} y se volvió a crear vacía.`;
+    ? `Faltaban las tablas ${listNames(tables)} en la base de ${base} y se volvieron a crear vacías.`
+    : `Faltaba la tabla ${listNames(tables)} en la base de ${base} y se volvió a crear vacía.`;
   const copies = `mirá cuáles hay con ${backupsCommandFor(database)} y volvé a una con ${restoreCommandFor(database, '<copia>')}`;
 
   return database.base !== 'comprobantes'
@@ -356,7 +363,7 @@ export function describeLocalSaves(subjects: readonly LocalSaveSubject[]): Local
   const groups = new Map<string, { reason: LocalSaveFailureReason; subjects: LocalSaveSubject[] }>();
 
   for (const { reason, subject } of failed) {
-    const key = `${subject.environment} ${subject.shortcut} ${subject.pointOfSale} ${reason}`;
+    const key = `${subject.environment} ${subject.commandType ?? subject.shortcut} ${subject.pointOfSale} ${reason}`;
 
     groups.set(key, { reason, subjects: [...(groups.get(key)?.subjects ?? []), subject] });
   }

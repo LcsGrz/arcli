@@ -17,6 +17,7 @@ import { acceptsAlias } from '../../modules/config/config-keys';
 import { renderExamples } from '../../modules/examples/examples';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { ExportService } from '../../modules/export/export.service';
+import type { StoredItem } from '../../modules/items/item-store';
 import type { PadronGateway } from '../../modules/padron/padron';
 import { openConfigFileStore } from '../../services/files/conf-config-store';
 import { nodeLocalFiles } from '../../services/files/local-files';
@@ -25,6 +26,7 @@ import { stripAnsi } from '../../ui';
 import { loadBillingCommandPlan } from '../commands/billing.command.parser';
 import { loadExportCommandPlan } from '../commands/export.command.parser';
 import { createExportShortcutHelp, createFamilyHelp, createProgramHelp, createShortcutHelp } from '../help';
+import { MCP_TOOLS } from '../mcp/mcp-tools';
 import { createProgram } from '../program';
 
 /**
@@ -109,6 +111,7 @@ const exportGateway: ExportGateway = {
     { id: 5, name: 'litros' },
     { id: 7, name: 'unidades' },
     { id: 97, name: 'seña/anticipo' },
+    { id: 98, name: 'otras unidades' },
     { id: 99, name: 'bonificación' },
   ],
   // Las notas E de los ejemplos ajustan una factura E de servicios en dolares.
@@ -178,6 +181,19 @@ async function findSavedClient(ref: string): Promise<StoredClient> {
   return found;
 }
 
+/** Los ítems guardados de los ejemplos con `@` (docs/items.md). */
+const savedItem = (data: Pick<StoredItem, 'alias' | 'descripcion' | 'moneda' | 'precio' | 'unidad'>): StoredItem => ({
+  ...data,
+  createdAt: '2031-01-01T00:00:00.000Z',
+  id: `ejemplo-${data.alias}`,
+  updatedAt: '2031-01-01T00:00:00.000Z',
+});
+const SAVED_ITEMS = [
+  savedItem({ alias: 'remera', descripcion: 'Remera lisa', moneda: 'PES', precio: 15_000, unidad: 'unidad' }),
+  savedItem({ alias: 'consultoria', descripcion: 'Hora de consultoría', moneda: 'DOL', precio: 60, unidad: 'hora' }),
+];
+const listSavedItems = async (): Promise<readonly StoredItem[]> => SAVED_ITEMS;
+
 const captured: Array<{ command: Command; exportKind?: ExportVoucherKind; shortcut?: VoucherShortcut }> = [];
 
 vi.mock('../commands/export.command', async (importOriginal) => {
@@ -233,7 +249,12 @@ const BILLING_COMMANDS = new Set<string>([
 const HELP_TOKENS = new Set(['ayuda', '--ayuda', '--help', '-h', 'help']);
 
 const root = new URL('../../../', import.meta.url);
+/** La skill para programas de IA (skills/arcli): la lee una IA, así que un comando inventado lo corre. */
+const skillFiles = readdirSync(new URL('skills/', root), { encoding: 'utf8', recursive: true })
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => `skills/${file.replaceAll('\\', '/')}`);
 const docFiles = [
+  ...skillFiles,
   ...readdirSync(new URL('docs/', root))
     .filter((file) => file.endsWith('.md'))
     .map((file) => `docs/${file}`),
@@ -531,7 +552,9 @@ async function validate(args: readonly string[], settings: Example['config'] = [
   if (!call) throw new Error('no llego a un comando de facturacion');
 
   if (call.exportKind) {
-    const exportPlan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient);
+    const exportPlan = await loadExportCommandPlan(call.command, { voucherKind: call.exportKind }, findSavedClient, {
+      items: listSavedItems,
+    });
 
     await new ExportService({ clock: { now: () => NOW } }).resolve(exportPlan.input, exportGateway, runtime);
 
@@ -542,6 +565,7 @@ async function validate(args: readonly string[], settings: Example['config'] = [
 
   const plan = await loadBillingCommandPlan(call.command, call.shortcut, billingDefaultsFromConfig(config), {
     find: findSavedClient,
+    items: listSavedItems,
     padron: false,
   });
 
@@ -638,5 +662,99 @@ describe.each(EPOCHS)('ejemplos de facturacion validos, a %s', (_epoch, now) => 
     }
 
     expect(invalid).toEqual([]);
+  });
+});
+
+/** Cada `arcli …` que escribe la skill, en un bloque de comandos o entre backticks. */
+function skillCommands(file: string) {
+  const text = readDoc(file);
+  const fromBlocks = codeBlocks(text).flatMap((block) => block.content.split('\n'));
+  const inline = [...text.matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)].map((match) => match[1] ?? '');
+
+  return [...fromBlocks, ...inline].flatMap((line) => {
+    const args = arcliArgs(line.trim());
+
+    return args ? [{ args, source: `${file}: ${line.trim()}` }] : [];
+  });
+}
+
+/** Lo que le falta al CLI para que ese comando exista: el subcomando o algún flag. */
+function unknownParts(program: Command, args: readonly string[]): string[] {
+  let command = program;
+  const path = [program];
+  let index = 0;
+
+  for (; index < args.length; index += 1) {
+    const sub = command.commands.find((candidate) => candidate.name() === args[index]);
+
+    if (!sub) break;
+
+    command = sub;
+    path.push(sub);
+  }
+
+  const next = args[index] ?? '';
+  const isWord = next !== '' && !/^[-<…]/.test(next);
+  const unknownCommand = isWord && command.registeredArguments.length === 0 ? [next] : [];
+  // En `arcli <comando> --ayuda` no se sabe cuál es: vale un flag de cualquiera.
+  const commands = next.startsWith('<') && command === program ? allCommands(program) : path;
+  const flags = flagsOf(commands);
+
+  return [...unknownCommand, ...args.filter((arg) => /^--?[a-z]/.test(arg) && !flags.has(arg.split('=')[0]))];
+}
+
+const allCommands = (command: Command): Command[] => [command, ...command.commands.flatMap(allCommands)];
+
+/** Con los atajos ocultos (`--cfinal`) y `--ayuda`, que commander guarda aparte. */
+const flagsOf = (commands: readonly Command[]) =>
+  new Set(
+    commands.flatMap((command) =>
+      [...command.options, ...command.createHelp().visibleOptions(command)].flatMap((option) => [
+        option.short,
+        option.long,
+      ]),
+    ),
+  );
+
+describe('la skill para programas de IA nombra lo que existe', () => {
+  const program = createProgram();
+
+  it('encuentra comandos en cada archivo que los usa', () => {
+    expect(skillFiles).toContain('skills/arcli/SKILL.md');
+    expect(skillFiles.flatMap(skillCommands).length).toBeGreaterThan(20);
+  });
+
+  it('cada comando y cada flag de los comandos existe', () => {
+    const unknown = skillFiles.flatMap(skillCommands).flatMap(({ args, source }) => {
+      const parts = unknownParts(program, args);
+
+      return parts.length > 0 ? [`${source} -> ${parts.join(' ')}`] : [];
+    });
+
+    expect(unknown).toEqual([]);
+  });
+
+  it('cada flag nombrado suelto existe en algún comando', () => {
+    const flags = flagsOf(allCommands(program));
+    const unknown = skillFiles.flatMap((file) =>
+      [...readDoc(file).matchAll(/`(--[a-z-]+)`/g)]
+        .filter((match) => !flags.has(match[1]))
+        .map((match) => `${file}: ${match[1]}`),
+    );
+
+    expect(unknown).toEqual([]);
+  });
+
+  it('cada herramienta de `arcli mcp` nombrada existe', () => {
+    const tools = new Set(MCP_TOOLS.map((tool) => tool.name));
+    const unknown = skillFiles.flatMap((file) =>
+      // `ws_…` son los servicios de ARCA, no herramientas.
+      [...readDoc(file).matchAll(/`((?!ws_)[a-z]+(?:_[a-z]+)+)`/g)]
+        .map((match) => match[1] ?? '')
+        .filter((name) => !tools.has(name))
+        .map((name) => `${file}: ${name}`),
+    );
+
+    expect(unknown).toEqual([]);
   });
 });

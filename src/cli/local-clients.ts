@@ -8,6 +8,7 @@ import { describeSavedClientUses } from '../modules/clients/client-warnings.pres
 import { resolveCuit } from '../modules/config/arca-profile';
 import { type BankAccount, listBankAccounts } from '../modules/config/bank-accounts';
 import { type ArcliConfig, areBackupsEnabled } from '../modules/config/config.schemas';
+import type { ItemStore, StoredItem } from '../modules/items/item-store';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
 import type { LocalDatabaseRef } from '../modules/local-data/local-data-status';
 import {
@@ -15,7 +16,7 @@ import {
   type LocalSaveNotice,
   restoredTablesText,
 } from '../modules/local-data/local-save.presenter';
-import { openSqliteClientStore } from '../services/data';
+import { type ClientsDatabaseOptions, openSqliteClientStore, openSqliteItemStore } from '../services/data';
 import { systemClock } from '../services/time/system-clock';
 
 import { dataDirectory } from './data-directory';
@@ -24,14 +25,14 @@ import { startSpinner } from './spinner';
 import { CLI_VERSION } from './version';
 
 /*
- * CLIENTES-1: la base de clientes del CUIT de la config (`datos/<CUIT>/clientes.db`) para los comandos `arcli clientes`
- * y, mañana, el asistente. Una sola fábrica, como `local-records.ts` y `local-data.ts`: así todas las superficies
+ * CLIENTES-1: la base de clientes del CUIT de la config (`datos/<CUIT>/clientes.db`) para los comandos `arcli clientes` y
+ * `arcli items`, y el asistente. Una sola fábrica, como `local-records.ts` y `local-data.ts`: así todas las superficies
  * abren la base igual, con las copias de la clave `copias`, el spinner de la base tomada y los mismos errores.
  */
 
 const CLIENTS_DATABASE: LocalDatabaseRef = { base: 'clientes' };
 
-export interface LocalClients {
+export interface LocalSaved<Store> {
   /**
    * Lo que pasó en la base al guardar y no la hizo fallar, como avisos: las copias diarias que no se pudieron hacer (lo
    * guardado vale igual) y las tablas que faltaban y se volvieron a crear vacías. Leerlos los saca: en una sesión con
@@ -43,8 +44,10 @@ export interface LocalClients {
    * copia de clientes (`arcli datos restaurar ultima --clientes`). Cada operación detiene el spinner de la base tomada
    * al terminar.
    */
-  readonly store: ClientStore;
+  readonly store: Store;
 }
+
+export type LocalClients = LocalSaved<ClientStore>;
 
 export interface OpenLocalClientsOptions {
   /** Sin spinner aunque la base esté tomada: con `--json`. Sin terminal, `startSpinner` ya no muestra nada. */
@@ -53,36 +56,46 @@ export interface OpenLocalClientsOptions {
   readonly onWaiting?: () => void;
 }
 
-/** Cada método del store, con los errores de la base traducidos y el spinner detenido al terminar. */
-function guardStore(store: ClientStore, stopWaiting: () => void): ClientStore {
-  const guard =
-    <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
-    async (...args: A): Promise<R> => {
-      try {
-        return await run(...args);
-      } catch (error) {
-        throw toLocalDataAppError(error, 'read', CLIENTS_DATABASE);
-      } finally {
-        stopWaiting();
-      }
-    };
+/** Un método del store, con los errores de la base traducidos y el spinner detenido al terminar. */
+type Guard = <A extends unknown[], R>(run: (...args: A) => Promise<R>) => (...args: A) => Promise<R>;
 
-  return {
-    create: guard((data) => store.create(data)),
-    findByAlias: guard((alias) => store.findByAlias(alias)),
-    findByDocument: guard((numeroDocumento) => store.findByDocument(numeroDocumento)),
-    findById: guard((id) => store.findById(id)),
-    list: guard((filter) => store.list(filter)),
-    remove: guard((id) => store.remove(id)),
-    resolve: guard((ref) => store.resolve(ref)),
-    touch: guard((id) => store.touch(id)),
-    update: guard((id, changes, options) => store.update(id, changes, options)),
+const guardWith =
+  (stopWaiting: () => void): Guard =>
+  (run) =>
+  async (...args) => {
+    try {
+      return await run(...args);
+    } catch (error) {
+      throw toLocalDataAppError(error, 'read', CLIENTS_DATABASE);
+    } finally {
+      stopWaiting();
+    }
   };
-}
+
+const guardClients = (store: ClientStore, guard: Guard): ClientStore => ({
+  create: guard((data) => store.create(data)),
+  findByAlias: guard((alias) => store.findByAlias(alias)),
+  findByDocument: guard((numeroDocumento) => store.findByDocument(numeroDocumento)),
+  findById: guard((id) => store.findById(id)),
+  list: guard((filter) => store.list(filter)),
+  remove: guard((id) => store.remove(id)),
+  resolve: guard((ref) => store.resolve(ref)),
+  touch: guard((id) => store.touch(id)),
+  update: guard((id, changes, options) => store.update(id, changes, options)),
+});
+
+const guardItems = (store: ItemStore, guard: Guard): ItemStore => ({
+  create: guard((data) => store.create(data)),
+  list: guard(() => store.list()),
+  remove: guard((id) => store.remove(id)),
+  touch: guard((ids) => store.touch(ids)),
+  update: guard((updates) => store.update(updates)),
+});
 
 /**
  * Facturar a un cliente guardado (`--cliente`, CLIENTES-1 PR 3): la base se abre recién en la primera búsqueda, así un
- * comando sin `--cliente` ni clave `cliente` no toca clientes.db.
+ * comando sin `--cliente` ni clave `cliente` no toca clientes.db. Los ítems guardados que se nombran al facturar están en
+ * la misma base y siguen la misma regla.
  */
 export interface SavedClientsAccess {
   /** `findClient` sobre la base: `CLIENT_NOT_FOUND` con los parecidos, o `LOCAL_DATA_ERROR` si no se puede leer. */
@@ -92,6 +105,8 @@ export interface SavedClientsAccess {
    * puede leer (`LOCAL_DATA_ERROR`). Abre la base, así después del CAE `touchStore` la tiene para guardar.
    */
   readonly list: () => Promise<readonly StoredClient[]>;
+  /** Los ítems guardados, para los que se nombran al facturar. Se leen una vez, también en un lote. */
+  readonly items: () => Promise<readonly StoredItem[]>;
   /** Los avisos de la base que no cortan (las copias que no se pudieron hacer al anotar el último uso). */
   readonly notices: () => LocalSaveNotice[];
   /**
@@ -99,6 +114,8 @@ export interface SavedClientsAccess {
    * (`--guardar-cliente`); sin ninguna búsqueda, nada.
    */
   readonly touchStore: () => ClientStore | undefined;
+  /** Para anotar el último uso de los ítems después del CAE; si no se leyeron, nada. */
+  readonly itemStore: () => ItemStore | undefined;
 }
 
 export function savedClientsAccess(
@@ -106,12 +123,17 @@ export function savedClientsAccess(
   options: OpenLocalClientsOptions = {},
 ): SavedClientsAccess {
   let opened: LocalClients | undefined;
+  let openedItems: LocalSaved<ItemStore> | undefined;
+  let items: Promise<readonly StoredItem[]> | undefined;
   const open = () => (opened ??= openLocalClients(config, options));
 
   return {
     find: (ref) => findClient(open().store, ref),
+    itemStore: () => openedItems?.store,
+    items: () => (items ??= (openedItems ??= openLocalItems(config, options)).store.list()),
     list: () => open().store.list(),
-    notices: () => (opened?.takeBackupWarnings() ?? []).map((text) => ({ text })),
+    notices: () =>
+      [opened, openedItems].flatMap((saved) => saved?.takeBackupWarnings() ?? []).map((text) => ({ text })),
     touchStore: () => opened?.store,
   };
 }
@@ -144,18 +166,20 @@ export async function writeSavedClientNotices(
 }
 
 /**
- * Los clientes del CUIT de la config. Sin CUIT, `CONFIGURATION_ERROR` antes de tocar nada. No abre la base hasta la
- * primera operación, y leer sin base no la crea.
+ * Un store de la base de clientes del CUIT de la config. Sin CUIT, `CONFIGURATION_ERROR` antes de tocar nada. No abre la
+ * base hasta la primera operación, y leer sin base no la crea.
  */
-export function openLocalClients(
+function openLocalSaved<Store>(
+  openStore: (options: ClientsDatabaseOptions) => Store,
+  guardStore: (store: Store, guard: Guard) => Store,
   config: Pick<ArcliConfig, 'copias' | 'cuit'>,
-  options: OpenLocalClientsOptions = {},
-): LocalClients {
+  options: OpenLocalClientsOptions,
+): LocalSaved<Store> {
   const cuit = String(resolveCuit(config));
   const backupWarnings: string[] = [];
   let spinner: Ora | null = null;
 
-  const store = openSqliteClientStore({
+  const store = openStore({
     backups: { enabled: areBackupsEnabled(config) },
     clock: systemClock,
     cuit,
@@ -174,12 +198,27 @@ export function openLocalClients(
 
   return {
     takeBackupWarnings: () => backupWarnings.splice(0),
-    store: guardStore(store, () => {
-      spinner?.stop();
-      spinner = null;
-    }),
+    store: guardStore(
+      store,
+      guardWith(() => {
+        spinner?.stop();
+        spinner = null;
+      }),
+    ),
   };
 }
+
+/** Los clientes guardados. */
+export const openLocalClients = (
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  options: OpenLocalClientsOptions = {},
+): LocalClients => openLocalSaved(openSqliteClientStore, guardClients, config, options);
+
+/** Los ítems guardados (`arcli items`), en la misma base. */
+export const openLocalItems = (
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  options: OpenLocalClientsOptions = {},
+): LocalSaved<ItemStore> => openLocalSaved(openSqliteItemStore, guardItems, config, options);
 
 /**
  * Después de eliminar cuentas de la config: los avisos de los clientes guardados que las tenían como cuenta habitual

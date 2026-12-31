@@ -26,11 +26,12 @@ Sin esto no se puede emitir. Lo que guardaste en la config no hace falta repetir
 
 ### Importe
 
-El total del comprobante, en formato argentino: punto para miles y coma para decimales.
+El total del comprobante, con IVA incluido y en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
 | `--monto <número>` | `-m` | 15000, 15.000 o "1.500,50" |
+| `--item <partes>` |  | En lugar de `--monto`, un renglón del PDF: "código\|descripción\|cantidad\|precio\|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item\|cantidad", o "@item\|cantidad\|precio" con otro precio |
 
 Ej.: `-m 15000`
 
@@ -77,7 +78,7 @@ Ej.: `--ir-ri`
 
 ### Cliente guardado
 
-Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).
+Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
@@ -148,7 +149,7 @@ Solo cambian el PDF, no lo que se informa a ARCA.
 
 | Largo | Corto | Qué es |
 | --- | --- | --- |
-| `--descripcion <texto>` |  | Detalle; por defecto, "Según detalle" |
+| `--descripcion <texto>` |  | Detalle, si no usás `--item`; por defecto, "Según detalle" |
 | `--condicion-venta <tipo>` | `--cv` | contado, transferencia, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, otros-medios-electronicos, otra o un texto |
 | `--sin-condicion-venta` |  | Sin condición de venta, aunque esté en la config |
 | `--receptor-nombre <texto>` |  | Nombre o razón social del receptor |
@@ -197,6 +198,17 @@ Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf genera
 
 Ej.: `--pdf`
 
+### Email
+
+Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`, que en una terminal, sin configurar nada, abre un borrador en tu correo.
+
+| Largo | Corto | Qué es |
+| --- | --- | --- |
+| `--email <dir>[,<dir>]` |  | Lo manda al emitir, con su PDF |
+| `--asunto <texto>` |  | El asunto, con variables como `{numero}` |
+
+Ej.: `--email compras@ejemplo.com`
+
 ### Salida
 
 | Largo | Corto | Qué es |
@@ -222,6 +234,6 @@ Ej.: `--cargar facturas.json`
 
 ## No aplica
 
-Estos flags no van en este comprobante: `--cfinal`, `--dni`, `--ac`, `--cbu`.
+Estos flags no van en este comprobante: `--cfinal`, `--dni`, `--pasaporte`, `--ac`, `--cbu`.
 
 Todas las reglas, en [reglas de validación](../validation-rules.md); todos los flags, en la [referencia del CLI](../cli-reference.md).

@@ -9,14 +9,9 @@ import type { ValueConfigKey } from '../../modules/config/config-key-table';
 import { parseConfigValue } from '../../modules/config/config-value-parser';
 import { nodeLocalFiles } from '../../services/files/local-files';
 import { stripAnsi } from '../../ui';
+import { configureUsageErrors } from '../command-exits';
 import { EmissionCancelledError } from '../emission-cancelled';
-import {
-  configureUsageErrors,
-  formatCliError,
-  reportCliError,
-  serializeCliError,
-  shouldPrintErrorAsJson,
-} from '../error-output';
+import { formatCliError, reportCliError, serializeCliError, shouldPrintErrorAsJson } from '../error-output';
 
 describe('shouldPrintErrorAsJson', () => {
   it('uses JSON with --json without reading the config', () => {
@@ -84,7 +79,7 @@ describe('formatCliError con errores de zod', () => {
 
     expect(formatCliError(error)).toContain('Tipo de documento tiene un valor no soportado.');
     expect(stripAnsi(formatCliError(error)).replace(/[│┃\s]+/g, ' ')).toContain(
-      'Valores válidos: consumidor-final, cuil, cuit, dni.',
+      'Valores válidos: consumidor-final, cuil, cuit, dni, pasaporte.',
     );
   });
 

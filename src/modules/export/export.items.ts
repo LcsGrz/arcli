@@ -1,14 +1,7 @@
 import Big from 'big.js';
 
 import { InputValidationError } from '../../lib/errors/app-error';
-import { describeInvalidInput } from '../../lib/errors/input-issue';
-import {
-  amountReason,
-  EXCHANGE_RATE_DECIMALS,
-  formatArgentineAmount,
-  parseArgentineAmount,
-  tooManyDecimalsReason,
-} from '../../lib/numbers/argentine-amount';
+import { EXCHANGE_RATE_DECIMALS, formatArgentineAmount } from '../../lib/numbers/argentine-amount';
 import { assertRules } from '../../lib/rules/rules';
 import { roundAmount } from '../billing/billing.amounts';
 import { exportTextLengthError, MAX_EXPORT_ITEM_DESCRIPTION_LENGTH } from '../catalog/export-texts';
@@ -18,9 +11,12 @@ import {
   EXPORT_ADVANCE_UNIT_CODE,
   EXPORT_AMOUNT_ONLY_UNIT_CODES,
   EXPORT_DISCOUNT_UNIT_CODE,
+  EXPORT_OTHER_UNIT_CODE,
   EXPORT_UNSUPPORTED_UNIT_CODE,
 } from '../catalog/export-values';
 import { formatMoneyLabel } from '../catalog/labels';
+import { EXPORT_COMMON_UNIT_CODES, findCommonUnit } from '../catalog/units';
+import { assertItemValues, itemAmount, sumItems } from '../vouchers/voucher-item';
 
 import type { ExportRule } from './export.rule-types';
 import type { ExportItemInput, ExportItemPayload, ExportUnit, ExportVoucherInput } from './export.types';
@@ -103,63 +99,10 @@ export function exportItemPriceProblem(item: {
   return undefined;
 }
 
-const ITEM_FORMAT_HINT =
-  'Usá `--item "codigo|descripcion|cantidad|precio|unidad"` (el código y la unidad son opcionales).';
-
 export interface ExportItemsResult {
   readonly items: ExportItemPayload[];
   /** Suma de los items con dos decimales. */
   readonly total: number;
-}
-
-function parseItemAmount(part: string, field: string, raw: string, options: { allowNegative?: boolean } = {}): number {
-  const parsed = parseArgentineAmount(part, {
-    allowNegative: options.allowNegative,
-    maxDecimals: EXCHANGE_RATE_DECIMALS,
-  });
-
-  if (!parsed.ok) {
-    throw new InputValidationError(describeInvalidInput(`${field} del ítem "${raw}"`, parsed.reason));
-  }
-
-  return parsed.value;
-}
-
-/**
- * Un item por flag. Se separa con `|` para no pelear con las comas de los importes:
- * `001|Servicio de consultoria|1|1000|unidad`. Con cuatro partes se omite el codigo y con tres la unidad.
- */
-export function parseExportItemArgument(raw: string): ExportItemInput {
-  const parts = raw.split('|').map((part) => part.trim());
-
-  if (parts.length < 3 || parts.length > 5) {
-    throw new InputValidationError(`El ítem "${raw}" no es válido. ${ITEM_FORMAT_HINT}`);
-  }
-
-  const [codeOrDescription, ...rest] = parts;
-  const description = parts.length === 5 ? rest.shift() : codeOrDescription;
-  const [quantityPart, pricePart, unitPart] = rest;
-
-  if (!description || !quantityPart || !pricePart) {
-    throw new InputValidationError(`El ítem "${raw}" no es válido: falta la descripción, la cantidad o el precio.`);
-  }
-
-  return {
-    code: parts.length === 5 ? codeOrDescription : undefined,
-    description,
-    quantity: parseItemAmount(quantityPart, 'La cantidad', raw),
-    unit: unitPart ? resolveExportItemUnit(unitPart) : DEFAULT_EXPORT_UNIT_CODE,
-    // Con signo: el 0 y los negativos (bonificacion, anticipo) se validan con la unidad (`exportItemPriceProblem`).
-    unitPrice: parseItemAmount(pricePart, 'El precio', raw, { allowNegative: true }),
-  };
-}
-
-/**
- * La unidad del item puede ser el codigo de ARCA (`7`) o el nombre de la tabla (`unidad`). Llega ya recortada
- * y no vacia: `parseExportItemArgument` usa la unidad por defecto cuando la parte falta o esta en blanco.
- */
-function resolveExportItemUnit(unit: string): string | number {
-  return /^\d+$/.test(unit) ? Number(unit) : unit;
 }
 
 /**
@@ -187,46 +130,54 @@ function findUnitByName(units: readonly ExportUnit[], normalized: string): Expor
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-/** Kilogramos, metros, metros cuadrados, metros cubicos, litros y unidades (`FEXGetPARAM_UMed`). */
-const COMMON_UNIT_CODES: readonly number[] = [1, 2, 3, 4, 5, DEFAULT_EXPORT_UNIT_CODE];
-
 /** Las mas comunes, con el nombre de la tabla: no hay un comando que la liste. */
 function commonUnitsHint(units: readonly ExportUnit[]): string | undefined {
-  const common = units.filter(({ id }) => COMMON_UNIT_CODES.includes(id));
+  const common = units.filter(({ id }) => EXPORT_COMMON_UNIT_CODES.includes(id));
 
   return common.length > 0
     ? `Las más comunes: ${common.map(({ id, name }) => `${id} (${name.trim()})`).join(', ')}.`
     : undefined;
 }
 
+/** Con un nombre común, su código: no hace falta la tabla. */
+function commonUnitCode(unit: string | number | undefined): number | undefined {
+  return typeof unit === 'string' ? findCommonUnit(unit)?.arcaCode : unit;
+}
+
 /**
- * Codigo de ARCA de la unidad: si viene un nombre se busca en la tabla de WSFEX. Un nombre desconocido
- * es un error, no un default silencioso.
- *
- * @internal Exportado para los tests.
+ * La unidad de un ítem guardado es un texto libre y puede no estar en la tabla: va como "otras unidades", con su aviso.
+ * Una escrita a mano que no está sigue siendo un error (`tableUnitCode`): puede estar mal escrita.
  */
-export function resolveUnitCode(unit: string | number | undefined, units: readonly ExportUnit[]): number {
-  if (typeof unit === 'number') {
-    const known = units.find((entry) => entry.id === unit);
+const isSavedUnknownUnit = ({ savedItem, unit }: ExportItemInput, units: readonly ExportUnit[]): boolean =>
+  savedItem !== undefined &&
+  typeof unit === 'string' &&
+  commonUnitCode(unit) === undefined &&
+  findUnitByName(units, unit.trim().toLowerCase()) === undefined;
 
-    if (units.length > 0 && !known) {
-      throw new InputValidationError(
-        `La unidad ${unit} no existe en la tabla de ARCA.`,
-        undefined,
-        commonUnitsHint(units),
-      );
-    }
+/** Los avisos de las unidades que ARCA no tiene en su lista y van como "otras unidades": se ven antes de emitir. */
+export function exportUnitWarnings(
+  inputs: readonly ExportItemInput[] | undefined,
+  units: readonly ExportUnit[],
+): string[] {
+  const hours = inputs?.some(({ unit }) => typeof unit === 'string' && commonUnitCode(unit) === EXPORT_OTHER_UNIT_CODE);
+  const asOther = `"otras unidades" (${EXPORT_OTHER_UNIT_CODE})`;
 
-    return unit;
-  }
+  return [
+    ...(hours ? [`ARCA no tiene horas en sus unidades de la factura E: los ítems en horas van como ${asOther}.`] : []),
+    ...(inputs ?? [])
+      .filter((item) => isSavedUnknownUnit(item, units))
+      .map(
+        ({ description, unit }) =>
+          `ARCA no tiene "${unit}" en sus unidades de la factura E: el ítem "${description}" va como ${asOther}.`,
+      ),
+  ];
+}
 
-  if (typeof unit === 'string') {
-    const match = findUnitByName(units, unit.trim().toLowerCase());
+/** El nombre de una unidad que no es de las comunes, buscado en la tabla de WSFEX. */
+function tableUnitCode(unit: string, units: readonly ExportUnit[]): number {
+  const match = findUnitByName(units, unit.trim().toLowerCase());
 
-    if (match) {
-      return match.id;
-    }
-
+  if (!match) {
     throw new InputValidationError(
       `La unidad "${unit}" no existe en la tabla de ARCA. Usá el nombre tal como lo informa ARCA o el código numérico.`,
       undefined,
@@ -234,16 +185,36 @@ export function resolveUnitCode(unit: string | number | undefined, units: readon
     );
   }
 
-  return DEFAULT_EXPORT_UNIT_CODE;
+  return match.id;
 }
 
-/** El importe de un renglon: cantidad x precio, redondeado a dos decimales. */
-function itemAmount(item: Pick<ExportItemInput, 'quantity' | 'unitPrice'>): Big {
-  return new Big(item.quantity).times(item.unitPrice).round(2, Big.roundHalfUp);
+/**
+ * Codigo de ARCA de la unidad: un nombre comun (`catalog/units`) ya lo tiene y los demas se buscan en la tabla de
+ * WSFEX. Un nombre desconocido es un error, no un default silencioso.
+ *
+ * @internal Exportado para los tests.
+ */
+export function resolveUnitCode(unit: string | number | undefined, units: readonly ExportUnit[]): number {
+  if (unit === undefined) {
+    return DEFAULT_EXPORT_UNIT_CODE;
+  }
+
+  const code = typeof unit === 'number' ? unit : (commonUnitCode(unit) ?? tableUnitCode(unit, units));
+
+  if (units.length > 0 && !units.some((entry) => entry.id === code)) {
+    throw new InputValidationError(
+      `La unidad ${code} no existe en la tabla de ARCA.`,
+      undefined,
+      commonUnitsHint(units),
+    );
+  }
+
+  return code;
 }
 
-function sumItems(inputs: readonly ExportItemInput[]): Big {
-  return inputs.reduce((sum, item) => sum.plus(itemAmount(item)), new Big(0));
+/** El código de ARCA con que va un renglón: el de su unidad y, en un ítem guardado que ARCA no tiene, "otras unidades". */
+export function exportItemUnitCode(item: ExportItemInput, units: readonly ExportUnit[]): number {
+  return isSavedUnknownUnit(item, units) ? EXPORT_OTHER_UNIT_CODE : resolveUnitCode(item.unit, units);
 }
 
 /** Suma de los items como la valida el CLI: cada renglon redondeado a dos decimales. */
@@ -294,13 +265,9 @@ export function assertExportItemsTotal(
   assertRules([EXPORT_ITEMS_TOTAL_RULE], { amount, currencyCode, items: inputs }, {});
 }
 
-/** La unidad del item si ya es un codigo; un nombre (`"bonificacion"`) se resuelve con la tabla de WSFEX. */
+/** El codigo de la unidad si ya se sabe; un nombre de la tabla (`"bonificacion"`) se resuelve con ella. */
 function knownUnitCode(item: ExportItemInput): number | undefined {
-  if (item.unit === undefined) {
-    return DEFAULT_EXPORT_UNIT_CODE;
-  }
-
-  return typeof item.unit === 'number' ? item.unit : undefined;
+  return item.unit === undefined ? DEFAULT_EXPORT_UNIT_CODE : commonUnitCode(item.unit);
 }
 
 /**
@@ -309,26 +276,7 @@ function knownUnitCode(item: ExportItemInput): number | undefined {
  * en `buildExportItems`, con la tabla.
  */
 function assertExportItemValues(item: ExportItemInput, unit = knownUnitCode(item)): void {
-  if (!item.description.trim()) {
-    throw new InputValidationError('Cada ítem necesita una descripción.');
-  }
-
-  // Los decimales, como en `--item`: con mas, ARCA recibiria otro numero que el escrito.
-  const quantityReason = amountReason(item.quantity, EXCHANGE_RATE_DECIMALS);
-
-  if (quantityReason) {
-    throw new InputValidationError(describeInvalidInput(`La cantidad del ítem "${item.description}"`, quantityReason));
-  }
-
-  if (!Number.isFinite(item.unitPrice)) {
-    throw new InputValidationError(`El precio del ítem "${item.description}" no es válido.`);
-  }
-
-  const priceReason = tooManyDecimalsReason(item.unitPrice, EXCHANGE_RATE_DECIMALS);
-
-  if (priceReason) {
-    throw new InputValidationError(describeInvalidInput(`El precio del ítem "${item.description}"`, priceReason));
-  }
+  assertItemValues(item, EXCHANGE_RATE_DECIMALS);
 
   if (unit === undefined) {
     return;
@@ -418,7 +366,7 @@ export function buildExportItems(
   }
 
   const items = inputs.map((item) => {
-    const unit = resolveUnitCode(item.unit, units);
+    const unit = exportItemUnitCode(item, units);
 
     assertExportItemValues(item, unit);
 

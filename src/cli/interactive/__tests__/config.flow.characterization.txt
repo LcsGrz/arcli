@@ -16,6 +16,7 @@ Certificados
   Carpeta de tickets WSAA: .../config/tickets (por defecto) [ticketPath]
 
 Al facturar
+  Factura A que emitís: Común (por defecto) [emisor.facturaA]
   Concepto: sin configurar [concepto]
   IVA del receptor: sin configurar [ivaReceptor]
   IVA del receptor desde el padrón: sí (por defecto) [consultarPadron]
@@ -96,6 +97,13 @@ Preguntas
       propone nada
   ticketPath
     escribe: Carpeta de tickets WSAA (podés arrastrar la carpeta):
+      propone nada
+  emisor.facturaA
+    elige: Factura A que emitís:
+      "comun" Común
+      "cbu-informada" Con pago en CBU informada
+      "sujeta-a-retencion" Sujeta a retención
+      Symbol(mantener) Dejar el de por defecto (Común)
       propone nada
   concepto
     elige: Concepto:
@@ -257,6 +265,7 @@ Certificados
   Carpeta de tickets WSAA: .../config/tickets-propios [ticketPath]
 
 Al facturar
+  Factura A que emitís: Con pago en CBU informada [emisor.facturaA]
   Concepto: Productos y servicios [concepto]
   IVA del receptor: Consumidor final [ivaReceptor]
   IVA del receptor desde el padrón: no [consultarPadron]
@@ -338,6 +347,13 @@ Preguntas
   ticketPath
     escribe: Carpeta de tickets WSAA (podés arrastrar la carpeta, "-" para volver al de por defecto):
       propone "<config>/tickets-propios"
+  emisor.facturaA
+    elige: Factura A que emitís:
+      "comun" Común
+      "cbu-informada" Con pago en CBU informada
+      "sujeta-a-retencion" Sujeta a retención
+      Symbol(borrar) Volver al de por defecto (Común)
+      propone "cbu-informada"
   concepto
     elige: Concepto:
       "productos" Productos

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { stripAnsi } from '../../ui';
-import { handleCommanderExit } from '../error-output';
+import { handleCommanderExit } from '../command-exits';
 import { createProgram } from '../program';
 import { CLI_VERSION } from '../version';
 

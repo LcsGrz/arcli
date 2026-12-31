@@ -1,4 +1,5 @@
 import { DOCS_SITE_URL } from '../lib/links';
+import { isStandaloneProgram } from '../lib/standalone-program';
 import { VOUCHER_FAMILIES } from '../modules/catalog/voucher-kind-map';
 import { resolveUpdateCommand } from '../modules/update-check/package-manager';
 import { renderLogo, uiSymbol } from '../ui';
@@ -43,6 +44,9 @@ function createProgramQuickStart(): string {
 }
 
 function createProgramMore(): string {
+  // El programa armado no se actualiza con un gestor de paquetes.
+  const update = isStandaloneProgram() ? '' : ` ${uiSymbol('separator')} Actualizar: ${resolveUpdateCommand()}`;
+
   return section(
     'Más ayuda',
     compactList([
@@ -51,7 +55,7 @@ function createProgramMore(): string {
       'Ícono para abrir ARCLI con doble clic: arcli acceso-directo',
       'Para scripts, usá --json: la salida en texto puede cambiar.',
       `Documentación: ${DOCS_SITE_URL}`,
-      `Repositorio: https://github.com/LcsGrz/arcli ${uiSymbol('separator')} Actualizar: ${resolveUpdateCommand()}`,
+      `Repositorio: https://github.com/LcsGrz/arcli${update}`,
     ]),
   );
 }

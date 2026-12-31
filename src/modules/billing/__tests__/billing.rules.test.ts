@@ -351,7 +351,7 @@ describe('reglas de A, B y C (billing.rules.ts)', () => {
       ),
     ).toEqual({
       message:
-        'La factura B de $ 10.000.000 o más requiere identificar al consumidor final. Usá `--dni`, `--cuit` o `--cuil`.',
+        'La factura B de $ 10.000.000 o más requiere identificar al consumidor final. Usá `--dni`, `--cuit`, `--cuil` o `--pasaporte`.',
       question: 'La factura B de $ 10.000.000 o más requiere identificar al consumidor final.',
     });
     // Sin cotizacion (el asistente al preguntar) no corre.

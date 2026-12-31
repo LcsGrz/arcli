@@ -6,7 +6,8 @@ import { formatBytes } from '../../lib/numbers/format-bytes';
 import { shortenPath } from '../../lib/paths/mask-path';
 import { readCertificateExpiry } from '../../lib/security/certificate';
 import { readPemFile } from '../../lib/security/pem';
-import { privateKeyPermissionWarning } from '../../lib/security/private-key-permissions';
+import { PRIVATE_KEY_SECRET, secretPermissionWarning } from '../../lib/security/secret-permissions';
+import { buildEmailStatus, describeEmailGap } from '../email/email-account';
 import { BROWSER_KEY_NOTICE, describeOldPdfPlugin } from '../pdf/old-pdf-plugin';
 import { listMissingIssuerKeys } from '../pdf/pdf-issuer';
 
@@ -27,6 +28,7 @@ export const CONFIG_DOCTOR_SECTIONS = [
   ['certificados', 'Certificados'],
   ['salida', 'Salida'],
   ['pdf', 'PDF'],
+  ['email', 'Email'],
   ['validaciones', 'Validaciones'],
 ] as const;
 
@@ -132,7 +134,7 @@ function buildPrivateKeyPermissionChecks(
 
     seen.add(keyPath);
 
-    const warning = privateKeyPermissionWarning(files, keyPath);
+    const warning = secretPermissionWarning(files, keyPath, PRIVATE_KEY_SECRET);
 
     if (warning) {
       checks.push({ category: 'warning', detail: warning, label, section: 'certificados' });
@@ -140,6 +142,27 @@ function buildPrivateKeyPermissionChecks(
   }
 
   return checks;
+}
+
+/** Sin nada configurado es un consejo, como el plugin de PDF: el email es opcional y no deja `ok` en false. No se conecta. */
+function buildEmailChecks(config: ArcliConfig, files: LocalFiles): Array<ConfigDoctorReport['checks'][number]> {
+  const status = buildEmailStatus(config, files);
+  const base = { label: 'Email', section: 'email' } as const;
+
+  if (status.state === 'sin-configurar') {
+    return [
+      { ...base, category: 'ok', detail: 'Sin configurar, es opcional: se configura con `arcli email configurar`.' },
+    ];
+  }
+
+  const gap = describeEmailGap(status);
+
+  return [
+    gap
+      ? { ...base, category: 'warning', detail: gap }
+      : { ...base, category: 'ok', detail: `Listo para mandar desde ${status.sender}.`, value: status.sender },
+    ...status.notices.map((detail) => ({ ...base, category: 'warning', detail }) as const),
+  ];
 }
 
 /** Por qué el PDF va a fallar por el logo: ya no está, no se puede leer o no es la imagen que dice su nombre. */
@@ -377,6 +400,8 @@ export function buildConfigDoctorReport(
   if (config.pdfNavegador) {
     checks.push({ category: 'ok', detail: BROWSER_KEY_NOTICE, label: 'Navegador del PDF', section: 'pdf' });
   }
+
+  checks.push(...buildEmailChecks(config, files));
 
   for (const runtimeCheck of runtimeChecks) {
     const environment = formatEnvironmentLabel(runtimeCheck.environment);

@@ -205,6 +205,8 @@ function writeBackToLastQuestion(next: string): void {
 /** Lo que el cierre usa de un resultado, en cualquier familia. */
 interface ClosingResult {
   readonly dryRun: boolean;
+  /** Está solo si se pidió mandarlo por email. */
+  readonly email?: unknown;
   readonly response: Parameters<typeof isAuthorized>[0];
   readonly voucherKind: Parameters<typeof formatVoucherWithArticle>[0];
 }
@@ -255,7 +257,7 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
     previewed: P,
     interruption: EmissionInterruption,
     onWaiting: () => void,
-    /** La config con los datos del emisor completados antes de emitir: lo que se guarda con el comprobante. */
+    /** La config con lo completado antes de emitir: los datos del emisor y la cuenta de email. */
     config: CliArcaRuntime['config'],
     /** Ver `RepeatedSalesRun`. */
     seenSales: readonly string[],
@@ -492,7 +494,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   }
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
-  const issuer = createEmissionIssuer(runtime.config, [pdf], context.issuerMemo);
+  const issuer = createEmissionIssuer(runtime.config, [{ email: previewed.preview.email, pdf }], context.issuerMemo);
   const choice = await decideEmission(
     formatEmissionQuestion(label, runtime.environment),
     issuer,

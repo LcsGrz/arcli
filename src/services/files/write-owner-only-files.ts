@@ -40,11 +40,14 @@ interface Target {
  * Primero escribe todos en temporales de la misma carpeta (un disco lleno corta acá, sin tocar nada). Después aparta
  * los que había y pone los nuevos; si un cambio falla (en Windows, un archivo abierto en otro programa da `EPERM` o
  * `EBUSY`), saca los nuevos ya puestos y devuelve los apartados antes de tirar el error.
+ *
+ * `confirm` corre con los nuevos puestos y los apartados todavía ahí, para lo que tiene que cambiar junto con ellos (la
+ * config que los usa): si falla, también vuelve todo atrás.
  */
 export function writeOwnerOnlyFiles(
   folder: string,
   files: readonly OwnerOnlyFile[],
-  { replace }: { readonly replace: boolean },
+  { confirm, replace }: { readonly confirm?: () => void; readonly replace: boolean },
 ): OwnerOnlyFilesResult {
   const suffix = randomBytes(4).toString('hex');
   const targets: Target[] = files.map(({ data, name }) => ({
@@ -77,6 +80,8 @@ export function writeOwnerOnlyFiles(
       renameSync(target.temporary, target.path);
       target.placed = true;
     }
+
+    confirm?.();
   } catch (error) {
     const stranded = rollBack(targets);
 

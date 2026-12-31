@@ -183,35 +183,59 @@ describe('formatMonotributoCategoryAsText', () => {
 });
 
 describe('--completa', () => {
-  it('dos bloques, uno debajo del otro, con la categoría propia marcada en los dos', () => {
+  it('tres bloques, uno debajo del otro, con la categoría propia marcada en los tres', () => {
     const text = plain(formatMonotributoFullAsText(report(), { width: 86 }));
 
     expect(text).toContain('LÍMITES ANUALES · DESDE EL 01/08/2026');
-    expect(text).toContain('1/2  sigue abajo: cuota mensual ↓');
+    expect(text).toContain('1/3  sigue abajo: desglose ↓');
     expect(text).toMatch(/CAT\. +INGRESOS +SUPERFICIE +ENERGÍA +ALQUILERES +PRECIO UNIT\./);
     expect(text).toMatch(/❯ E +\$ 36\.028\.231,33 +110 m² +13\.000 kWh +\$ 4\.841\.002,66 +\$ 716\.840,77/);
-    expect(text).toContain('CUOTA MENSUAL EN PESOS · DESDE EL 01/08/2026');
-    expect(text).toContain('2/2  ↑ arriba: límites anuales');
-    expect(text).toMatch(/CAT\. +IMP\. SERV\. +IMP\. VENTAS +SIPA +OBRA SOCIAL +TOTAL SERV\. +TOTAL VENTAS/);
-    expect(text).toMatch(/❯ E +55\.857,73 +44\.313,79 +26\.715,24 +37\.238,48 +119\.811,45 +108\.267,51/);
-    expect(text.indexOf('LÍMITES ANUALES')).toBeLessThan(text.indexOf('CUOTA MENSUAL'));
+    expect(text).toContain('CUOTA MENSUAL: DESGLOSE · DESDE EL 01/08/2026');
+    expect(text).toContain('2/3  sigue abajo: total ↓');
+    expect(text).toMatch(/CAT\. +IMP\. SERV\. +IMP\. VENTAS +SIPA +OBRA SOCIAL/);
+    expect(text).toMatch(/❯ E +\$ 55\.857,73 +\$ 44\.313,79 +\$ 26\.715,24 +\$ 37\.238,48/);
+    expect(text).toContain('CUOTA MENSUAL: TOTAL · DESDE EL 01/08/2026');
+    expect(text).toContain('3/3  ↑ arriba: desglose');
+    expect(text).toMatch(/CAT\. +TOTAL SERV\. +TOTAL VENTAS/);
+    expect(text).toMatch(/❯ E +\$ 119\.811,45 +\$ 108\.267,51/);
+    expect(text.indexOf('LÍMITES ANUALES')).toBeLessThan(text.indexOf('CUOTA MENSUAL: DESGLOSE'));
+    expect(text.indexOf('CUOTA MENSUAL: DESGLOSE')).toBeLessThan(text.indexOf('CUOTA MENSUAL: TOTAL'));
+    // La fuente de la tabla, una sola vez y al final.
+    expect(text.split('Tabla de ARCA')).toHaveLength(2);
+    expect(text.indexOf('Tabla de ARCA')).toBeGreaterThan(text.indexOf('CUOTA MENSUAL: TOTAL'));
+  });
+
+  it('en 92 columnas, todo importe de la cuota lleva $ y ningún bloque se apila', () => {
+    for (const block of ['desglose', 'total'] as const) {
+      const text = plain(formatMonotributoBlockAsText(report(), block, { navigation: 'apilados', width: 86 }));
+      const rows = text.split('\n').filter((line) => /^\S?\s+(❯ )?[A-K]\s+\$/.test(line));
+
+      // Una fila por categoría, cada importe con su `$`.
+      expect(rows).toHaveLength(BUNDLED_MONOTRIBUTO_TABLE.categories.length);
+
+      for (const row of rows) {
+        expect(row.match(/\$ /g)).toHaveLength(block === 'desglose' ? 4 : 2);
+      }
+    }
   });
 
   it('sin lugar para las columnas, cada categoría apilada', () => {
-    const text = plain(formatMonotributoBlockAsText(report(), 'cuota', { navigation: 'apilados', width: 34 }));
+    const fee = plain(formatMonotributoBlockAsText(report(), 'desglose', { navigation: 'apilados', width: 34 }));
+    const total = plain(formatMonotributoBlockAsText(report(), 'total', { navigation: 'apilados', width: 34 }));
 
-    expect(text).toMatch(/❯ E\s*\n +imp\. serv\. +55\.857,73/);
-    expect(text).toMatch(/total ventas +702\.103,24/);
+    expect(fee).toMatch(/❯ E\s*\n.*imp\. serv\. +\$ 55\.857,73/);
+    expect(total).toMatch(/total ventas +\$ 702\.103,24/);
   });
 
-  it('con flechas, la posición dice hacia dónde está el otro bloque', () => {
-    expect(formatMonotributoBlockPosition('limites', 'flechas')).toBe('1/2  cuota mensual →');
-    expect(formatMonotributoBlockPosition('cuota', 'flechas')).toBe('← límites anuales  2/2');
+  it('con flechas, la posición dice hacia dónde están los otros bloques', () => {
+    expect(formatMonotributoBlockPosition('limites', 'flechas')).toBe('1/3  desglose →');
+    expect(formatMonotributoBlockPosition('desglose', 'flechas')).toBe('← límites anuales  2/3  total →');
+    expect(formatMonotributoBlockPosition('total', 'flechas')).toBe('← desglose  3/3');
 
     vi.stubEnv('ARCLI_ASCII', '1');
 
-    expect(formatMonotributoBlockPosition('limites', 'flechas')).toBe('1/2  cuota mensual >');
-    expect(formatMonotributoBlockPosition('cuota', 'apilados')).toBe('2/2  ^ arriba: límites anuales');
+    expect(formatMonotributoBlockPosition('limites', 'flechas')).toBe('1/3  desglose >');
+    expect(formatMonotributoBlockPosition('total', 'apilados')).toBe('3/3  ^ arriba: desglose');
   });
 });
 

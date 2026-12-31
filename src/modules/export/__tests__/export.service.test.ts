@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { AppError } from '../../../lib/errors/app-error';
+import { ArcaDeadlineError } from '../../../lib/errors/deadline-error';
 import { exportAnswer } from '../../../testing/arca-answers';
 import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../catalog/export-kinds';
 import { arcliConfigSchema } from '../../config/config.schemas';
@@ -114,6 +115,39 @@ const INPUT: ExportVoucherInput = {
 
 describe('ExportService.resolve', () => {
   const service = new ExportService({ clock: { now: () => NOW } });
+
+  const HOURS_WARNING =
+    'ARCA no tiene horas en sus unidades de la factura E: los ítems en horas van como "otras unidades" (98).';
+
+  const resolveUnits = (...units: string[]) =>
+    service.resolve(
+      {
+        ...INPUT,
+        amount: undefined,
+        items: units.map((unit) => ({ description: 'Trabajo', quantity: 2, unit, unitPrice: 750 })),
+      },
+      createGateway({
+        getUnits: async () => [
+          { id: 1, name: 'kilogramos' },
+          { id: 7, name: 'unidades' },
+          { id: 98, name: 'otras unidades' },
+        ],
+      }),
+      RUNTIME,
+    );
+
+  it('las unidades comunes van con su código y «hora», como 98 con un solo aviso', async () => {
+    const { payload, warnings } = await resolveUnits('kg', 'hora', 'horas');
+
+    expect(payload.Items.Item.map((item) => item.Pro_umed)).toEqual([1, 98, 98]);
+    expect(warnings?.filter((warning) => warning === HOURS_WARNING)).toHaveLength(1);
+  });
+
+  it('sin horas no hay aviso', async () => {
+    const { warnings } = await resolveUnits('kg', 'unidad');
+
+    expect(warnings).not.toContain(HOURS_WARNING);
+  });
 
   it('lee el reloj en cada resolucion, no al crear el servicio', async () => {
     let now = new Date('2026-06-02T02:59:59Z');
@@ -372,7 +406,32 @@ describe('ExportService.resolve', () => {
 
       expect(payload.Moneda_ctz).toBe(1193.169);
       expect(warnings?.filter((warning) => warning.includes('ARCA exige'))).toEqual([]);
-      expect(vi.mocked(gateway.getQuotations).mock.calls).toEqual([['20261224'], ['20261225']]);
+      expect(vi.mocked(gateway.getQuotations).mock.calls).toEqual([['20261224'], ['20261225'], ['20261226']]);
+    });
+
+    it('usa la del dia anterior aunque recien salga pedida dos dias despues', async () => {
+      // Lo que se vio en testing el 26/12/2026: pedida al 25 y al 26 da la del 24, y al 27, la del 25.
+      const saturday = new ExportService({ clock: { now: () => new Date('2026-12-26T15:00:00Z') } });
+      const gateway = createGateway({
+        getQuotations: vi.fn(async (date) => [
+          date === '20261227' ? { code: 'DOL', date: '20261225', rate: 1193.529 } : RIGHT,
+        ]),
+      });
+      const { payload, warnings } = await saturday.resolve(INPUT, gateway, RUNTIME);
+
+      expect([payload.Moneda_ctz, warnings]).toEqual([1193.529, []]);
+    });
+
+    it('si la de dos dias despues ya es la del comprobante, vale la del dia siguiente', async () => {
+      const published = new Map([
+        ['20261225', RIGHT],
+        ['20261226', { ...RIGHT, date: '20261225', rate: 1193.529 }],
+      ]);
+      const gateway = createGateway({
+        getQuotations: vi.fn(async (date: string) => [published.get(date) ?? STALE]),
+      });
+
+      expect((await christmas.resolve(INPUT, gateway, RUNTIME)).payload.Moneda_ctz).toBe(1193.169);
     });
 
     it.each<[string, () => Promise<ExportQuotation[]>]>([
@@ -994,6 +1053,17 @@ describe('ExportService.resolve: tablas que no responden (EXPO-13, ARQ-22)', () 
       read({ checkPermit: down(new Error('socket hang up')), getActivities: down() }, permits),
     ).rejects.toThrow(TIMEOUT);
     expect((await read({ getCurrencies: down(answered), getLanguages: down(answered) })).warnings).toHaveLength(2);
+  });
+
+  it('sin `countsTableDeadlines` (el comando), dos plazos vencidos cortan con el primero; con `false`, avisa y sigue', async () => {
+    const first = new ArcaDeadlineError('ARCA', 30_000);
+    const input: ExportVoucherInput = { ...CODES, currencyCode: 'ARS' };
+    const gateway = () =>
+      createGateway({ getCurrencies: down(new ArcaDeadlineError('ARCA', 30_000)), getLanguages: down(first) });
+    const assistant = new ExportService({ clock: { now: () => NOW }, countsTableDeadlines: false });
+
+    await expect(service.resolve(input, gateway(), RUNTIME)).rejects.toBe(first);
+    expect((await assistant.resolve(input, gateway(), RUNTIME)).warnings).toHaveLength(2);
   });
 
   it('un error de WSFEX en una tabla se tolera, salvo el del token', async () => {

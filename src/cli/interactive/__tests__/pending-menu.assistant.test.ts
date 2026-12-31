@@ -75,6 +75,7 @@ const OPTIONS = [
   'Cargar un archivo',
   'Consultas',
   'Clientes',
+  'Ítems',
   'Configuración',
   'Salir',
 ];

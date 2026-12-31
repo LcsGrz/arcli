@@ -28,7 +28,9 @@ En macOS y Linux, `config.json` (tu CUIT y tus cuentas bancarias) y `monotributo
 
 ARCLI escribe `config.json` al guardar un cambio (`arcli config establecer`, `eliminar`, `agregar cuenta`, `arcli certificado` cuando guarda `cert.<entorno>` y `key.<entorno>`, o el asistente) y para completar los valores por defecto que le falten. Abrir ARCLI o mirar la config no lo toca. Las claves que tu versión no conoce (por ejemplo, las de una más nueva, si volviste a una anterior) quedan en el archivo al guardar otro cambio, también las de adentro de cada cuenta de `cuentas`, aunque no salgan en `arcli config` ni en `--json`. Ojo: con una versión anterior a la 2.8.0, alcanza con abrir el asistente o `arcli config` para perderlas.
 
-En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `datos/` (ver [Datos locales](#datos-locales)) y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); si la borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
+Si dos ARCLI cambian la config a la vez (por ejemplo, la terminal y `arcli mcp`), se esperan y quedan los dos cambios. Para eso ARCLI crea al lado `.turno-config.db` y `.turno-monotributo.db`, vacíos: no tienen datos tuyos. Si el archivo sigue ocupado a los 5 segundos, el comando falla sin cambiar la config y dice que lo está usando otro programa.
+
+En esa carpeta también quedan `certificados/<CUIT>/` (con la clave privada), `tickets/`, `datos/` (ver [Datos locales](#datos-locales)) y `monotributo.json` (la tabla de categorías que guarda [`arcli monotributo`](cli-reference.md#categorías-del-monotributo); y tu categoría, que también guarda `arcli resumen`; si lo borrás, se vuelve a leer). **Respaldala:** si perdés la clave privada, el certificado deja de servir y hay que sacar otro.
 
 `arcli config` muestra los datos agrupados en secciones: cuenta, certificados, al facturar, FCE, factura de exportación (E), monotributo, datos del emisor (PDF), PDF, salida y listados, y asistente. Son las mismas secciones, en el mismo orden, que "Modificar configuración" del [modo interactivo](modo-interactivo.md). Cada dato se muestra igual en las dos pantallas: lo guardado o, si no guardaste nada, el valor que se usa con "(por defecto)" al lado (`21% (por defecto)`), o "sin configurar" si no hay uno. Los que no tienen un valor fijo dicen qué se usa: "según la letra" (condición de IVA) y "el de tu categoría" (tope del monotributo). `--json` no cambia: trae lo guardado, o el valor por defecto donde ya lo traía.
 
@@ -57,20 +59,44 @@ Los arma `arcli certificado`: casi nunca hace falta tocarlas.
 
 En macOS y Linux, si otros usuarios de la computadora pueden leer la clave privada (permisos de grupo u otros, como el `644` con que se crean muchos archivos), `config establecer key.*` la guarda igual y avisa con el comando para dejarla solo tuya, por ejemplo `chmod 600 '/ruta/a/mi clave.key'` (en `avisos` con `--json`); `config revisar` lo repite mientras siga así. En Windows no se avisa. Las claves que genera `arcli certificado` ya quedan solo para vos.
 
+En `cert.*` y `key.*` va la ruta del archivo, no su contenido. Si pegás el contenido por error, ARCLI no lo guarda ni lo repite en el error.
+
 ### Al facturar
 
 Valores por defecto, para no repetir flags. Al facturarle a un cliente guardado con `--cliente`, sus valores habituales (concepto, alícuota, moneda, condición de venta) le ganan a estos (ver [Clientes](clientes.md#agregar)).
 
-| Clave             | Tipo    | Valor por defecto | Descripción                                                                                                                                                                                                                                                                                |
-| ----------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `alicuota`        | string  | `21`              | Alícuota de IVA por defecto: alias (`general`, `reducida`, `incrementada`, `cero`) o número (solo letras A y B)                                                                                                                                                                            |
-| `consultarPadron` | boolean | `true`            | Completar el IVA receptor desde el padrón al facturar con `--cuit` y sin `--ir`. Ver [IVA receptor desde el padrón](cli-reference.md#iva-receptor-desde-el-padrón). También completa los datos al guardar un cliente con `arcli clientes agregar --cuit` ([Clientes](clientes.md#agregar)) |
-| `concepto`        | string  | ninguno           | Concepto por defecto: `productos`, `servicios` o `productos-servicios`                                                                                                                                                                                                                     |
-| `cotizacion`      | number  | `1`               | **Deprecada, se saca en la 3.0.0.** Cotización por defecto en moneda extranjera; `1` es no tenerla. Si está, cada factura que la usa lo avisa. Sin ella, en moneda extranjera se usa la cotización oficial de ARCA salvo `--cm`                                                            |
-| `emitir`          | boolean | `false`           | Emisión por defecto                                                                                                                                                                                                                                                                        |
-| `ivaReceptor`     | string  | ninguno           | IVA receptor por defecto: uno de los valores de `--iva-receptor` (ver [referencia](cli-reference.md)), por ejemplo `consumidor-final`                                                                                                                                                      |
-| `moneda`          | string  | `PES`             | Moneda por defecto de A, B, C y FCE: código ISO o de ARCA, indistinto (`ARS`/`PES`, `USD`/`DOL`, `UYU`/`011`…). Ver [moneda y cotización](validation-rules.md#moneda-y-cotización). `arcli fe` va en `DOL` salvo `--moneda`                                                                |
-| `condicionVenta`  | string  | ninguno           | Condición de venta del PDF de A, B y C si el comprobante no la sobrescribe, hasta 100 caracteres; `--sin-condicion-venta` o JSON `null` la omiten para ese comprobante. Ver [PDF](pdf.md#del-comprobante-flags-opcionales)                                                                 |
+| Clave             | Tipo                                           | Valor por defecto | Descripción                                                                                                                                                                                                                                                                                |
+| ----------------- | ---------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `alicuota`        | string                                         | `21`              | Alícuota de IVA por defecto: alias (`general`, `reducida`, `incrementada`, `cero`) o número (solo letras A y B)                                                                                                                                                                            |
+| `consultarPadron` | boolean                                        | `true`            | Completar el IVA receptor desde el padrón al facturar con `--cuit` y sin `--ir`. Ver [IVA receptor desde el padrón](cli-reference.md#iva-receptor-desde-el-padrón). También completa los datos al guardar un cliente con `arcli clientes agregar --cuit` ([Clientes](clientes.md#agregar)) |
+| `concepto`        | string                                         | ninguno           | Concepto por defecto: `productos`, `servicios` o `productos-servicios`                                                                                                                                                                                                                     |
+| `cotizacion`      | number                                         | `1`               | **Deprecada, se saca en la 3.0.0.** Cotización por defecto en moneda extranjera; `1` es no tenerla. Si está, cada factura que la usa lo avisa. Sin ella, en moneda extranjera se usa la cotización oficial de ARCA salvo `--cm`                                                            |
+| `emisor.facturaA` | `comun \| cbu-informada \| sujeta-a-retencion` | `comun`           | Qué factura A emitís, según lo que te habilitó ARCA. Ver [Qué factura A emitís](#qué-factura-a-emitís)                                                                                                                                                                                     |
+| `emitir`          | boolean                                        | `false`           | Emisión por defecto                                                                                                                                                                                                                                                                        |
+| `ivaReceptor`     | string                                         | ninguno           | IVA receptor por defecto: uno de los valores de `--iva-receptor` (ver [referencia](cli-reference.md)), por ejemplo `consumidor-final`                                                                                                                                                      |
+| `moneda`          | string                                         | `PES`             | Moneda por defecto de A, B, C y FCE: código ISO o de ARCA, indistinto (`ARS`/`PES`, `USD`/`DOL`, `UYU`/`011`…). Ver [moneda y cotización](validation-rules.md#moneda-y-cotización). `arcli fe` va en `DOL` salvo `--moneda`                                                                |
+| `condicionVenta`  | string                                         | ninguno           | Condición de venta del PDF de A, B y C si el comprobante no la sobrescribe, hasta 100 caracteres; `--sin-condicion-venta` o JSON `null` la omiten para ese comprobante. Ver [PDF](pdf.md#del-comprobante-flags-opcionales)                                                                 |
+
+#### Qué factura A emitís
+
+La RG 5762/2025 tiene tres formas de emitir A, y ARCA define cuál te corresponde. ARCLI no lo puede saber, porque ARCA no lo informa por web service: si no sabés, consultalo con tu contador.
+
+| `emisor.facturaA`    | Qué sale con `fa`, `ra` y las notas por período                      | Leyenda junto a la letra, en el PDF |
+| -------------------- | -------------------------------------------------------------------- | ----------------------------------- |
+| `comun`              | Los A de siempre: 1, 2, 3 y 4                                        | ninguna                             |
+| `cbu-informada`      | Los mismos códigos                                                   | "PAGO EN CBU INFORMADA"             |
+| `sujeta-a-retencion` | Otros códigos: 51 (factura), 52 (débito), 53 (crédito) y 54 (recibo) | "OPERACIÓN SUJETA A RETENCIÓN"      |
+
+```bash
+arcli config establecer emisor.facturaA sujeta-a-retencion
+```
+
+- **Los comandos no cambian:** se piden con los mismos atajos y flags, y ARCA recibe lo mismo con otro código. B, C, E y FCE no cambian (la FCE A lleva la leyenda del CBU con `cbu-informada`).
+- **Una nota sobre un comprobante sigue a ese comprobante, no a esta clave:** sobre un A común sale 3 o 2, y sobre uno sujeto a retención, 53 o 52. ARCA rechaza los cruces.
+- **ARCA los numera aparte:** la primera sujeta a retención de cada punto de venta es la número 1, aunque ya tengas facturas A.
+- **Si la cambiás, los ya emitidos no cambian:** `consultar`, `pdf generar`, `email enviar`, las notas y los pendientes usan el código con que salió cada uno. Si un número existe en las dos numeraciones, ARCLI no adivina: en una nota pide `--at 1` o `--at 51`, y para verlo, hacer su PDF o mandarlo pide el código en lugar del atajo: `arcli consultar 51 5`, `arcli pdf generar 51 5`.
+- **Con el atajo, si configuraste esta clave, ARCLI busca en las dos numeraciones:** en producción, aunque tenga uno guardado, consulta en ARCA si existe el otro. Con el código va directo.
+- `ultimos fa` lista la numeración que emitís hoy, y `ultimos 1` o `ultimos 51`, la que pidas; `comprobantes fa` muestra las dos.
 
 ### FCE
 
@@ -122,9 +148,9 @@ Solo si emitís la Factura E.
 
 ### Monotributo
 
-| Clave              | Tipo   | Valor por defecto  | Descripción                                                                                                                                       |
-| ------------------ | ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monotributo.tope` | number | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla |
+| Clave              | Tipo   | Valor por defecto  | Descripción                                                                                                                                                                                                         |
+| ------------------ | ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monotributo.tope` | number | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla, y `arcli resumen` y el aviso de la vista previa miden contra ese |
 
 ### PDF y datos del emisor
 
@@ -170,6 +196,26 @@ arcli config establecer asistente.comandoEquivalente no
 arcli config establecer asistente.ofrecerGuardarCliente no
 ```
 
+### Email
+
+La casilla desde la que manda ARCLI. `arcli email configurar` carga las de la cuenta; la guía está en [Email](email.md).
+
+| Clave                | Tipo    | Valor por defecto | Descripción                                                                                                   |
+| -------------------- | ------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `email.servidor`     | string  | sin valor         | El servidor de tu proveedor, como `smtp.gmail.com`, sin `https://` ni el puerto                               |
+| `email.puerto`       | number  | `587`             | `587` (pasa a cifrado antes de mandar la contraseña) o `465` (cifrado desde el principio)                     |
+| `email.usuario`      | string  | sin valor         | Con qué usuario se entra: casi siempre, tu email                                                              |
+| `email.claveArchivo` | string  | sin valor         | Ruta de un archivo que tiene solo la contraseña. La contraseña no va en la config                             |
+| `email.remitente`    | string  | `email.usuario`   | Desde qué dirección sale. Hace falta si el usuario no es un email                                             |
+| `email.asunto`       | string  | el de ARCLI       | El asunto de los comprobantes que mandás, con [variables](email.md#el-asunto-y-el-cuerpo). `--asunto` le gana |
+| `email.cuerpo`       | string  | el de ARCLI       | El cuerpo, con las mismas variables                                                                           |
+| `email.copia`        | boolean | `false`           | `si` le manda también una copia oculta (BCC) al remitente: el cliente no la ve                                |
+
+```bash
+arcli config establecer email.servidor smtp.miempresa.com
+arcli config establecer email.puerto 465
+```
+
 ### Datos locales
 
 Cada comprobante que se emite con CAE, con flags o en el asistente, se guarda en esta computadora: en `datos/<CUIT>/<entorno>/comprobantes.db`, dentro de la carpeta de la config (ver [Ubicación del archivo](#ubicación-del-archivo)). Testing y producción van en bases separadas. Con cada uno quedan también los datos del emisor que van en el PDF (razón social, domicilio, ingresos brutos, inicio de actividades y condición de IVA) como estaban en la config al emitir (con lo que hayas completado cuando ARCLI te lo pidió para el PDF, también si fue después de emitir), aunque después la cambies. La vista previa y lo que ARCA rechaza no se guardan ahí. Lo que `consultar`, `ultimos` y el asistente (Mis comprobantes, Repetir y Notas) traen de ARCA también se guarda, y lo que importás con [`arcli comprobantes importar`](cli-reference.md#importar-comprobantes-de-arca). En producción `consultar` contesta con lo guardado sin ir a ARCA (ver [Consultas](consultas.md#comprobantes-emitidos)); el asistente, igual (ver [Lo guardado en esta computadora](modo-interactivo.md#lo-guardado-en-esta-computadora)).
@@ -187,7 +233,7 @@ arcli config establecer copias no
 - La base tiene los datos de tus receptores (nombre, CUIT, domicilio) y los importes. La carpeta y los archivos se crean solo para tu usuario (permisos `0700` y `0600` en macOS y Linux).
 - Antes de enviarlo a ARCA, cada comprobante se guarda también en `datos/<CUIT>/<entorno>/pendientes.db`, para que un corte de luz o de internet no lo pierda: lo que cargaste, lo que se envía, el número y qué contestó ARCA (también si lo rechazó). No lleva el certificado, la clave ni el ticket de acceso. Tiene datos de tus receptores, como la otra, y no tiene copias. Si no se puede guardar, se emite igual y un aviso lo dice. Los que quedan sin confirmar, y los que dejaste pendientes, se ven con `arcli pendientes` y se emiten con `arcli pendientes reintentar` (ver [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes)). A los 30 días de resueltos se borran sus datos, la próxima vez que emitís o mirás los pendientes; quedan el tipo, el número y el CAE.
 - Los comprobantes que te hicieron otros, si los [importás](consultas.md#comprobantes-recibidos), van en `datos/<CUIT>/<entorno>/recibidos.db`, con sus copias en la misma carpeta que las de comprobantes. No se mezclan con los que emitís.
-- Los clientes que guardás con `arcli clientes` van en otra base, una para los dos entornos: `datos/<CUIT>/clientes.db`, con sus copias en `datos/<CUIT>/copias/`. Son datos personales de terceros: un cliente eliminado sigue en las copias hasta 7 días y, si la carpeta de la config está dentro de una carpeta sincronizada (iCloud, OneDrive, Dropbox), se suben a la nube. Ver [Clientes](clientes.md#dónde-quedan-y-privacidad).
+- Los clientes que guardás con `arcli clientes` y los ítems de `arcli items` van en otra base, una para los dos entornos: `datos/<CUIT>/clientes.db`, con sus copias en `datos/<CUIT>/copias/`. Los clientes son datos personales de terceros: un cliente eliminado sigue en las copias hasta 7 días y, si la carpeta de la config está dentro de una carpeta sincronizada (iCloud, OneDrive, Dropbox), se suben a la nube. Ver [Clientes](clientes.md#dónde-quedan-y-privacidad) e [Ítems](items.md#dónde-quedan).
 - Si no se puede guardar (la base la usa otro ARCLI, el disco está lleno, la carpeta es de solo lectura), la emisión sale igual, con el mismo CAE y el mismo exit code, y un aviso que dice que el comprobante está emitido y no hay que repetirlo. Ver [Datos locales](troubleshooting.md#datos-locales) en la solución de problemas.
 
 ### Certificados con `arcli certificado`

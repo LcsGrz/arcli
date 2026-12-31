@@ -483,6 +483,8 @@ export default defineConfig([
       },
     },
   },
+  // Los que corren con Bun: arman y prueban ARCLI como un solo programa.
+  { files: ['scripts/programa/**/*.mjs'], languageOptions: { globals: { Bun: 'readonly' } } },
 
   // =========================
   // JSON, JSONC, JSON5 configs

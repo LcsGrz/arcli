@@ -72,6 +72,19 @@ describe('A, B y C con --cliente y valores habituales', () => {
   });
 });
 
+it('con `--item`, la descripción habitual no va ni se avisa: el detalle sale de los ítems', async () => {
+  const pdfs = capturePdfData(fixture);
+
+  await seed(companyClient({ valoresPorDefecto: { abc: { concepto: 'servicios', descripcion: 'Abono' } } }));
+
+  const result = json<{ avisos: string[] }>(
+    await run('fc', '--item', 'Remera|2|500', '--cliente', 'loro', '--pdf', ...EMIT),
+  );
+
+  expect(pdfs().map(({ items }) => items.map(({ descripcion }) => descripcion))).toEqual([['Remera']]);
+  expect(result.avisos.join('\n')).not.toMatch(/descripci/);
+});
+
 describe('los habituales en las demás familias de A, B y C', () => {
   const MONTH = ['--periodo-desde', '01/10/2026', '--periodo-hasta', '31/10/2026'];
 

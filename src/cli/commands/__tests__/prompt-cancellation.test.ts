@@ -19,11 +19,8 @@ import type { CliArcaRuntime } from '../../arca-runtime';
 import { reportCliError } from '../../error-output';
 import { registerGlobalOptions } from '../../global-options';
 import { listSelect } from '../../interactive/list-select';
-import {
-  type BillingCommandGateways,
-  executeBillingCommand,
-  registerBillingCommandOptions,
-} from '../billing.command.shared';
+import { registerBillingCommandOptions } from '../billing.command.options';
+import { type BillingCommandGateways, executeBillingCommand } from '../billing.command.shared';
 import { executeExportCommand } from '../export.command';
 import { registerExportOptions } from '../export.command.options';
 

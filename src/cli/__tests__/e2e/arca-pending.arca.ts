@@ -36,7 +36,7 @@ const RECEIVER = ['--cuit', '30546689979', '--ir-ri'];
 const FCE_RECEIVER = ['--cuit', '30500010912', '--ir-ri'];
 const CBU = '0110599520000012345678';
 
-/** `FECAESolicitar`: el número o la fecha no es el próximo a autorizar (WSFEv1 v4.7). */
+/** `FECAESolicitar`: el número o la fecha no es el próximo a autorizar (WSFEv1 v4.8). */
 const NOT_NEXT_NUMBER = 10016;
 
 type Json = Record<string, unknown>;

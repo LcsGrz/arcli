@@ -15,6 +15,7 @@
   · Con CUIT
   · Con DNI
   · Con CUIL
+  · Con pasaporte
   = Consumidor final
 
 ? [lista] ¿Qué estás facturando?
@@ -39,6 +40,7 @@
   · DNI
   · CUIT
   · CUIL
+  · Pasaporte
   = ← Volver
 
 ? [texto] Monto total:
@@ -57,6 +59,7 @@
   · DNI
   · CUIT
   · CUIL
+  · Pasaporte
   = CUIL
 
 ? [texto] CUIL del consumidor final:

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { CUIT_LENGTH_REASON, parseCuit } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON } from '../../lib/identity/dni';
+import { PASSPORT_LENGTH_REASON } from '../../lib/identity/passport';
 import {
   AMOUNT_DECIMALS,
   amountReason,
@@ -154,9 +155,13 @@ const DOCUMENT_NUMBER_RULES: Readonly<Record<z.infer<typeof billingDocumentTypeS
   cuil: ['El CUIL', CUIT_LENGTH_REASON],
   cuit: ['El CUIT', CUIT_LENGTH_REASON],
   dni: ['El DNI', DNI_LENGTH_REASON],
+  pasaporte: ['El pasaporte', PASSPORT_LENGTH_REASON],
 };
 
 /** Los campos sin el control del documento, para elegir algunos: zod no deja `pick` en un esquema con `superRefine`. */
+/** Propio: hasta dónde va el nombre del receptor. */
+export const RECEIVER_NAME_MAX = 200;
+
 export const billingCommandFields = z.object({
   associatedPeriod: billingAssociatedPeriodSchema,
   associatedVoucher: billingAssociatedVoucherSchema,
@@ -187,6 +192,26 @@ export const billingCommandFields = z.object({
   emit: z.boolean().default(false),
   exchangeRate: positiveAmountSchema(EXCHANGE_RATE_DECIMALS).optional(),
   exemptAmount: billingAmountSchema('El importe exento').optional(),
+  /** Los renglones del PDF (`--item`, `items`), ya validados en `billing.items`: ARCA recibe solo su suma, `totalAmount`. */
+  items: z
+    .array(
+      z.object({
+        code: z.string().optional(),
+        description: z.string(),
+        quantity: z.number(),
+        /** El ítem guardado del que salió: para anotar su último uso y, en el asistente, nombrarlo en el comando. */
+        savedItem: z
+          .object({
+            commandRef: z.string().optional(),
+            id: z.string(),
+            storedPrice: z.object({ currency: z.string(), ref: z.string() }).optional(),
+          })
+          .optional(),
+        unit: z.string().optional(),
+        unitPrice: z.number(),
+      }),
+    )
+    .optional(),
   ivaRate: billingIvaRateSchema.optional(),
   ivaRateAmounts: z.array(billingIvaRateAmountSchema).min(1).optional(),
   dueDay: positiveIntegerSchema((value) =>
@@ -210,6 +235,9 @@ export const billingCommandFields = z.object({
    */
   exchangeRateSource: z.enum(['arca', 'config']).optional(),
   paymentDueDate: z.string().trim().optional(),
+  /** A quién se manda el comprobante emitido (`resolveVoucherEmail`). */
+  email: z.array(z.string()).optional(),
+  emailSubject: z.string().optional(),
   /** `true` con --exportar-pdf, `false` con --sin-pdf; sin definir, decide la config. */
   pdf: z.boolean().optional(),
   /** Solo para el PDF: ARCA no guarda descripcion ni datos del receptor. */
@@ -221,8 +249,10 @@ export const billingCommandFields = z.object({
     .array(
       z.enum([
         'billingDate',
+        'documentType',
         'dueDay',
         'exchangeRate',
+        'items',
         'pdfDescription',
         'receiverAddress',
         'receiverName',
@@ -251,7 +281,7 @@ export const billingCommandFields = z.object({
   savedClientIgnored: z.array(z.enum(['alicuotaIva'])).optional(),
   /** Que datos del receptor completo el padron (no los paso quien factura). */
   receiverFromPadron: z.array(z.enum(['address', 'name'])).optional(),
-  receiverName: z.string().trim().min(1).max(200).optional(),
+  receiverName: z.string().trim().min(1).max(RECEIVER_NAME_MAX).optional(),
   /** Solo para el PDF: WSFE no recibe la condicion de venta. */
   saleCondition: saleConditionSchema.nullable().optional(),
   /**
@@ -265,10 +295,10 @@ export const billingCommandFields = z.object({
    */
   saveClient: z.object({ alias: z.string().optional() }).optional(),
   /**
-   * En un lote con `--guardar-cliente` sin alias, por qué este comprobante no guarda su receptor (decidido el 5/12): se
-   * saltea, sin cortar el lote, y se avisa.
+   * Por qué este comprobante no guarda su receptor aunque se pidió: se saltea y se avisa. En un lote con
+   * `--guardar-cliente` sin alias (decidido el 5/12) o, siempre, con un pasaporte.
    */
-  saveClientSkipped: z.enum(['asociado', 'cliente', 'consumidor-final']).optional(),
+  saveClientSkipped: z.enum(['asociado', 'cliente', 'consumidor-final', 'pasaporte']).optional(),
   sameCurrency: z.boolean().default(false),
   serviceEndDate: z.string().trim().optional(),
   serviceStartDate: z.string().trim().optional(),
@@ -281,6 +311,11 @@ export const billingCommandFields = z.object({
     .toLowerCase()
     .pipe(z.enum(['adc', 'sca']))
     .optional(),
+  /**
+   * El código de ARCA, si no es el de siempre de su atajo: los A de quien emite "operación sujeta a retención"
+   * (`withVoucherType`). Al reintentar uno pendiente, el código con que se intentó.
+   */
+  voucherType: z.number().int().positive().optional(),
 });
 
 export const billingCommandSchema = billingCommandFields.superRefine(({ documentNumber, documentType }, context) => {

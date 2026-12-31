@@ -1,7 +1,8 @@
 import { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
 
-import { parseBillingCommandPlan, registerBillingOptions } from '../../../cli/commands/billing.command.parser';
+import { registerBillingOptions } from '../../../cli/commands/billing.command.options';
+import { parseBillingCommandPlan } from '../../../cli/commands/billing.command.parser';
 import { registerGlobalOptions } from '../../../cli/global-options';
 import { type BillingCommandInput, billingCommandSchema } from '../../billing/billing.schemas';
 import type { VoucherShortcut } from '../../catalog/voucher-kind.types';
@@ -134,6 +135,24 @@ describe('buildEquivalentCommand', () => {
     const reparsed = parseCommand(command, 'ncb');
 
     expect(reparsed).toEqual(original);
+  });
+
+  it('lleva los destinatarios y el asunto del email, y el parser los lee igual', () => {
+    const original = input({
+      email: ['compras@ficticia.test', 'pagos@ficticia.test'],
+      emailSubject: 'Factura de diciembre',
+      emit: true,
+      pdf: true,
+    });
+    const command = buildEquivalentCommand(original, { environment: 'testing', platform: 'linux' });
+
+    expect(command).toContain("--email 'compras@ficticia.test,pagos@ficticia.test'");
+    expect(command).toContain("--asunto 'Factura de diciembre'");
+    expect(parseCommand(command, 'fc')).toMatchObject({
+      email: original.email,
+      emailSubject: original.emailSubject,
+      pdf: true,
+    });
   });
 
   it('incluye fecha, CUIL, otra moneda y las fechas y montos opcionales de una nota, y el parser los lee igual', () => {

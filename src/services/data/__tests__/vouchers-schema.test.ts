@@ -31,6 +31,7 @@ import {
 const VOUCHERS_DDL = readFileSync(new URL('fixtures/comprobantes-v1.sql', import.meta.url), 'utf8');
 const CLIENTS_DDL = readFileSync(new URL('fixtures/clientes-v1.sql', import.meta.url), 'utf8');
 const CLIENTS_1001_DDL = readFileSync(new URL('fixtures/clientes-1001.sql', import.meta.url), 'utf8');
+const CLIENTS_1002_DDL = readFileSync(new URL('fixtures/clientes-1002.sql', import.meta.url), 'utf8');
 
 const normalize = (sql: unknown) => String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -237,7 +238,7 @@ async function createdClientsBase(dataDirectory: string, version = VERSION): Pro
   await openSqliteClientStore({ clock: movableClock(), cuit: CUIT, dataDirectory, version }).create(companyClient());
 }
 
-describe('clientes.db v1 (ARQ-12, esquema del 26/11) y su menor 1001 (CLIENTES-1)', () => {
+describe('clientes.db v1 (ARQ-12, esquema del 26/11) y sus menores 1001 (CLIENTES-1) y 1002 (ítems)', () => {
   // La v1 sigue siendo la aprobada: el primer paso del esquema da exactamente clientes-v1.sql.
   it('el paso 1000 arma exactamente el esquema v1 aprobado', () => {
     const v1Only = inMemory('', (database) => {
@@ -264,15 +265,17 @@ describe('clientes.db v1 (ARQ-12, esquema del 26/11) y su menor 1001 (CLIENTES-1
     expect(v1Only).toEqual(inMemory(CLIENTS_DDL, structure));
   });
 
-  it('se crea en datos/<CUIT>/clientes.db con la v1 más la menor 1001 y sus metadatos', async () => {
+  it('se crea en datos/<CUIT>/clientes.db con la v1 más las menores 1001 y 1002 y sus metadatos', async () => {
     const dataDirectory = temporaryDataDirectory();
 
     await createdClientsBase(dataDirectory);
 
     inspect(clientsFile(dataDirectory), (database) => {
-      expect(structure(database)).toEqual(inMemory(`${CLIENTS_DDL}\n${CLIENTS_1001_DDL}`, structure));
+      expect(structure(database)).toEqual(
+        inMemory([CLIENTS_DDL, CLIENTS_1001_DDL, CLIENTS_1002_DDL].join('\n'), structure),
+      );
       expect(scalar(database, 'PRAGMA application_id')).toBe(APPLICATION_ID);
-      expect(scalar(database, 'PRAGMA user_version')).toBe(1001);
+      expect(scalar(database, 'PRAGMA user_version')).toBe(1002);
       expect(
         Object.fromEntries(
           database

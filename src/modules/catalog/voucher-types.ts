@@ -7,6 +7,20 @@ import { formatVoucherLabel, formatVoucherPlural } from './voucher-names';
  * Qué es un comprobante guardado, por su código de ARCA, sea de A, B y C (WSFEv1) o de la E (WSFEX).
  */
 
+/** `CbteTipo`: 3 dígitos (WSCDC v0.4 §2.2.2); la lista la da `ComprobantesTipoConsultar` (error 4). */
+export const MAX_VOUCHER_TYPE = 999;
+
+/**
+ * El código de ARCA escrito (`51`, `051`): de 1 a 999. `undefined` si no es un código; el texto del error lo pone
+ * quien pregunta (el tipo de los flags acepta también el atajo; la pregunta "Otro, por código", solo el código).
+ */
+export function parseVoucherTypeCode(raw: string): number | undefined {
+  const value = raw.trim();
+  const code = Number(value);
+
+  return /^\d+$/.test(value) && code >= 1 && code <= MAX_VOUCHER_TYPE ? code : undefined;
+}
+
 /** Un comprobante de A/B/C o de la E, con su nombre; `undefined` si no es de ARCLI. */
 export function voucherKindOfType(tipo: number) {
   return getVoucherKindByArcaType(tipo) ?? getExportVoucherKindByArcaType(tipo);

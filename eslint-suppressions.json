@@ -19,6 +19,11 @@
       "count": 3
     }
   },
+  "src/cli/command-exits.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "src/cli/commands/billing-family.command.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -26,15 +31,15 @@
   },
   "src/cli/commands/billing.command.flags.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 3
     }
   },
   "src/cli/commands/billing.command.shortcuts.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
-  "src/cli/commands/clients.command.ts": {
+  "src/cli/commands/clients.action.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
@@ -44,12 +49,17 @@
       "count": 3
     }
   },
+  "src/cli/commands/email-flags.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "src/cli/commands/export.command.flags.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
     }
   },
-  "src/cli/commands/export.command.options.ts": {
+  "src/cli/commands/option-values.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
@@ -77,14 +87,9 @@
       "count": 1
     }
   },
-  "src/cli/error-output.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "src/cli/import-vouchers-output.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 3
+      "count": 4
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -255,6 +260,50 @@
       "count": 3
     }
   },
+  "src/cli/mcp/mcp-answer.ts": {
+    "@typescript-eslint/explicit-module-boundary-types": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/cli/mcp/mcp-confirmation.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/cli/mcp/mcp-tool.ts": {
+    "@typescript-eslint/explicit-module-boundary-types": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/cli/mcp/mcp-voucher-tools.ts": {
+    "@typescript-eslint/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/cli/mcp/mcp-write-tools.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "src/cli/mcp/shown-fields.ts": {
+    "@typescript-eslint/explicit-module-boundary-types": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/cli/option-parsers.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "src/cli/progress.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
@@ -295,6 +344,21 @@
       "count": 1
     }
   },
+  "src/modules/billed-summary/billed-summary.numbering.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "src/modules/billed-summary/billed-summary.presenter.ts": {
+    "@typescript-eslint/explicit-module-boundary-types": {
+      "count": 1
+    }
+  },
+  "src/modules/billed-summary/billed-summary.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
   "src/modules/billing/billing.defaults.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
@@ -326,6 +390,11 @@
   "src/modules/billing/billing.saved-client.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
+    }
+  },
+  "src/modules/billing/billing.types.internal.ts": {
+    "@typescript-eslint/explicit-module-boundary-types": {
+      "count": 1
     }
   },
   "src/modules/catalog/arca-codes.ts": {
@@ -434,6 +503,11 @@
       "count": 1
     }
   },
+  "src/modules/email/email.presenter.ts": {
+    "@typescript-eslint/explicit-module-boundary-types": {
+      "count": 2
+    }
+  },
   "src/modules/export/export.free-texts.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -532,6 +606,11 @@
       "count": 2
     }
   },
+  "src/modules/local-data/saved-changes.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "src/modules/monotributo/monotributo.presenter.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
@@ -592,7 +671,7 @@
   },
   "src/modules/pending/pending-retry-results.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
+      "count": 1
     }
   },
   "src/modules/pending/pending-retry-sales.ts": {
@@ -602,7 +681,7 @@
   },
   "src/modules/pending/pending-retry.presenter.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 4
+      "count": 5
     }
   },
   "src/modules/pending/pending-retry.ts": {
@@ -622,7 +701,7 @@
   },
   "src/modules/pending/pendings.presenter.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 8
+      "count": 9
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -706,6 +785,11 @@
       "count": 1
     }
   },
+  "src/modules/vouchers/voucher-lookup.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
   "src/modules/vouchers/voucher-record-issuer.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
@@ -717,11 +801,6 @@
     }
   },
   "src/services/arca/arca-billing.gateway.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/services/arca/arca-client.factory.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
@@ -781,9 +860,9 @@
       "count": 1
     }
   },
-  "src/services/data/client-rows.ts": {
+  "src/services/data/clients-database-access.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "src/services/data/database-description.ts": {
@@ -811,17 +890,17 @@
       "count": 3
     }
   },
+  "src/services/data/saved-table.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "src/services/data/set-aside.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 3
-    }
-  },
-  "src/services/data/sqlite-client-store.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "src/services/data/sqlite-driver.ts": {
@@ -882,6 +961,11 @@
   "src/services/data/vouchers-schema.ts": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 3
+    }
+  },
+  "src/services/email/smtp-sender.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
     }
   },
   "src/services/files/certificate-store.ts": {

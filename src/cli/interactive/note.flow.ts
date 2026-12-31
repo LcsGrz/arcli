@@ -9,6 +9,7 @@ import { discriminatesIva, isNote, isReceipt, noteSide } from '../../modules/cat
 import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import { amountInputText, parseAmountInput } from '../../modules/interactive/amount-input';
 import { type AssociatedKind, associatedKindGroups } from '../../modules/interactive/associated-kinds';
+import { completeWithSavedItems, itemsFit } from '../../modules/interactive/billing-items';
 import {
   type AdvancedOptionKey,
   type AdvancedOptions,
@@ -84,11 +85,13 @@ import {
 import { chooseStep } from './prompts';
 import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
+import { assistantItems } from './saved-items';
 import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
 import { ivaRateSteps } from './steps/iva-rates';
+import { passportNameStep } from './steps/passport-name';
 import {
   habitualDependency,
   habitualReceiverStep,
@@ -116,7 +119,7 @@ async function askAssociatedKind(
   const kind = state.kind ?? 'credito';
   return chooseKindInTwoSteps<AssociatedKind, Pick<NoteState, 'exported' | 'invoiceKind' | 'target'>>({
     familyQuestion: '¿Sobre qué comprobante?',
-    groups: associatedKindGroups(kind),
+    groups: associatedKindGroups(kind, session.runtime.config.emisor.facturaA),
     onPicked: async (value) => {
       if (!isExportKind(value)) {
         return { invoiceKind: value, target: 'factura' };
@@ -180,7 +183,8 @@ async function askAnnulScope(
     '¿Total o parcial?',
     [
       { name: `Anular el total (${formatMoneyLabel(invoice.total, invoice.currency)})`, value: 'total' as const },
-      { name: 'Parcial (ingresar monto)', value: 'parcial' as const },
+      // Con ítems copiados, el paso siguiente es su editor.
+      { name: state.items ? 'Parcial (cambiar los ítems)' : 'Parcial (ingresar monto)', value: 'parcial' as const },
     ],
     previous === undefined ? undefined : previous ? 'total' : 'parcial',
   );
@@ -238,11 +242,15 @@ export function noteSteps(
   const { config } = session.runtime;
   // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado" en las notas por período.
   const clients = assistantClients(config);
+  const savedItems = assistantItems(config);
   const exportPointOfSale: ChosenExportPointOfSale = {};
   const officialExchangeRate = officialExchangeRateLoader(session);
   const exchangeRateSuggestion = exchangeRateSuggestionLoader(config, officialExchangeRate);
   const advancedOf = (state: NoteState): AdvancedOptions => state.advanced ?? initialAdvancedOptions(config);
   const pointOfSaleOf = (state: NoteState) => notePointOfSale(state, pointOfSale);
+  // Las varias alícuotas de la nota van aparte de los opcionales.
+  const noteItemsFit = (state: NoteState): boolean =>
+    itemsFit({ ...advancedOf(state), ivaRateAmounts: state.ivaRateAmounts ?? advancedOf(state).ivaRateAmounts });
   const ruleEnv = (state: NoteState) => noteRuleEnv(session, pointOfSaleOf(state));
   const rules = (state: NoteState) => noteRuleScope(state, ruleEnv);
   const noteRule = (
@@ -269,6 +277,7 @@ export function noteSteps(
       defaultIvaRate: defaultIvaRate(config, state.ivaRate),
       hidden: hiddenNoteOptions(state),
       exchangeRateSuggestion,
+      itemized: state.items !== undefined,
       rules: rules(state),
       // El cliente guardado solo en una nota por período.
       savedClientPdf: isPeriodNote(state)
@@ -343,6 +352,9 @@ export function noteSteps(
         const picked = await pickNoteInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otra.
           accept: ({ invoice }) => unsupportedDocumentNotice(invoice),
+          // Los ítems solo los tiene lo guardado en esta computadora.
+          complete: (invoice, records, chosen) =>
+            completeWithSavedItems(invoice, records, { arcaType: invoiceKind.arcaType, pointOfSale: chosen }),
           message: `¿Sobre qué ${formatVoucherLabel(invoiceKind)}?`,
           pointOfSale: pointOfSaleOf(state),
           previous:
@@ -361,6 +373,7 @@ export function noteSteps(
             invoice: undefined,
             invoicePointOfSale: picked.pointOfSale,
             invoiceSavedAt: undefined,
+            items: undefined,
             otherSystemInvoice: picked,
           };
         }
@@ -410,7 +423,12 @@ export function noteSteps(
           { filter: true },
         );
 
-        return currency === BACK ? BACK : { currency };
+        if (currency === BACK) {
+          return BACK;
+        }
+
+        // Los ítems copiados tienen los precios en la moneda de la factura: en pesos no valen.
+        return currency === 'pesos' ? { currency, items: undefined } : { currency };
       },
       // Solo sobre un comprobante en moneda extranjera; la de periodo elige la moneda en los opcionales.
       skip: (state) => isPeriodNote(state) || !canChooseNoteCurrency(state.invoice),
@@ -531,6 +549,13 @@ export function noteSteps(
         dependsOn: ['tipo-factura', 'factura', 'moneda'],
         // La de la factura (o pesos) o, en una de periodo, la de los opcionales, que la pueden cambiar despues.
         currency: (state) => noteCurrency(state, advancedOf(state)).currencyCode,
+        items: {
+          list: fieldLens('items'),
+          offered: (state, latest) => noteItemsFit(state) && (!latest || noteItemsFit(latest)),
+          voucherKind: (state) =>
+            noteKindChoices(state.kind ?? 'credito', requireStepValue(state.invoiceKind, 'invoiceKind')),
+          saved: savedItems,
+        },
         label: noteAmountLabel,
         retry,
         skip: (state) => state.annulsTotal === true,
@@ -566,6 +591,7 @@ export function noteSteps(
       message: (state) => (asksOwnNoteData(state) ? 'Alícuota de IVA:' : 'Alícuota de IVA del comprobante:'),
       name: 'alicuota',
       rate: fieldLens('ivaRate'),
+      single: (state) => state.items !== undefined,
       // En la C no hay IVA; si la factura deja deducir la alicuota, o se anula entera con las suyas, no se pregunta.
       skip: (state) =>
         Boolean(state.invoiceKind && !discriminatesIva(state.invoiceKind.letter)) ||
@@ -605,6 +631,13 @@ export function noteSteps(
       name: 'cf-final',
       official: officialExchangeRate,
     }).map((step) => editable(step, consumer)),
+    // El pasaporte puede ser el del receptor o el del consumidor final: va cuando ya se sabe.
+    passportNameStep<NoteState>({
+      answer: (passportName) => ({ passportName }),
+      dependsOn: ['factura', 'receptor', 'documento'],
+      letter: (state) => state.invoiceKind?.letter ?? 'c',
+      optionals: 'avanzadas',
+    }),
   ];
 
   // La nota E tiene su propio asistente: despues del selector, ningun paso de A, B y C aplica.

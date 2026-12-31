@@ -48,7 +48,7 @@ const RECEIVED_PROBLEM_TEXTS: Partial<typeof PROBLEM_TEXTS> = {
   'tipo-desconocido': 'De un tipo que ARCLI no conoce: no sabe si suma o resta.',
 };
 
-const problemText = (problem: ImportProblem, archivo: ImportedFileKind): string =>
+export const importProblemText = (problem: ImportProblem, archivo: ImportedFileKind): string =>
   (archivo === 'recibidos' ? RECEIVED_PROBLEM_TEXTS[problem] : undefined) ?? PROBLEM_TEXTS[problem];
 
 const withArticle = ({ numero, puntoVenta, tipo }: VoucherNumber) =>
@@ -61,6 +61,7 @@ export function formatImportInstructions(): string {
     '',
     '1.  Entrá a la web de ARCA con tu clave fiscal.',
     '2.  En Mis Comprobantes, entrá a Emitidos y elegí el período.',
+    '    Hasta 365 días por archivo. Para más, bajá otro: no se duplican.',
     '3.  Bajá el CSV. Si baja un ZIP, descomprimilo.',
     '4.  Elegí acá ese CSV, sin abrirlo ni guardarlo desde Excel.',
   ]);
@@ -68,7 +69,8 @@ export function formatImportInstructions(): string {
   return [panel, colorize('Guía:', 'muted'), colorize(IMPORT_VOUCHERS_GUIDE_URL, 'info')].join('\n');
 }
 
-function limited(items: readonly string[], assistant = false): string[] {
+/** Los primeros, y cuántos más hay. */
+export function limitedImportItems(items: readonly string[], assistant = false): string[] {
   const more = items.length - MAX_LISTED;
   const all = assistant ? 'con `arcli comprobantes importar <archivo> --json`' : 'están todos en `--json`';
 
@@ -81,7 +83,7 @@ function problemItems(
 ): string[] {
   const unread = formatIndexRuns(rows.filter(({ voucher }) => !voucher).map(({ linea }) => linea));
 
-  return limited(
+  return limitedImportItems(
     [
       ...rows.flatMap((row) => {
         const { linea, voucher } = row;
@@ -109,7 +111,9 @@ function notImportedPanel({ report: { noImportados }, ...view }: ImportView): st
       (Object.keys(PROBLEM_TEXTS) as ImportProblem[]).flatMap((problem) => {
         const rows = noImportados.filter(({ motivo }) => motivo === problem);
 
-        return rows.length === 0 ? [] : [{ items: problemItems(rows, view), text: problemText(problem, view.archivo) }];
+        return rows.length === 0
+          ? []
+          : [{ items: problemItems(rows, view), text: importProblemText(problem, view.archivo) }];
       }),
     ),
   ];
@@ -213,7 +217,7 @@ const SHEET_STATUS: Readonly<Record<ImportView['stage'], NonNullable<Parameters<
 };
 
 /** `05/10/2026`, o `01/10/2026 a 31/10/2026`. */
-const formatDays = ({ desde, hasta }: NonNullable<ImportReport['periodo']>) =>
+export const formatImportDays = ({ desde, hasta }: NonNullable<ImportReport['periodo']>) =>
   [...new Set([desde, hasta])].map((day) => formatArgentineDate(day)).join(' a ');
 
 /** Lo que va debajo de la ficha si hay alguno nuevo. */
@@ -250,7 +254,7 @@ export function formatImportAsText(view: ImportView): string {
     renderKeyValueRows([
       ['Archivo', upperFirst(archivo)],
       ['CUIT', formatCuit(cuit)],
-      ['Período', periodo && formatDays(periodo)],
+      ['Período', periodo && formatImportDays(periodo)],
       ['Nuevos', String(nuevos)],
       [done ? 'Completados' : 'Se completan', String(completados)],
       ['Ya estaban', String(iguales)],
@@ -262,7 +266,7 @@ export function formatImportAsText(view: ImportView): string {
   return [
     nuevos === 0 ? sheet : withLegend(sheet, legendOf(view)),
     ...notImportedPanel(view),
-    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limited(avisos, assistant))]),
+    ...(avisos.length === 0 ? [] : [attentionNoticesPanel('Avisos', limitedImportItems(avisos, assistant))]),
   ].join('\n\n');
 }
 

@@ -1,11 +1,10 @@
-import { formatArgentineAmountWithCents } from '../../lib/numbers/argentine-amount';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { isMonotributoIvaCondition, ivaConditionCode } from '../catalog/arca-codes';
-import { ARCA_DOLLAR_CODE, ARCA_LOCAL_CURRENCY_CODE, toIsoCurrencyCode } from '../catalog/currency-codes';
-import { billingIvaConditionSchema } from '../catalog/voucher-values';
+import type { VoucherKindDefinition } from '../catalog/voucher-kind.types';
+import { isWithheld } from '../catalog/voucher-kind-map';
+import { billingIvaConditionSchema, type FacturaA } from '../catalog/voucher-values';
 
-/** RG 5614 (Ley 27.743): titulo y datos del regimen de transparencia fiscal, en comprobantes a consumidor final. */
-const TRANSPARENCY_TITLE = 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)';
+import type { InvoicePdfData } from './pdf.types';
 
 /** RG 5003 (RG 1415, art. 15, inc. a): comprobante A a un sujeto adherido al monotributo. */
 const MONOTRIBUTO_CREDIT_LEGEND =
@@ -14,40 +13,45 @@ const MONOTRIBUTO_CREDIT_LEGEND =
 /** Leyenda de IVA de la factura de exportacion E, con el mismo texto que la E de Comprobantes en linea. */
 export const EXPORT_IVA_LEGEND = 'IVA EXENTO OPERACIÓN DE EXPORTACIÓN';
 
+/**
+ * RG 5762/2025, art. 21: junto a la letra, en los A de quien los emite con pago en CBU informada. Alcanza a facturas,
+ * notas y recibos (RG 5782/2025, art. 3) y a la FCE A (RG 4367, art. 3); la norma no nombra las notas FCE A, que van por
+ * ser clase A. ARCA no informa a quién le corresponde ni rechaza si falta: sale de la config.
+ */
+const INFORMED_CBU_LEGEND = 'PAGO EN CBU INFORMADA';
+
+/** RG 5762/2025, art. 10: junto a la letra, en los A sujetos a retención. */
+const WITHHELD_LEGEND = 'OPERACIÓN SUJETA A RETENCIÓN';
+
+/** La leyenda junto a la letra, una sola: la de la retención sale del código; la del CBU, de la config. */
+export function voucherLetterLegend(
+  voucherKind: VoucherKindDefinition,
+  facturaA: FacturaA | undefined,
+): string | undefined {
+  if (isWithheld(voucherKind)) {
+    return WITHHELD_LEGEND;
+  }
+
+  return voucherKind.letter === 'a' && facturaA === 'cbu-informada' ? INFORMED_CBU_LEGEND : undefined;
+}
+
 const MONOTRIBUTO_CONDITION_CODES: ReadonlySet<number> = new Set(
   billingIvaConditionSchema.options.filter(isMonotributoIvaCondition).map(ivaConditionCode),
 );
 
-/** ARCA tiene dos códigos para el dólar: `DOL` y `002` ("Dólar libre EEUU"), que no tiene ISO en la lista de ARCLI. */
-const DOLLAR_CODES: ReadonlySet<string> = new Set([ARCA_DOLLAR_CODE, '002']);
-
-/** La moneda como en el resto del PDF (`currencySymbol` de `@arcli/pdf`): `$`, `US$` o el código ISO. */
-function formatAmount(value: number, currency: string): string {
-  const symbol =
-    currency === ARCA_LOCAL_CURRENCY_CODE ? '$' : DOLLAR_CODES.has(currency) ? 'US$' : toIsoCurrencyCode(currency);
-
-  return `${symbol} ${formatArgentineAmountWithCents(value)}`;
-}
-
-/**
- * Leyendas que la normativa exige en el comprobante y `@arcli/pdf` no arma solo.
- * Van en texto plano: el PDF las muestra como observaciones, debajo del CAE.
- */
-export function buildPdfLegends(result: BillingExecutionResult): string | undefined {
-  const { payload, voucherKind } = result;
-
+/** Las leyendas que la normativa exige en el comprobante y `@arcli/pdf` dibuja si vienen: no deduce a quién le tocan. */
+export function buildPdfLegends({
+  payload,
+  voucherKind,
+}: BillingExecutionResult): Pick<InvoicePdfData, 'leyendas' | 'transparenciaFiscal'> {
   if (voucherKind.letter === 'b') {
-    // arcli no informa tributos: no hay impuestos internos ni otros nacionales indirectos que mostrar.
-    return [
-      TRANSPARENCY_TITLE,
-      `IVA Contenido: ${formatAmount(payload.ImpIVA, payload.MonId)}`,
-      `Otros Impuestos Nacionales Indirectos: ${formatAmount(0, payload.MonId)}`,
-    ].join(' · ');
+    // RG 5614 (Ley 27.743). arcli no informa tributos: no hay impuestos internos ni otros nacionales indirectos.
+    return { transparenciaFiscal: { ivaContenido: payload.ImpIVA, otrosImpuestosNacionalesIndirectos: 0 } };
   }
 
   if (voucherKind.letter === 'a' && MONOTRIBUTO_CONDITION_CODES.has(payload.CondicionIVAReceptorId)) {
-    return MONOTRIBUTO_CREDIT_LEGEND;
+    return { leyendas: [MONOTRIBUTO_CREDIT_LEGEND] };
   }
 
-  return undefined;
+  return {};
 }

@@ -42,10 +42,10 @@ export interface MonotributoReport extends LoadedMonotributoTable {
   readonly version: string;
 }
 
-/** Los dos bloques de `--completa` y de "Ver todas las columnas". */
-export type MonotributoBlock = 'cuota' | 'limites';
+/** Los bloques de `--completa` y de "Ver todas las columnas": los límites y la cuota, en desglose y total. */
+export type MonotributoBlock = 'desglose' | 'limites' | 'total';
 
-export const MONOTRIBUTO_BLOCKS: readonly MonotributoBlock[] = ['limites', 'cuota'];
+export const MONOTRIBUTO_BLOCKS: readonly MonotributoBlock[] = ['limites', 'desglose', 'total'];
 
 /** Como se pasa de un bloque al otro: uno debajo del otro (`--completa`) o con ←/→ (modo interactivo). */
 export type MonotributoBlockNavigation = 'apilados' | 'flechas';
@@ -339,41 +339,49 @@ export function formatMonotributoCategoryAsText(report: MonotributoReport, lette
 // --completa y "Ver todas las columnas": limites anuales y cuota mensual
 // ---------------------------------------------------------------------------------------------------------------
 
-/**
- * La cuota va sin `$`, con "en pesos" en el titulo: es la excepcion del design system. Con `$` el bloque pasa de 86 a 93
- * columnas y deja de entrar como tabla en el panel mas ancho.
- */
+function moneyColumn(header: string, amount: (category: MonotributoCategory) => number): Column {
+  return { align: 'right', header, value: (category) => formatMoneyLabel(amount(category)) };
+}
+
 const BLOCK_COLUMNS: Readonly<Record<MonotributoBlock, readonly Column[]>> = {
-  cuota: [
+  desglose: [
     CATEGORY_COLUMN,
-    {
-      align: 'right',
-      header: 'IMP. SERV.',
-      value: (category) => formatArgentineAmount(category.integratedTax.services),
-    },
-    { align: 'right', header: 'IMP. VENTAS', value: (category) => formatArgentineAmount(category.integratedTax.sales) },
-    { align: 'right', header: 'SIPA', value: (category) => formatArgentineAmount(category.pensionContribution) },
-    { align: 'right', header: 'OBRA SOCIAL', value: (category) => formatArgentineAmount(category.healthInsurance) },
-    { align: 'right', header: 'TOTAL SERV.', value: (category) => formatArgentineAmount(category.monthlyFee.services) },
-    { align: 'right', header: 'TOTAL VENTAS', value: (category) => formatArgentineAmount(category.monthlyFee.sales) },
+    moneyColumn('IMP. SERV.', (category) => category.integratedTax.services),
+    moneyColumn('IMP. VENTAS', (category) => category.integratedTax.sales),
+    moneyColumn('SIPA', (category) => category.pensionContribution),
+    moneyColumn('OBRA SOCIAL', (category) => category.healthInsurance),
   ],
   limites: [
     CATEGORY_COLUMN,
-    { align: 'right', header: 'INGRESOS', value: (category) => formatMoneyLabel(category.grossIncomeLimit) },
+    moneyColumn('INGRESOS', (category) => category.grossIncomeLimit),
     { align: 'right', header: 'SUPERFICIE', value: (category) => formatArea(category.areaLimitM2) },
     { align: 'right', header: 'ENERGÍA', value: (category) => formatEnergy(category.energyLimitKwh) },
-    { align: 'right', header: 'ALQUILERES', value: (category) => formatMoneyLabel(category.rentLimit) },
-    { align: 'right', header: 'PRECIO UNIT.', value: (category) => formatMoneyLabel(category.maxUnitPrice) },
+    moneyColumn('ALQUILERES', (category) => category.rentLimit),
+    moneyColumn('PRECIO UNIT.', (category) => category.maxUnitPrice),
+  ],
+  total: [
+    CATEGORY_COLUMN,
+    moneyColumn('TOTAL SERV.', (category) => category.monthlyFee.services),
+    moneyColumn('TOTAL VENTAS', (category) => category.monthlyFee.sales),
   ],
 };
 
 const BLOCK_TITLES: Readonly<Record<MonotributoBlock, string>> = {
-  cuota: 'Cuota mensual en pesos',
+  desglose: 'Cuota mensual: desglose',
   limites: 'Límites anuales',
+  total: 'Cuota mensual: total',
+};
+
+/** Como se nombra cada bloque desde los otros, corto para que la linea de posicion entre en una terminal angosta. */
+const BLOCK_NAMES: Readonly<Record<MonotributoBlock, string>> = {
+  desglose: 'desglose',
+  limites: 'límites anuales',
+  total: 'total',
 };
 
 /**
- * La linea de arriba de cada bloque: en cual estas y donde esta el otro.
+ * La linea de arriba de cada bloque: en cual estas y donde estan los otros. Con ←/→, el anterior y el siguiente;
+ * apilados, el que sigue y, en el ultimo, el de arriba.
  *
  * @internal Exportado para los tests.
  */
@@ -381,15 +389,24 @@ export function formatMonotributoBlockPosition(
   block: MonotributoBlock,
   navigation: MonotributoBlockNavigation,
 ): string {
-  if (navigation === 'apilados') {
-    return block === 'limites'
-      ? `1/2  ${moreHint('below', { arrowAt: 'end', text: 'sigue abajo: cuota mensual' })}`
-      : `2/2  ${moreHint('above', { text: 'arriba: límites anuales' })}`;
+  const index = MONOTRIBUTO_BLOCKS.indexOf(block);
+  const position = `${index + 1}/${MONOTRIBUTO_BLOCKS.length}`;
+  const previous = MONOTRIBUTO_BLOCKS[index - 1];
+  const next = MONOTRIBUTO_BLOCKS[index + 1];
+
+  if (navigation === 'flechas') {
+    return [
+      ...(previous ? [moreHint('left', { text: BLOCK_NAMES[previous] })] : []),
+      position,
+      ...(next ? [moreHint('right', { text: BLOCK_NAMES[next] })] : []),
+    ].join('  ');
   }
 
-  return block === 'limites'
-    ? `1/2  ${moreHint('right', { text: 'cuota mensual' })}`
-    : `${moreHint('left', { text: 'límites anuales' })}  2/2`;
+  const other = next
+    ? moreHint('below', { arrowAt: 'end', text: `sigue abajo: ${BLOCK_NAMES[next]}` })
+    : previous && moreHint('above', { text: `arriba: ${BLOCK_NAMES[previous]}` });
+
+  return [position, ...(other ? [other] : [])].join('  ');
 }
 
 /**
@@ -456,7 +473,7 @@ export function moveMonotributoColumnWindow(
 /**
  * Un bloque de `--completa` o de "Ver todas las columnas", con la columna de categoria, la propia marcada y su linea
  * de posicion arriba. Con `window` (solo en el asistente), las columnas de esa ventana y cuales son, abajo; sin
- * ventana, si no entra va apilado. La fuente de la tabla va una vez, en la leyenda del bloque de la cuota.
+ * ventana, si no entra va apilado. La fuente de la tabla va una vez, en la leyenda del ultimo bloque.
  */
 export function formatMonotributoBlockAsText(
   report: MonotributoReport,
@@ -490,11 +507,14 @@ export function formatMonotributoBlockAsText(
       ...lines,
       ...(window ? ['', colorize(formatColumnWindow(window), 'muted')] : []),
     ],
-    { contentWidth: options.width, legend: block === 'cuota' ? [formatMonotributoSource(report)] : [] },
+    {
+      contentWidth: options.width,
+      legend: block === MONOTRIBUTO_BLOCKS.at(-1) ? [formatMonotributoSource(report)] : [],
+    },
   );
 }
 
-/** `--completa`: los dos bloques, uno debajo del otro. */
+/** `--completa`: los bloques, uno debajo del otro. */
 export function formatMonotributoFullAsText(report: MonotributoReport, options: ViewOptions = {}): string {
   return MONOTRIBUTO_BLOCKS.map((block) =>
     formatMonotributoBlockAsText(report, block, { ...options, navigation: 'apilados' }),

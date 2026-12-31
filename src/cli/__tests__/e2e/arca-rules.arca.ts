@@ -3,9 +3,9 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { formatDateAsArcaDate } from '../../../lib/dates/arca-date';
-import { listAllowedIvaConditions } from '../../../modules/billing/billing.iva-receptor';
 import type { VoucherRequest } from '../../../modules/billing/voucher-request';
 import { BILLING_IVA_RATES, ivaConditionCode, ivaRateId } from '../../../modules/catalog/arca-codes';
+import { listAllowedIvaConditions } from '../../../modules/catalog/iva-conditions';
 import type { VoucherLetter } from '../../../modules/catalog/voucher-kind.types';
 import type { BillingIvaCondition } from '../../../modules/catalog/voucher-values';
 import { readCae } from '../../../modules/emission/emission-response';
@@ -242,7 +242,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
 
   /**
    * Lo que ARCA acepta aunque su tabla no lo diga: la respuesta de testing marca consumidor final (5) como "C/49", sin
-   * la B, pero la tabla del manual (WSFEv1 v4.7, p. 203) lo marca en B, C y 49 y ARCA aprueba la factura B a
+   * la B, pero la tabla del manual (WSFEv1 v4.8, p. 203) lo marca en B, C y 49 y ARCA aprueba la factura B a
    * consumidor final (visto en testing el 18/11/2026). La diferencia es de testing, no de ARCLI.
    */
   const KNOWN_TABLE_GAPS: Readonly<Record<VoucherLetter, readonly number[]>> = {
@@ -290,7 +290,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     });
   });
 
-  describe('WSFEv1 v4.7: facturas, notas y recibos A, B y C, y FCE', () => {
+  describe('WSFEv1 v4.8: facturas, notas y recibos A, B y C, y FCE', () => {
     const fcServices = ['fc', '-m', '1', '--cs', '--cfinal'];
     const fcProducts = ['fc', '-m', '1', '--cp', '--cfinal'];
     const fa = ['fa', '-m', '1210', '--cs', '--cuit', RECEIVER_CUIT, '--ir-ri'];
@@ -336,7 +336,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
     const config = (): Record<string, unknown> => (emitter ??= arcli('config').json);
 
     const ncaOverFa = (): string[] => {
-      const invoice = lastVoucher('fa');
+      const invoice = lastVoucher('1');
       const json = config();
 
       return [
@@ -347,8 +347,8 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
         '--cuit',
         RECEIVER_CUIT,
         '--ir-ri',
-        '--ac',
-        'fa',
+        '--at',
+        '1',
         '--ar',
         String(invoice.numero),
         '--apv',
@@ -357,6 +357,7 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
         String(json.cuit),
       ];
     };
+    const lastWithheld = (): number => lastVoucher('51').numero;
     const nceaOverFcea = (): string[] => [
       'ncea',
       '-m',
@@ -536,11 +537,31 @@ describe.skipIf(Boolean(process.env.CI))('Reglas copiadas de ARCA contra testing
       // Comprobantes y período asociados
       {
         base: () => ncaOverFa(),
-        blockedBy: () => ncaOverFa().map((arg, index, all) => (all[index - 1] === '--ac' ? 'fb' : arg)),
+        blockedBy: () => ncaOverFa().map((arg, index, all) => (all[index - 1] === '--at' ? '6' : arg)),
         codes: [10040],
         mutate: (request) => (associated(request).Tipo = 6),
         rule: 'NC A asociada a una factura B',
       },
+      // La nota sigue al código de su asociado (visto en testing el 25/12/2026): ARCLI no arma el cruce, así que no hay
+      // comando que bloquear. `lastWithheld` es la última 51.
+      ...[3, 2].map((type) => ({
+        base: () => ncaOverFa(),
+        codes: [10040],
+        mutate: (request: Request) => {
+          request.CbteTipo = type;
+          associated(request).Tipo = 51;
+          associated(request).Nro = lastWithheld();
+        },
+        rule: `nota A común (${type}) sobre una factura A sujeta a retención (51)`,
+      })),
+      ...[53, 52].map((type) => ({
+        base: () => ncaOverFa(),
+        codes: [10040],
+        mutate: (request: Request) => {
+          request.CbteTipo = type;
+        },
+        rule: `nota A sujeta a retención (${type}) sobre una factura A común (1)`,
+      })),
       {
         base: () => ncaOverFa(),
         blockedBy: () => [...ncaOverFa(), ...period],

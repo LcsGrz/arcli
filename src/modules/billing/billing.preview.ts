@@ -1,4 +1,5 @@
 import type { Clock } from '../../lib/time/clock';
+import { amountOfBilling, type LimitWarning } from '../billed-summary/limit-warning';
 import type { ArcliConfig } from '../config/config.schemas';
 import type { FceObligationGateway } from '../fce/fce-obligation';
 import type { FceRegistryGateway } from '../fce/fce-registry';
@@ -21,6 +22,7 @@ import {
 import type { BillingCommandInput } from './billing.schemas';
 import { BillingService } from './billing.service';
 import type { BillingExecutionResult, BillingRuntime } from './billing.types.internal';
+import { withVoucherType } from './billing.voucher-kind';
 import { isEnvironmentError } from './voucher-review';
 
 /** Lo que consulta la vista previa. Ninguna de estas llamadas emite, y no hay con que emitir. */
@@ -44,8 +46,14 @@ export interface PreviewBillingOptions {
   /** Avisos de quien llama (certificado, flags salteados): van antes que los de cada comprobante. */
   readonly extraWarnings?: readonly string[];
   readonly gateways: BillingPreviewGateways;
+  /** Los avisos de quien llama que dependen de cada entrada, como los del email. */
+  readonly inputWarnings?: (input: BillingCommandInput) => readonly string[];
+  /** El aviso de que se pasa el tope del monotributo (`findLimitWarning`): uno por lote, en el primero. */
+  readonly limitWarning?: LimitWarning;
+  /** Si los avisos nombran los flags o la clave del JSON que los arreglan: el asistente pasa `false`. */
+  readonly namesOptions?: boolean;
   readonly plan: BatchPlan & { readonly inputs: readonly BillingCommandInput[] };
-  readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'verificarFce'> };
+  readonly runtime: BillingRuntime & { readonly config: Pick<ArcliConfig, 'emisor' | 'verificarFce'> };
 }
 
 /** Un comprobante listo para mostrar y, si corresponde, emitir. */
@@ -54,6 +62,8 @@ export interface BillingPreviewItem {
   readonly index: number;
   /** La entrada completada con lo que dijo ARCA: es la que se emite. */
   readonly input: BillingCommandInput;
+  /** El de `warnings` que puso `withLimitWarning`, para cambiarlo si se edita el lote. */
+  readonly limitWarning?: string;
   readonly preview: BillingExecutionResult;
   readonly warnings: readonly string[];
 }
@@ -66,9 +76,13 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
 
   // El asociado de una nota se consulta aca, una vez: la vista previa ya muestra su fecha y el tope de la NC, y la
   // emision usa la entrada completada sin volver a consultar.
-  return async (input: BillingCommandInput, index: number) => {
-    const entry = await prepareBillingInput(service, input, gateways, runtime);
+  return async (written: BillingCommandInput, index: number) => {
+    const input = withVoucherType(written, runtime.config);
+    const entry = await prepareBillingInput(service, input, gateways, runtime, {
+      namesOptions: options.namesOptions,
+    });
     const checked = await checkAssociatedInArca({
+      facturaA: runtime.config.emisor.facturaA,
       gateway: gateways.history,
       input: entry.input,
       read: associated,
@@ -82,17 +96,23 @@ function previewItemResolver(options: PreviewBillingOptions, service: BillingSer
       runtime,
       service,
     });
-    const warnings = [...extraWarnings, ...entry.warnings, ...checked.warnings, ...registryWarnings];
+    const warnings = [
+      ...extraWarnings,
+      ...(options.inputWarnings?.(input) ?? []),
+      ...entry.warnings,
+      ...checked.warnings,
+      ...registryWarnings,
+    ];
 
     // Armarla es validarla: una sola vez, con el mismo dia y con el indice del lote si falla.
     return { index, input: checked.input, preview: service.preview({ input: checked.input, runtime, warnings }) };
   };
 }
 
-type PreparedItem = Omit<BillingPreviewItem, 'warnings'>;
+type PreparedItem = Omit<BillingPreviewItem, 'limitWarning' | 'warnings'>;
 
-/** Con el lote ya validado, los avisos del regimen FCE de cada uno, en orden. */
-async function withFceWarnings(
+/** Con el lote ya validado, los avisos del regimen FCE de cada uno, en orden, y el del tope del monotributo. */
+async function withBatchWarnings(
   options: PreviewBillingOptions,
   service: BillingService,
   prepared: readonly PreparedItem[],
@@ -104,11 +124,35 @@ async function withFceWarnings(
         options.gateways.fce,
       )
     : [];
+  const items = prepared.map(({ preview, ...item }, position) =>
+    withWarnings({ ...item, preview }, [...(preview.warnings ?? []), ...(fceWarnings[position] ?? [])]),
+  );
 
-  return prepared.map(({ preview, ...item }, position) => {
-    const warnings = [...(preview.warnings ?? []), ...(fceWarnings[position] ?? [])];
+  return withLimitWarning(items, options.limitWarning);
+}
 
-    return { ...item, preview: { ...preview, warnings }, warnings };
+const withWarnings = (item: PreparedItem, warnings: readonly string[]): BillingPreviewItem => ({
+  ...item,
+  preview: { ...item.preview, warnings },
+  warnings,
+});
+
+/**
+ * El aviso de que se pasa el tope del monotributo, con la suma de todos: uno solo, en el primero. Si se editó uno del
+ * lote se llama de nuevo, y saca el que había.
+ */
+export async function withLimitWarning(
+  items: readonly BillingPreviewItem[],
+  limitWarning: LimitWarning | undefined,
+): Promise<BillingPreviewItem[]> {
+  const found = await limitWarning?.(items.map(({ preview }) => amountOfBilling(preview.payload)));
+
+  return items.map(({ limitWarning: previous, ...item }, position) => {
+    const warnings = item.warnings.filter((warning) => warning !== previous);
+
+    return found && position === 0
+      ? { ...withWarnings(item, [...warnings, found]), limitWarning: found }
+      : withWarnings(item, warnings);
   });
 }
 
@@ -126,7 +170,7 @@ export async function previewBilling(options: PreviewBillingOptions): Promise<Bi
     resolve: previewItemResolver(options, service),
   });
 
-  return withFceWarnings(options, service, prepared);
+  return withBatchWarnings(options, service, prepared);
 }
 
 /** Lo que dice `reviewBilling`: los que pasaron, con sus avisos, y los errores de los demás, con su índice. */
@@ -153,5 +197,5 @@ export async function reviewBilling(options: PreviewBillingOptions): Promise<Bil
     resolve: previewItemResolver(options, service),
   });
 
-  return { errors, items: await withFceWarnings(options, service, resolved) };
+  return { errors, items: await withBatchWarnings(options, service, resolved) };
 }

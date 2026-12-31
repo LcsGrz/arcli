@@ -87,6 +87,17 @@ interface SavedListOptions<T, S> {
   readonly rows: (items: readonly T[]) => Array<FilterListRow<T>>;
 }
 
+/** Sin nada guardado: lo dice y ofrece agregar; lo que devuelve `add`, o `undefined` al volver. */
+export async function offerToAdd<S>({
+  add,
+  addLabel,
+  emptyNotice,
+}: Pick<SavedListOptions<never, S>, 'add' | 'addLabel' | 'emptyNotice'>): Promise<S | undefined> {
+  writeTerminalOutput(noticePanel(emptyNotice, 'muted'));
+
+  return (await confirm(`¿Agregás ${addLabel} ahora?`, `Sí, agregar ${addLabel}`, 'No, volver')) ? add() : undefined;
+}
+
 /**
  * La lista con búsqueda de lo guardado: elegir una abre su ficha y, al volver, la lista de nuevo (con lo que haya
  * cambiado y la última marcada). Sin nada guardado, lo dice y ofrece agregar; si ya se había elegido una y se
@@ -103,11 +114,7 @@ export async function browseSavedList<T, S>(options: SavedListOptions<T, S>): Pr
         return undefined;
       }
 
-      writeTerminalOutput(noticePanel(options.emptyNotice, 'muted'));
-
-      return (await confirm(`¿Agregás ${options.addLabel} ahora?`, `Sí, agregar ${options.addLabel}`, 'No, volver'))
-        ? options.add()
-        : undefined;
+      return offerToAdd(options);
     }
 
     const chosen = await chooseFromFilterList(options.question, options.rows(items), {

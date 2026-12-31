@@ -4,9 +4,19 @@ import { CUIT_LENGTH_REASON } from '../../lib/identity/cuit';
 import { DNI_LENGTH_REASON, parseDniNumber } from '../../lib/identity/dni';
 import { EXCHANGE_RATE_DECIMALS } from '../../lib/numbers/argentine-amount';
 import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
-import { amountOption, cuitOption, documentNumberOption, integerOption } from '../option-parsers';
+import { registerGlobalOptions } from '../global-options';
+import { parseItemArgument } from '../item-option';
+import {
+  amountOption,
+  cuitOption,
+  documentNumberOption,
+  integerOption,
+  passportOption,
+  repeatable,
+} from '../option-parsers';
 import type { VoucherScope } from '../voucher-scope';
 
+import { collectEmails, EMAIL_FLAG_DESCRIPTION, EMAIL_SUBJECT_FLAG_DESCRIPTION } from './email-flags';
 import { LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION } from './leave-pending-flag';
 import { REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION } from './review-flag';
 
@@ -31,12 +41,18 @@ export function registerIvaReceptorOptions(command: Command, description: string
     .option('--ir-snc', 'IVA receptor: sujeto no categorizado');
 }
 
+/** @internal Exportado para los tests. */
 export function registerBillingOptions(command: Command): void {
   command
     .option(
       '-m, --monto <numero>',
       'importe total del comprobante, por ejemplo 15000 o "1.500,50"',
       amountOption('--monto'),
+    )
+    .option(
+      '--item <partes>',
+      'ítem para el detalle del PDF, en lugar de --monto: "codigo|descripcion|cantidad|precio|unidad" (código y unidad opcionales), o uno guardado con arcli items: "@item|cantidad" (y "|precio" para usar otro). En A y B, el precio va con IVA incluido. Repetible; el total es la suma',
+      repeatable(parseItemArgument),
     )
     .option(
       '--alicuota <tasa>',
@@ -85,6 +101,7 @@ export function registerBillingOptions(command: Command): void {
     .option('--cuit <numero>', 'usar CUIT del receptor', documentNumberOption('--cuit', CUIT_LENGTH_REASON))
     .option('--cuil <numero>', 'usar CUIL del receptor', documentNumberOption('--cuil', CUIT_LENGTH_REASON))
     .option('--dni <numero>', 'usar DNI del receptor', documentNumberOption('--dni', DNI_LENGTH_REASON, parseDniNumber))
+    .option('--pasaporte <numero>', 'usar pasaporte del receptor, solo los números', passportOption('--pasaporte'))
     .option('--consumidor-final', 'usar consumidor final con documento 0 (alias: --cfinal)')
     .option('--cfinal', 'alias de --consumidor-final');
   registerIvaReceptorOptions(
@@ -150,6 +167,8 @@ export function registerBillingOptions(command: Command): void {
     .option('--exportar-pdf', 'generar el PDF del comprobante emitido, aunque la config diga otra cosa (alias: --pdf)')
     .option('--pdf', 'alias de --exportar-pdf')
     .option('--sin-pdf', 'no generar el PDF, aunque la config diga otra cosa')
+    .option('--email <emails>', EMAIL_FLAG_DESCRIPTION, collectEmails)
+    .option('--asunto <texto>', EMAIL_SUBJECT_FLAG_DESCRIPTION)
     .option('--descripcion <texto>', 'detalle del comprobante en el PDF; por defecto "Según detalle"')
     .option(
       '--condicion-venta <tipo>',
@@ -163,6 +182,11 @@ export function registerBillingOptions(command: Command): void {
     .option(REVIEW_FLAG, REVIEW_FLAG_DESCRIPTION)
     .addOption(new Option('--emitir', 'emitir realmente en ARCA'))
     .option(LEAVE_PENDING_FLAG, LEAVE_PENDING_FLAG_DESCRIPTION);
+}
+
+export function registerBillingCommandOptions(command: Command): void {
+  registerGlobalOptions(command);
+  registerBillingOptions(command);
 }
 
 /** Alias de otra opcion: se mencionan en la descripcion de la principal y no ocupan un renglon propio. */

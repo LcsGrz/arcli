@@ -5,7 +5,7 @@
  *
  * Los textos siguen el design system: voseo, corto primero, y el valor de cada flag explicado fila por fila.
  */
-import { listAllowedIvaConditions } from '../../src/modules/billing/billing.iva-receptor';
+import { listAllowedIvaConditions } from '../../src/modules/catalog/iva-conditions';
 import type { VoucherLetter as BillingLetter } from '../../src/modules/catalog/voucher-kind.types';
 import type { BillingIvaCondition } from '../../src/modules/catalog/voucher-values';
 
@@ -45,18 +45,37 @@ const irRows = (letter: VoucherLetter): readonly OptionRow[] => {
     .map((condition) => [IR[condition][0], `--iva-receptor ${condition}`, IR[condition][1]] as const);
 };
 
+const amountOption = (text: string) => ({
+  ej: '-m 15000',
+  name: 'Importe',
+  rows: [
+    ['-m', '--monto <número>', '15000, 15.000 o "1.500,50"'],
+    [
+      '',
+      '--item <partes>',
+      'En lugar de `--monto`, un renglón del PDF: "código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item|cantidad", o "@item|cantidad|precio" con otro precio',
+    ],
+  ] as readonly OptionRow[],
+  text,
+});
+
 export const OPTIONS = {
-  monto: {
-    ej: '-m 15000',
-    name: 'Importe',
-    rows: [['-m', '--monto <número>', '15000, 15.000 o "1.500,50"']],
-    text: 'El total del comprobante, en formato argentino: punto para miles y coma para decimales.',
-  },
+  monto: amountOption(
+    'El total del comprobante, con IVA incluido y en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.',
+  ),
+  // La C no discrimina IVA.
+  montoC: amountOption(
+    'El total del comprobante, en formato argentino: punto para miles y coma para decimales. Con `--item`, repetible, el total es la suma.',
+  ),
   montoE: {
     ej: '--item "Servicios de consultoría|1|1500"',
     name: 'Ítems',
     rows: [
-      ['', '--item <partes>', '"código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales'],
+      [
+        '',
+        '--item <partes>',
+        '"código|descripción|cantidad|precio|unidad"; el código y la unidad son opcionales. Uno guardado con `arcli items`: "@item|cantidad", o "@item|cantidad|precio" con otro precio',
+      ],
       ['-m', '--monto <número>', 'Deprecado: se saca en la 3.0.0'],
       ['', '--descripcion <texto>', 'Detalle del renglón de `--monto`'],
     ],
@@ -92,6 +111,7 @@ export const OPTIONS = {
       ['', '--cuit <número>', 'Con CUIT: la condición IVA sale del padrón'],
       ['', '--cuil <número>', 'Con CUIL'],
       ['', '--dni <número>', 'Con DNI'],
+      ['', '--pasaporte <número>', 'Con pasaporte, solo los números'],
     ],
     text: 'A quién le facturás. Sin ninguno, consumidor final. Desde $ 10.000.000 hay que identificarlo.',
   },
@@ -102,7 +122,7 @@ export const OPTIONS = {
       ['', '--cliente <alias|documento>', 'Un cliente de `arcli clientes`, por alias, documento o id'],
       ['', '--guardar-cliente [alias]', 'Con CAE, guardar el receptor en `arcli clientes`'],
     ],
-    text: 'Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).',
+    text: 'Completa documento, condición IVA, nombre y domicilio del receptor: no va con `--cuit`, `--cuil`, `--dni`, `--pasaporte` ni `--cfinal`. Lo que escribas en otro flag gana a lo guardado. Para uno nuevo, `--guardar-cliente` lo guarda después de emitir (el alias va al final o como `--guardar-cliente=acme`).',
   },
   clienteGuardadoNota: {
     ej: '--cliente acme',
@@ -243,7 +263,7 @@ export const OPTIONS = {
     ej: '--cv transferencia',
     name: 'Datos del PDF',
     rows: [
-      ['', '--descripcion <texto>', 'Detalle; por defecto, "Según detalle"'],
+      ['', '--descripcion <texto>', 'Detalle, si no usás `--item`; por defecto, "Según detalle"'],
       [
         '--cv',
         '--condicion-venta <tipo>',
@@ -385,6 +405,15 @@ export const OPTIONS = {
     ],
     text: 'Aunque la config diga otra cosa. El de uno ya emitido sale con `arcli pdf generar`.',
   },
+  email: {
+    ej: '--email compras@ejemplo.com',
+    name: 'Email',
+    rows: [
+      ['', '--email <dir>[,<dir>]', 'Lo manda al emitir, con su PDF'],
+      ['', '--asunto <texto>', 'El asunto, con variables como `{numero}`'],
+    ],
+    text: 'Antes hay que [configurar desde dónde se manda](../email.md). Uno ya emitido se manda con `arcli email enviar`, que en una terminal, sin configurar nada, abre un borrador en tu correo.',
+  },
   salida: {
     ej: '--json',
     name: 'Salida',
@@ -406,7 +435,7 @@ export type OptionKey = keyof typeof OPTIONS;
 
 const BASE_OPT: readonly OptionKey[] = ['pv', 'fecha', 'servicio', 'moneda', 'pdfDatos'];
 const EXPO_OPT: readonly OptionKey[] = ['pv', 'fecha', 'numeracion'];
-export const RUN: readonly OptionKey[] = ['modo', 'entorno', 'pdf', 'salida', 'cargar'];
+export const RUN: readonly OptionKey[] = ['modo', 'entorno', 'pdf', 'email', 'salida', 'cargar'];
 
 const NC_TIP =
   'La nota de crédito no puede superar el total del comprobante que ajusta, si van en la misma moneda: ARCLI lo revisa antes de emitir.';
@@ -494,7 +523,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--ac', '--alicuota', '--exento'],
     opt: ['receptor', 'clienteGuardado', ...BASE_OPT],
-    req: ['monto', 'concepto', 'ir'],
+    req: ['montoC', 'concepto', 'ir'],
     tips: [
       'Si el receptor es una empresa obligada a recibir FCE por el monto, ARCLI te avisa (con `verificarFce` en la config).',
     ],
@@ -507,7 +536,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--cbu', '--alicuota'],
     opt: ['periodo', 'receptor', 'clienteGuardadoNota', ...BASE_OPT],
-    req: ['monto', 'concepto', 'ir', 'asociado'],
+    req: ['montoC', 'concepto', 'ir', 'asociado'],
     target: 'una Factura C, un Recibo C u otra nota C',
     tips: ['El comprobante que ajusta también puede ser un Recibo C: `--ac rc`.', PERIOD_TIP],
   }),
@@ -521,7 +550,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--ac', '--cbu', '--alicuota'],
     opt: ['receptor', 'clienteGuardado', ...BASE_OPT],
-    req: ['monto', 'concepto', 'ir'],
+    req: ['montoC', 'concepto', 'ir'],
     tips: ['El PDF sale con el título RECIBO C.'],
     title: 'Recibo C',
   },
@@ -535,8 +564,8 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--pd', '--ph', '--ac'],
     opt: ['cobro', 'clienteGuardado', ...BASE_OPT],
-    req: ['monto', 'concepto', 'receptorCuit', 'cbu'],
-    tips: ['Para saber si el receptor está obligado: `arcli fce-obligado <CUIT>`.'],
+    req: ['montoC', 'concepto', 'receptorCuit', 'cbu'],
+    tips: ['Para saber si el receptor está obligado: `arcli fce obligado <CUIT>`.'],
     title: 'FCE C',
   },
   ...notes({
@@ -547,7 +576,7 @@ const SPECS: readonly VoucherSpec[] = [
     letter: 'c',
     na: ['--acuit', '--pd', '--ph', '--cbu'],
     opt: ['fceNota', ...BASE_OPT],
-    req: ['monto', 'concepto', 'receptorCuit', 'asociadoFce'],
+    req: ['montoC', 'concepto', 'receptorCuit', 'asociadoFce'],
     target: 'una FCE C',
     tips: ['No aceptan un período: siempre ajustan una factura.'],
   }),
@@ -559,10 +588,13 @@ const SPECS: readonly VoucherSpec[] = [
     familiaComando: 'arcli factura a',
     intro: 'Responsable inscripto a otro responsable inscripto. Discrimina IVA.',
     letter: 'a',
-    na: ['--cfinal', '--dni', '--ac'],
+    na: ['--cfinal', '--dni', '--pasaporte', '--ac'],
     opt: ['irOpt', 'clienteGuardado', 'iva', ...BASE_OPT],
     req: ['monto', 'concepto', 'receptorCuit'],
-    tips: ['El monto es el total con IVA: ARCLI calcula el neto y el IVA.'],
+    tips: [
+      'El monto es el total con IVA: ARCLI calcula el neto y el IVA.',
+      'Si ARCA te habilitó la A sujeta a retención o con pago en CBU informada, configuralo una vez: [qué factura A emitís](../configuration.md#qué-factura-a-emitís).',
+    ],
     title: 'Factura A',
   },
   ...notes({
@@ -570,7 +602,7 @@ const SPECS: readonly VoucherSpec[] = [
     ej: 'arcli nca -m 1210 --cs --cuit 20168598204 --ac fa --apv 3 --ar 6',
     familia: 'Responsable inscripto · A',
     letter: 'a',
-    na: ['--cbu', '--cfinal', '--dni'],
+    na: ['--cbu', '--cfinal', '--dni', '--pasaporte'],
     opt: ['periodo', 'irOpt', 'clienteGuardadoNota', 'iva', ...BASE_OPT],
     req: ['monto', 'concepto', 'receptorCuit', 'asociado'],
     target: 'una Factura A, un Recibo A u otra nota A',
@@ -585,7 +617,7 @@ const SPECS: readonly VoucherSpec[] = [
     intro:
       'Para documentar un cobro a un responsable inscripto o monotributista. Se arma como una Factura A: discrimina IVA.',
     letter: 'a',
-    na: ['--cfinal', '--dni', '--ac', '--cbu'],
+    na: ['--cfinal', '--dni', '--pasaporte', '--ac', '--cbu'],
     opt: ['irOpt', 'clienteGuardado', 'iva', ...BASE_OPT],
     req: ['monto', 'concepto', 'receptorCuit'],
     tips: ['El monto es el total con IVA: ARCLI calcula el neto y el IVA.', 'El PDF sale con el título RECIBO A.'],

@@ -23,6 +23,23 @@ export const BILLING_FIELDS: ReadonlyArray<FieldCase<VoucherShortcut>> = [
     none: /totalAmount/,
   },
   {
+    base: ['--cs', '--ir-cf'],
+    file: [
+      [
+        { items: [{ cantidad: 2, descripcion: 'Media', precioUnitario: 50 }] },
+        { fromFile: ['items'], items: [{ description: 'Media', quantity: 2, unitPrice: 50 }], totalAmount: 100 },
+      ],
+    ],
+    flags: [
+      [
+        ['--item', 'A1|Remera|1,5|200|kg'],
+        { items: [{ code: 'A1', description: 'Remera', quantity: 1.5, unit: 'kg', unitPrice: 200 }], totalAmount: 300 },
+      ],
+    ],
+    name: 'ítems',
+    none: /totalAmount/,
+  },
+  {
     file: [[{ puntoVenta: 7 }, { pointOfSale: 7 }]],
     flags: forms(['--punto-venta', '--pv'], '9', 'pointOfSale', 9),
     name: 'punto de venta',
@@ -210,6 +227,19 @@ export const BILLING_FIELDS: ReadonlyArray<FieldCase<VoucherShortcut>> = [
       [['--sin-pdf'], { pdf: false }],
     ],
     name: 'PDF',
+  },
+  {
+    file: [
+      [{ email: 'archivo@ficticia.test' }, { email: ['archivo@ficticia.test'], pdf: true }],
+      [{ email: ['a@ficticia.test', 'b@ficticia.test'] }, { email: ['a@ficticia.test', 'b@ficticia.test'], pdf: true }],
+    ],
+    flags: [[['--email', 'flag@ficticia.test'], { email: ['flag@ficticia.test'], pdf: true }]],
+    name: 'email',
+  },
+  {
+    file: [[{ asunto: 'Archivo' }, { emailSubject: 'Archivo' }]],
+    flags: [[['--asunto', 'Flag'], { emailSubject: 'Flag' }]],
+    name: 'asunto del email',
   },
   {
     file: [[{ descripcion: 'Del archivo' }, { fromFile: ['pdfDescription'], pdfDescription: 'Del archivo' }]],

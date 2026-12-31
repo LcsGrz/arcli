@@ -71,6 +71,21 @@ function optionalDate(
   });
 }
 
+/** La descripción del PDF, la del cliente guardado; vacía, "Según detalle". */
+const descriptionStep: WizardStep<AdvancedOptions> = {
+  name: 'pdf-descripcion',
+  writes: ['pdfDescription'],
+  run: async (current, { previous }) => {
+    const description = await askTextStep('Descripción del comprobante:', {
+      hint: PDF_DESCRIPTION_HINT,
+      previousAnswer: previous ? previous.pdfDescription : current.pdfDescription,
+      validate: (value) => pdfDescriptionError(value) ?? true,
+    });
+
+    return description === BACK ? BACK : { pdfDescription: description.trim() || undefined };
+  },
+};
+
 /** Las preguntas de cada opcional, una por paso: "Volver" lleva a la anterior, y desde la primera, a la seleccion. */
 const QUESTIONS: BillingOptionalQuestions = {
   // Una tasa o "Varias alícuotas", cada una con su monto (`--alicuota TASA:MONTO` repetido).
@@ -82,6 +97,7 @@ const QUESTIONS: BillingOptionalQuestions = {
       message: () => 'Alícuota de IVA:',
       name: 'alicuota',
       rate: own('ivaRate'),
+      single: () => context.itemized === true,
       taxedTotal: (current) => ({ ...current, totalAmount: context.totalAmount }),
       // "Usar como monto total" deja la marca: el `finalize` del flujo vuelve al monto con la suma propuesta.
       proposeTotal: context.totalLocked ? undefined : (_current, mark) => ({ useRatesTotal: mark }),
@@ -144,19 +160,8 @@ const QUESTIONS: BillingOptionalQuestions = {
   ],
   // La descripcion y la condicion de venta del cliente guardado, antes de emitir: vacia, "Según detalle".
   pdf: (context) => [
-    {
-      name: 'pdf-descripcion',
-      writes: ['pdfDescription'],
-      run: async (current, { previous }) => {
-        const description = await askTextStep('Descripción del comprobante:', {
-          hint: PDF_DESCRIPTION_HINT,
-          previousAnswer: previous ? previous.pdfDescription : current.pdfDescription,
-          validate: (value) => pdfDescriptionError(value) ?? true,
-        });
-
-        return description === BACK ? BACK : { pdfDescription: description.trim() || undefined };
-      },
-    },
+    // Con ítems el detalle es el de ellos: no hay descripción que preguntar.
+    ...(context.itemized ? [] : [descriptionStep]),
     {
       name: 'pdf-condicion-venta',
       writes: ['saleCondition'],

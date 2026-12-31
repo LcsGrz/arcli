@@ -8,7 +8,7 @@ function prepare(pending: { stderr?: number; stdout?: number }, timeoutMs = 5000
   const outputs = { stderr: { writableLength: pending.stderr ?? 0 }, stdout: { writableLength: pending.stdout ?? 0 } };
   const state: OutputState = { closed: new Map(), failures: new Map() };
   const run = () =>
-    exitWhenWritten(() => order.push('aviso'), { exit: () => order.push('salir'), outputs, state, timeoutMs });
+    exitWhenWritten(() => void order.push('aviso'), { exit: () => order.push('salir'), outputs, state, timeoutMs });
 
   return { order, outputs, run, state };
 }
@@ -22,7 +22,7 @@ describe('exitWhenWritten', () => {
     const { order, run } = prepare({});
 
     process.exitCode = 2;
-    void run();
+    await run();
 
     expect(order).toEqual(['aviso', 'salir']);
     expect(process.exitCode).toBe(2);
@@ -49,7 +49,7 @@ describe('exitWhenWritten', () => {
     const { order, run, state } = prepare({ stdout: 1 });
 
     state.closed.set('stdout', new Error('EPIPE'));
-    void run();
+    await run();
 
     expect(order).toEqual(['aviso', 'salir']);
     expect(process.exitCode ?? 0).toBe(0);

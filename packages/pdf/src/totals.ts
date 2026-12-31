@@ -235,13 +235,17 @@ function letterATotals(ctx: Ctx, data: InvoicePdfData, column: Column, y: number
   return cursor - y + totalsRow(ctx, totals.otherTaxes, money(taxesAmount(data)), column, cursor);
 }
 
+/** La columna de la izquierda de los totales: "Otros Tributos" y, debajo, la transparencia fiscal. */
+export function leftColumn({ page }: Ctx): Column {
+  return { width: page.inner * 0.42, x: page.left };
+}
+
 /** A, B y la C con tributos: "Otros Tributos" a la izquierda y los importes a la derecha. */
 function drawTaxedTotals(ctx: Ctx, data: InvoicePdfData, y: number): number {
   const { page, theme } = ctx;
-  const left = { width: page.inner * 0.42, x: page.left };
   const right = { width: page.inner * 0.52, x: page.right - page.inner * 0.52 };
   const money = (value: number) => formatMoney(value, data);
-  const taxesHeight = drawTaxesTable(ctx, data, left, y);
+  const taxesHeight = drawTaxesTable(ctx, data, leftColumn(ctx), y);
   let cursor = y + currencyRow(ctx, data, right, y);
 
   if (data.cbteLetra === 'A') {

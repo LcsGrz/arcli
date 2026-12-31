@@ -1,14 +1,14 @@
-import { formatCuit } from '../../lib/identity/format-cuit';
 import { isForeignCurrency, totalInPesos } from '../billing/billing.currency';
 import { CONSUMER_IDENTIFICATION_THRESHOLD, requiresConsumerIdentification } from '../billing/billing.iva-receptor';
 import type { BillingCommandInput } from '../billing/billing.schemas';
-import { formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
+import { documentTypeCode, documentTypeLabel } from '../catalog/arca-codes';
+import { formatDocumentNumber, formatMoneyLabel } from '../catalog/labels';
 import type { BillingDocumentType } from '../catalog/voucher-values';
 
 import type { InteractiveChoice } from './choices';
 import { receiverDocumentNumber } from './receiver-document';
 
-/** Con que documento se identifica a un consumidor final: el CLI lo pide con `--dni`, `--cuit` o `--cuil` y `--ir-cf`. */
+/** Con que documento se identifica a un consumidor final: el CLI lo pide con su flag (`--dni`…) y `--ir-cf`. */
 export type ConsumerDocumentType = Exclude<BillingDocumentType, 'consumidor-final'>;
 
 /** El documento del consumidor final, si se cargo: en los opcionales o, desde el tope, como paso requerido. */
@@ -28,6 +28,7 @@ export function consumerDocumentChoices(): Array<InteractiveChoice<ConsumerDocum
     { name: 'DNI', value: 'dni' },
     { name: 'CUIT', value: 'cuit' },
     { name: 'CUIL', value: 'cuil' },
+    { name: 'Pasaporte', value: 'pasaporte' },
   ];
 }
 
@@ -66,16 +67,14 @@ export function isConsumerIdentified(identity: ConsumerIdentity | undefined): bo
 }
 
 /** Lo que muestra el opcional: "sin identificar", o el documento cargado (`DNI 30.123.456`, `CUIT 20-33333333-4`). */
-export function describeConsumerIdentity(identity: ConsumerIdentity): string {
-  if (!isConsumerIdentified(identity)) {
+export function describeConsumerIdentity({ consumerDocumentNumber, consumerDocumentType }: ConsumerIdentity): string {
+  if (consumerDocumentType === undefined || consumerDocumentNumber === undefined) {
     return 'sin identificar';
   }
 
-  const number = identity.consumerDocumentNumber ?? 0;
+  const code = documentTypeCode(consumerDocumentType);
 
-  return identity.consumerDocumentType === 'dni'
-    ? `DNI ${formatNumericLabel(number)}`
-    : `${identity.consumerDocumentType?.toUpperCase()} ${formatCuit(number)}`;
+  return `${documentTypeLabel(code)} ${formatDocumentNumber(code, consumerDocumentNumber)}`;
 }
 
 interface ReceiverIdentity {

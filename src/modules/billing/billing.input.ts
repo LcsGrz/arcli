@@ -4,7 +4,9 @@ import type { VoucherShortcut } from '../catalog/voucher-kind.types';
 import { getVoucherKindByShortcut, isFceInvoice } from '../catalog/voucher-kind-map';
 import type { StoredClient } from '../clients/client-store';
 import type { SavedClients } from '../clients/saved-client';
+import { resolveVoucherEmail } from '../email/email-request';
 import { type EmitDecisionSource, resolveEmitDecision } from '../emission/emit-decision';
+import type { StoredItem } from '../items/item-store';
 
 import type { BillingDefaults } from './billing.defaults';
 import {
@@ -60,6 +62,8 @@ export interface BillingInputOptions {
    * referencias de `billingSavedClientRefs`): armar la entrada no lee la base. Sin referencias, no hace falta.
    */
   readonly savedClients?: SavedClients;
+  /** Los ítems guardados, ya leídos (`lookupSavedItems`), si lo escrito nombra alguno. */
+  readonly savedItems?: readonly StoredItem[];
   /**
    * Con `--guardar-cliente` o la clave `guardarCliente` (CLIENTES-1 PR 5): los clientes guardados, ya leídos, para
    * rechazar antes de ARCA un alias que es de otro. Sin ellos, eso se mira al guardar.
@@ -163,7 +167,7 @@ export function resolveBillingInput({
 
   assertFlags('alicuota');
 
-  const amounts = resolveAmounts(layers);
+  const amounts = resolveAmounts(layers, currency.currencyCode);
 
   assertFlags('condicionVenta');
 
@@ -172,6 +176,12 @@ export function resolveBillingInput({
   const paymentDueDate = writtenDate(layers, 'vencimientoPago', 'day');
 
   assertFlags('pdf');
+
+  const voucherEmail = resolveVoucherEmail({
+    asunto: written(layers, 'asunto'),
+    email: written(layers, 'email'),
+    pdf: written(layers, 'pdf'),
+  });
 
   const serviceEndDate = writtenDate(layers, 'servicioHasta', 'to');
   const serviceStartDate = writtenDate(layers, 'servicioDesde', 'from');
@@ -188,6 +198,7 @@ export function resolveBillingInput({
     ...currency,
     ...amounts,
     ...fce,
+    ...voucherEmail,
     associatedPeriod,
     associatedVoucher,
     billingDate,
@@ -196,7 +207,6 @@ export function resolveBillingInput({
     emit,
     fromFile: resolveFileFields(layers),
     paymentDueDate,
-    pdf: written(layers, 'pdf'),
     pdfDescription: written(layers, 'descripcion'),
     pointOfSale: written(layers, 'puntoVenta'),
     // En los flags, `null` es que no va: no pasa al archivo (ni al habitual del cliente).

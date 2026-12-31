@@ -1,9 +1,13 @@
 import { z } from 'zod';
 
 import { InputValidationError } from '../../lib/errors/app-error';
+import { describeInvalidInput } from '../../lib/errors/input-issue';
+import { parsePassport, passportDigitsSuggestion } from '../../lib/identity/passport';
 import { describeReceived, type JsonInputKeys, parseJsonInput } from '../../lib/json/json-input-issues';
 import type { SaveClientFlag } from '../clients/client-to-save';
+import { emailJsonSchema } from '../email/email-request';
 import { associatedVoucherJsonSchema } from '../vouchers/associated-voucher.json-input';
+import { ITEM_JSON_KEYS, writtenItemJsonSchema } from '../vouchers/voucher-item.json-input';
 
 import type { BillingCommandInput } from './billing.schemas';
 
@@ -36,6 +40,8 @@ export const billingJsonInputSchema = z
     alicuotaIva: ivaRateJsonSchema.optional(),
     alicuotas: z.array(ivaRateAmountJsonSchema).optional(),
     anulacion: z.boolean().optional(),
+    /** El asunto del email de `email`. */
+    asunto: z.string().optional(),
     cbu: z.string().optional(),
     /** Un cliente guardado (alias, documento o id): completa el receptor (CLIENTES-1 PR 3). */
     cliente: z.string().optional(),
@@ -48,6 +54,8 @@ export const billingJsonInputSchema = z
     cuenta: z.string().optional(),
     descripcion: z.string().optional(),
     dia: z.number().optional(),
+    /** A quién mandar el comprobante emitido: una dirección, varias separadas por coma o una lista. */
+    email: emailJsonSchema.optional(),
     emitir: z.boolean().optional(),
     fechaComprobante: z.string().optional(),
     /** Guardar el receptor como cliente después del CAE: `true` sin alias, o el alias (CLIENTES-1 PR 5). */
@@ -56,6 +64,8 @@ export const billingJsonInputSchema = z
       .optional(),
     importeExento: z.number().optional(),
     importeNoGravado: z.number().optional(),
+    /** Los renglones del PDF. ARCA no los recibe: el total es su suma. */
+    items: z.array(writtenItemJsonSchema).optional(),
     ivaReceptor: z.string().optional(),
     mismaMoneda: z.boolean().optional(),
     montoTotal: z.number().optional(),
@@ -92,6 +102,7 @@ const BILLING_JSON_INTERNAL_KEYS = {
   alicuotaIva: 'ivaRate',
   alicuotas: 'ivaRateAmounts',
   anulacion: 'cancellation',
+  asunto: 'emailSubject',
   cbu: 'cbu',
   cliente: 'savedClient',
   codigoMoneda: 'currencyCode',
@@ -102,11 +113,13 @@ const BILLING_JSON_INTERNAL_KEYS = {
   cuenta: 'bankAccount',
   descripcion: 'pdfDescription',
   dia: 'dueDay',
+  email: 'email',
   emitir: null,
   fechaComprobante: 'billingDate',
   guardarCliente: 'saveClient',
   importeExento: 'exemptAmount',
   importeNoGravado: 'untaxedAmount',
+  items: 'items',
   ivaReceptor: 'ivaCondition',
   mismaMoneda: 'sameCurrency',
   montoTotal: 'totalAmount',
@@ -141,6 +154,7 @@ export const BILLING_JSON_NESTED_KEY_BY_INTERNAL_KEY: Readonly<Record<string, Re
 const KEYS_BY_PARENT: Readonly<Record<string, readonly string[]>> = {
   '': Object.keys(billingJsonInputSchema.shape),
   alicuotas: Object.keys(ivaRateAmountJsonSchema.shape),
+  items: ITEM_JSON_KEYS,
   comprobanteAsociado: Object.keys(associatedVoucherJsonSchema.shape),
   periodoAsociado: Object.keys(associatedPeriodJsonSchema.shape),
 };
@@ -159,6 +173,7 @@ const FLAG_NAME_HINTS: Readonly<Record<string, string>> = {
   exento: 'importeExento',
   ir: 'ivaReceptor',
   nogravado: 'importeNoGravado',
+  pasaporte: 'tipoDocumento": "pasaporte" con "numeroDocumento',
   pd: 'periodoAsociado.desde',
   periododesde: 'periodoAsociado.desde',
   periodohasta: 'periodoAsociado.hasta',
@@ -173,7 +188,36 @@ const JSON_KEYS: JsonInputKeys = { byParent: KEYS_BY_PARENT, flagHints: FLAG_NAM
 
 /** Valida un comprobante del JSON de `--cargar` (`parseJsonInput`). */
 export function parseBillingJsonInput(value: unknown): BillingJsonInput {
+  assertPassportWithoutLetters(value);
+
   return parseJsonInput(billingJsonInputSchema, value, JSON_KEYS);
+}
+
+const writtenPassportSchema = z.object({ numeroDocumento: z.string(), tipoDocumento: z.literal('pasaporte') });
+
+/** Un pasaporte con letras no se puede escribir como número: el error dice por qué, y no solo que no es un número. */
+function assertPassportWithoutLetters(value: unknown): void {
+  const written = writtenPassportSchema.safeParse(value);
+
+  if (!written.success) {
+    return;
+  }
+
+  const { numeroDocumento } = written.data;
+  const passport = parsePassport(numeroDocumento);
+
+  // Uno de solo dígitos, entre comillas: el error de tipo de siempre.
+  if (passport.ok || /^\d*$/.test(numeroDocumento)) {
+    return;
+  }
+
+  const mensaje = describeInvalidInput('"numeroDocumento"', passport.reason, numeroDocumento);
+
+  throw new InputValidationError(
+    `En el JSON de \`--cargar\`: ${mensaje}`,
+    { campos: [{ mensaje, ruta: ['numeroDocumento'] }] },
+    passport.digits && passportDigitsSuggestion(`"numeroDocumento": ${Number(passport.digits)}`),
+  );
 }
 
 /** El JSON de `--cargar` es un comprobante (objeto) o un lote (array no vacio). Devuelve los items sin validar. */

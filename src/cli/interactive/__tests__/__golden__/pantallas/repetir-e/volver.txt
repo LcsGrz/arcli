@@ -66,8 +66,8 @@
 
 ? [lista con filtro] Unidad:
   arranca en: unidades
-  · kilogramos (busca tambien: 1)
-  > unidades (busca tambien: 7)
+  > unidades (busca tambien: 7 unidad unidades u)
+  · kilogramos (busca tambien: 1 kg kilo kilos kilogramo kilogramos)
   = unidades
 
 ? [texto] Importe en USD:
@@ -77,7 +77,7 @@
 ? [lista] Importe total de la factura de exportación E: 1.800 USD (1 ítem)
   arranca en: ✓ Confirmar
   > ✓ Confirmar
-  · ✎ Modificar los ítems — Modificar, borrar o agregar ítems
+  · ✎ Modificar los ítems — Modificar, borrar, agregar o guardar ítems
   = ✓ Confirmar
 
 ? [lista] ¿Cómo te pagan?

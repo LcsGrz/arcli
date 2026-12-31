@@ -51,7 +51,7 @@ function pickByName(...names: string[]): string[] {
 function createSession(environment: 'produccion' | 'testing') {
   const createVoucher = vi.fn(async () => billingAnswer({ cae: '86400940834693', response: {} }));
   const runtime = {
-    config: { cert: {}, entornoPorDefecto: environment, key: {}, output: {}, pdf: 'nunca' },
+    config: { cert: {}, emisor: {}, entornoPorDefecto: environment, key: {}, output: {}, pdf: 'nunca' },
     context: { cuit: 20333333334 },
     cuit: 20333333334,
     environment,

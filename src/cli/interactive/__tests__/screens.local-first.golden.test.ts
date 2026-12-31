@@ -50,7 +50,18 @@ vi.mock('../prompts', () => ({
   askTextStep: (...args: Parameters<typeof screens.prompts.askTextStep>) => screens.prompts.askTextStep(...args),
   chooseManyStep: (...args: Parameters<typeof screens.prompts.chooseManyStep>) =>
     screens.prompts.chooseManyStep(...args),
-  chooseOne: (...args: Parameters<typeof screens.prompts.chooseOne>) => screens.prompts.chooseOne(...args),
+  // La salida de "¿Qué hacemos con este comprobante?" va aparte, en `back`: se suma acá para verla en la pantalla.
+  chooseOne: (
+    message: string,
+    choices: Parameters<typeof screens.prompts.chooseOne>[1],
+    defaultValue?: unknown,
+    options?: { readonly back?: { readonly label: string; readonly value: unknown } },
+  ) =>
+    screens.prompts.chooseOne(
+      message,
+      options?.back ? [...choices, { name: options.back.label, value: options.back.value }] : choices,
+      defaultValue,
+    ),
   chooseStep: (...args: Parameters<typeof screens.prompts.chooseStep>) => screens.prompts.chooseStep(...args),
   chooseStepWhileLoading: (...args: Parameters<typeof screens.prompts.chooseStepWhileLoading>) =>
     screens.prompts.chooseStepWhileLoading(...args),
@@ -155,9 +166,9 @@ describe('golden de pantallas: Mis comprobantes en producción (LIBRO-1 PR 3b)',
       [
         [/Qué comprobantes querés consultar/, 'Factura C'],
         [/Qué factura C querés ver/, '00003-00000014'],
-        [/¿Generamos el PDF/, 'No'],
+        [/¿Qué hacemos con este comprobante/, 'Volver'],
         [/Qué factura C querés ver/, '00003-00000015'],
-        [/¿Generamos el PDF/, 'No'],
+        [/¿Qué hacemos con este comprobante/, 'Volver'],
         [/Qué factura C querés ver/, BACK],
       ],
       withEmissionType(await productionSession(11, 14)),

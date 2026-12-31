@@ -16,10 +16,10 @@ async function run(argv: string[]): Promise<unknown> {
   const program = new Command().exitOverride();
 
   program.option('--json').option('--testing').option('--produccion');
-  registerFceObligationCommand(program);
+  registerFceObligationCommand(program.command('obligado'));
 
   try {
-    await program.parseAsync(['node', 'arcli', 'fce-obligado', ...argv]);
+    await program.parseAsync(['node', 'arcli', 'obligado', ...argv]);
 
     return undefined;
   } catch (error) {
@@ -27,7 +27,7 @@ async function run(argv: string[]): Promise<unknown> {
   }
 }
 
-describe('fce-obligado --fecha', () => {
+describe('fce obligado --fecha', () => {
   // TUI-18: el mismo texto de formatos que los flags de facturacion y el asistente, sin llegar a ARCA.
   it('una fecha que no existe da INPUT_VALIDATION_ERROR con el texto comun de formatos', async () => {
     const error = await run(['20-11111111-2', '--fecha', '31/02']);

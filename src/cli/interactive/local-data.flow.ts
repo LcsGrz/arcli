@@ -166,7 +166,7 @@ export function runLocalDataMenu(flags: EnvironmentFlags = {}): Promise<void> {
         value: 'ver',
       },
       {
-        description: 'Las de comprobantes de este entorno y las de clientes, como `arcli datos copias`',
+        description: 'Las de comprobantes de este entorno y las de clientes e ítems, como `arcli datos copias`',
         name: 'Copias',
         value: 'copias',
       },

@@ -279,11 +279,7 @@ describe('vatBookRecord: lo que haría tirar a un campo de ancho fijo da un moti
     ['una CUIT sin número', without(storedRecord({}), 'receptorNumeroDocumento'), 'documento-invalido'],
     ['una CUIT en cero', storedRecord({ receptorNumeroDocumento: '0' }), 'documento-invalido'],
     ['una CUIT del país con letras', storedExportRecord({ receptorCuitPais: '55-000002126' }), 'documento-invalido'],
-    [
-      'un pasaporte, sin el código confirmado en la tabla del Libro',
-      storedRecord({ receptorTipoDocumento: 94 }),
-      'documento-fuera-de-tabla',
-    ],
+    ['un CDI, que no se probó en el Portal', storedRecord({ receptorTipoDocumento: 87 }), 'documento-fuera-de-tabla'],
     [
       'una alícuota de más de 4 dígitos',
       storedRecord({ alicuotasIva: [{ alicuotaId: 12_345, baseCentavos: 1_000_000, importeCentavos: 210_000 }] }),

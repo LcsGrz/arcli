@@ -73,7 +73,7 @@ arcli fc --cliente acme -m 15000 --cs
 ```
 
 - **Dónde:** `fa`, `fb`, `fc` (y `factura a|b|c`), FCE, recibos, notas por período, `fe` y `nce`/`nde` sin asociado. En una nota sobre un comprobante asociado no va: el receptor sale de ese comprobante.
-- **Lo escrito gana:** flags > `--cargar` > cliente guardado > config. `arcli fc --cliente acme --receptor-domicilio "Otra 123"` usa ese domicilio y lo demás de `acme`. Con `--cuit`, `--cuil`, `--dni` o `--consumidor-final` son dos receptores: error.
+- **Lo escrito gana:** flags > `--cargar` > cliente guardado > config. `arcli fc --cliente acme --receptor-domicilio "Otra 123"` usa ese domicilio y lo demás de `acme`. Con `--cuit`, `--cuil`, `--dni`, `--pasaporte` o `--consumidor-final` son dos receptores: error.
 - **Sus valores habituales:** también por debajo de lo escrito y por encima de la config. `arcli fa --cliente acme -m 1210` usa su concepto y su alícuota; `arcli fa --cliente acme -m 1210 --alicuota 10.5`, esa alícuota y su concepto. En una C la alícuota habitual no se usa y te avisa: la C no discrimina IVA. En una FCE va su cuenta habitual, salvo que escribas `--cuenta` o `--cbu` (`--alias` solo cambia el alias); si ya no está guardada es un error, no la predeterminada.
 - **El padrón:** manda lo guardado y no se consulta. Solo si falta la condición de IVA o no sirve para la letra (un consumidor final en una A), en producción y con `consultarPadron`, la trae del padrón. Si falta y el padrón no la trae (o no se consulta: en testing o con `consultarPadron` apagado), va la de la config. Si no sirve para la letra y el padrón no trae una, nunca se reemplaza por la de la config: es un error que dice con qué comprobante va (`arcli fa --cliente acme`) o que pases la condición con `--ir-*`.
 - **La E:** con un cliente del exterior, `arcli fe --cliente globex` completa nombre, domicilio, país, CUIT del país e ID impositivo (otro `--pais-destino` descarta el CUIT del país y el ID impositivo), y sus valores habituales de la E (descripción sin ítems, moneda, tipo, idioma, incoterm y forma de pago) en lo que no escribas. Con una moneda habitual, una `cotizacionMoneda` de `--cargar` sin `codigoMoneda` (que sería la del dólar) no va: va la oficial de su moneda. Un cliente con documento argentino se factura con `fa`, `fb` o `fc`, y uno del exterior no va en `fa`, `fb` ni `fc`.
@@ -91,7 +91,7 @@ Con un cliente guardado, el comando equivalente del asistente usa `--cliente` y 
 
 ## Guardar el receptor al facturar
 
-Para no cargarlo dos veces, el receptor de lo que emitís se puede guardar en la agenda, solo si ARCA lo autorizó (con CAE): con `--guardar-cliente [alias]` al final del comando, la clave `guardarCliente` de `--cargar` o, en el asistente, respondiendo **Sí, guardarlo** a "¿Guardamos a ACME S.A. como cliente para la próxima?".
+Para no cargarlo dos veces, el receptor de lo que emitís se puede guardar en la agenda, solo si ARCA lo autorizó (con CAE): con `--guardar-cliente [alias]` al final del comando, la clave `guardarCliente` de `--cargar` o, en el asistente, respondiendo **Sí, guardarlo** a "¿Guardamos a ACME S.A. como cliente para la próxima?". Uno con pasaporte todavía no se guarda.
 
 ```bash
 arcli fc --cuit 30711111111 --ir-ri -m 15000 --cs --emitir --guardar-cliente=acme
@@ -128,7 +128,7 @@ Se vacían sus datos y deja de aparecer en la lista. Lo emitido no cambia.
 
 ## En el asistente
 
-`arcli` sin argumentos tiene **Clientes** en el menú principal, entre Consultas y Configuración, con lo mismo que los comandos ([Modo interactivo](modo-interactivo.md#clientes)):
+`arcli` sin argumentos tiene **Clientes** en el menú principal, entre Consultas e Ítems, con lo mismo que los comandos ([Modo interactivo](modo-interactivo.md#clientes)):
 
 - **Buscar un cliente:** la lista, los que usaste primero, que se filtra escribiendo como `arcli clientes <texto>`. Al elegir uno, la ficha de `clientes ver` y qué hacer: **Emitir una factura a este cliente** (la E, si es del exterior), **Editar** (cada dato con su valor y, aparte, sus valores habituales; **✓ Listo**, al pie, guarda y muestra la ficha con el pie GUARDADO) o **Eliminar** (pregunta con "No" marcado).
 - **Agregar un cliente:** el documento (o "Del exterior, sin documento"), el padrón con CUIT en producción, el alias (propuesto desde la razón social, `acme-sa`; vacío, sin alias) y "¿Agregás más datos?" para el resto, también los **Valores habituales**. Un documento que ya está guardado lo dice apenas lo escribís: con CUIT y el padrón, compara lo guardado con lo que trae ARCA y pregunta si lo actualizás; sin padrón, ofrece editar el guardado o dejarlo. Uno del exterior que ya está se compara al final, con lo cargado (ver [Modo interactivo](modo-interactivo.md#clientes)).
@@ -144,11 +144,11 @@ Si la agenda no se puede leer, el asistente lo avisa una vez, con cómo volver a
 
 ## Dónde quedan y privacidad
 
-Son datos personales de tus clientes. ARCLI los guarda en una sola base para los dos entornos, `datos/<CUIT>/clientes.db`, dentro de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)), con permisos solo para tu usuario en macOS y Linux. No salen de esta computadora: no van a ARCA, salvo el CUIT que se consulta en el padrón, ni a los logs ni a `--bruto`.
+Son datos personales de tus clientes. ARCLI los guarda en una sola base para los dos entornos, `datos/<CUIT>/clientes.db`, dentro de la carpeta de la config (ver [Datos locales](configuration.md#datos-locales)), con permisos solo para tu usuario en macOS y Linux. No salen de esta computadora: no van a ARCA, salvo el CUIT que se consulta en el padrón, ni a los logs ni a `--bruto`. Con el [email configurado](email.md), el asistente propone el de la ficha al mandar un comprobante: solo sale de esta computadora si lo mandás. Y si [conectás un programa de IA](conectar-con-ia.md#qué-datos-le-llegan-al-servicio-de-ia), le llega lo que le preguntes o le pidas guardar.
 
 - **Copias:** la base entra en las copias diarias, que quedan 7 días (ver [Datos locales](cli-reference.md#datos-locales)). Un cliente eliminado sigue en esas copias hasta que se borran, y en las 2 de antes de actualizar ARCLI hasta que haya otras más nuevas.
 - **Carpetas sincronizadas:** si la carpeta de la config está dentro de iCloud, OneDrive, Dropbox o similar, tus clientes y sus copias se suben a la nube. `arcli datos` te dice dónde está.
-- Para volver a una copia de la agenda: `arcli datos restaurar ultima --clientes`.
+- Para volver a una copia de la agenda: `arcli datos restaurar ultima --clientes`. En la misma base están los [ítems](items.md): también vuelven a como estaban en la copia.
 
 ## JSON
 

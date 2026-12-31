@@ -6,18 +6,20 @@ import { lowerFirst } from '../../lib/text/title-case';
 import { attentionPanel, listingPanel, noticePanel } from '../../ui/components';
 import { bold, colorize, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import type { VoucherRequest } from '../billing/voucher-request';
-import { documentTypeFromCode } from '../catalog/arca-codes';
 import { formatMoneyLabel, formatNumericLabel } from '../catalog/labels';
 import { voucherKindOfType } from '../catalog/voucher-types';
 import { commandSafeAlias } from '../clients/client-rules';
 import { clientVoucherName } from '../clients/clients.presenter';
+import { clientDocumentType } from '../clients/saved-client';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import type { ExportVoucherPayload } from '../export/export.types';
 import { describeLocalSave, type LocalSaveSubject, reasonText } from '../local-data/local-save.presenter';
+import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { formatReceiver } from '../vouchers/voucher-history.presenter';
 import { formatVoucherNumber } from '../vouchers/voucher-number';
 import { fromCents } from '../vouchers/voucher-record.values';
 
+import { pendingAssociated } from './pending-associated';
 import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
 import type { DiscardQuestion, DiscardResult, RequestedPending } from './pending-discard';
 import type { IssuedSave, NumberSeen } from './pending-lookup';
@@ -43,7 +45,7 @@ export const joinParts = (parts: ReadonlyArray<string | undefined>) =>
   parts.filter(Boolean).join(` ${uiSymbol('separator')} `);
 
 /** Un documento de solo dígitos, con sus guiones o puntos; un nombre, igual. */
-const documentText = (receiver: string) =>
+export const documentText = (receiver: string) =>
   /^\d{1,10}$/.test(receiver) ? formatNumericLabel(Number(receiver)) : formatCuit(receiver);
 
 /** `Factura C 00002-00000041`: con su número. */
@@ -227,6 +229,7 @@ export function serializePendings(
       total: pending.totalCentavos === undefined ? null : fromCents(pending.totalCentavos),
       moneda: orNull(pending.moneda),
       creadoEl: pending.creadoEl,
+      ...pendingAssociated(pending),
       hallazgo: pending.hallazgo
         ? {
             numero: pending.hallazgo.numero,
@@ -407,11 +410,11 @@ export function unsavedClientNotice(pending: StoredPending): string[] {
 
   const { Dst_cmp } = (pending.solicitud ?? {}) as Partial<ExportVoucherPayload>;
   const { DocNro, DocTipo } = (pending.solicitud ?? {}) as Partial<VoucherRequest>;
-  const document = DocTipo === undefined ? undefined : documentTypeFromCode(DocTipo);
+  const document = clientDocumentType({ tipoDocumento: DocTipo });
   const alias = typeof guardarCliente === 'string' ? commandSafeAlias(guardarCliente) : undefined;
   const command = [
     'arcli clientes agregar',
-    document && document !== 'consumidor-final' ? `--${document} ${DocNro}` : undefined,
+    document && `--${document} ${DocNro}`,
     '--nombre "<nombre>"',
     Dst_cmp === undefined ? undefined : `--pais-destino ${Dst_cmp}`,
     alias && `--alias ${alias}`,
@@ -431,6 +434,7 @@ export function localSaveOfPending(
   return localRecord && cae && numero !== undefined
     ? {
         cae,
+        commandType: voucherCommandType(tipo),
         environment,
         number: numero,
         pending: pendingRecord,

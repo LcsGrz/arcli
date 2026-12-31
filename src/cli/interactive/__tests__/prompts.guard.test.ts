@@ -42,6 +42,7 @@ const editOptions = { addLabel: '+', minRows: 1, minRowsNotice: 'x' };
 /** Cada funcion de `prompts` que pregunta, con cada camino por el que abre un prompt. */
 const ASKING = {
   askPathStep: [() => prompts.askPathStep('¿?', { extensions: ['.json'] })],
+  askSecretStep: [() => prompts.askSecretStep('¿?')],
   askText: [() => prompts.askText('¿?')],
   askTextStep: [() => prompts.askTextStep('¿?')],
   browseBlocks: [() => prompts.browseBlocks('¿?', ['a'], () => '', [])],

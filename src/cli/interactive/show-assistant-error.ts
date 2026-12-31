@@ -1,6 +1,8 @@
 import { writeTerminalError, writeTerminalOutput } from '../../ui';
 import { isOutputLost, settleOutput } from '../closed-output';
 import { formatCliError } from '../error-output';
+import { ResentSignalError } from '../interruption';
+import { isPromptCancellation } from '../prompt-cancellation';
 import { ReportedError } from '../reported-error';
 
 /**
@@ -19,5 +21,25 @@ export async function showAssistantError(error: unknown): Promise<void> {
 
   if (isOutputLost('stderr')) {
     writeTerminalOutput(formatCliError(error));
+  }
+}
+
+/**
+ * Corre `run` y, si falla, muestra el error y sigue con lo que ya estaba en pantalla. Cancelar una pregunta y la segunda
+ * señal pasan de largo. Devuelve si falló.
+ */
+export async function showingErrors(run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run();
+
+    return false;
+  } catch (error) {
+    if (isPromptCancellation(error) || error instanceof ResentSignalError) {
+      throw error;
+    }
+
+    await showAssistantError(error);
+
+    return true;
   }
 }

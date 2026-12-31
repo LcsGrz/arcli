@@ -1,4 +1,11 @@
 import { AppError } from '../../lib/errors/app-error';
+import {
+  SAVED_CLIENT,
+  savedAliasTakenError,
+  savedChangedError,
+  savedDeleteConfirmationError,
+  savedNotFoundError,
+} from '../local-data/saved-record-errors';
 
 /**
  * Los errores de los clientes guardados (CLIENTES-1). Sus códigos son contrato (`ERROR_CODES` y la tabla de
@@ -11,15 +18,13 @@ export interface SimilarClient {
   readonly name: string;
 }
 
-const LIST_HINT = 'Mirá los guardados con `arcli clientes`.';
-
 /**
  * Los parecidos, cada uno con lo que se escribe para encontrarlo entre paréntesis: `Juan Pérez (12.345.678)`. Si
- * ninguno tiene alias ni documento, la lista.
+ * ninguno tiene alias ni documento, nada: el error dice cómo ver la lista.
  */
-function similarSuggestion(similar: readonly SimilarClient[]): string {
+function similarSuggestion(similar: readonly SimilarClient[]): string | undefined {
   if (!similar.some((client) => client.handle !== undefined)) {
-    return LIST_HINT;
+    return undefined;
   }
 
   const names = similar.map(({ handle, name }) => (handle === undefined ? name : `${name} (${handle})`));
@@ -32,27 +37,20 @@ function similarSuggestion(similar: readonly SimilarClient[]): string {
  * (`findClient`, hasta 3), para la sugerencia; sin ninguno, cómo ver la lista.
  */
 export function clientNotFoundError(ref: string, similar: readonly SimilarClient[] = []): AppError {
-  return new AppError(`No hay un cliente guardado con "${ref}".`, {
-    code: 'CLIENT_NOT_FOUND',
-    suggestion: similar.length > 0 ? similarSuggestion(similar) : LIST_HINT,
-  });
+  return savedNotFoundError(SAVED_CLIENT, ref, similarSuggestion(similar));
 }
 
 /** Qué dato ya tiene otro cliente vigente: va en `details.campo`. */
 export type ClientUniqueField = 'alias' | 'documento';
 
 export function clientAlreadyExistsError(campo: ClientUniqueField): AppError {
-  return new AppError(
-    campo === 'alias' ? 'Ya hay un cliente guardado con ese alias.' : 'Ya hay un cliente guardado con ese documento.',
-    {
-      code: 'CLIENT_ALREADY_EXISTS',
-      details: { campo },
-      suggestion:
-        campo === 'alias'
-          ? 'Usá otro alias, o editá el cliente que ya está con `arcli clientes editar`.'
-          : 'Editá el cliente que ya está con `arcli clientes editar`.',
-    },
-  );
+  return campo === 'alias'
+    ? savedAliasTakenError(SAVED_CLIENT)
+    : new AppError('Ya hay un cliente guardado con ese documento.', {
+        code: 'CLIENT_ALREADY_EXISTS',
+        details: { campo },
+        suggestion: 'Editá el cliente que ya está con `arcli clientes editar`.',
+      });
 }
 
 /**
@@ -87,19 +85,8 @@ export function clientChangedError(when: 'agregar' | 'editar' = 'editar'): AppEr
         code: 'CLIENT_CHANGED',
         suggestion: 'Volvé a agregarlo para compararlo con lo que guardó el otro.',
       })
-    : new AppError('Otro ARCLI cambió este cliente mientras lo editabas: volvé a abrirlo.', {
-        code: 'CLIENT_CHANGED',
-        suggestion: 'Repetí el cambio sobre lo que guardó el otro.',
-      });
+    : savedChangedError(SAVED_CLIENT);
 }
 
-/**
- * Eliminar un cliente necesita confirmación: sin terminal o con `--json` no se puede preguntar, o quien usa el CLI dijo
- * que no. No se tocó nada.
- */
-export function clientDeleteConfirmationError(): AppError {
-  return new AppError('Eliminar un cliente necesita confirmación: no se eliminó.', {
-    code: 'CLIENT_DELETE_CONFIRMATION',
-    suggestion: 'Para eliminarlo sin preguntar, sumá `--confirmar`.',
-  });
-}
+/** Eliminar un cliente sin confirmar: no se tocó nada. */
+export const clientDeleteConfirmationError = (): AppError => savedDeleteConfirmationError(SAVED_CLIENT);

@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { isDeepStrictEqual } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -334,6 +334,8 @@ const ANSWERS: TextAnswers = [
   // El CUIT emisor de la sesion de prueba: la pregunta lo rechaza (10069) y el asistente reintenta con otro (REV-75).
   [/^CUIT del receptor/, fc.constantFrom('30-70996581-2', '20-20179706-4', '20-11111111-2')],
   [/^DNI /, fc.constant('30.123.456')],
+  [/^Pasaporte /, fc.constantFrom('123456', '12345678901')],
+  [/^Nombre o razón social del receptor/, fc.constantFrom('', 'Hans Ficticio', "D'Angelo, Eva")],
   [/^CUIL /, fc.constant('20-30123456-3')],
   [/^CUIT del consumidor/, fc.constant('20-20179706-4')],
   [/^CBU del emisor/, fc.constant('0170099220000067797370')],
@@ -992,7 +994,7 @@ async function property(
   let edited = 0;
 
   await fc.assert(
-    fc.asyncProperty(fc.gen(), async (g) => {
+    fc.property(fc.gen(), async (g) => {
       const run = await walk(flow, g, options);
 
       if (!run) {
@@ -1120,7 +1122,7 @@ describe.each(FLOWS)('reglas (NAV-5): $name', (flow) => {
     coverage.written.clear();
 
     await fc.assert(
-      fc.asyncProperty(fc.gen(), async (g) => {
+      fc.property(fc.gen(), async (g) => {
         await walk(flow, g, { answers: ANSWERS, backPercent: 5 });
       }),
       { numRuns: 60, seed: 20261122 },

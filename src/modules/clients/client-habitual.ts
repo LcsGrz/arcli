@@ -357,7 +357,7 @@ export function exportHabitualOf(client: Pick<ClientData, 'valoresPorDefecto'>):
 export type IgnoredHabitualKey = 'alicuotaIva';
 
 /**
- * Los valores habituales de A, B y C que sirven para este comprobante. La C no informa IVA (WSFEv1 v4.7, 10071): su
+ * Los valores habituales de A, B y C que sirven para este comprobante. La C no informa IVA (WSFEv1 v4.8, 10071): su
  * alícuota no se usa, como la de la config, y queda en `ignored` para avisarlo. La cuenta bancaria solo va en la
  * factura FCE (los opcionales 2101 y 2102: 10169 en los demás, 10172 en las notas FCE): fuera de ella no se usa, sin
  * aviso, como la cuenta de la config. Sin `family`, la cuenta tampoco.

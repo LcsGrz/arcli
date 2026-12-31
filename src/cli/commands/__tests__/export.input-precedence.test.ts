@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -205,6 +205,19 @@ const FIELDS: ReadonlyArray<FieldCase<ExportVoucherKind>> = [
     name: 'PDF',
   },
   {
+    file: [
+      [{ email: 'archivo@ficticia.test' }, { email: ['archivo@ficticia.test'], pdf: true }],
+      [{ email: ['a@ficticia.test', 'b@ficticia.test'] }, { email: ['a@ficticia.test', 'b@ficticia.test'], pdf: true }],
+    ],
+    flags: [[['--email', 'flag@ficticia.test'], { email: ['flag@ficticia.test'], pdf: true }]],
+    name: 'email',
+  },
+  {
+    file: [[{ asunto: 'Archivo' }, { emailSubject: 'Archivo' }]],
+    flags: [[['--asunto', 'Flag'], { emailSubject: 'Flag' }]],
+    name: 'asunto del email',
+  },
+  {
     config: [[{ output: { emitirPorDefecto: true } }, { emit: true }]],
     file: [
       [{ emitir: true }, { emit: true, modeSource: 'file' }],
@@ -363,10 +376,10 @@ describe('precedencia en la E (propiedad)', () => {
   );
   const onlyInvoice = ['permiso existente', 'fecha de pago', 'misma moneda'];
 
-  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', () => {
+  it('un flag escrito nunca queda reemplazado por el archivo ni por la config', async () => {
     let replaceable = 0;
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         selection,
         fc.constantFrom(EXPORT_VOUCHER_KIND, EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND),
@@ -379,6 +392,11 @@ describe('precedencia en la E (propiedad)', () => {
           FIELDS.forEach((field, position) => {
             const { file, flag } = picks[position] ?? {};
             const isNoteField = field.name.startsWith('asociado');
+
+            // Con un email va el PDF, y pedirlo con `--sin-pdf` es un error: está en la tabla y en voucher-email.test.ts.
+            if (field.name === 'email') {
+              return;
+            }
 
             // El asociado es de las notas, y hay flags que son solo de la factura.
             if (isNoteField && !isExportNote(kind)) {

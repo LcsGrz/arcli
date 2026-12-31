@@ -72,7 +72,7 @@ export class ArcaBillingGateway implements BillingGateway {
 
   /**
    * La ultima cotizacion publicada hasta `arcaDate`. `FEParamGetCotizacion` acepta `FchCotiz` desde la v4.0 del
-   * manual (WSFEv1 v4.7, pp. 13 y 119), pero el SDK no la manda: se llama al metodo con `genericService`. Un dia sin
+   * manual (WSFEv1 v4.8, pp. 13 y 120), pero el SDK no la manda: se llama al metodo con `genericService`. Un dia sin
    * cotizacion (fin de semana o feriado en produccion) responde 602 "Sin Resultados": se pide el anterior, hasta
    * `QUOTATION_LOOKBACK_DAYS` dias.
    */

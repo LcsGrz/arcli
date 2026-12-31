@@ -135,6 +135,73 @@ describe('arcli libro-iva: huecos', () => {
   });
 });
 
+describe('arcli libro-iva: varios seguidos que ningún comando trae juntos', () => {
+  const IMPORT = 'arcli comprobantes importar emitidos.csv';
+  const LONG = { desde: 101, hasta: 143, puntoVenta: 3, tipo: 1 } as const;
+  const october = () => voucher({ fecha: '2026-10-20', numero: 59, tipo: 1 });
+  const december = () => voucher({ fecha: '2026-12-05', numero: 150, tipo: 1 });
+
+  it('un hueco en el medio: importar, de qué número a qué número', async () => {
+    await seed([...facturasA(101, 143), ...neighbors(LONG)]);
+
+    const detalles = await incomplete();
+
+    expect(detalles.bordes).toEqual([]);
+    expect(detalles.huecos).toEqual([{ comando: IMPORT, desde: 102, hasta: 142, puntoVenta: 3, tipo: 1 }]);
+    expect(seen(await libroIva('--periodo', '11/2026'))).toContain(
+      `facturas A 102 a 142 del pv 3: \`${IMPORT}\`. Bajá de Mis Comprobantes un archivo que incluya del 102 al 142`,
+    );
+  });
+
+  it.each([
+    [
+      'antes del primero',
+      'inicio',
+      () => [october(), ...facturasA(101, 102, 103), ...neighbors(FA_101_A_103, 'anterior')],
+      '60 al 100',
+      'arcli consultar fa 100 --pv 3',
+    ],
+    [
+      'después del último',
+      'fin',
+      () => [...facturasA(101, 102, 103), december(), ...neighbors(FA_101_A_103, 'siguiente')],
+      '104 al 149',
+      'arcli ultimos fa --pv 3',
+    ],
+    ['con el mes vacío', 'mes', () => [october(), december()], '60 al 149', 'arcli ultimos fa --pv 3'],
+  ] as const)(
+    '%s, con uno guardado del otro lado: el texto manda a importar y dice cuáles',
+    async (_name, lado, records, span, comando) => {
+      await seed(records());
+
+      expect((await incomplete()).bordes).toEqual([{ comando, lado, puntoVenta: 3, tipo: 1 }]);
+
+      const text = seen(await libroIva('--periodo', '11/2026'));
+
+      expect(text).toContain(`\`${IMPORT}\`. Bajá de Mis Comprobantes un archivo que incluya del ${span}`);
+      expect(text).toContain(lado === 'inicio' ? 'antes de lo guardado' : 'después de lo guardado');
+    },
+  );
+
+  it('en testing, los comandos de siempre: no hay archivo', async () => {
+    await seed([october(), ...facturasA(101, 143), ...neighbors(LONG, 'anterior')], 'testing');
+
+    const detalles = await incomplete('--testing');
+
+    expect(detalles.huecos.map(({ comando }) => comando)).toEqual(['arcli consultar fa <número> --pv 3 --testing']);
+    expect(detalles.bordes.map(({ comando }) => comando)).toEqual(['arcli consultar fa 100 --pv 3 --testing']);
+  });
+
+  it('en la E, de a uno: el archivo no trae las que están en moneda extranjera', async () => {
+    await seed([
+      ...[5, 47].map((numero) => exportVoucher({ fecha: '2026-11-10', numero, puntoVenta: 4, tipo: 19 })),
+      ...neighbors({ desde: 5, hasta: 47, puntoVenta: 4, tipo: 19 }),
+    ]);
+
+    expect((await incomplete()).huecos.map(({ comando }) => comando)).toEqual(['arcli consultar fe <número> --pv 4']);
+  });
+});
+
 describe('arcli libro-iva: los bordes del mes', () => {
   it('falta el anterior al primero: puede haber del mes antes, con el consultar del anterior', async () => {
     await seed([...facturasA(101, 102), ...neighbors({ ...FA_101_A_103, hasta: 102 }, 'anterior')]);
@@ -470,6 +537,18 @@ describe('arcli libro-iva: los bordes del mes', () => {
   });
 });
 
+/** Una B a un pasaporte, y sus vecinos: con ellos, el mes está entero. */
+const toPassport = (overrides: Parameters<typeof voucher>[0] = {}) =>
+  voucher({
+    fecha: '2026-11-03',
+    numero: 201,
+    receptorNumeroDocumento: '123456',
+    receptorTipoDocumento: 94,
+    tipo: 6,
+    ...overrides,
+  });
+const aroundPassport = () => neighbors({ desde: 201, hasta: 201, puntoVenta: 3, tipo: 6 });
+
 describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
   it('sin el detalle completo: el consultar --arca que lo completa', async () => {
     await seed([
@@ -491,7 +570,7 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
     ]);
   });
 
-  it('un documento del receptor fuera de 80/86/96/99 queda afuera con su motivo, y no escribe', async () => {
+  it('un documento del receptor fuera de 80/86/94/96/99 queda afuera con su motivo, y no escribe', async () => {
     await seed([
       // CDI (87): todavía no se probó en el Portal.
       voucher({
@@ -509,6 +588,28 @@ describe('arcli libro-iva: sin el detalle o que no se puede escribir', () => {
 
     expect(detalles.noRepresentables).toEqual([
       expect.objectContaining({ motivo: 'documento-fuera-de-tabla', numero: 201, puntoVenta: 3, tipo: 6 }),
+    ]);
+  });
+
+  // Tablas del Sistema del Libro IVA Digital, "2. Tipo de Documento": 94, PASAPORTE.
+  it('una B a un pasaporte sale con 94 y su número, y el libro se arma', async () => {
+    await seed([toPassport({ receptorNombre: 'Persona Ficticia' }), ...aroundPassport()]);
+
+    expect((await libroIva('--periodo', '11/2026')).code).toBe(0);
+
+    const lines = linesOf(writtenFile(CBTE_FILE));
+
+    expect(lines).toHaveLength(1);
+    // Campos 6 a 8 (posiciones 57 a 108): tipo, número y nombre.
+    expect(lines[0]?.slice(56, 108)).toBe(`94${'123456'.padStart(20, '0')}${'Persona Ficticia'.padEnd(30)}`);
+  });
+
+  it('un pasaporte sin nombre no toma el del cliente con un DNI igual, ni sugiere tocar ese cliente', async () => {
+    await seed([without(toPassport(), 'receptorNombre'), ...aroundPassport()]);
+    await seedClient({ ...companyClient(), numeroDocumento: '123456', tipoDocumento: 96 });
+
+    expect((await incomplete()).noRepresentables).toEqual([
+      { motivo: 'sin-nombre', numero: 201, puntoVenta: 3, tipo: 6 },
     ]);
   });
 

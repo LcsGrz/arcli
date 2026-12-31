@@ -8,7 +8,9 @@ import { DEFAULT_CURRENCY_CODE } from '../catalog/currency-defaults';
 import { getVoucherKindByShortcut } from '../catalog/voucher-kind-map';
 import { resolveBankAccountChoice } from '../config/bank-account-choice';
 import type { BankAccount } from '../config/bank-accounts';
+import { voucherEmailFlags } from '../email/email-request';
 import { isForeignAssociated } from '../vouchers/associated-voucher.merge';
+import { formatItemArgument } from '../vouchers/voucher-item';
 
 import { currencyFromSavedClient } from './habitual-prefill';
 import type { SavedClientChoice } from './saved-client-choice';
@@ -60,7 +62,8 @@ function habitualPdfFlags(input: BillingCommandInput, client: SavedClientChoice)
   const { condicionVenta, descripcion } = client.habitual;
   const flags: string[] = [];
 
-  if (input.pdfDescription !== descripcion)
+  // Con ítems la descripción no se usa.
+  if (!input.items && input.pdfDescription !== descripcion)
     flags.push('--descripcion', input.pdfDescription ?? DEFAULT_PDF_DESCRIPTION);
 
   if (input.saleCondition === null) {
@@ -87,10 +90,11 @@ function associatedFlags(input: BillingCommandInput, issuerCuit: number | undefi
   const associated = input.associatedVoucher;
 
   if (associated) {
-    if (associated.shortcut) {
-      flags.push('--ac', associated.shortcut);
-    } else if (associated.tipo) {
+    // El código, si está, es más preciso: `fa` puede ser el 1 o el 51.
+    if (associated.tipo) {
       flags.push('--at', String(associated.tipo));
+    } else if (associated.shortcut) {
+      flags.push('--ac', associated.shortcut);
     }
 
     if (associated.puntoVenta) flags.push('--apv', String(associated.puntoVenta));
@@ -183,8 +187,11 @@ export function buildEquivalentCommand(input: BillingCommandInput, options: Equi
   const parts = [
     'arcli',
     input.shortcut,
-    '-m',
-    formatArgentineAmountInput(input.totalAmount),
+    // Con ítems, el total es su suma: van ellos en lugar de `-m`.
+    ...(input.items?.flatMap((item) => ['--item', formatItemArgument(item)]) ?? [
+      '-m',
+      formatArgentineAmountInput(input.totalAmount),
+    ]),
     CONCEPT_FLAGS[input.concept],
     ...(client ? savedClientFlags(input, client) : identityFlags(input)),
   ];
@@ -236,6 +243,7 @@ export function buildEquivalentCommand(input: BillingCommandInput, options: Equi
   parts.push(...associatedFlags(input, options.issuerCuit));
 
   if (input.cancellation) parts.push('--anulacion');
+  parts.push(...voucherEmailFlags(input));
   // Siempre explicito: si la config cambia de entorno, el comando pegado sigue emitiendo donde se armo.
   parts.push(`--${options.environment}`);
 

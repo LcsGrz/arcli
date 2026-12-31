@@ -43,7 +43,7 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - De un importado falta lo que el archivo de ARCA no trae: para el PDF, y para el Libro IVA si los importes del archivo no cierran, hace falta el detalle, que `arcli consultar` le pide a ARCA y ARCA puede no tener.
 - Los [comprobantes recibidos](consultas.md#comprobantes-recibidos) son los que importaste: ARCLI no se los pide a ARCA ni sabe si falta alguno. Se ven solo con `arcli comprobantes --recibidos`, no en el asistente. El total suma lo que dice cada comprobante y resta las notas de crédito: no distingue una compra de una liquidación por algo que vendiste.
 - Los comprobantes emitidos con CAEA no se guardan: si el archivo trae el mismo código en varios números, no se importan. Uno solo con CAEA no se distingue de uno con CAE.
-- Los comprobantes y los [clientes](clientes.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
+- Los comprobantes, los [clientes](clientes.md) y los [ítems](items.md) no se sincronizan entre computadoras: cada una tiene los suyos. Un comando con `--cliente` pegado en otra computadora necesita la misma agenda.
 - Las copias quedan en la misma carpeta: si se pierde el disco, se pierden con él, salvo que la carpeta de la config esté en iCloud, OneDrive, Dropbox o similar.
 
 ### Libro IVA Digital
@@ -53,21 +53,29 @@ ARCLI guarda lo que emite y lo que trae de ARCA ([datos locales](configuration.m
 - No arma compras (ARCLI no guarda los comprobantes que recibís), los comprobantes anulados ni los datos que se cargan en el Portal (datos iniciales, prorrateo, ajustes).
 - Un comprobante con tributos (percepciones, impuestos internos) no se puede escribir todavía: hace falta saber en qué campo va cada tributo. ARCLI no informa tributos al emitir, así que solo pasa con lo emitido en otro sistema.
 - El libro de los sujetos exentos (con comprobantes C) va con otro diseño de registro y todavía no está. Los monotributistas no presentan el Libro IVA.
-- Un receptor con un tipo de documento distinto de CUIT, CUIL, DNI o consumidor final queda afuera hasta probarlo en el Portal.
+- Un comprobante a un receptor con un documento que no es CUIT, CUIL, DNI, pasaporte ni consumidor final (por ejemplo, un CDI, de otro sistema) no se puede escribir todavía, y sin él no se arma el libro de ese mes.
+- Un receptor con pasaporte necesita el nombre en el comprobante (`--receptor-nombre`): como todavía no se guarda como cliente, después no hay de dónde tomarlo, y sin el nombre no se arma el libro de ese mes. ARCLI avisa antes de emitir una `B` así.
 - Lo emitido con un tipo o punto de venta que nunca pasó por ARCLI no se ve hasta que lo sumás, con `arcli ultimos` (si ARCA lo informa) o importándolo. Si los importes de un importado no cierran, hace falta su detalle, que ARCA puede no tener: sin él, el libro no se arma.
 - Falta confirmar en el Portal el fin de línea (CRLF), cómo va el importe de la E y el código de las monedas numéricas (`060`).
 
-### Recibos con la plantilla de factura
+### Resumen del monotributo
 
-El PDF de los recibos (`ra`, `rb`, `rc`) usa la plantilla de factura con el título `RECIBO A`, `RECIBO B` o `RECIBO C`, no el formato de recibo del portal de ARCA (sin "Recibí(mos) la suma de").
+`arcli resumen` ([consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo)) es experimental:
+
+- No ve lo que no emitiste con ARCLI en esta computadora (web de ARCA, otro programa, otra computadora, controlador fiscal): te lo pregunta, y cree lo que contestás.
+- Si ARCA rechaza un punto de venta que lista (uno bloqueado o de baja, por ejemplo), no lo da por completo, aunque tengas todo guardado. Si no lo lista, es de la web, y alcanza con lo que confirmás (en A, B y C).
+- Los tiques de un controlador fiscal no se pueden importar: si tenés, no confirmes que está todo, y el resumen no te da el tope.
+- Sin el certificado autorizado para `wsfex`, la exportación no se controla: si no hay ninguna E guardada, o todas son importadas, lo cubre lo que confirmás; si hay alguna emitida con ARCLI, no lo da por completo.
+- Con el certificado autorizado, si ARCA contesta con un error por un punto de venta de exportación de su web, no lo da por completo, aunque hayas importado todas las E.
+- No proyecta a 12 meses lo de quien se inscribió hace poco, y no mira superficie, luz ni alquiler.
 
 ### PDF de un comprobante ya emitido: qué queda afuera
 
 `arcli pdf generar` vuelve a generar el PDF de un comprobante ya emitido, pero no el de los que emitió otro sistema con otros tributos (percepciones, por ejemplo) o con CAEA. En A, B y C, los nombres, el domicilio y la descripción no los tiene ARCA: si el comprobante no se emitió con ARCLI en esta computadora, hay que pasarlos. En la `E` sí los tiene, pero cambia por `¿` las letras que no son Latin-1. Ver [PDF de un comprobante ya emitido](pdf.md#pdf-de-un-comprobante-ya-emitido).
 
-### Sin ítems detallados en el PDF de A, B y C
+### Los ítems de A, B y C, con una sola alícuota
 
-El PDF lleva un renglón por alícuota con la descripción que pases (la factura de exportación `E` sí imprime los ítems de WSFEX).
+Los ítems del PDF (`--item`) llevan todos la misma alícuota de IVA: no se combinan con varias alícuotas, exento ni no gravado, y no tienen bonificación por renglón. ARCA no los recibe: si el comprobante no se emitió con ARCLI en esta computadora, `arcli pdf generar` no los sabe y arma un solo renglón.
 
 ## Decisiones de diseño
 

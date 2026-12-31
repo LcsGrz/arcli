@@ -181,9 +181,9 @@ describe('restoreClientBackup (DATOS-1)', () => {
   it('una copia de la versión anterior sirve: la repone, la migra y la base se sigue usando', async () => {
     const { copy, dataDirectory, file, open } = await withClientCopy();
 
-    // Como la dejaba la 2.7: sin las columnas de la 1001 ni su índice, en la v1.
+    // Como la dejaba la 2.7: sin las columnas de la 1001 ni su índice, y sin los ítems de la 1002, en la v1.
     inspect(copy, (database) =>
-      database.exec(`DROP INDEX clientes_por_uso; ALTER TABLE clientes DROP COLUMN nombre_fantasia;
+      database.exec(`DROP TABLE items; DROP INDEX clientes_por_uso; ALTER TABLE clientes DROP COLUMN nombre_fantasia;
         ALTER TABLE clientes DROP COLUMN contacto; ALTER TABLE clientes DROP COLUMN ultimo_uso_el;
         DELETE FROM migraciones WHERE esquema > ${SCHEMA_V1}; PRAGMA user_version = ${SCHEMA_V1}`),
     );
@@ -278,6 +278,26 @@ describe('describeClientDatabase (DATOS-1)', () => {
     });
   });
 
+  // Los ítems están en la misma base: restaurar una copia también los vuelve atrás.
+  it('cuenta los ítems aparte y los suma a lo guardado después de una fecha', async () => {
+    const { clock, dataDirectory } = await withClientCopy();
+    const items = data.openSqliteItemStore({ clock, cuit: CUIT, dataDirectory, version: VERSION });
+    const before = await describeClientDatabase({ ...options(dataDirectory), since: NOW });
+
+    clock.set('2026-11-26T17:00:00.000Z');
+
+    const removed = await items.create({ descripcion: 'Gorra', moneda: 'PES', precio: 1, unidad: 'unidad' });
+
+    await items.create({ descripcion: 'Remera lisa', moneda: 'PES', precio: 15000, unidad: 'unidad' });
+    await items.remove(removed.id);
+
+    await expect(describeClientDatabase({ ...options(dataDirectory), since: NOW })).resolves.toMatchObject({
+      clients: before.clients,
+      items: 1,
+      savedSince: (before.savedSince ?? 0) + 2,
+    });
+  });
+
   // DATOS-1 (decidido el 2/12): una base que no se puede leer no corta `arcli datos`.
   it('una clientes.db dañada no corta: problem damaged, el tamaño del archivo y sin tocarla', async () => {
     const { dataDirectory, file } = await withClientCopy();
@@ -316,9 +336,9 @@ describe('describeClientDatabase (DATOS-1)', () => {
     });
 
     await expect(describeClientDatabase(options(dataDirectory))).resolves.toMatchObject({ clients: 0, exists: true });
-    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1001);
+    expect(inspect(file, (database) => scalar(database, 'PRAGMA user_version'))).toBe(1002);
     expect(readdirSync(clientBackupsFolder(dataDirectory))).toEqual([
-      expect.stringMatching(/^clientes-2026-11-26-120000-antes-de-1001\.db$/),
+      expect.stringMatching(/^clientes-2026-11-26-120000-antes-de-1002\.db$/),
     ]);
   });
 });

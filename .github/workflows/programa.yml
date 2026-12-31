@@ -1,0 +1,63 @@
+# ARCLI como un solo programa, sin instalar Node: una prueba. Se lanza a mano desde Actions; arma el programa en cada
+# sistema, lo prueba ahí mismo y lo deja para bajar unos días. No publica, no firma y no usa secretos.
+name: Programa sin Node (prueba)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  programa:
+    name: ${{ matrix.nombre }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: mac-arm64, os: macos-latest }
+          - { nombre: mac-x64, os: macos-15-intel }
+          - { nombre: windows-x64, os: windows-latest }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Los tests corren con Node; el programa que lanzan no lo ve (scripts/programa/probar.mjs).
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      # Igual que en `CI`.
+      - name: Temporales en el disco rápido
+        if: runner.os == 'Windows'
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Armar
+        run: bun run programa:armar
+
+      - name: Probar
+        run: bun run programa:probar
+
+      - name: Dejarlo para bajar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arcli-${{ matrix.nombre }}
+          path: build/programa
+          if-no-files-found: error
+          retention-days: 5

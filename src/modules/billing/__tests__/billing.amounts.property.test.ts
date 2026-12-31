@@ -1,5 +1,5 @@
 import Big from 'big.js';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { hasAtMostDecimals } from '../../../lib/numbers/argentine-amount';
@@ -20,8 +20,8 @@ const letterAOrB = fc.constantFrom(VOUCHER_KIND_MAP.fa, VOUCHER_KIND_MAP.fb, VOU
 const sum = (values: readonly number[]) => values.reduce((total, value) => total.plus(value), new Big(0));
 
 describe('resolveTaxAmounts (propiedades)', () => {
-  it('con una alícuota: neto + IVA + exento + no gravado = total al centavo (10048), y el IVA cierra con el neto', () => {
-    fc.assert(
+  it('con una alícuota: neto + IVA + exento + no gravado = total al centavo (10048), y el IVA cierra con el neto', async () => {
+    await fc.assert(
       fc.property(letterAOrB, amount, optionalAmount, optionalAmount, rate, (kind, total, exempt, untaxed, ivaRate) => {
         fc.pre(sum([exempt ?? 0, untaxed ?? 0]).lte(total));
 
@@ -37,10 +37,10 @@ describe('resolveTaxAmounts (propiedades)', () => {
     );
   });
 
-  it('con varias alícuotas que suman lo gravado: cierra igual y manda un renglón de IVA por tasa', () => {
+  it('con varias alícuotas que suman lo gravado: cierra igual y manda un renglón de IVA por tasa', async () => {
     const parts = fc.array(fc.record({ amount, rate }), { maxLength: 8, minLength: 1 });
 
-    fc.assert(
+    await fc.assert(
       fc.property(letterAOrB, parts, optionalAmount, optionalAmount, (kind, ivaRateAmounts, exempt, untaxed) => {
         const total = sum([...ivaRateAmounts.map((part) => part.amount), exempt ?? 0, untaxed ?? 0]).toNumber();
         const result = resolveTaxAmounts(
@@ -58,10 +58,10 @@ describe('resolveTaxAmounts (propiedades)', () => {
     );
   });
 
-  it('si las alícuotas no suman lo gravado, es un error de entrada', () => {
+  it('si las alícuotas no suman lo gravado, es un error de entrada', async () => {
     const parts = fc.array(fc.record({ amount, rate }), { maxLength: 5, minLength: 1 });
 
-    fc.assert(
+    await fc.assert(
       fc.property(parts, amount, (ivaRateAmounts, total) => {
         fc.pre(!sum(ivaRateAmounts.map((part) => part.amount)).eq(total));
 
@@ -72,8 +72,8 @@ describe('resolveTaxAmounts (propiedades)', () => {
     );
   });
 
-  it('exento + no gravado mayor al total es un error de entrada', () => {
-    fc.assert(
+  it('exento + no gravado mayor al total es un error de entrada', async () => {
+    await fc.assert(
       fc.property(amount, amount, amount, (total, exempt, untaxed) => {
         fc.pre(sum([exempt, untaxed]).gt(total));
 
@@ -88,7 +88,7 @@ describe('resolveTaxAmounts (propiedades)', () => {
     );
   });
 
-  it('en la C todo el total es neto, sin IVA (10071)', () => {
+  it('en la C todo el total es neto, sin IVA (10071)', async () => {
     const letterC = fc.constantFrom(
       VOUCHER_KIND_MAP.fc,
       VOUCHER_KIND_MAP.ncc,
@@ -96,7 +96,7 @@ describe('resolveTaxAmounts (propiedades)', () => {
       VOUCHER_KIND_MAP.rc,
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(letterC, amount, (kind, total) => {
         const result = resolveTaxAmounts({ totalAmount: total }, kind, TODAY);
 

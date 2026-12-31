@@ -177,7 +177,7 @@ describe('exportExchangeRateLoader (NAV-9)', () => {
     const load = exportExchangeRateLoader({ getQuotations });
 
     expect(await load({ currencyCode: 'DOL', exportType: 2 })).toEqual({ rate: 1450, source: 'arca' });
-    expect(getQuotations.mock.calls).toEqual([['20261117'], ['20261118']]);
+    expect(getQuotations.mock.calls).toEqual([['20261117'], ['20261118'], ['20261119']]);
     // En bienes, la misma fecha pedida no busca una más nueva: no sale de lo ya consultado para servicios.
     expect(await load({ currencyCode: 'DOL', exportType: 1, voucherDate: '17/11/2026' })).toEqual({
       rate: 1400,

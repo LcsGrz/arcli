@@ -32,6 +32,12 @@ export type VoucherShortcut =
   | 'rb'
   | 'rc';
 
+type WithheldDisplayName =
+  | 'Factura A sujeta a retención'
+  | 'Nota de crédito A sujeta a retención'
+  | 'Nota de débito A sujeta a retención'
+  | 'Recibo A sujeto a retención';
+
 type VoucherDisplayName =
   | 'Factura A'
   | 'Factura B'
@@ -53,7 +59,8 @@ type VoucherDisplayName =
   | 'Nota de débito electrónica C'
   | 'Recibo A'
   | 'Recibo B'
-  | 'Recibo C';
+  | 'Recibo C'
+  | WithheldDisplayName;
 
 export interface VoucherKindDefinition {
   readonly arcaType: number;

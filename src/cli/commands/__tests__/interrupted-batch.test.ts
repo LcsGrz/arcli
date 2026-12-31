@@ -12,7 +12,8 @@ import { useFreshDataDirectory } from '../../__tests__/fresh-data-directory.fixt
 import type { CliArcaRuntime } from '../../arca-runtime';
 import { reportCliError } from '../../error-output';
 import { listSelect } from '../../interactive/list-select';
-import { executeBillingCommand, registerBillingCommandOptions } from '../billing.command.shared';
+import { registerBillingCommandOptions } from '../billing.command.options';
+import { executeBillingCommand } from '../billing.command.shared';
 
 useFreshDataDirectory();
 

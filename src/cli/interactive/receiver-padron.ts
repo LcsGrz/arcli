@@ -4,8 +4,9 @@ import type { VoucherLetter } from '../../modules/catalog/voucher-kind.types';
 import type { BillingIvaCondition } from '../../modules/catalog/voucher-values';
 import { isPadronLookupEnabled } from '../../modules/config/config.schemas';
 import { availableChoice, ivaConditionChoices } from '../../modules/interactive/choices';
+import type { ConsumerDocumentType } from '../../modules/interactive/consumer-identification';
 import type { ReceiverFromPadron } from '../../modules/interactive/receiver-document';
-import { validateCuil, validateCuit, validateDni } from '../../modules/interactive/validators';
+import { validateCuil, validateCuit, validateDni, validatePassport } from '../../modules/interactive/validators';
 import { BACK, type Back } from '../../modules/interactive/wizard';
 import { isPromptCancellation } from '../prompt-cancellation';
 
@@ -18,10 +19,11 @@ export const DOCUMENT_PROMPTS = {
   cuil: { label: 'CUIL', validate: validateCuil },
   cuit: { label: 'CUIT', validate: validateCuit },
   dni: { label: 'DNI', validate: validateDni },
-} as const;
+  pasaporte: { label: 'Pasaporte', validate: validatePassport },
+} as const satisfies Record<ConsumerDocumentType, unknown>;
 
 /**
- * El numero del documento elegido: CUIT, CUIL o DNI, cada uno con su validacion. `owner` completa la pregunta ("DNI
+ * El numero del documento elegido, cada uno con su validacion. `owner` completa la pregunta ("DNI
  * del receptor:", "DNI del consumidor final:").
  */
 export async function askDocumentNumber(
@@ -30,7 +32,8 @@ export async function askDocumentNumber(
   owner = 'del receptor',
   withRules: (validate: (value: string) => string | true) => (value: string) => string | true = (validate) => validate,
 ): Promise<Back | string> {
-  const prompt = DOCUMENT_PROMPTS[documentType === 'cuil' || documentType === 'dni' ? documentType : 'cuit'];
+  const prompt =
+    DOCUMENT_PROMPTS[documentType === undefined || documentType === 'consumidor-final' ? 'cuit' : documentType];
 
   return askTextStep(`${prompt.label} ${owner}:`, {
     previousAnswer: previous === undefined ? undefined : String(previous),

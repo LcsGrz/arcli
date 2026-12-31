@@ -36,24 +36,49 @@ export function isUnreadableClients(error: unknown): boolean {
  */
 export function writeSavedClientUseNotices(
   results: Parameters<typeof describeSavedClientUses>[0],
-  clients: LocalClients | undefined,
+  ...opened: ReadonlyArray<Pick<LocalClients, 'takeBackupWarnings'> | undefined>
 ): void {
   writeLocalDataNotices([
     ...describeSavedClientUses(results),
-    ...(clients?.takeBackupWarnings() ?? []).map((text) => ({ text })),
+    ...opened.flatMap((saved) => saved?.takeBackupWarnings() ?? []).map((text) => ({ text })),
   ]);
 }
 
 /** El aviso de la base de clientes que no se puede leer, en el panel de datos locales (stderr). */
-export function writeUnreadableClients(error: unknown, then: string = CONTINUES_BY_HAND): void {
-  writeLocalDataNotices([{ text: describeUnreadableClients(error, then) }]);
+export function writeUnreadableClients(error: unknown, then: string = CONTINUES_BY_HAND, base?: string): void {
+  writeLocalDataNotices([{ text: describeUnreadableClients(error, then, base) }]);
+}
+
+/**
+ * Corre `run` de un menú de lo guardado (Clientes, Ítems); si la base no se puede leer, lo avisa (una vez por intento),
+ * devuelve `otherwise` y el menú sigue: el asistente no se corta. `base`: cómo se la nombra, si no es "clientes".
+ */
+export async function withReadableBase<T>(
+  run: () => Promise<T>,
+  { base, otherwise, then }: { readonly base?: string; readonly otherwise: T; readonly then: string },
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!isUnreadableClients(error)) {
+      throw error;
+    }
+
+    writeUnreadableClients(error, then, base);
+
+    return otherwise;
+  }
 }
 
 /**
  * Los clientes de un flujo: uno por flujo (lo arman sus pasos), así el aviso de la base ilegible sale una sola vez y
  * la lista se lee una vez. Sin CUIT en la config, no hay base: ninguno, sin aviso.
  */
-export function assistantClients(config: Pick<ArcliConfig, 'copias' | 'cuit'>): AssistantClients {
+export function assistantClients(
+  config: Pick<ArcliConfig, 'copias' | 'cuit'>,
+  /** Qué pasa si la base no se puede leer, para el aviso. */
+  whenUnreadable: string = CONTINUES_BY_HAND,
+): AssistantClients {
   let store: ClientStore | undefined;
   let listed: Promise<readonly StoredClient[]> | undefined;
   let warned = false;
@@ -84,7 +109,7 @@ export function assistantClients(config: Pick<ArcliConfig, 'copias' | 'cuit'>): 
 
       if (!warned) {
         warned = true;
-        writeUnreadableClients(error);
+        writeUnreadableClients(error, whenUnreadable);
       }
 
       return fallback;

@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { storedRecord } from '../../../testing/voucher-record-stores';
 import { VOUCHER_KIND_MAP } from '../../catalog/voucher-kind-map';
+import type { FacturaA } from '../../catalog/voucher-values';
 import { type ArcliConfig, arcliConfigSchema } from '../../config/config.schemas';
 import type { IssuedVoucher } from '../../vouchers/voucher-history';
 import { recordFromIssuedVoucher } from '../../vouchers/voucher-record.mapping';
 import { issuerExtras } from '../../vouchers/voucher-record-issuer';
 import type { StoredVoucherRecord } from '../../vouchers/voucher-record-store';
 import { issuedPdf } from '../issued-pdf';
-import { mapBillingResultToPdfData } from '../pdf-data.mapper';
-import { resolvePdfIssuer } from '../pdf-issuer';
+import { billingPdfVoucher, pdfVoucherData } from '../pdf-generation';
 
 /*
  * De lo consultado y lo guardado a lo que recibe el PDF: los bordes que `pdf-generar.test.ts` no recorre emitiendo.
@@ -66,8 +66,8 @@ function issue({
   });
 }
 
-const dataOf = (issued: ReturnType<typeof issue>) =>
-  mapBillingResultToPdfData(issued.result, resolvePdfIssuer(issued.config, 'a'));
+const dataOf = ({ config, input, result }: ReturnType<typeof issue>) =>
+  pdfVoucherData(billingPdfVoucher(result, input, config), config);
 
 describe('issuedPdf: el emisor', () => {
   it('guardado a medias: lo que falta sale de la config, y lo guardado gana', () => {
@@ -87,6 +87,34 @@ describe('issuedPdf: el emisor', () => {
       ...EMISOR,
       logo: '/carpeta/logo.png',
     });
+  });
+});
+
+describe('issuedPdf: la leyenda de pago en CBU informada', () => {
+  const legendOf = (today: FacturaA | undefined, atEmission?: FacturaA) =>
+    dataOf(
+      issue({
+        config: configWith({ emisor: { ...EMISOR, facturaA: today } }),
+        record: recordWith({ extras: issuerExtras({ ...EMISOR, facturaA: atEmission }) }),
+      }),
+    ).leyendaLetra;
+
+  it('guardada al emitir, va aunque la config de hoy diga otra cosa', () => {
+    expect(legendOf(undefined, 'cbu-informada')).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf('comun', 'cbu-informada')).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf('sujeta-a-retencion', 'cbu-informada')).toBe('PAGO EN CBU INFORMADA');
+  });
+
+  // `comun` y sin configurar valen lo mismo, y los emitidos antes de que existiera la clave no la tienen: se corrige hoy.
+  it('emitida como común, o sin nada guardado, vale la config de hoy', () => {
+    expect(legendOf('cbu-informada', 'comun')).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf('comun', 'comun')).toBeUndefined();
+    expect(legendOf('sujeta-a-retencion', 'comun')).toBeUndefined();
+    expect(legendOf('cbu-informada')).toBe('PAGO EN CBU INFORMADA');
+    expect(legendOf(undefined)).toBeUndefined();
+    expect(
+      dataOf(issue({ config: configWith({ emisor: { ...EMISOR, facturaA: 'cbu-informada' } }) })).leyendaLetra,
+    ).toBe('PAGO EN CBU INFORMADA');
   });
 });
 

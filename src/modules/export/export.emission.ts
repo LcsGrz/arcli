@@ -1,6 +1,8 @@
 import type { Clock } from '../../lib/time/clock';
+import { amountOfExport, type LimitWarning } from '../billed-summary/limit-warning';
 import type { ClientStore } from '../clients/client-store';
 import { rememberSavedClientCountry } from '../clients/saved-client-use';
+import { unsentEmail } from '../email/email-request';
 import {
   type AfterEmission,
   createEmissionSavers,
@@ -11,6 +13,7 @@ import type { EmissionInterruption } from '../emission/emission-interruption';
 import { type EmissionOutcome, notifyEmitted, type OnEmitted } from '../emission/emission-outcome';
 import { emitBatch, type RetriedPending } from '../emission/emit-batch';
 import { shouldEmit } from '../emission/emit-decision';
+import type { ItemStore } from '../items/item-store';
 import { createPendingRecorder, pendingAnswerOf, type PendingSaveReport } from '../pending/pending-recorder';
 import type { PendingStore } from '../pending/pending-store';
 import { verifySent } from '../pending/pending-verification';
@@ -41,6 +44,8 @@ export interface PreviewExportOptions {
   readonly extraWarnings?: readonly string[];
   readonly gateway: ExportPreviewGateway;
   readonly input: ExportVoucherInput;
+  /** Como en `previewBilling`. */
+  readonly limitWarning?: LimitWarning;
   /** Ver `ExportServiceOptions.namesOptions`: el asistente pasa `false`. */
   readonly namesOptions?: boolean;
   /** Cada vez que lee de ARCA algo que hace falta para dejarlo pendiente si falla (`unsentAfterExportPreview`): todo lo leído. */
@@ -67,20 +72,22 @@ export async function previewExport(options: PreviewExportOptions): Promise<Expo
     records: options.records,
   });
   const resolved = await service.resolve(input, gateway, runtime, associated, options.onRead);
-  const warnings = [...extraWarnings, ...(resolved.warnings ?? [])];
+  const limitWarning = await options.limitWarning?.([amountOfExport(resolved.payload)]);
+  const warnings = [...extraWarnings, ...(resolved.warnings ?? []), ...(limitWarning ? [limitWarning] : [])];
 
   const preview = service.preview(resolved, runtime, warnings);
 
   return { preview: withInputLinks(preview, input), resolved, warnings };
 }
 
-/** Lo de la entrada que va en el resultado tal cual: el cliente guardado y lo deprecado que se escribió. */
+/** Lo de la entrada que va en el resultado tal cual: a quién mandar el email, el cliente guardado y lo deprecado. */
 function withInputLinks(
   result: ExportExecutionResult,
-  input: Pick<ExportVoucherInput, 'deprecations' | 'savedClient'>,
+  input: Pick<ExportVoucherInput, 'deprecations' | 'email' | 'savedClient'>,
 ): ExportExecutionResult {
   return {
     ...result,
+    ...unsentEmail(input),
     ...(input.savedClient ? { savedClient: input.savedClient } : {}),
     ...(input.deprecations?.length ? { deprecations: input.deprecations } : {}),
   };
@@ -119,6 +126,8 @@ export interface EmitExportOptions extends EmissionInterruption, Pick<ExportPrev
   /** Ya estaba en `pending` y se reintenta, como en `emitBilling`. */
   readonly retried?: RetriedPending;
   readonly runtime: ExportRuntime;
+  /** Como en `emitBilling`. */
+  readonly savedItems?: Pick<ItemStore, 'touch'>;
   /** Como en `emitBilling`. */
   readonly seenSales?: readonly string[];
 }
@@ -197,6 +206,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
         runtime,
         saveBeforeSending: (request) => saveBeforeSending(() => pendingFromExport(input, resolved), request),
         warnings,
+        withEmail: input.email !== undefined,
       });
 
       return withInputLinks(result, input);
@@ -217,6 +227,7 @@ export async function emitExport(options: EmitExportOptions): Promise<EmissionOu
           buildRecord: () =>
             recordFromExportEmission(result, { clienteId: savedClient?.id, emisor: runtime.config.emisor }),
           cae,
+          items: input.items,
           savedClient,
         }),
       );

@@ -2,6 +2,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { colorize } from '../../../ui';
+import { TAB_ANSWER } from '../text-hints';
 import { INVALID_ANSWER, textInput, type TextInputConfig } from '../text-input';
 
 import { VirtualTerminal } from './virtual-terminal';
@@ -352,5 +353,46 @@ describe('textInput', () => {
 
     expect(pasted.frames[1]?.[0]).toBe('? Punto de venta y número: 3-1234');
     expect(pasted.answer).toBe('3-1234');
+  });
+});
+
+describe('textInput con un secreto', () => {
+  const SECRET = { message: 'Contraseña:', placeholder: undefined, secret: true };
+
+  it('muestra un * por letra y nunca lo escrito, ni al terminar', async () => {
+    const { answer, frames, raw } = await run(['clave', BACKSPACE, 'X', ENTER], SECRET);
+
+    expect(answer).toBe('clavX');
+    expect(frames.map(([line]) => line)).toEqual([
+      '? Contraseña:',
+      '? Contraseña: *****',
+      '? Contraseña: ****',
+      '? Contraseña: *****',
+    ]);
+    expect(raw).not.toMatch(/clav|X/);
+  });
+
+  it('si no es válida, se vacía el campo: no se ve qué corregir', async () => {
+    const validate = (value: string) => (value === 'buena' ? true : 'No es esa.');
+    const { answer, frames, raw } = await run(['mala', ENTER, 'buena', ENTER], { ...SECRET, validate });
+
+    expect(answer).toBe('buena');
+    expect(frames[2]).toEqual(['? Contraseña:', '> No es esa.', '[esc] para volver']);
+    expect(raw).not.toMatch(/mala|buena/);
+  });
+});
+
+describe('textInput con Tab', () => {
+  it('con `tab`, Tab cierra la pregunta sin responder y avisa cuál fue la salida', async () => {
+    const { answer } = await run(['1', TAB], { tab: true });
+
+    expect(answer).toBe(TAB_ANSWER);
+  });
+
+  it('sin `tab`, Tab no cierra la pregunta', async () => {
+    const { answer } = await run(['5', TAB, ENTER]);
+
+    expect(answer).not.toBe(TAB_ANSWER);
+    expect(answer).toContain('5');
   });
 });

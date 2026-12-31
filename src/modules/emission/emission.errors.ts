@@ -1,5 +1,5 @@
 import { AppError } from '../../lib/errors/app-error';
-import { retryCommand, shortId } from '../pending/pending-commands';
+import { RETRY_SENDS_NO_EMAIL, retryCommand, shortId } from '../pending/pending-commands';
 
 import { describeEmissionFailure, ReusedRequestIdError } from './emission-failure';
 
@@ -11,6 +11,8 @@ interface WsfeUncertainTarget {
   readonly shortcut: string;
   /** El que se pidio en la solicitud. */
   readonly voucherNumber: number;
+  /** Se pidió mandarlo por email: la cola no lo guarda. */
+  readonly withEmail?: boolean;
 }
 
 /**
@@ -25,6 +27,8 @@ interface WsfexUncertainTarget {
   /** `fe`, `nde` o `nce`. */
   readonly shortcut: string;
   readonly voucherNumber: number;
+  /** Se pidió mandarlo por email: la cola no lo guarda. */
+  readonly withEmail?: boolean;
 }
 
 /** Lo que se le mando a ARCA para emitir: alcanza para verificarlo. */
@@ -122,6 +126,9 @@ export class EmissionUncertainError extends AppError {
   /** Lo que se vio en su numero, si no alcanza para darlo por emitido. */
   public readonly finding?: SentFinding;
 
+  /** Lo que el reintento desde la cola no hace, si se había pedido. */
+  public readonly retryNote?: string;
+
   /** Lo que se vio al consultar el numero, si alcanza para decir algo. Tambien va en el mensaje. */
   public readonly findingText?: string;
 
@@ -140,6 +147,7 @@ export class EmissionUncertainError extends AppError {
 
     const message = `No se pudo confirmar la emisión: ${reason}`;
     const { finding, pendingId } = options;
+    const retryNote = pendingId && options.withEmail ? RETRY_SENDS_NO_EMAIL : undefined;
     const findingText = finding && describeFinding(finding, options.voucherNumber);
 
     super(findingText ? `${message.replace(/\.$/, '')}. ${findingText}` : message, {
@@ -155,7 +163,7 @@ export class EmissionUncertainError extends AppError {
       } satisfies EmissionUncertainDetails,
       screenNote: pendingId === false ? NOT_QUEUED_NOTE : undefined,
       suggestion: pendingId
-        ? `Puede haberse emitido igual. ${suggestQueued({ environment: options.environment, finding, pendingId })}`
+        ? `Puede haberse emitido igual. ${[suggestQueued({ environment: options.environment, finding, pendingId }), retryNote].filter(Boolean).join(' ')}`
         : 'requestId' in options
           ? suggestExport(options, options.cause, verifyCommand)
           : `Puede haberse emitido igual. Antes de reintentar, verificá con \`${verifyCommand}\`. ${verifyComparison}`,
@@ -164,6 +172,7 @@ export class EmissionUncertainError extends AppError {
     this.cause = failure;
     this.finding = finding;
     this.findingText = findingText;
+    this.retryNote = retryNote;
     this.verifyCommand = verifyCommand;
     this.verifyComparison = verifyComparison;
   }

@@ -11,18 +11,19 @@ import {
 import { formatVoucherWithArticle } from '../catalog/voucher-names';
 import { exportHabitualOf } from '../clients/client-habitual';
 import type { StoredClient } from '../clients/client-store';
+import { resolveVoucherEmail } from '../email/email-request';
 import { resolveEmitDecision } from '../emission/emit-decision';
+import type { StoredItem } from '../items/item-store';
+import { voucherItemsOf } from '../items/saved-items';
 import { mergeAssociatedVoucher } from '../vouchers/associated-voucher.merge';
+import { itemsDescriptionWarning } from '../vouchers/voucher-item';
 
 import { exportAmountDeprecations } from './export.amount-deprecation';
 import { discardExportOverridden } from './export.input-overrides';
-import { type ExportFlagInput, type ExportJsonInput, mapExportJsonItems } from './export.json-input';
+import type { ExportFlagInput, ExportJsonInput } from './export.json-input';
 import { exportReceiverIdentity, resolveExportSaveClient } from './export.save-client';
 import { type ExportSavedClient, resolveExportReceiver } from './export.saved-client';
 import type { ExportAssociatedVoucherInput, ExportModeSource, ExportVoucherInput } from './export.types';
-
-const ITEMS_DESCRIPTION_WARNING =
-  '`--descripcion` se usa solo cuando no hay `--item`: el detalle del comprobante sale de los items.';
 
 /**
  * Lo escrito en los flags, con la forma del JSON de `--cargar`. Quien los lee detecta los incompatibles y los deja en
@@ -48,6 +49,8 @@ export interface ExportInputOptions {
    * la 3.0, un nombre (CLIENTES-1 PR 3). Sin `cliente`, no hace falta.
    */
   readonly savedClient?: ExportSavedClient;
+  /** Los ítems guardados, ya leídos (`lookupSavedItems`), si lo escrito nombra alguno. */
+  readonly savedItems?: readonly StoredItem[];
   /**
    * Con `--guardar-cliente` o la clave `guardarCliente` (CLIENTES-1 PR 5): los clientes guardados, ya leídos, para
    * rechazar antes de ARCA un alias que es de otro. Sin ellos, eso se mira al guardar.
@@ -137,15 +140,7 @@ function itemsDescriptionWarnings(layers: ExportInputLayers): string[] {
     return [];
   }
 
-  if (flags.descripcion !== undefined && flags.items !== undefined) {
-    return [ITEMS_DESCRIPTION_WARNING];
-  }
-
-  const description =
-    flags.descripcion === undefined ? 'La clave "descripcion" del JSON de `--cargar`' : '`--descripcion`';
-  const items = flags.items === undefined ? '"items"' : '`--item`';
-
-  return [`${description} se usa solo cuando no hay ${items}: el detalle del comprobante sale de los ítems.`];
+  return [itemsDescriptionWarning({ description: flags.descripcion === undefined, items: flags.items === undefined })];
 }
 
 /** La fecha del comprobante escrita pero vacia, en el flag o en el JSON: va la de hoy y se avisa. */
@@ -172,6 +167,7 @@ export function resolveExportInput({
   flags = {},
   now,
   savedClient,
+  savedItems,
   voucherKind = EXPORT_VOUCHER_KIND,
 }: ExportInputOptions): ExportInputPlan {
   const client = habitualLayer(savedClient);
@@ -190,6 +186,12 @@ export function resolveExportInput({
   if (flags.errors?.pdf) {
     throw flags.errors.pdf;
   }
+
+  const voucherEmail = resolveVoucherEmail({
+    asunto: written(layers, 'asunto'),
+    email: written(layers, 'email'),
+    pdf: written(layers, 'pdf'),
+  });
 
   const associatedVoucher = resolveExportAssociatedVoucher(layers, voucherKind, now, emitterCuit);
   const receiver = resolveExportReceiver(
@@ -213,6 +215,7 @@ export function resolveExportInput({
     },
   );
 
+  const items = written(layers, 'items');
   // Los ítems que se usan, con los del archivo ya descartados si hay `--item`.
   const itemsSource = layers.flags.items?.length ? 'flag' : layers.file.items?.length ? 'file' : undefined;
   // Del archivo como vino: la clave deprecada se avisa aunque `--item` la descarte.
@@ -220,6 +223,7 @@ export function resolveExportInput({
 
   return {
     input: {
+      ...voucherEmail,
       activity: written(layers, 'actividad'),
       // Deprecados hasta la 3.0.0, con `monto`, la clave vieja del archivo: el total sale de los ítems.
       amount: written(layers, 'montoTotal') ?? written(layers, 'monto'),
@@ -232,7 +236,7 @@ export function resolveExportInput({
       currencyCode: habitual('codigoMoneda'),
       ...(deprecations.length > 0 ? { deprecations } : {}),
       // Con ítems la descripción no se usa: la habitual no va (lo escrito sí, con su aviso).
-      description: written(layers, 'items')?.length ? written(layers, 'descripcion') : habitual('descripcion'),
+      description: items?.length ? written(layers, 'descripcion') : habitual('descripcion'),
       destinationCountry: receiver.destinationCountry,
       emit,
       exchangeRate: written(layers, 'cotizacionMoneda'),
@@ -242,13 +246,12 @@ export function resolveExportInput({
         : {}),
       incoterm: habitual('incoterm'),
       incotermDescription: written(layers, 'descripcionIncoterm'),
-      items: mapExportJsonItems(written(layers, 'items')),
+      items: items && voucherItemsOf(items, savedItems),
       language: habitual('idioma'),
       modeSource,
       observations: written(layers, 'observaciones'),
       paymentDate: day(written(layers, 'fechaPago')),
       paymentTerms: habitual('formaPago'),
-      pdf: written(layers, 'pdf'),
       permits: written(layers, 'permisos')?.slice(),
       permitsExisting: written(layers, 'permisoExistente'),
       pointOfSale: written(layers, 'puntoVenta'),

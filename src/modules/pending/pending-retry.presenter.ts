@@ -6,10 +6,9 @@ import { lowerFirst, upperFirst } from '../../lib/text/title-case';
 import { attentionPanel, batchOutcomeMark, noticePanel, sheetPanel } from '../../ui/components';
 import { bold, codeSpans, panelContentWidth, uiSymbol, wrapPlainText } from '../../ui/primitives';
 import { serializeBillingResult } from '../billing/billing.serialize';
-import { getExportVoucherKindByArcaType } from '../catalog/export-kinds';
+import { commandTypeOf } from '../billing/billing.types.internal';
 import { formatArcaMessages, formatMoneyLabel } from '../catalog/labels';
-import { getVoucherKindByArcaType } from '../catalog/voucher-kind-map';
-import { isCreditNoteType } from '../catalog/voucher-types';
+import { isCreditNoteType, voucherKindOfType } from '../catalog/voucher-types';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../config/config.schemas';
 import { serializeExportResult } from '../export/export.serialize';
 import {
@@ -19,6 +18,8 @@ import {
   type LocalSaveSubject,
   reasonText,
 } from '../local-data/local-save.presenter';
+import { issuedVoucherCommand } from '../pdf/issued-command';
+import { voucherCommandType } from '../vouchers/voucher-fetch-command';
 import { fromCents } from '../vouchers/voucher-record.values';
 
 import { discardCommand, listCommand, retryCommand, shortId } from './pending-commands';
@@ -112,6 +113,13 @@ function changesText({ fecha, pending, vencimiento }: RetryItem): string[] {
   ];
 }
 
+/** Lo que falta para emitirlo con el comando. */
+export const MISSING_EMIT = 'Falta `--emitir`.';
+
+/** Lo que ARCLI no puede saber: si ya se facturó de otra forma. */
+export const invoicedElsewhereText = (isOne = true) =>
+  `Si mientras tanto ${isOne ? 'lo' : 'los'} facturaste por otro lado, como la web de ARCA u otro programa, no ${isOne ? 'lo' : 'los'} emitas de nuevo.`;
+
 const ENVIRONMENT_IN_QUESTION = { produccion: 'PRODUCCIÓN', testing: 'testing' } as const;
 
 /** Lo que se muestra arriba de la confirmación. `otherSale`: el dudoso que se va a emitir como otra venta. */
@@ -123,7 +131,7 @@ export function formatRetryConfirmationAsText(
   const isOne = items.length === 1;
 
   return attentionPanel(plural(items.length, 'Emitir un pendiente', 'Emitir los pendientes'), [
-    `Si mientras tanto ${isOne ? 'lo' : 'los'} facturaste por otro lado, como la web de ARCA u otro programa, no ${isOne ? 'lo' : 'los'} emitas de nuevo.`,
+    invoicedElsewhereText(isOne),
     '',
     bold(
       `Vamos a emitir ${voucherCount(items.length)} en ${ENVIRONMENT_IN_QUESTION[environment]}${amountText(items)}.`,
@@ -256,7 +264,7 @@ function retryMessage(report: RetryReport, environment: ArcliEnvironment, surfac
       const { item } = report;
       const rate = rateText(item);
 
-      return `${[`${voucherLabel(item.pending)}: no está emitido y se puede emitir${rate ? `, con ${rate}` : ''}.`, ...changesText(item)].join(' ')} Falta \`--emitir\`.`;
+      return `${[`${voucherLabel(item.pending)}: no está emitido y se puede emitir${rate ? `, con ${rate}` : ''}.`, ...changesText(item)].join(' ')} ${MISSING_EMIT}`;
     }
     case 'id-desconocido':
       return unknownIdText(report.requested, environment);
@@ -281,12 +289,17 @@ const countOf = (reports: readonly RetryReport[], outcome: Outcome) =>
   reports.filter((report) => outcomeOf(report) === outcome).length;
 
 /** Con qué generar el PDF, que al reintentar no se genera. */
-function pdfCommand({ numero, puntoVenta, tipo }: StoredPending, environment: ArcliEnvironment): string[] {
-  const { shortcut } = getVoucherKindByArcaType(tipo) ?? getExportVoucherKindByArcaType(tipo) ?? {};
+function pdfCommand(
+  { numero, puntoVenta, tipo }: StoredPending,
+  voucher: RetriedVoucher | undefined,
+  environment: ArcliEnvironment,
+): string[] {
+  const shortcut =
+    voucher?.servicio === 'wsfe' ? commandTypeOf(voucher.result) : voucherKindOfType(tipo) && voucherCommandType(tipo);
+  const command =
+    shortcut && issuedVoucherCommand('pdf generar', { environment, number: numero, pointOfSale: puntoVenta, shortcut });
 
-  return shortcut === undefined || numero === undefined
-    ? []
-    : [`PDF: \`arcli pdf generar ${shortcut} ${numero} --pv ${puntoVenta} --${environment}\``];
+  return command ? [`PDF: \`${command}\``] : [];
 }
 
 /** El ícono con su texto al lado, alineado al partirse. */
@@ -298,13 +311,15 @@ function block(report: RetryReport, environment: ArcliEnvironment, surface: Surf
     lines.map((line, index) => (index === 0 ? `${mark} ${line}` : `${indent}${line}`)).join('\n');
 
   if (report.kind === 'reintentado' && report.result.kind !== 'sin-emitir') {
-    const { cae, kind, pending } = report.result;
+    const { cae, kind, pending, voucher } = report.result;
 
     return withMark(batchOutcomeMark('ok'), [
       ...wrap(`${voucherLabel(pending)}${kind === 'ya-emitido' ? ' (ya estaba emitido)' : ''}`).map((line) =>
         bold(line),
       ),
-      ...[...saleLines(pending), ...(cae ? [`CAE ${cae}`] : []), ...pdfCommand(pending, environment)].flatMap(wrap),
+      ...[...saleLines(pending), ...(cae ? [`CAE ${cae}`] : []), ...pdfCommand(pending, voucher, environment)].flatMap(
+        wrap,
+      ),
     ]);
   }
 
@@ -467,7 +482,7 @@ const serializeVoucher = (voucher: RetriedVoucher | undefined) =>
       : serializeExportResult(voucher.result);
 
 /** Los `motivo` del `--json`, que son contrato: los del motor y los del comando. */
-type RetryReason = 'ambiguo' | 'falta-emitir' | 'no-existe' | NotRetriedReason;
+export type RetryReason = 'ambiguo' | 'falta-emitir' | 'no-existe' | NotRetriedReason;
 
 function reasonOf(report: RetryReport): null | RetryReason {
   switch (report.kind) {

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { InputValidationError } from '../../errors/app-error';
@@ -62,10 +62,10 @@ function expectInputErrorOr<T>(run: () => T, check: (value: T) => void): void {
 }
 
 describe('parseRelativeDateAsArcaDate (propiedades)', () => {
-  it('cualquier texto da undefined, una fecha ARCA válida o un error de entrada', () => {
+  it('cualquier texto da undefined, una fecha ARCA válida o un error de entrada', async () => {
     const text = fc.oneof(fc.string(), relativeWord, fc.stringMatching(/^[+-]?[a-zñ0-9-]{0,12}$/));
 
-    fc.assert(
+    await fc.assert(
       fc.property(text, role, instant, (value, dateRole, now) => {
         expectInputErrorOr(
           () => parseRelativeDateAsArcaDate(value, dateRole, now),
@@ -80,8 +80,8 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('+N y -N están a N días de hoy, también al cruzar meses, años y bisiestos', () => {
-    fc.assert(
+  it('+N y -N están a N días de hoy, también al cruzar meses, años y bisiestos', async () => {
+    await fc.assert(
       fc.property(offset, instant, (days, now) => {
         const today = formatDateAsArcaDate(now);
         const after = parseRelativeDateAsArcaDate(`+${days}`, 'day', now) as string;
@@ -94,8 +94,8 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('hoy es +0 y ayer es -1', () => {
-    fc.assert(
+  it('hoy es +0 y ayer es -1', async () => {
+    await fc.assert(
       fc.property(instant, (now) => {
         expect(parseRelativeDateAsArcaDate('hoy', 'day', now)).toBe(formatDateAsArcaDate(now));
         expect(parseRelativeDateAsArcaDate('+0', 'day', now)).toBe(formatDateAsArcaDate(now));
@@ -104,8 +104,8 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('mes-actual y mes-pasado van del día 1 al último del mes, y uno termina el día antes de que empiece el otro', () => {
-    fc.assert(
+  it('mes-actual y mes-pasado van del día 1 al último del mes, y uno termina el día antes de que empiece el otro', async () => {
+    await fc.assert(
       fc.property(instant, (now) => {
         const today = formatDateAsArcaDate(now);
         const currentFrom = parseRelativeDateAsArcaDate('mes-actual', 'from', now) as string;
@@ -132,8 +132,8 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('desde ≤ hasta con la misma palabra en las dos puntas', () => {
-    fc.assert(
+  it('desde ≤ hasta con la misma palabra en las dos puntas', async () => {
+    await fc.assert(
       fc.property(relativeWord, instant, (word, now) => {
         const from = parseRelativeDateAsArcaDate(word, 'from', now) as string;
         const to = parseRelativeDateAsArcaDate(word, 'to', now) as string;
@@ -143,7 +143,7 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('desde y hasta respetan el orden de las palabras: si una es anterior a la otra, sus fechas también', () => {
+  it('desde y hasta respetan el orden de las palabras: si una es anterior a la otra, sus fechas también', async () => {
     // Días desde hoy de cada punta: el rango "desde" de una palabra de mes empieza antes que cualquier día de ese mes.
     const dayWord = fc.oneof(
       offset.map((days) => ({ days, word: `+${days}` })),
@@ -152,7 +152,7 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
       fc.constant({ days: -1, word: 'ayer' }),
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(dayWord, dayWord, instant, (first, second, now) => {
         const from = parseRelativeDateAsArcaDate(first.word, 'from', now) as string;
         const to = parseRelativeDateAsArcaDate(second.word, 'to', now) as string;
@@ -162,16 +162,16 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('una palabra de mes en una fecha de un día es un error de entrada', () => {
-    fc.assert(
+  it('una palabra de mes en una fecha de un día es un error de entrada', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom('mes-actual', 'mes-pasado', 'MES-ACTUAL'), instant, (word, now) => {
         expect(() => parseRelativeDateAsArcaDate(word, 'day', now)).toThrow(InputValidationError);
       }),
     );
   });
 
-  it('más de MAX_RELATIVE_DAYS es un error de entrada, no una fecha fuera de rango', () => {
-    fc.assert(
+  it('más de MAX_RELATIVE_DAYS es un error de entrada, no una fecha fuera de rango', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ max: Number.MAX_SAFE_INTEGER, min: MAX_RELATIVE_DAYS + 1 }),
         fc.constantFrom('+', '-'),
@@ -186,8 +186,8 @@ describe('parseRelativeDateAsArcaDate (propiedades)', () => {
 });
 
 describe('resolveRelativeDateInput (propiedades)', () => {
-  it('lo que devuelve para una palabra relativa se lee de vuelta como la misma fecha', () => {
-    fc.assert(
+  it('lo que devuelve para una palabra relativa se lee de vuelta como la misma fecha', async () => {
+    await fc.assert(
       fc.property(relativeWord, rangeRole, instant, (word, dateRole, now) => {
         const resolved = resolveRelativeDateInput(word, dateRole, now);
         const expected = parseRelativeDateAsArcaDate(word, dateRole, now) as string;
@@ -204,10 +204,10 @@ describe('parseArgentineDateInputAsArcaDate (propiedades)', () => {
     .date({ max: new Date('2099-12-31T00:00:00Z'), min: new Date('2000-01-01T00:00:00Z'), noInvalidDate: true })
     .map((date) => date.toISOString().slice(0, 10).replace(/-/g, ''));
 
-  it('cualquier texto da una fecha ARCA válida o un error de entrada', () => {
+  it('cualquier texto da una fecha ARCA válida o un error de entrada', async () => {
     const dateLike = fc.stringMatching(/^\s?\d{0,3}([-/]\d{0,3}([-/]\d{0,5})?)?\s?$/);
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(fc.string(), dateLike), instant, (value, now) => {
         expectInputErrorOr(
           () => parseArgentineDateInputAsArcaDate(value, now),
@@ -218,8 +218,8 @@ describe('parseArgentineDateInputAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('DD/MM/YYYY y D-M-YY vuelven a la misma fecha', () => {
-    fc.assert(
+  it('DD/MM/YYYY y D-M-YY vuelven a la misma fecha', async () => {
+    await fc.assert(
       fc.property(arcaDay, instant, (arcaDate, now) => {
         const day = String(Number(arcaDate.slice(6, 8)));
         const month = String(Number(arcaDate.slice(4, 6)));
@@ -230,8 +230,8 @@ describe('parseArgentineDateInputAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('sin año elige la fecha más cercana a hoy: a medio año o menos (salvo el 29/02)', () => {
-    fc.assert(
+  it('sin año elige la fecha más cercana a hoy: a medio año o menos (salvo el 29/02)', async () => {
+    await fc.assert(
       fc.property(arcaDay, instant, (arcaDate, now) => {
         fc.pre(!arcaDate.endsWith('0229'));
 
@@ -243,8 +243,8 @@ describe('parseArgentineDateInputAsArcaDate (propiedades)', () => {
     );
   });
 
-  it('sumar N días y medir la diferencia da N', () => {
-    fc.assert(
+  it('sumar N días y medir la diferencia da N', async () => {
+    await fc.assert(
       fc.property(arcaDay, fc.integer({ max: 5000, min: -5000 }), (arcaDate, days) => {
         const moved = addDaysToArcaDate(arcaDate, days);
 

@@ -5,8 +5,10 @@ import { resolveBillingCurrencyCode } from '../catalog/currency-codes';
 import { EXPORT_VOUCHER_KIND, isExportNote } from '../catalog/export-kinds';
 import { DEFAULT_EXPORT_CURRENCY_CODE } from '../catalog/export-values';
 import type { ArcliConfig } from '../config/config.schemas';
+import { savedPriceNotLeft } from '../items/saved-items';
 import type { NewPending } from '../pending/pending-store';
 import { pendingErrorOf, type UnsentVoucher } from '../pending/unsent';
+import { itemsToJson } from '../vouchers/voucher-item.json-input';
 import { isoDate, optionalCents } from '../vouchers/voucher-record.values';
 
 import { resolveExportVoucherDate } from './export.dates';
@@ -27,7 +29,7 @@ type EveryKey = { readonly [K in keyof Required<ExportJsonInput>]: ExportJsonInp
 /**
  * La entrada de una E con las claves de `--cargar`, como `billingJsonInputFrom`: leerla de nuevo da la misma solicitud. Es
  * el único lugar que hace esta conversión. No lleva `cliente` (van los datos que completó), las claves deprecadas
- * (`monto`, `domicilioCliente`), `emitir` ni `previsualizar`.
+ * (`monto`, `domicilioCliente`), `email` ni `asunto` (al reintentarla no se manda), `emitir` ni `previsualizar`.
  *
  * `numero` e `idSolicitud` van solo si se escribieron. Quien la vuelva a usar con otro número los tiene que sacar.
  */
@@ -43,6 +45,7 @@ function exportJsonInputFrom(
   return defined<EveryKey>({
     // La que se manda: sin escribirla, sale del asociado o de la config, que puede cambiar.
     actividad: input.activity ?? resolved.activity,
+    asunto: undefined,
     cliente: undefined,
     codigoMoneda: input.currencyCode,
     comprobanteAsociado:
@@ -60,6 +63,7 @@ function exportJsonInputFrom(
     descripcion: input.description,
     descripcionIncoterm: input.incotermDescription,
     domicilioCliente: undefined,
+    email: undefined,
     emitir: undefined,
     // Escrita pero vacía es la de hoy, con un aviso que ya salió.
     fechaComprobante: input.voucherDate?.trim() || undefined,
@@ -70,15 +74,7 @@ function exportJsonInputFrom(
     idSolicitud: input.requestId,
     idioma: input.language,
     incoterm: input.incoterm,
-    items: input.items?.map((item) =>
-      defined({
-        cantidad: item.quantity,
-        codigo: item.code,
-        descripcion: item.description,
-        precioUnitario: item.unitPrice,
-        unidad: item.unit,
-      }),
-    ),
+    items: input.items && itemsToJson(input.items),
     mismaMoneda: input.sameCurrency,
     monto: undefined,
     montoTotal: input.amount,
@@ -97,6 +93,21 @@ function exportJsonInputFrom(
   });
 }
 
+/** Qué ítems salieron de uno guardado, por su lugar: sin eso, al reintentarla su unidad sería un error si ARCA no la tiene. */
+const savedItemsOf = ({ items }: Pick<ExportVoucherInput, 'items'>) =>
+  items?.some(({ savedItem }) => savedItem) ? items.map(({ savedItem }) => savedItem?.id ?? null) : undefined;
+
+/** Los ítems de `entrada`, con los que salieron de uno guardado marcados otra vez (`contexto.itemsGuardados`). */
+export const withSavedItems = (
+  items: ExportVoucherInput['items'],
+  saved: ReadonlyArray<string | null> = [],
+): ExportVoucherInput['items'] =>
+  items?.map((item, position) => {
+    const id = saved[position];
+
+    return id ? { ...item, savedItem: { id } } : item;
+  });
+
 /** El pendiente de una E o una de sus notas que se está por mandar. */
 export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedExportVoucher): NewPending {
   const { display, payload, voucherKind } = resolved;
@@ -107,6 +118,7 @@ export function pendingFromExport(input: ExportVoucherInput, resolved: ResolvedE
     contexto: defined({
       asociadoFecha: isoDate(display.associatedVoucher?.date),
       clienteId: input.savedClient?.id,
+      itemsGuardados: savedItemsOf(input),
       paisNombre: display.countryName,
     }),
     entrada: exportJsonInputFrom(input, {
@@ -138,7 +150,8 @@ const NOTHING_UNSENT: UnsentExport = { unsent: [] };
  * le queda la llamada que emite. `read`, lo que la vista previa llegó a leer (`onRead`).
  *
  * Con el país escrito por nombre y sin resolver no se sabe si el ID impositivo y el CUIT del país del cliente guardado
- * son de ese país: no se deja pendiente, para no guardarlo sin ellos.
+ * son de ese país: no se deja pendiente, para no guardarlo sin ellos. Tampoco una nota con un precio guardado si no se
+ * leyó el asociado, que dice la moneda (`savedPriceNotLeft`).
  */
 export function unsentAfterExportPreview(options: {
   readonly config: ArcliConfig;
@@ -184,9 +197,15 @@ export function unsentAfterExportPreview(options: {
       };
     }
 
+    const notLeft = adjusts && !associated && !given.currencyCode?.trim() ? savedPriceNotLeft(given.items) : undefined;
+
+    if (notLeft) {
+      return { notLeft, unsent: [] };
+    }
+
     const pending: UnsentVoucher['pending'] = {
       atajo: voucherKind.shortcut,
-      contexto: defined({ clienteId: given.savedClient?.id }),
+      contexto: defined({ clienteId: given.savedClient?.id, itemsGuardados: savedItemsOf(given) }),
       entrada: exportJsonInputFrom(input, {
         // La de la nota es la de su asociado: sin leerla no va, y se resuelve al emitirla.
         activity: adjusts ? associated?.activities[0] : config.exportacion?.actividad,
@@ -204,7 +223,7 @@ export function unsentAfterExportPreview(options: {
       totalCentavos: optionalCents(amount),
     };
 
-    return { unsent: [{ index: 1, pending }] };
+    return { unsent: [{ index: 1, pending, ...(given.email ? { withEmail: true } : {}) }] };
   } catch {
     return NOTHING_UNSENT;
   }

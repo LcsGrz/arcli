@@ -1,10 +1,12 @@
 import { onceUntilFailure } from '../../lib/concurrency/once';
 import type { FceObligationGateway } from '../fce/fce-obligation';
 import type { PadronGateway } from '../padron/padron';
+import { itemsDescriptionWarning } from '../vouchers/voucher-item';
 
 import { exchangeRateWarnings } from './billing.currency';
 import { DUE_DAY_DEPRECATION_WARNING, DUE_DAY_FILE_DEPRECATION_WARNING } from './billing.date-range';
 import { emptyVoucherDateWarning } from './billing.dates';
+import { passportWithoutNameWarnings } from './billing.passport-name';
 import { ignoredHabitualWarnings } from './billing.saved-client';
 import type { BillingCommandInput } from './billing.schemas';
 import type { BillingService } from './billing.service';
@@ -19,7 +21,7 @@ export interface BillingPreparationGateways {
 /**
  * Los mismos gateways, con la cotizacion oficial consultada una vez por moneda y fecha: para un lote, que si no la pide a
  * ARCA una vez por comprobante. `FEParamGetCotizacion` solo recibe `MonId` y, con `--misma-moneda`, `FchCotiz` (WSFEv1
- * v4.7, p. 119): esa es la clave. Una consulta que falla no se guarda (`onceUntilFailure`): el comprobante siguiente
+ * v4.8, p. 120): esa es la clave. Una consulta que falla no se guarda (`onceUntilFailure`): el comprobante siguiente
  * vuelve a consultar, como cuando cada uno consultaba la suya.
  */
 export function withQuotationsOncePerBatch<G extends BillingPreparationGateways>(
@@ -69,6 +71,7 @@ export async function prepareBillingInput(
   input: BillingCommandInput,
   gateways: BillingPreparationGateways,
   runtime: BillingRuntime,
+  { namesOptions = true }: { readonly namesOptions?: boolean } = {},
 ): Promise<PreparedBillingInput> {
   service.assertLocalFields(input, runtime);
 
@@ -88,7 +91,16 @@ export async function prepareBillingInput(
       ...(resolved.billingDate === ''
         ? [emptyVoucherDateWarning(resolved.fromFile?.includes('billingDate') ? 'file' : 'flag', service.today())]
         : []),
+      ...(resolved.items && resolved.pdfDescription
+        ? [
+            itemsDescriptionWarning({
+              description: resolved.fromFile?.includes('pdfDescription') === true,
+              items: resolved.fromFile?.includes('items') === true,
+            }),
+          ]
+        : []),
       ...ignoredHabitualWarnings(resolved),
+      ...passportWithoutNameWarnings(resolved, { namesOptions }),
       ...exchangeRateWarnings(resolved),
       ...exchangeRateRange,
       ...padron.warnings,
