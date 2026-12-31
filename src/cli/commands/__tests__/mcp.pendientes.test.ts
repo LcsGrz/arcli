@@ -32,6 +32,7 @@ import {
   doubtful,
   emissions,
   FC,
+  FC_ELSEWHERE,
   FE,
   NEXT,
   rejected,
@@ -577,6 +578,22 @@ it('el mismo sí reenviado no emite de nuevo, ni sirve para otro pendiente', asy
 
   expect(answers.filter(({ text }) => text.includes('ya se usó'))).toHaveLength(2);
   expect(sends()).toBe(1);
+});
+
+it('con varios pendientes, muestra y emite el que se pidió', async () => {
+  const first = await unconfirmed(FC);
+  const second = await unconfirmed(FC_ELSEWHERE);
+  const replies = [NO, YES];
+
+  await connect((...asked) => replies.shift()!(...asked));
+  await retry(first);
+
+  expect((await retry(second)).data).toMatchObject({ emitido: 'si', pendiente: second.id, puntoVenta: 4 });
+  expect(shownHeads().map(([question]) => question)).toEqual([
+    '¿Emitimos en testing la factura C por $ 1.000?',
+    '¿Emitimos en testing la factura C por $ 2.000?',
+  ]);
+  expect([savedState(first)[0], savedState(second)[0]]).toEqual(['sin-confirmar', 'emitido']);
 });
 
 it('uno que ARCA ya había rechazado: el cuadro lo dice', async () => {

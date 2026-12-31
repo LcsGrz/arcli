@@ -153,6 +153,20 @@ describe('issuedPdf: lo que falta', () => {
   });
 });
 
+describe('issuedPdf: los ítems guardados', () => {
+  const ITEM = { cantidad: '2.000000', descripcion: 'Remera', enviadoAArca: false, precioUnitario: '605.000000' };
+
+  it('van al PDF; si a uno le falta el precio, no van y falta la descripción', () => {
+    const complete = issue({ record: recordWith({ items: [ITEM] }) });
+    const withoutPrice = issue({ record: recordWith({ items: [{ ...ITEM, precioUnitario: undefined }] }) });
+
+    expect(complete.result.items).toEqual([{ description: 'Remera', quantity: 2, unitPrice: 605 }]);
+    expect(complete.missing).not.toContain('descripcion');
+    expect(withoutPrice.result.items).toBeUndefined();
+    expect(withoutPrice.missing).toContain('descripcion');
+  });
+});
+
 describe('issuedPdf: lo que ARCA puede no informar', () => {
   it('sin condición de IVA del receptor (uno viejo), el PDF pone un guion', () => {
     expect(dataOf(issue({ voucher: { receiverIvaConditionCode: undefined } })).receptor.condicionIva).toBe('-');

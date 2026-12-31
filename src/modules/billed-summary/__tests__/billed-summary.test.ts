@@ -485,6 +485,23 @@ describe('la exportación se le pregunta a WSFEX, haya o no guardadas', () => {
     expect(jsonOf(summary).faltantes[0]).toMatchObject({ desde: 1, hasta: 1, puntoVenta: 6, tipoArca: tipo });
   });
 
+  it('11002 en uno de exportación que ARCA sí lista: incompleto, aunque no esté entre los de A, B y C', async () => {
+    const arca: BilledSummaryInput['arca'] = {
+      ...arcaWith(onlyC, [3], [6]),
+      lastNumber: async (series) => {
+        if (series.puntoVenta === 6) {
+          throw arcaError(11002);
+        }
+
+        return arcaWith(onlyC).lastNumber(series);
+      },
+    };
+    const summary = await summaryOf(onlyC, { arca });
+
+    expectNoLimit(summary, ['consulta-fallida']);
+    expect(summary.faltantes[0]).toMatchObject({ comando: 'arcli parametros puntos-venta', puntoVenta: 6 });
+  });
+
   it('sin puntos de venta de exportación no frena', async () => {
     expect((await summaryOf(onlyC, { arca: arcaWith(onlyC, [3], []) })).completo).toBe(true);
   });

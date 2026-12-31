@@ -28,6 +28,7 @@ import {
   YES,
 } from './mcp.fixture';
 import { arca, MINUTE, rows, run, savedVoucher, writeConfig } from './pendientes.fixture';
+import { rejected, unconfirmed, unsent } from './pendientes.reintentar.fixture';
 import { CLIENT_CUIT } from './pending-unsent.fixture';
 import { authorizedNumbers, caeOf, cutSale, NEXT, useRepeatedSales } from './repeated-sale.fixture';
 import { INSCRIPTO } from './resumen.fixture';
@@ -473,6 +474,48 @@ describe('lo que sale del padrón, del cliente o de la config queda como en el c
     const { data } = await emit({ montoTotal: 1105, tipoDocumento: 'consumidor-final' }, 'fb');
 
     expect(data).toMatchObject({ emitido: 'si', solicitud: { Concepto: 2, ImpIVA: 105, MonId: 'PES' } });
+  });
+});
+
+describe('qué cuenta como la misma venta', () => {
+  const DNI = '30123456';
+  const TO_DNI = { ...SALE, ivaReceptor: 'consumidor-final', numeroDocumento: Number(DNI), tipoDocumento: 'dni' };
+  const argsWith = ({ dni = DNI, monto = '1000', tipo = 'fc' } = {}) => [
+    ...[tipo, '-m', monto, '--cs', '--ir-cf', '--dni', dni],
+  ];
+
+  it.each([
+    { alike: true, args: argsWith(), what: 'la misma' },
+    { alike: false, args: argsWith({ dni: '30123457' }), what: 'a otro receptor' },
+    { alike: false, args: argsWith({ monto: '1001' }), what: 'por otro total' },
+    { alike: false, args: argsWith({ tipo: 'fb' }), what: 'de otro tipo' },
+    { alike: false, args: argsWith(), later: tomorrow, what: 'de otra fecha' },
+  ])('ya emitida $what: ¿es otra venta? $alike', async ({ alike, args, later }) => {
+    expect(await run(...args, '--emitir', '--json')).toMatchObject({ code: 0 });
+    later?.();
+    await connect(() => ({ action: 'decline' }));
+    await emit(TO_DNI);
+
+    expect(shownForms()).toMatchObject([{ accept: alike ? 'Sí, emitir otra' : 'Sí, emitir' }]);
+    expect(shownMessages()[0]?.includes('Ya emitida, con esta fecha')).toBe(alike);
+  });
+
+  it.each([
+    { inDoubt: true, leave: () => unconfirmed(argsWith()), what: 'sin confirmar' },
+    { inDoubt: false, leave: () => unsent(argsWith()), what: 'sin enviar' },
+    { inDoubt: false, leave: () => rejected(argsWith()), what: 'rechazada' },
+    { inDoubt: false, leave: () => unconfirmed(argsWith({ tipo: 'fb' })), what: 'sin confirmar de otro tipo' },
+  ])('pendiente $what: en duda, $inDoubt', async ({ inDoubt, leave }) => {
+    const { id } = await leave();
+
+    await connect(() => ({ action: 'decline' }));
+
+    const { data } = await emit(TO_DNI);
+
+    expect(data).toMatchObject(
+      inDoubt ? { emitido: 'no-se-sabe', pendiente: id } : { emitido: 'no', motivo: 'rechazado' },
+    );
+    expect(shownForms()).toHaveLength(inDoubt ? 0 : 1);
   });
 });
 
