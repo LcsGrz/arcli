@@ -80,6 +80,21 @@ describe('los ítems guardados al cargar un comprobante', () => {
     expect(link(line)).not.toHaveProperty('commandRef');
     expect(link(line)?.id).toBe(saved.id);
   });
+
+  it('el recién guardado con otro precio va escrito en el comando, sin `@`', () => {
+    const saved = item({ descripcion: 'Yerba', precio: 100, unidad: 'kg' });
+    const argument = (unitPrice: number) =>
+      formatItemArgument(
+        linkedToSaved({ description: 'Yerba', quantity: 2, unit: 'kg', unitPrice }, saved, {
+          fromSaved: asIs,
+          stored: [saved],
+          unitKey,
+        }),
+      );
+
+    expect(argument(100)).toBe('@Yerba|2');
+    expect(argument(120)).toBe('Yerba|2|120|kg');
+  });
 });
 
 describe('el ya guardado con la misma descripción y moneda', () => {

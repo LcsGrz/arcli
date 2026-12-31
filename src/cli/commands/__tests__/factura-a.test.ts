@@ -455,6 +455,19 @@ describe('en producción, con lo guardado en esta computadora', () => {
     },
   );
 
+  it('sin la clave y con las dos guardadas no adivina: pide el código', async () => {
+    issuesA('sujeta-a-retencion');
+    await emit(...FA, '--produccion');
+    await savedOne();
+
+    const before = arca().requests.length;
+
+    expect(await failure(...LOOKUP)).toContain(
+      '`arcli consultar 1 42 --pv 3 --produccion` o `arcli consultar 51 42 --pv 3 --produccion`',
+    );
+    expect(arca().requests).toHaveLength(before);
+  });
+
   it('si ARCA no contesta lo dice y pide el código; con el código, contesta lo guardado', async () => {
     const cae = await savedOne('comun');
 
