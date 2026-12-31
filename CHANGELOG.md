@@ -37,6 +37,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Monotributo:** la vista previa avisa si con lo que vas a emitir pasás el tope, según lo guardado en esta computadora. No frena (#585).
 - **Datos locales:** desde Claude, con `arcli mcp`, importás comprobantes, cargás clientes y cambiás la configuración, siempre con tu confirmación (#581).
 - **Facturas:** desde Claude, con `arcli mcp`, ves los comprobantes pendientes y resolvés uno; antes de emitirlo lo confirmás (#599).
+- **Facturas:** la confirmación de `arcli mcp` dice en tres renglones qué se hace, a quién y por cuánto, también en una ventana propia (#644, #645).
+- **Salida:** `pendientes --json` suma `comprobantesAsociados` y `periodoAsociado`: sobre qué va una nota pendiente (#645).
 - **PDF:** `--item` y `items` en `--cargar` detallan cantidad y precio en facturas, notas, FCE y recibos A, B y C (#604, #613).
 - **Asistente:** cargá ítems con cantidad y precio en A, B y C con Tab en "Monto total:", o dictáselos a tu IA (#609).
 - **Datos locales:** `arcli items` guarda lo que vendés siempre, con su precio, y aumenta o reduce todos juntos en un porcentaje (#617).
@@ -59,7 +61,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 **`arcli mcp`.** Conecta ARCLI con Claude u otro programa de IA de la misma computadora. Consulta el resumen, los comprobantes, los datos de un CUIT, las categorías y el estado de ARCA. Las respuestas no llevan certificados, claves, rutas ni cuentas bancarias, y las listas no dicen de quién es cada comprobante salvo que se pida. Cómo conectarlo y qué datos salen: [Conectar ARCLI con Claude](docs/conectar-con-ia.md).
 
-**Emitir desde la IA.** Antes de emitir, el programa de IA te muestra la vista previa en un cuadro, que dice si es testing o producción. Si no lo confirmás, o el programa no puede mostrarlo, no se emite y te pasa el comando para correrlo a mano. Si algo cambió mientras confirmabas, hay que confirmar de nuevo. La Factura E, la FCE y los lotes siguen en la terminal.
+**Emitir desde la IA.** Antes de emitir, el programa de IA te muestra la vista previa en un cuadro, que dice si es testing o producción. Si no lo confirmás no se emite, y te pasa el comando para correrlo a mano. Si algo cambió mientras confirmabas, hay que confirmar de nuevo. La Factura E, la FCE y los lotes siguen en la terminal.
+
+**El cuadro y la ventana para confirmar.** La pregunta y dos renglones más alcanzan para decidir: importe, receptor, fechas y lo que conviene mirar. El detalle va abajo y, si lo pedís, la IA te lo muestra en el chat. En Claude Code alcanza con aceptar o rechazar; en los demás programas marcás una casilla. Si el programa no muestra cuadros, como el chat de Claude Desktop, ARCLI abre su propia ventana, con el no por defecto: "No" en macOS y Linux, "Cancelar" en Windows. En Linux hace falta `zenity`. Si tampoco se puede abrir, no se hace nada.
 
 **Guardar desde la IA.** Importar, agregar o editar un cliente y cambiar la configuración también piden tu confirmación, con lo que cambia a la vista. No puede cambiar certificados, claves, el CUIT, cuentas bancarias, el entorno ni la opción de emitir sin preguntar.
 
