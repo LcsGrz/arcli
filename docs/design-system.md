@@ -187,7 +187,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `separator`           | `·`     | `-`            | Datos en una línea                                               |
 | `dash`                | `—`     | `-`            | Dato y su valor actual                                           |
 | `ellipsis`            | `…`     | `...`          | Texto recortado                                                  |
-| `arrow`               | `→`     | `->`           | Ruta en un menú                                                  |
+| `arrow`               | `→`     | `->`           | Ruta en un menú, botón que solo muestra otra cosa                |
 | `back`                | `←`     | `<`            | Volver                                                           |
 | `pointer`             | `❯`     | `>`            | Cursor en una lista                                              |
 | `rule`                | `┈`     | `-`            | Regla de un listado                                              |
@@ -221,6 +221,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | Hace algo, termina el paso o sigue; también lo que borra o reemplaza | `✓`   | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `No, guardarlo así`, `No, seguir`, `Sí, configurar`, `Sí, eliminar` |
 | El "No" que deja todo como está, vuelve o lo deja para después       | `✕`   | `No, dejar sin emitir`, `No, dejarlo`, `No, volver a la lista`, `No, volver`, `Después`, `Ahora no`, `No volver a preguntar`   |
 | Edita, suma datos o pide otro                                        | `✎`   | `No, editar datos`, `Modificar los ítems`, `Sí, agregar más datos`, `Sí, agregar otra alícuota`, `No, ingresar otro monto`     |
+| Solo muestra otra cosa, sin cambiar nada                             | `→`   | `Ver el período anterior`, `Ver el cliente`, `Ver el CSR de nuevo`                                                             |
 | Vuelve a intentar lo que falló, como una consulta a ARCA             | `↻`   | `Volver a consultar`                                                                                                           |
 | Vuelve a la pantalla anterior, al pie de una lista                   | `←`   | `Volver`, `Volver al menú`                                                                                                     |
 

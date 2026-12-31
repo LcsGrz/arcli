@@ -139,9 +139,8 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
       `¿Le emitimos una factura a ${taxpayer.name ?? formatCuit(cuit)}?`,
       [
         actionChoice('check', 'Emitir una factura a este CUIT', 'emitir' as const),
-        // La hoja del cliente, donde se modifica: el ✎.
         ...(saved.client
-          ? [actionChoice('edit', 'Ver el cliente', 'ver' as const)]
+          ? [actionChoice('arrow', 'Ver el cliente', 'ver' as const)]
           : saved.available
             ? [actionChoice('check', 'Guardarlo como cliente', 'guardar' as const)]
             : []),
