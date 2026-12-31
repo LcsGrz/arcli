@@ -140,10 +140,9 @@ async function handlePendingRequest(environment: ArcliEnvironment): Promise<'ree
   const choice = await chooseStep<'reemplazar' | 'ver'>(
     `Ya hay un pedido de ${formatEnvironmentLabel(environment)} sin importar. ¿Qué hacemos?`,
     [
-      // Deja el pedido como está: el ✕, como el "No" de un botón que borra.
       ...(csrPem
         ? [
-            actionChoice('cross', 'Ver el CSR de nuevo', 'ver' as const, {
+            actionChoice('arrow', 'Ver el CSR de nuevo', 'ver' as const, {
               description: 'Si ya lo subiste a ARCA, usá este',
             }),
           ]

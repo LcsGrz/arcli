@@ -42,6 +42,10 @@ describe('íconos de los botones del asistente', () => {
     ).toEqual([]);
   });
 
+  it('un botón que solo muestra otra cosa ("Ver …") lleva la →', () => {
+    expect(matches(/actionChoice\('(?!arrow')\w+',[^,]*'Ver [^']*'/g)).toEqual([]);
+  });
+
   // Un botón con el texto en una constante ("Volver a consultar" de las tablas de WSFEX) también va con actionChoice.
   // "Borrar (queda sin cargar)" no es un botón: es una fila más de la lista de valores de un dato habitual.
   it('ninguna opción toma el texto de una constante de botón (`*_LABEL`) sin ícono', () => {
