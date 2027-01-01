@@ -8,9 +8,9 @@ import type { ExportPrintedNames } from '../export/export.types';
 
 import type { IssuedExportPdf } from './issued-export-pdf';
 import type { IssuedPdf, MissingPdfData } from './issued-pdf';
-import { missingCharacterNotices } from './missing-characters';
 import { BROWSER_KEY_NOTICE, describeOldPdfPlugin } from './old-pdf-plugin';
 import type { PdfOutcome } from './pdf.types';
+import { pdfNotices } from './pdf-notices';
 
 /** La pregunta del PDF de un comprobante, igual en los comandos y en el asistente. */
 export const PDF_QUESTION = {
@@ -27,7 +27,7 @@ export function formatPdfOutcomeAsText(outcome: PdfOutcome, label?: string): str
     // Con link alcanza la ruta corta (se abre con un clic); sin link, la completa para poder encontrarlo.
     const path = supportsHyperlinks() ? pathLink(outcome.path) : outcome.path;
 
-    const notices = missingCharacterNotices(outcome);
+    const notices = pdfNotices(outcome);
 
     return [
       noticePanel(`${prefix}PDF guardado en ${path}`, 'success'),

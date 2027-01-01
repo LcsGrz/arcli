@@ -359,6 +359,7 @@ export function parseConfigValue(
     case 'emisor.domicilio':
     case 'emisor.iibb':
     case 'emisor.razonSocial':
+    case 'pdfCuenta': // Que sea una cuenta guardada lo mira `planPdfAccount`, que las tiene.
       return parseNonEmptyString(value, displayKey);
     case 'emisor.inicioActividades':
       return parseFullDate(value);

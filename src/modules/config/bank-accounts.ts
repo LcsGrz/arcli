@@ -94,6 +94,13 @@ export function automaticBankAccountName(cbu: string, taken: readonly string[]):
   return name;
 }
 
+/** Si el nombre es el que puso ARCLI, y no la persona. */
+export function isAutomaticBankAccountName({ cbu, nombre }: BankAccount): boolean {
+  const base = automaticBankAccountName(cbu, []);
+
+  return nombre === base || (nombre.startsWith(`${base}-`) && /^\d+$/.test(nombre.slice(base.length + 1)));
+}
+
 /**
  * Lo que va en `cuentas` del archivo después de un cambio, o `undefined` si no hace falta la lista: sin cuentas, o con
  * una sola que es la predeterminada y tiene el nombre automático (`cbu` y `aliasCbu` ya la dicen). Así quien usa una

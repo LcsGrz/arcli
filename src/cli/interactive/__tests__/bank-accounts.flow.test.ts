@@ -428,6 +428,18 @@ describe('Configuración > Cuentas bancarias', () => {
     return seen;
   }
 
+  it.each([
+    ['nacion', true],
+    ['cuenta-5678', false],
+  ])('con `pdfCuenta nacion`, eliminar %s dice antes de confirmar que sale en los PDF: %s', async (account, warns) => {
+    withConfig((service) => {
+      service.addAccount(OTHER_CBU, undefined, { nombre: 'nacion' });
+      service.setValue('pdfCuenta', 'nacion');
+    });
+
+    expect((await noticeBeforeConfirm(account)).includes('Es la que sale en tus PDF para que te paguen')).toBe(warns);
+  });
+
   it('la última cuenta, habitual de un cliente: no manda a elegir otra, solo a sacársela', async () => {
     const cuit = '20111111112';
 

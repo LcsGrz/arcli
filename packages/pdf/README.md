@@ -42,6 +42,16 @@ const pdf = await generateInvoicePdf(data, { copies: ['ORIGINAL', 'DUPLICADO'], 
 
 El paquete no puede saber si corresponde y ARCA no lo informa: la dibuja si viene, con cualquier letra. Mandala solo en los A.
 
+## Cuenta para cobrar
+
+`cuentaPago` dice a dónde transferir, en un recuadro propio arriba del detalle, "Para pagar por transferencia", lejos del QR y del CAE:
+
+```js
+{ cuentaPago: { alias: 'mi.alias.cbu', cbu: '0110599520000012345678', nombre: 'Banco Nación' } }
+```
+
+Es opcional, igual que `alias` y `nombre`, y sin él no cambia nada. No es un dato fiscal: el CBU que ARCA recibe en una FCE va en `fce`. El paquete no deduce si corresponde: no lo mandes en una nota de crédito ni en un recibo. Los textos del recuadro se cambian con `texts.paymentAccount` del tema.
+
 ## Transparencia fiscal y otras leyendas
 
 `transparenciaFiscal` dibuja el recuadro del Régimen de Transparencia Fiscal al Consumidor (RG 5614, Ley 27.743) debajo de los totales, con un renglón por importe. `leyendas` son textos que salen debajo del CAE tal cual vienen, uno por renglón; `observaciones` sale después, con "Observaciones:" adelante:

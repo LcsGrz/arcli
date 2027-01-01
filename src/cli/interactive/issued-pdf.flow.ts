@@ -12,7 +12,6 @@ import {
   lacksPrintedNames,
 } from '../../modules/pdf/issued-export-pdf';
 import { type IssuedPdf, issuedPdf, issuedPdfObstacle } from '../../modules/pdf/issued-pdf';
-import { missingCharacterNotices } from '../../modules/pdf/missing-characters';
 import {
   describeIssuedExportPdf,
   describeIssuedPdf,
@@ -26,6 +25,7 @@ import {
   generatePdfs,
   type PdfVoucher,
 } from '../../modules/pdf/pdf-generation';
+import { pdfNotices } from '../../modules/pdf/pdf-notices';
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
 import { attentionNoticesPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
@@ -177,7 +177,7 @@ async function writePdf(
       return;
     }
 
-    const incomplete = delivery.incomplete || missingCharacterNotices(outcome).length > 0;
+    const incomplete = delivery.incomplete || pdfNotices(outcome).length > 0;
 
     await mailPdf(outcome, { ...delivery, config, incomplete, voucher, way });
   }

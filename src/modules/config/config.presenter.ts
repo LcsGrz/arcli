@@ -49,6 +49,7 @@ import { CONFIG_DOCTOR_SECTIONS, type ConfigDoctorReport } from './config-doctor
 import type { ConfigPublicKey } from './config-key-table';
 import { findDeprecatedConfigKey } from './config-keys';
 import type { PendingConfigProblems } from './config-problems';
+import { PDF_ACCOUNT_NONE } from './pdf-account';
 
 /** El `--json` de `arcli config`. */
 export interface PublicConfigSnapshot {
@@ -109,6 +110,8 @@ export interface PublicConfigSnapshot {
   };
   readonly pdf: NonNullable<ArcliConfig['pdf']>;
   readonly pdfCarpeta: string;
+  /** Solo si hay `pdfCuenta` guardada. */
+  readonly pdfCuenta?: string;
   readonly pdfNavegador?: string;
   readonly puntoVenta?: number;
   /** Solo si hay `tema` guardado. */
@@ -187,6 +190,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     monotributo: publicMonotributo(config.monotributo),
     pdf: config.pdf ?? 'preguntar',
     pdfCarpeta: maskPath(paths.pdfFolder),
+    pdfCuenta: config.pdfCuenta,
     pdfNavegador: config.pdfNavegador ? maskPath(config.pdfNavegador) : undefined,
     puntoVenta: config.puntoVentaPorDefecto,
     bruto: config.output.brutoPorDefecto,
@@ -328,6 +332,7 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   // El snapshot trae el valor por defecto en su lugar: si está guardado lo dice la config.
   pdf: (_c, raw) => raw.pdf,
   pdfCarpeta: (c, raw) => (raw.pdfCarpeta ? c.pdfCarpeta : undefined),
+  pdfCuenta: (c) => c.pdfCuenta,
   pdfNavegador: (c) => c.pdfNavegador,
   puntoVenta: (c) => c.puntoVenta,
   tema: (c) => c.tema,
@@ -372,6 +377,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   'monotributo.tope': unmarked('el de tu categoría'),
   pdf: marked(() => 'preguntar'),
   pdfCarpeta: marked((paths) => maskPath(paths.pdfFolder)),
+  pdfCuenta: marked(() => PDF_ACCOUNT_NONE),
   pdfNavegador: unmarked('no se usa'),
   tema: marked(() => DEFAULT_THEME),
   ticketPath: marked((paths) => maskPath(paths.ticketPath)),

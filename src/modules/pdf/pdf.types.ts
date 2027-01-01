@@ -6,6 +6,7 @@ import type { InvoicePdfMissingCharacters } from '@arcli/pdf';
 
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import type { FacturaA } from '../catalog/voucher-values';
+import type { PdfAccount } from '../config/pdf-account';
 
 export type {
   InvoicePdfData,
@@ -20,6 +21,8 @@ export type {
 export interface PdfVoucherExtras {
   /** Clave de `SALE_CONDITION_LABELS` o texto libre. */
   readonly condicionVenta?: string;
+  /** `pdfCuenta`: la cuenta para cobrar, o la elegida que ya no está. Si va en este comprobante lo decide el mapeo. */
+  readonly cuenta?: PdfAccount;
   readonly descripcion?: string;
   /** `emisor.facturaA`: decide la leyenda junto a la letra (`voucherLetterLegend`). */
   readonly facturaA?: FacturaA;
@@ -35,6 +38,8 @@ export interface PdfMissingCharacters {
 
 /** Un PDF guardado. */
 export interface SavedPdf {
+  /** La cuenta para cobrar elegida que ya no está guardada: el PDF salió sin ella. */
+  readonly missingAccount?: string;
   readonly missingCharacters?: PdfMissingCharacters;
   readonly path: string;
 }

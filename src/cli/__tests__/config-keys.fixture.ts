@@ -90,6 +90,7 @@ const FULL_VALUES: Readonly<Record<ConfigPublicKey, readonly [value: string, ali
   'monotributo.tope': ['30.000.000'],
   pdf: ['siempre'],
   pdfCarpeta: ['@pdfs'],
+  pdfCuenta: ['predeterminada'],
   pdfNavegador: ['@navegador'],
   puntoVenta: ['3'],
   ticketPath: ['@tickets-propios'],

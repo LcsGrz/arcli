@@ -63,7 +63,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
     ],
     label: 'Datos del emisor (PDF)',
   },
-  { id: 'pdf', keys: ['pdf', 'pdfCarpeta', 'pdfNavegador', 'condicionVenta'], label: 'PDF' },
+  { id: 'pdf', keys: ['pdf', 'pdfCarpeta', 'pdfCuenta', 'pdfNavegador', 'condicionVenta'], label: 'PDF' },
   {
     id: 'email',
     keys: [
@@ -133,6 +133,7 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   'monotributo.tope': 'Tope de ingresos anuales propio',
   pdf: 'Cuándo generar el PDF',
   pdfCarpeta: 'Carpeta de PDFs',
+  pdfCuenta: 'Cuenta para cobrar en el PDF',
   pdfNavegador: 'Navegador para PDFs (deprecado)',
   puntoVenta: 'Punto de venta',
   tema: 'Tema de colores',

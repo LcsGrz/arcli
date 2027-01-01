@@ -50,6 +50,7 @@ clave monotributo.avisos
 clave monotributo.tope
 clave pdf
 clave pdfCarpeta
+clave pdfCuenta
 clave pdfNavegador
 clave puntoVenta
 clave tema

@@ -755,6 +755,63 @@ describe('la leyenda junto a la letra', () => {
   );
 });
 
+describe('la cuenta para cobrar', () => {
+  const TITULO = 'Para pagar por transferencia';
+  const cuentaPago = { alias: 'un.alias.de.veinte.x', cbu: '0070054220000001234569', nombre: 'galicia' };
+
+  it.each(['factura-a', 'factura-b', 'factura-c', 'nota-debito-a', 'factura-a-cbu-informada'] as const)(
+    'en %s va en la primera página, entre el receptor y el detalle, sin pisar nada',
+    async (family) => {
+      const before = await generate(FAMILIES[family]);
+      const pdf = await generate({ ...FAMILIES[family], cuentaPago });
+      const title = pdf.texts.filter((entry) => entry.text.includes(TITULO));
+      const cae = pdf.texts.find((entry) => entry.text.includes('CAE N°'));
+
+      expect(allText(before.texts)).not.toContain(TITULO);
+      expect(title).toHaveLength(1);
+      expect(title[0]?.page).toBe(1);
+      expect(squash(allText(pdf.texts))).toContain(
+        squash(`Alias: ${cuentaPago.alias} CBU: ${cuentaPago.cbu} Cuenta: galicia`),
+      );
+      // Lejos del CAE, que está al pie junto al QR: más de un tercio de la hoja.
+      expect((cae?.y ?? 0) - (title[0]?.y ?? Infinity)).toBeGreaterThan(280);
+      expect(overlaps(pdf.texts)).toEqual([]);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'con muchos ítems sale una sola vez, y un nombre largo sigue en otro renglón dentro de la hoja',
+    async () => {
+      const nombre = 'cuenta corriente especial en pesos del banco de la provincia de buenos aires sucursal la plata';
+      const pdf = await generate({
+        ...FAMILIES['factura-b'],
+        cuentaPago: { ...cuentaPago, nombre },
+        items: Array.from({ length: 90 }, () => ITEM),
+      });
+
+      expect(pdf.pages).toBeGreaterThan(1);
+      expect(allText(pdf.texts).split(TITULO)).toHaveLength(2);
+      expect(squash(allText(pdf.texts))).toContain(squash(nombre));
+      expect(overlaps(pdf.texts)).toEqual([]);
+      expect(pdf.texts.every((entry) => entry.x + entry.width < 595.28 - 28)).toBe(true);
+    },
+    PDF_TIMEOUT,
+  );
+
+  it(
+    'sin alias ni nombre, solo el CBU',
+    async () => {
+      const text = allText((await generate({ ...FACTURA_C, cuentaPago: { cbu: cuentaPago.cbu } })).texts);
+
+      expect(text).toContain(cuentaPago.cbu);
+      expect(text).not.toContain('Alias:');
+      expect(text).not.toContain('Cuenta:');
+    },
+    PDF_TIMEOUT,
+  );
+});
+
 describe('transparencia fiscal y leyendas', () => {
   const FACTURA_B = FAMILIES['factura-b'];
   const TITULO = 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)';

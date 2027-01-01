@@ -46,6 +46,7 @@ Datos del emisor (PDF)
 PDF
   Cuándo generar el PDF: preguntar (por defecto) [pdf]
   Carpeta de PDFs: .../arcli/comprobantes (por defecto) [pdfCarpeta]
+  Cuenta para cobrar en el PDF: no (por defecto) [pdfCuenta]
   Navegador para PDFs (deprecado): no se usa [pdfNavegador]
   Condición de venta (PDF de A, B y C): sin configurar [condicionVenta]
 
@@ -224,6 +225,7 @@ Preguntas
   pdfCarpeta
     escribe: Carpeta de PDFs (podés arrastrar la carpeta):
       propone nada
+  pdfCuenta
   pdfNavegador
     escribe: Navegador para PDFs (deprecado) (podés arrastrar el archivo):
       propone nada
@@ -333,6 +335,7 @@ Datos del emisor (PDF)
 PDF
   Cuándo generar el PDF: siempre [pdf]
   Carpeta de PDFs: .../config/pdfs [pdfCarpeta]
+  Cuenta para cobrar en el PDF: predeterminada [pdfCuenta]
   Navegador para PDFs (deprecado): .../config/navegador [pdfNavegador]
   Condición de venta (PDF de A, B y C): a 45 días [condicionVenta]
 
@@ -511,6 +514,13 @@ Preguntas
   pdfCarpeta
     escribe: Carpeta de PDFs (podés arrastrar la carpeta, "-" para volver al de por defecto):
       propone "<config>/pdfs"
+  pdfCuenta
+    elige: Cuenta para cobrar en el PDF:
+      "no" No, sin cuenta
+      "predeterminada" La predeterminada (ahora, cuenta-5678)
+      "cuenta-5678" cuenta-5678: 0110599520000012345678 (mi.alias.cbu)
+      Symbol(borrar) Volver al de por defecto (no)
+      propone "predeterminada"
   pdfNavegador
     escribe: Navegador para PDFs (deprecado) (podés arrastrar el archivo, "-" para volver al de por defecto):
       propone "<config>/navegador"

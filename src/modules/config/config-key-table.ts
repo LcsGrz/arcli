@@ -62,6 +62,8 @@ const CONFIG_KEY_TABLE = {
   bruto: { scope: 'user', stored: 'output.brutoPorDefecto' },
   pdf: { scope: 'issuer', stored: 'pdf' },
   pdfCarpeta: { scope: 'issuer', stored: 'pdfCarpeta' },
+  /** Una cuenta de `cuentas`, `predeterminada` o `no` (`pdf-account.ts`): nunca un CBU suelto. */
+  pdfCuenta: { scope: 'issuer', stored: 'pdfCuenta' },
   pdfNavegador: { scope: 'issuer', stored: 'pdfNavegador' },
   puntoVenta: { scope: 'issuer', stored: 'puntoVentaPorDefecto' },
   ticketPath: { scope: 'issuer', stored: 'ticketPath' },

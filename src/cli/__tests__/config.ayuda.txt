@@ -75,6 +75,7 @@ Claves
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)
     - pdfCarpeta: Carpeta de PDFs (ruta)
+    - pdfCuenta: Cuenta para cobrar en el PDF (predeterminada, no, o el nombre, el CBU o el alias de una cuenta guardada; por defecto no)
     - pdfNavegador: Navegador para PDFs (deprecado) (ruta)
     - condicionVenta: Condición de venta (PDF de A, B y C) (contado, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, transferencia, otros-medios-electronicos, otra)
   Email
@@ -179,6 +180,7 @@ Claves
   PDF
     - pdf: Cuándo generar el PDF (siempre, preguntar, nunca)
     - pdfCarpeta: Carpeta de PDFs (ruta)
+    - pdfCuenta: Cuenta para cobrar en el PDF (predeterminada, no, o el nombre, el CBU o el alias de una cuenta guardada; por defecto no)
     - pdfNavegador: Navegador para PDFs (deprecado) (ruta)
     - condicionVenta: Condición de venta (PDF de A, B y C) (contado, tarjeta-debito, tarjeta-credito, cuenta-corriente, cheque, transferencia, otros-medios-electronicos, otra)
   Email

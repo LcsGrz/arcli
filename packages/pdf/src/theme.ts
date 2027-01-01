@@ -100,6 +100,13 @@ export interface PdfThemeTexts {
   readonly ivaCondition: string;
   readonly observations: string;
   readonly page: string;
+  /** El recuadro de `cuentaPago`. */
+  readonly paymentAccount: {
+    readonly account: string;
+    readonly alias: string;
+    readonly cbu: string;
+    readonly title: string;
+  };
   /** El vencimiento del pago cuando no hay condición de venta. */
   readonly paymentDue: string;
   readonly receipt: { readonly concept: string; readonly received: string };
@@ -215,6 +222,7 @@ export const DEFAULT_THEME: PdfTheme = {
     ivaCondition: 'Condición frente al IVA:',
     observations: 'Observaciones:',
     page: 'Pág.',
+    paymentAccount: { account: 'Cuenta:', alias: 'Alias:', cbu: 'CBU:', title: 'Para pagar por transferencia' },
     paymentDue: 'Vencimiento de pago:',
     receipt: { concept: 'en concepto de:', received: 'Recibí(mos) la suma de' },
     receiverName: 'Apellido y nombre / Razón Social:',

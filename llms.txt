@@ -529,6 +529,7 @@ Un alias y su flag largo juntos (`--pv` y `--punto-venta`) valen con el mismo va
 - Necesita `emisor.razonSocial`, `emisor.domicilio` y `emisor.inicioActividades` en la config. Si faltan, con `--json` o
   `--emitir` se emite igual, `avisos` lo dice desde la vista previa y `pdf.error` es `PDF_ISSUER_INCOMPLETE`.
 - Si el PDF falla, el comprobante está emitido: **no lo repitas**, usá `arcli pdf generar`.
+- Con la clave `pdfCuenta` dice a dónde transferir. Si esa cuenta ya no está guardada, sale sin ella y `avisos` lo dice.
 - Los caracteres que no puede dibujar (chino, japonés, árabe, emojis) salen como un recuadro, con un aviso.
 
 ### Email
@@ -1197,6 +1198,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `consultarPadron`, `verificarFce` | Consultas a ARCA al facturar (`true` y `false` por defecto) |
 | `cuenta` | CBU y alias para las FCE; se pueden guardar varias |
 | `pdf`, `pdfCarpeta`, `condicionVenta` | `siempre`, `preguntar` o `nunca`; dónde se guardan (por defecto `~/arcli/comprobantes`); condición de venta |
+| `pdfCuenta` | La cuenta guardada que sale en el PDF para que le transfieran (facturas y notas de débito A, B y C): su nombre, CBU o alias, `predeterminada` o `no` (por defecto). Preguntale a la persona cuál; con `cbu-informada` tiene que ser la que informó a ARCA |
 | `emisor.razonSocial`, `emisor.domicilio`, `emisor.inicioActividades`, `emisor.iibb`, `emisor.condicionIva`, `emisor.logo` | Datos del emisor en el PDF (el logo, PNG o JPG) |
 | `emisor.facturaA` | Qué factura A emite (RG 5762/2025): `comun` (por defecto), `cbu-informada` (leyenda "PAGO EN CBU INFORMADA" en el PDF) o `sujeta-a-retencion` (`fa` y `ra`, y `nda` y `nca` por período, salen con los códigos 51, 54, 52 y 53, que ARCA numera aparte, y su leyenda; una nota sobre un comprobante sigue a ese comprobante). La define ARCA para cada CUIT y ARCLI no la puede saber: preguntale a la persona |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
