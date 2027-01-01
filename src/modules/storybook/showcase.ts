@@ -326,6 +326,14 @@ function buildBordersScene(): string {
       ],
       { rightSeparator: 'rule' },
     )}`,
+    `${colorize('Barra de estado, con un aviso:', 'muted')}\n${statusBar(
+      [{ text: '20-33333333-4' }, { text: 'PV 3' }],
+      [
+        { color: 'success', text: 'ARCA FUNCIONANDO' },
+        { color: 'production', text: 'PRODUCCIÓN' },
+      ],
+      { note: { color: 'warning', text: 'La cuota del monotributo vence el 20/01.' }, rightSeparator: 'rule' },
+    )}`,
     `${colorize('Sección (arcli ejemplos):', 'muted')}\n${sectionHeading('Factura C')}`,
     `${colorize('Comando para copiar:', 'muted')}\n${command}`,
   ].join('\n\n');

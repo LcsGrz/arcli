@@ -64,6 +64,7 @@ Claves
     - exportacion.actividad: Actividad de exportación (WSFEX) (código de la tabla de WSFEX, por ejemplo 620100)
   Monotributo
     - monotributo.tope: Tope de ingresos anuales propio (ingresos anuales en pesos, por ejemplo 30.000.000; por defecto, el de tu categoría)
+    - monotributo.avisos: Recordar la cuota y la recategorización (true/false, si/no o 1/0; por defecto si)
   Datos del emisor (PDF)
     - emisor.razonSocial: Razón social
     - emisor.domicilio: Domicilio comercial
@@ -168,6 +169,7 @@ Claves
     - exportacion.actividad: Actividad de exportación (WSFEX) (código de la tabla de WSFEX, por ejemplo 620100)
   Monotributo
     - monotributo.tope: Tope de ingresos anuales propio (ingresos anuales en pesos, por ejemplo 30.000.000; por defecto, el de tu categoría)
+    - monotributo.avisos: Recordar la cuota y la recategorización (true/false, si/no o 1/0; por defecto si)
   Datos del emisor (PDF)
     - emisor.razonSocial: Razón social
     - emisor.domicilio: Domicilio comercial

@@ -72,6 +72,7 @@
   },
   "moneda": "USD",
   "monotributo": {
+    "avisos": false,
     "tope": 30000000
   },
   "pdf": "siempre",

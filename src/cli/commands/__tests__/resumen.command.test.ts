@@ -62,6 +62,7 @@ describe('completo', () => {
       anterior: false,
       avisos: [
         EXPERIMENTAL_NOTICE,
+        'La cuota del monotributo vence el 20/11.',
         expect.stringContaining('Es una estimación'),
         expect.stringContaining('superficie'),
       ],
@@ -523,5 +524,54 @@ describe('salida dorada', () => {
   it('resumen-inscripto-texto', async () => {
     arcaSays({ 11: 2, 13: 1 }, INSCRIPTO);
     await golden('resumen-inscripto-texto', '--todo-importado');
+  });
+});
+
+describe('las fechas del monotributo', () => {
+  const QUOTA = 'La cuota del monotributo vence el 20/11.';
+  const avisos = async () => jsonOf(await resumen('--todo-importado', '--json')).avisos as readonly string[];
+
+  it('a quien ARCA da por monotributista, en el texto y en `avisos`, también sin la condición en la config', async () => {
+    await saveAll();
+
+    expect(await avisos()).toContain(QUOTA);
+    expect(seen(await resumen('--todo-importado'))).toContain(QUOTA);
+  });
+
+  it('en enero van las dos, y la recategorización antes del período que cuenta', async () => {
+    vi.setSystemTime(new Date('2027-01-18T15:00:00Z'));
+    await saveAll();
+
+    const shown = await avisos();
+    const at = shown.indexOf('Hasta el 05/02 podés recategorizarte.');
+
+    expect(shown[at - 1]).toBe('La cuota del monotributo vence el 20/01.');
+    expect(shown[at + 1]).toContain('arcli resumen --anterior');
+  });
+
+  it('a un responsable inscripto según ARCA, no, diga lo que diga la config', async () => {
+    writeConfig({ emisor: { condicionIva: 'responsable-monotributo' } });
+    arcaSays({ 11: 2, 13: 1 }, INSCRIPTO);
+    await saveAll();
+
+    expect(await avisos()).not.toContain(QUOTA);
+  });
+
+  it('si el padrón no contesta, vale la config', async () => {
+    arcaSays({ 11: 2, 13: 1 }, null);
+    await saveAll();
+
+    expect(await avisos()).not.toContain(QUOTA);
+    writeConfig({ emisor: { condicionIva: 'responsable-monotributo' } });
+    expect(await avisos()).toContain(QUOTA);
+  });
+
+  it('en testing no, y `config establecer monotributo.avisos no` las apaga', async () => {
+    await saveAll();
+    writeConfig({ emisor: { condicionIva: 'responsable-monotributo' } });
+
+    expect(seen(await run('resumen', '--testing'))).not.toContain('monotributo vence');
+    expect((await run('config', 'establecer', 'monotributo.avisos', 'no')).code).toBe(0);
+    expect(await avisos()).not.toContain(QUOTA);
   });
 });

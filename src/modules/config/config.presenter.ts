@@ -35,6 +35,7 @@ import {
 import type { ArcliConfig, McpConfirmation } from './config.schemas';
 import {
   areBackupsEnabled,
+  areMonotributoRemindersEnabled,
   CONFIG_DEFAULTS,
   DEFAULT_MCP_CONFIRMATION,
   formatEnvironmentLabel,
@@ -102,9 +103,10 @@ export interface PublicConfigSnapshot {
   /** Solo si hay `mcp.confirmacion`. */
   readonly mcp?: { readonly confirmacion: McpConfirmation };
   readonly moneda?: string;
-  /** Solo si hay `monotributo.tope`. */
+  /** Solo si hay algo del monotributo guardado. */
   readonly monotributo?: {
-    readonly tope: number;
+    readonly avisos?: boolean;
+    readonly tope?: number;
   };
   readonly pdf: NonNullable<ArcliConfig['pdf']>;
   readonly pdfCarpeta: string;
@@ -131,6 +133,10 @@ function publicEmail(email: ArcliConfig['email']): ArcliConfig['email'] {
   return email && Object.values(email).some((value) => value !== undefined)
     ? { ...email, claveArchivo: email.claveArchivo && maskPath(email.claveArchivo) }
     : undefined;
+}
+
+function publicMonotributo(monotributo: ArcliConfig['monotributo']): PublicConfigSnapshot['monotributo'] {
+  return monotributo && Object.values(monotributo).some((value) => value !== undefined) ? monotributo : undefined;
 }
 
 function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): PublicConfigSnapshot {
@@ -181,7 +187,7 @@ function toPublicSnapshot(config: ArcliConfig, paths: ConfigPathSnapshot): Publi
     },
     mcp: config.mcp?.confirmacion && { confirmacion: config.mcp.confirmacion },
     moneda: config.monedaPorDefecto,
-    monotributo: config.monotributo?.tope === undefined ? undefined : { tope: config.monotributo.tope },
+    monotributo: publicMonotributo(config.monotributo),
     pdf: config.pdf ?? 'preguntar',
     pdfCarpeta: maskPath(paths.pdfFolder),
     pdfCuenta: config.pdfCuenta,
@@ -321,7 +327,8 @@ const SAVED_TEXTS: Record<ConfigPublicKey, SavedConfigText> = {
   'key.testing': (c) => c.key.testing,
   'mcp.confirmacion': (c) => c.mcp?.confirmacion,
   moneda: (c) => c.moneda,
-  'monotributo.tope': (c) => c.monotributo && formatMoneyLabel(c.monotributo.tope),
+  'monotributo.avisos': (c) => optionalYesNo(c.monotributo?.avisos),
+  'monotributo.tope': (c) => c.monotributo?.tope && formatMoneyLabel(c.monotributo.tope),
   // El snapshot trae el valor por defecto en su lugar: si está guardado lo dice la config.
   pdf: (_c, raw) => raw.pdf,
   pdfCarpeta: (c, raw) => (raw.pdfCarpeta ? c.pdfCarpeta : undefined),
@@ -366,6 +373,7 @@ const DEFAULT_TEXTS: Partial<Record<ConfigPublicKey, ConfigDefault>> = {
   filasPorLista: marked(() => String(RECENT_VOUCHERS_LIMIT)),
   'mcp.confirmacion': marked(() => DEFAULT_MCP_CONFIRMATION),
   moneda: marked(() => ARCA_LOCAL_CURRENCY_CODE),
+  'monotributo.avisos': marked(() => yesNo(areMonotributoRemindersEnabled({}))),
   'monotributo.tope': unmarked('el de tu categoría'),
   pdf: marked(() => 'preguntar'),
   pdfCarpeta: marked((paths) => maskPath(paths.pdfFolder)),

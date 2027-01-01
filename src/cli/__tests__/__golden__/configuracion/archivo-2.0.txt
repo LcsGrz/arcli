@@ -525,6 +525,15 @@ whatsapp.mensaje
   eliminar
     línea 18
     + 	"whatsapp": {},
+monotributo.avisos
+  establecer
+    línea 18
+    + 	"monotributo": {
+    + 		"avisos": false
+    + 	},
+  eliminar
+    línea 18
+    + 	"monotributo": {},
 aliasCbu
   establecer
     línea 16

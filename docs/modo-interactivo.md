@@ -69,6 +69,8 @@ La consulta es la misma de `arcli estado` sin el punto de venta (no pide autenti
 
 **Certificado por vencer.** Si a alguno de los certificados configurados (de testing o de producción, el general o el de exportación, sin importar el entorno activo) le quedan menos de 30 días, debajo de la barra va un recuadro amarillo, con una línea por certificado, la fecha, los días que faltan y el link a la [guía para renovarlo](obtencion-certificados.md). Queda arriba de todo lo que hagas en la sesión. Si alguno ya venció, el recuadro es rojo. Si es el del entorno activo, además la barra dice `certificado vencido` y `ARCA SIN VERIFICAR`, y emitir o consultar muestra el error `Certificado vencido` sin llegar a ARCA. La configuración sigue disponible para cargar el certificado nuevo.
 
+**Fechas del monotributo.** Si sos monotributista, debajo de la barra va una línea que recuerda cuándo vence la cuota (del 15 al 20 de cada mes) o hasta cuándo podés recategorizarte (del 15/01 al 05/02 y del 15/07 al 05/08); si coinciden las dos, la que vence antes. Es un recordatorio: ARCLI no sabe si ya pagaste o hiciste el trámite. No sale en testing. Cuándo sale y cómo se apaga: [Consultas](consultas.md#fechas-del-monotributo).
+
 ## Varios CUIT
 
 Con más de un CUIT configurado ([cómo se suman](configuration.md#varios-cuit)), el menú principal tiene **Cambiar de CUIT**, con el que estás usando a la vista. Elegís otro de la lista y el asistente sigue con ese sin cerrarse: la barra, el certificado, los puntos de venta, los comprobantes, los clientes, los ítems, los pendientes y los valores habituales pasan a ser los suyos. Se cambia solo desde los menús, nunca a mitad de un comprobante. Volver sin elegir, o elegir el que ya está, no cambia nada.

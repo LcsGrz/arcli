@@ -1212,6 +1212,33 @@ whatsapp.mensaje
   "  "
     INPUT_VALIDATION_ERROR, sugerencia 1: El mensaje de WhatsApp no puede estar vacío.
     asistente: lo mismo
+monotributo.avisos
+  "true"
+    guarda monotributo.avisos = true
+  "FALSE"
+    guarda lo mismo
+  "si"
+    guarda monotributo.avisos = true
+  " Sí "
+    guarda monotributo.avisos = true
+  "no"
+    guarda lo mismo
+  "1"
+    guarda monotributo.avisos = true
+  "0"
+    guarda lo mismo
+  "2"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.avisos` no acepta "2". Usá true/false, si/no o 1/0.
+    asistente: El valor "2" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.avisos` no acepta "x". Usá true/false, si/no o 1/0.
+    asistente: El valor "x" no es un booleano válido. Usá true/false, si/no o 1/0.
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.avisos` no acepta "". Usá true/false, si/no o 1/0.
+    asistente: El valor "" no es un booleano válido. Usá true/false, si/no o 1/0.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `monotributo.avisos` no acepta "  ". Usá true/false, si/no o 1/0.
+    asistente: El valor "  " no es un booleano válido. Usá true/false, si/no o 1/0.
 cuenta
   "0170099220000067797370" "otro.alias"
     guarda cbu = "0170099220000067797370"; aliasCbu = "otro.alias"; cuentas.0.alias = "mi.alias.cbu"; cuentas.0.cbu = "0110599520000012345678"; cuentas.0.nombre = "cuenta-5678"; cuentas.1.alias = "otro.alias"; cuentas.1.cbu = "0170099220000067797370"; cuentas.1.nombre = "cuenta-7370"

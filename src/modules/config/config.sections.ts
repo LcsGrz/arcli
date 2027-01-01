@@ -50,7 +50,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = [
   },
   { id: 'fce', keys: ['cuenta', 'verificarFce'], label: 'Factura de crédito electrónica (FCE)' },
   { id: 'exportacion', keys: ['exportacion.actividad'], label: 'Factura de exportación (E)' },
-  { id: 'monotributo', keys: ['monotributo.tope'], label: 'Monotributo' },
+  { id: 'monotributo', keys: ['monotributo.tope', 'monotributo.avisos'], label: 'Monotributo' },
   {
     id: 'emisor',
     keys: [
@@ -129,6 +129,7 @@ export const CONFIG_LABELS: Record<ConfigPublicKey, string> = {
   'key.testing': 'Clave privada de testing',
   'mcp.confirmacion': 'Cómo confirmás lo que hace la IA',
   moneda: 'Moneda',
+  'monotributo.avisos': 'Recordar la cuota y la recategorización',
   'monotributo.tope': 'Tope de ingresos anuales propio',
   pdf: 'Cuándo generar el PDF',
   pdfCarpeta: 'Carpeta de PDFs',

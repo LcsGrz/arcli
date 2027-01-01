@@ -190,6 +190,10 @@ exportacion.key.testing
   error: La configuración guardada tiene un dato inválido. `exportacion.key.testing`: tiene que ser un texto.
   detalles: [{"mensaje":"`exportacion.key.testing` tiene que ser un texto.","ruta":["exportacion","key","testing"]}]
   sugerencia: Corregilo con `arcli config establecer exportacion.key.testing <valor>` o borralo con `arcli config eliminar exportacion.key.testing`.
+monotributo.avisos
+  error: La configuración guardada tiene un dato inválido. `monotributo.avisos`: tiene que ser true o false.
+  detalles: [{"mensaje":"`monotributo.avisos` tiene que ser true o false.","ruta":["monotributo","avisos"]}]
+  sugerencia: Corregilo con `arcli config establecer monotributo.avisos <valor>` o borralo con `arcli config eliminar monotributo.avisos`.
 monotributo.tope
   error: La configuración guardada tiene un dato inválido. `monotributo.tope`: tiene que ser un número.
   detalles: [{"mensaje":"`monotributo.tope` tiene que ser un número.","ruta":["monotributo","tope"]}]

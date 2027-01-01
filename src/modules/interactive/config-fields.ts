@@ -245,6 +245,12 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     key: 'monotributo.tope',
     read: (c) => (c.monotributo?.tope === undefined ? undefined : formatArgentineAmountInput(c.monotributo.tope)),
   },
+  {
+    choiceLabels: YES_NO_LABELS,
+    choices: ['si', 'no'],
+    key: 'monotributo.avisos',
+    read: (c) => yesNoValue(c.monotributo?.avisos),
+  },
 ];
 
 export const CONFIG_FIELDS: readonly ConfigField[] = FIELD_DEFINITIONS.map((field) => ({

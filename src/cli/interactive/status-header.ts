@@ -6,9 +6,15 @@ import {
   inspectConfiguredCertificates,
 } from '../../modules/config/certificate-expiry';
 import { type ArcliEnvironment, formatEnvironmentLabel } from '../../modules/config/config.schemas';
+import {
+  findMonotributoReminders,
+  homeReminder,
+  type MonotributoHomeReminder,
+} from '../../modules/monotributo/monotributo.dates';
 import { type ArcaHealth, checkArcaHealth } from '../../modules/parameters/health';
 import { fetchWsfeServerStatus } from '../../services/arca/wsfe-status';
 import { nodeLocalFiles } from '../../services/files/local-files';
+import { systemClock } from '../../services/time/system-clock';
 import {
   attentionNoticesPanel,
   noticePanel,
@@ -20,6 +26,7 @@ import {
 } from '../../ui';
 import { renderCertificateNotices } from '../arca-runtime';
 import { withConfigService } from '../config-service';
+import { openMonotributoStore } from '../monotributo-report';
 import { currentTaskNotices } from '../scheduled-task';
 import type { GlobalCliOptions } from '../types';
 
@@ -52,6 +59,8 @@ export interface StatusHeader {
   readonly dismissResult: () => void;
   /** Todo lo que `text` puede llegar a decir, para saber cuanto lugar ocupa. */
   readonly possibleTexts: () => readonly string[];
+  /** Lleva debajo el aviso del monotributo: ocupa una de las lineas en blanco que van antes del menu. */
+  readonly hasReminder: boolean;
   /** La consulta a ARCA, si hay algo que consultar. */
   readonly query?: BackgroundQuery<ArcaHealth>;
   /** Da `text` por ultima vez: lo que queda escrito. */
@@ -149,17 +158,36 @@ function renderLateNotice(health: ArcaHealth): string {
   return `\n${noticePanel(`${label}. Para más detalle, elegí "Estado de ARCA" en Consultas.`, color)}`;
 }
 
+/** La fecha del monotributo que vence antes, si hoy se avisa alguna. Sale de lo guardado: no consulta ARCA. */
+function monotributoReminder({ runtime }: InteractiveSession): MonotributoHomeReminder | undefined {
+  const { config, cuit, environment } = runtime;
+
+  return homeReminder(
+    findMonotributoReminders({
+      config,
+      cuit,
+      environment,
+      now: systemClock.now(),
+      openCategories: openMonotributoStore,
+    }),
+  );
+}
+
 /**
  * A la izquierda, quien emite (razon social, o el CUIT si no esta configurada) y el punto de venta; a la derecha, como
- * esta ARCA y el entorno, cada uno en su color.
+ * esta ARCA y el entorno, cada uno en su color. Debajo, en una linea, la fecha del monotributo que se avisa.
  */
-function renderSessionBar({ runtime }: InteractiveSession, arca: StatusBarSegment): string {
+function renderSessionBar(
+  { runtime }: InteractiveSession,
+  arca: StatusBarSegment,
+  reminder: MonotributoHomeReminder | undefined,
+): string {
   const { config, cuit, environment, pointOfSale } = runtime;
 
   return statusBar(
     [{ text: formatShortIssuer(config.emisor?.razonSocial, cuit) }, { text: `PV ${pointOfSale ?? 'sin configurar'}` }],
     [arca, environmentSegment(environment)],
-    { rightSeparator: 'rule' },
+    { ...(reminder ? { note: { color: 'warning', ...reminder } } : {}), rightSeparator: 'rule' },
   );
 }
 
@@ -176,6 +204,7 @@ export function openStatusHeader(options: GlobalCliOptions, margin = ''): Status
 
   // Una vez: la barra se dibuja con cada tecla y armar el recuadro es lo que mas tarda.
   const box = `${session ? certificateBox(session.runtime.certificateNotices) : ''}${taskBox()}`;
+  const reminder = session && monotributoReminder(session);
   const environment = session?.runtime.environment;
   const query =
     environment &&
@@ -188,7 +217,9 @@ export function openStatusHeader(options: GlobalCliOptions, margin = ''): Status
       'sin-respuesta',
     );
   const render = (arca: StatusBarSegment): string =>
-    sanitizeTerminalText(`${margin}${session ? `${renderSessionBar(session, arca)}${box}` : `${fixed}${box}`}`);
+    sanitizeTerminalText(
+      `${margin}${session ? `${renderSessionBar(session, arca, reminder)}${box}` : `${fixed}${box}`}`,
+    );
   const renderNow = (pending: StatusBarSegment): string => {
     const health = query?.value();
 
@@ -218,6 +249,7 @@ export function openStatusHeader(options: GlobalCliOptions, margin = ''): Status
 
       return [checking, unverified, ...HEALTHS.map(healthSegment)].map(render);
     },
+    hasReminder: reminder !== undefined,
     query,
     settle: () => {
       if (settled) {

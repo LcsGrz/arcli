@@ -33,7 +33,15 @@ import { finishPageSaves, showUndeliveredPageSaves } from './page-saves';
 import { runPendingsFlow } from './pending.flow';
 import { createPendingWatch, type PendingWatch } from './pending-watch';
 import { createAssistantSalesPoints } from './point-of-sale';
-import { type Choice, chooseOne, confirm, fitPageSize, isPromptCancellation, type LiveChoices } from './prompts';
+import {
+  type Choice,
+  chooseOne,
+  type CompactTop,
+  confirm,
+  fitPageSize,
+  isPromptCancellation,
+  type LiveChoices,
+} from './prompts';
 import { runQueriesMenu } from './queries.flow';
 import { runRepeatFlow } from './repeat.flow';
 import { hasScheduled, runScheduledFlow } from './scheduled.flow';
@@ -292,11 +300,16 @@ function liveHeader(header: StatusHeader): Omit<LiveChoices<never>, 'firstChoice
  * se ve la barra) y escribe lo que hay. Con Ctrl+C deja de esperar y la barra queda sin verificar. Devuelve si la
  * pregunta tiene que seguir actualizandose.
  */
-async function prepareHeader(header: StatusHeader, choices: ReadonlyArray<Choice<MenuOption> | Separator>) {
+async function prepareHeader(
+  header: StatusHeader,
+  choices: ReadonlyArray<Choice<MenuOption> | Separator>,
+  /** El del menú. */
+  compactTop: CompactTop,
+) {
   const query = header.query;
   const pending = query !== undefined && query.value() === undefined;
 
-  if (pending && liveListFits(choices, header.possibleTexts())) {
+  if (pending && liveListFits(choices, header.possibleTexts(), compactTop)) {
     return true;
   }
 
@@ -407,6 +420,8 @@ async function runAssistant(
   let header = openHeader(margin);
   // El menu va justo debajo de la barra solo la primera vez; despues, debajo de lo que mostro cada flujo.
   let menuUnderHeader = true;
+  // El aviso de la barra ocupa una linea en blanco: el menu no crece y sigue entrando en 80x24.
+  const compactTop = (): CompactTop => menuUnderHeader && (header.hasReminder ? 'sin-linea' : true);
   // Los puntos de venta de ARCA, una consulta por servicio hasta salir (TUI-38). Se arma de nuevo despues de
   // Configuracion, como la barra: con otro entorno o certificado, la lista de antes ya no vale.
   let salesPoints = createAssistantSalesPoints(options);
@@ -460,8 +475,9 @@ async function runAssistant(
   // La primera vez, si no entra lo que falta, se espera a npm como a ARCA: despues, recien en el proximo menu. Con el
   // botón de los pendientes no hace falta: el menú se dibuja de nuevo cuando contesta.
   const waitsForUpdate =
-    first.length === menuChoices(scheduled).length && !liveListFits(menuChoices(scheduled), header.possibleTexts());
-  let headerIsLive = await prepareHeader(header, first);
+    first.length === menuChoices(scheduled).length &&
+    !liveListFits(menuChoices(scheduled), header.possibleTexts(), compactTop());
+  let headerIsLive = await prepareHeader(header, first, compactTop());
 
   if (waitsForUpdate) {
     await updateQuery.settled;
@@ -488,7 +504,7 @@ async function runAssistant(
       }
     }
 
-    headerIsLive = await prepareHeader(header, await menu());
+    headerIsLive = await prepareHeader(header, await menu(), compactTop());
   }
 
   // La marcada del menú, si se está volviendo a dibujar.
@@ -515,7 +531,8 @@ async function runAssistant(
     const choices = menuChoices(scheduled);
     const updateMayArrive = updateQuery.value() === undefined;
     // Con el botón de los pendientes abajo, la versión nueva no entra como opción viva: el menú se dibuja de nuevo.
-    const updateIsLive = updateMayArrive && pending.length === 0 && liveListFits(choices, header.possibleTexts());
+    const updateIsLive =
+      updateMayArrive && pending.length === 0 && liveListFits(choices, header.possibleTexts(), compactTop());
     const shown = [
       ...(update ? [updateChoice(update), ...(pending.length > 0 ? [] : [new Separator(' ')])] : []),
       ...pending,
@@ -539,7 +556,7 @@ async function runAssistant(
 
     try {
       chosen = await chooseOne<MenuOption | typeof REDRAW>('¿Qué querés hacer?', shown, marked, {
-        compactTop: menuUnderHeader,
+        compactTop: compactTop(),
         escapeLabel: 'salir',
         escapeValue: 'salir',
         interrupt: { signal: redraw.signal, value: REDRAW },
@@ -622,7 +639,7 @@ async function runAssistant(
       break;
     }
 
-    headerIsLive = await prepareHeader(header, await menu());
+    headerIsLive = await prepareHeader(header, await menu(), compactTop());
   }
 
   // Lo que resultó emitido y todavía no se dijo. No espera las consultas: se cortan.

@@ -181,9 +181,13 @@ export const arcliConfigSchema = z.object({
   key: certificatePathsSchema.default({}),
   /** `arcli mcp`. Uno que no se entiende es como no tenerlo: no puede romper los comandos ni confirmar de otra forma. */
   mcp: z.object({ confirmacion: mcpConfirmationSchema.optional().catch(undefined) }).optional(),
-  /** Monotributo: `tope` pisa el tope de ingresos anuales de la categoria (para `arcli monotributo` y el resumen). */
+  /**
+   * Monotributo: `avisos`, recordar cuándo vencen la cuota y la recategorización (sin definir, sí); `tope` pisa el tope de
+   * ingresos anuales de la categoria (para `arcli monotributo` y el resumen).
+   */
   monotributo: z
     .object({
+      avisos: z.boolean().optional(),
       tope: z.number().positive().optional(),
     })
     .optional(),
@@ -229,6 +233,11 @@ export function isPadronLookupEnabled(config: Pick<ArcliConfig, 'consultarPadron
 /** La base de comprobantes hace su copia diaria salvo que se haya apagado con `copias false` (LIBRO-1). */
 export function areBackupsEnabled(config: Pick<ArcliConfig, 'copias'>): boolean {
   return config.copias ?? true;
+}
+
+/** Inicio y `arcli resumen` recuerdan las fechas del monotributo salvo que se haya apagado con `monotributo.avisos`. */
+export function areMonotributoRemindersEnabled(config: Partial<Pick<ArcliConfig, 'monotributo'>>): boolean {
+  return config.monotributo?.avisos ?? true;
 }
 
 /** El asistente muestra el comando equivalente antes de "¿Emitimos?" salvo que se haya apagado (TUI-47). */

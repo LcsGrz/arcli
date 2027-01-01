@@ -270,6 +270,7 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   'key.testing': PRIVATE_KEYS,
   moneda: ['PES', 'usd', ' 060 ', 'zzz', 'PESOS'],
   'mcp.confirmacion': ['dialogo', ' Chat ', 'comando', 'cuadro'],
+  'monotributo.avisos': BOOLEANS,
   'monotributo.tope': ['30.000.000', '30000000,50', '30000000.5', '0', '1,234'],
   pdf: ['siempre', 'Preguntar', 'nunca', 'si'],
   pdfCarpeta: ['@pdfs', 'relativa/pdfs'],

@@ -29,6 +29,8 @@ exit: 0
 |  esta computadora. Antes de tomar una decisión, comparalo con el del Portal  |
 |  Monotributo de ARCA.                                                        |
 |                                                                              |
+|  La cuota del monotributo vence el 20/11.                                    |
+|                                                                              |
 |  Es una estimación: al ritmo de los últimos 6 meses completos ($ 41.666,67   |
 |  por mes), cerrarías el 31/12/2026 con $ 1.083.333,34 y no pasarías el       |
 |  tope. Por lo facturado, te correspondería la categoría A. No cuenta         |

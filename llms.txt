@@ -979,7 +979,8 @@ julio y agosto. También está en el asistente (Consultas).
 - `--todo-importado` afirma que ya está guardado todo lo que no se emitió con ARCLI en esta computadora (web de ARCA, otro programa,
   otra computadora, controlador fiscal); lo que la importación dejó afuera no cuenta como guardado. No lo pases por tu
   cuenta: preguntale a la persona. Sin él, con `--json` nunca está completo.
-- Pasale siempre los `avisos`: el número hay que compararlo con el del Portal Monotributo antes de decidir.
+- Pasale siempre los `avisos`: el número hay que compararlo con el del Portal Monotributo antes de decidir. Pueden recordar
+  cuándo vence la cuota o la recategorización: es la fecha, ARCLI no sabe si ya pagó o hizo el trámite.
 - `proyeccion` está solo si hay `tope` y sin `--anterior`: es una estimación al ritmo de los últimos meses completos (hasta 6).
   Decí que es una estimación y con cuántos meses y qué promedio. No cuenta aumentos de
   precios ni cambios de los topes. Con `pocos-meses` (menos de 3), `recien-inscripto` o sin el campo, no la calcules
@@ -1202,6 +1203,7 @@ arcli config eliminar cuenta [nombre|CBU]
 | `emisor.facturaA` | Qué factura A emite (RG 5762/2025): `comun` (por defecto), `cbu-informada` (leyenda "PAGO EN CBU INFORMADA" en el PDF) o `sujeta-a-retencion` (`fa` y `ra`, y `nda` y `nca` por período, salen con los códigos 51, 54, 52 y 53, que ARCA numera aparte, y su leyenda; una nota sobre un comprobante sigue a ese comprobante). La define ARCA para cada CUIT y ARCLI no la puede saber: preguntale a la persona |
 | `filasPorLista` | Filas de `ultimos` y de las listas (1 a 50, por defecto 15) |
 | `monotributo.tope` | Tope anual propio, en pesos |
+| `monotributo.avisos` | Recordar la cuota (del 15 al 20) y la recategorización (hasta el 5 de febrero o de agosto) en el asistente y en los `avisos` de `resumen`; `true` por defecto |
 | `tema` | Colores de la terminal: `arcli` (por defecto) u otro de `arcli temas`. No cambia ningún `--json` |
 | `email.servidor`, `email.puerto`, `email.usuario`, `email.claveArchivo`, `email.remitente` | La casilla para mandar emails; `claveArchivo` es la ruta de un archivo con la contraseña |
 | `email.asunto`, `email.cuerpo`, `email.copia` | El texto de los comprobantes que se mandan, con variables como `{total}`; `copia` le manda una oculta (BCC) al remitente |

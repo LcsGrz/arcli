@@ -2,6 +2,7 @@ import { formatArcaPeriodAsArgentinePeriod } from '../../lib/dates/arca-date';
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
 import { formatVoucherPlural } from '../catalog/voucher-names';
 import { namedVoucherKind, voucherRangeLabel } from '../catalog/voucher-types';
+import { monotributoReminderText } from '../monotributo/monotributo.dates';
 import { orNull, type PeriodVouchersOwner } from '../period-vouchers/period-vouchers.export';
 import { fromCents, optionalPesos } from '../vouchers/voucher-record.values';
 import { IMPORT_COMMAND } from '../vouchers/voucher-series';
@@ -99,8 +100,18 @@ function projectionNotice(summary: BilledSummary): string[] {
 
 /** Lo que hay que saber antes de usar el número, en el orden en que se lee: primero, que es experimental. */
 export function summaryNotices(summary: BilledSummary): string[] {
-  const { categoriaDesde, cerrado, completo, exclusion, limite, posteriores, proyeccion, status, tableNotices } =
-    summary;
+  const {
+    categoriaDesde,
+    cerrado,
+    completo,
+    dueDates,
+    exclusion,
+    limite,
+    posteriores,
+    proyeccion,
+    status,
+    tableNotices,
+  } = summary;
 
   return [
     EXPERIMENTAL_NOTICE,
@@ -115,6 +126,8 @@ export function summaryNotices(summary: BilledSummary): string[] {
           `No se pudo saber tu categoría del monotributo en el padrón de ARCA${status.detalle ? ` (${status.detalle})` : ''}: el total va sin tope.`,
         ]
       : []),
+    // Antes que el del período que cuenta para recategorizarse, que sigue la idea.
+    ...dueDates.map(monotributoReminderText),
     ...(cerrado
       ? [
           `Si estás por recategorizarte, el que cuenta es el período que ya cerró, ${days(cerrado)}: \`${cerrado.comando}\`.`,

@@ -159,6 +159,7 @@ const SUMMARY: BilledSummary = {
     totalCentavos: 1_000_000,
   },
   completo: true,
+  dueDates: [],
   environment: 'produccion',
   faltantes: [],
   limite: {

@@ -1,6 +1,7 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { ISSUES_URL } from '../../lib/links';
-import type { ArcliEnvironment } from '../config/config.schemas';
+import { isMonotributoIvaCondition } from '../catalog/arca-codes';
+import type { ArcliConfig, ArcliEnvironment } from '../config/config.schemas';
 
 import {
   lastMonotributoUpdateCutoff,
@@ -149,6 +150,25 @@ export function savedOwnCategory({
     saved.consultedOn >= lastMonotributoUpdateCutoff(formatDateAsArcaDate(now))
     ? saved
     : undefined;
+}
+
+/**
+ * Si consta que está en el monotributo: lo dice su condición de IVA o, sin ella, que tiene una categoría o un tope. Con
+ * `letter` en null, el padrón dijo que no tiene categoría.
+ */
+export function isKnownMonotributista(
+  { emisor, monotributo }: Partial<Pick<ArcliConfig, 'emisor' | 'monotributo'>>,
+  own: Pick<SavedOwnCategory, 'letter'> | undefined,
+): boolean {
+  const condition = emisor?.condicionIva;
+
+  if (own?.letter === null) {
+    return false;
+  }
+
+  return condition === undefined
+    ? own !== undefined || monotributo?.tope !== undefined
+    : isMonotributoIvaCondition(condition);
 }
 
 /** Guarda lo que contesto el padron (`letter` en null: sin categoria). Es un cache: si no se puede escribir, no es un error. */
