@@ -206,6 +206,7 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `keysSide`            | `←→`    | `<>`           | Ayuda de teclas                                                  |
 | `keyEnter`            | `⏎`     | `enter`        | Ayuda de teclas                                                  |
 | `keyBackspace`        | `⌫`     | `backspace`    | Ayuda de teclas                                                  |
+| `keyCommand`          | `⌘`     | `Cmd+`         | Tecla Comando en una Mac, pegada a la otra (`⌘V`)                |
 | `moreAbove`           | `↑`     | `^`            | Hay más arriba, solo con `moreHint`                              |
 | `moreBelow`           | `↓`     | `v`            | Hay más abajo, solo con `moreHint`                               |
 | `moreLeft`            | `←`     | `<`            | Hay más a la izquierda, solo con `moreHint`                      |
