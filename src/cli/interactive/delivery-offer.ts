@@ -34,7 +34,7 @@ const SETUP_CHOICE = actionChoice('edit', 'Configurar el envío automático', 'c
 
 export const WHATSAPP_CHOICE = markIfNew(
   actionChoice('check', 'Mandar por WhatsApp', 'whatsapp' as const, {
-    description: 'Abre el chat con el mensaje escrito: vos adjuntás el PDF y lo enviás',
+    description: 'Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás',
   }),
   'whatsapp',
 );

@@ -1660,7 +1660,7 @@ Todos aceptan `--json` ([formato](input-output.md#email-email)).
 arcli whatsapp <tipo> <numero> [--telefono <numero>]
 ```
 
-Hace el PDF de un comprobante ya emitido y abre el chat del cliente con el mensaje escrito, sin enviarlo: [guía](whatsapp.md). Acepta las opciones de [`pdf generar`](#comando-arcli-pdf) (`--pv`, `--arca`, `--descripcion`, `--receptor-nombre`…), `--testing`, `--produccion` y `--json`.
+Hace el PDF de un comprobante ya emitido y abre el chat del cliente con el mensaje escrito y el PDF copiado para pegarlo, sin enviarlo: [guía](whatsapp.md). Acepta las opciones de [`pdf generar`](#comando-arcli-pdf) (`--pv`, `--arca`, `--descripcion`, `--receptor-nombre`…), `--testing`, `--produccion` y `--json`.
 
 | Flag                  | Descripción                                                                        |
 | --------------------- | ---------------------------------------------------------------------------------- |

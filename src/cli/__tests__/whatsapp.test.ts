@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tryOpenUrl } from '../../services/browser/open-url';
-import { copyToClipboard } from '../../services/clipboard/clipboard';
+import { copyFileToClipboard, copyToClipboard } from '../../services/clipboard/clipboard';
 import { mockPdfRender } from '../../testing/pdf-renderer';
 import { stripAnsi } from '../../ui';
 import { reportCliError } from '../error-output';
@@ -25,13 +25,18 @@ vi.mock('../../services/browser/open-url', () => ({
   revealFile: vi.fn(),
   tryOpenUrl: vi.fn(async () => true),
 }));
-vi.mock('../../services/clipboard/clipboard', () => ({ copyToClipboard: vi.fn(() => true) }));
+vi.mock('../../services/clipboard/clipboard', () => ({
+  copyFileToClipboard: vi.fn(() => true),
+  copyToClipboard: vi.fn(() => true),
+}));
 
 type Json = Record<string, unknown>;
 
 const profile = useClockFixture();
 const open = vi.mocked(tryOpenUrl);
 const copy = vi.mocked(copyToClipboard);
+const copyFile = vi.mocked(copyFileToClipboard);
+const { platform } = process;
 const tty = [process.stdin.isTTY, process.stdout.isTTY] as const;
 
 const flat = (text: string) => text.replace(/[│┃║╏╎┊▎╭╮╰╯─\s]+/g, ' ').trim();
@@ -101,15 +106,17 @@ beforeEach(() => {
   mockPdfRender(async () => new Uint8Array([1]));
   open.mockClear().mockResolvedValue(true);
   copy.mockClear().mockReturnValue(true);
+  copyFile.mockClear().mockReturnValue(true);
   terminal(true);
 });
 
 afterEach(() => {
   [process.stdin.isTTY, process.stdout.isTTY] = tty;
+  Object.defineProperty(process, 'platform', { value: platform });
 });
 
 describe('en una terminal', () => {
-  it('abre el chat del cliente con el número y el total, sin darlo por enviado, y dice dónde quedó el PDF', async () => {
+  it('abre el chat del cliente con el número y el total, copia el PDF y no lo da por enviado', async () => {
     await saveClient('--telefono', '11 4444-5555');
     await emit('fa', ...CLIENT);
 
@@ -120,7 +127,8 @@ describe('en una terminal', () => {
     expect(phone).toBe('5491144445555');
     expect(text).toMatch(/^Hola\. Te mando la factura A 00003-00000042 por \$ [\d.,]+\.$/);
     expect(copy).not.toHaveBeenCalled();
-    expect(flat(stdout)).toContain('falta que lo envíes');
+    expect(copyFile).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/factura-a_0003-00000042\.pdf$/));
+    expect(flat(stdout)).toMatch(/El PDF quedó copiado: pegalo en el chat con \S+V y envialo/);
     expect(flat(stdout)).not.toMatch(/\benviado\b/i);
     expect(stdout).toContain('factura-a_0003-00000042.pdf');
     expect(sdk.wsfe.createVoucher.mock.calls).toHaveLength(emitted);
@@ -137,18 +145,20 @@ describe('en una terminal', () => {
     ['sin cliente guardado', undefined],
     ['sin teléfono en la ficha', []],
     ['con un teléfono dudoso', ['--telefono', '4444-5555']],
-  ])('%s: copia el mensaje y abre WhatsApp para elegir el chat', async (_name, client) => {
+  ])('%s: abre WhatsApp para elegir el chat y copia el PDF, no el mensaje', async (_name, client) => {
     if (client) {
       await saveClient(...client);
     }
 
     await emit('fa', ...CLIENT);
-    await ok('whatsapp', 'fa', '42');
 
-    const { phone, text } = openedChat();
+    const { stdout } = await ok('whatsapp', 'fa', '42');
 
-    expect(phone).toBe('');
-    expect(copy).toHaveBeenCalledExactlyOnceWith(text);
+    expect(openedChat().phone).toBe('');
+    expect(copyFile).toHaveBeenCalledTimes(1);
+    expect(copy).not.toHaveBeenCalled();
+    expect(flat(stdout)).toMatch(/El PDF quedó copiado: elegí el chat, pegalo con \S+V y envialo/);
+    expect(flat(stdout)).not.toContain('mensaje quedó copiado');
   });
 
   it.each([
@@ -209,15 +219,55 @@ describe('en una terminal', () => {
     expect(flat(stdout)).toContain('--telefono está vacío');
   });
 
-  it('si no se puede abrir, muestra el enlace y copia el mensaje', async () => {
+  it.each([
+    ['darwin', '⌘V'],
+    ['win32', 'Ctrl+V'],
+    ['linux', 'Ctrl+V'],
+  ])('en %s dice que se pega con %s', async (system, key) => {
+    await emit('fc', ...CONSUMER);
+    Object.defineProperty(process, 'platform', { value: system });
+
+    expect(flat((await ok('whatsapp', 'fc', '42')).stdout)).toContain(`pegalo con ${key} y envialo`);
+  });
+
+  it.each([
+    ['con número', ['--telefono', '+598 99 123 456'], 'Chat abierto: adjuntá el PDF y envialo vos'],
+    ['sin número', [], 'WhatsApp abierto: elegí el chat, adjuntá el PDF y envialo vos'],
+  ])('%s, si el PDF no se pudo copiar, dice dónde está para adjuntarlo', async (_name, args, step) => {
+    copyFile.mockReturnValue(false);
+    await emit('fc', ...CONSUMER);
+
+    const { stdout } = await ok('whatsapp', 'fc', '42', ...args);
+
+    expect(flat(stdout)).toContain(step);
+    expect(flat(stdout)).toMatch(/Adjuntar .*factura-c_0003-00000042\.pdf/);
+    expect(flat(stdout)).not.toMatch(/copiado|pegalo/);
+    expect(copy).not.toHaveBeenCalled();
+  });
+
+  it('si no se puede abrir, muestra el enlace y copia el mensaje, no el PDF', async () => {
     open.mockResolvedValue(false);
     await emit('fc', ...CONSUMER);
 
     const { stdout } = await ok('whatsapp', 'fc', '42');
 
     expect(stdout).toContain('https://wa.me/?text=');
-    expect(copy).toHaveBeenCalledTimes(1);
+    expect(copy).toHaveBeenCalledExactlyOnceWith(openedChat().text);
+    expect(copyFile).not.toHaveBeenCalled();
+    expect(flat(stdout)).toContain('El mensaje quedó copiado');
+    expect(flat(stdout)).not.toMatch(/PDF quedó copiado|envialo/);
     expect(stdout).toContain('factura-c_0003-00000042.pdf');
+  });
+
+  it('si no se puede abrir ni copiar el mensaje, tampoco dice que se copió', async () => {
+    open.mockResolvedValue(false);
+    copy.mockReturnValue(false);
+    await emit('fc', ...CONSUMER);
+
+    const { stdout } = await ok('whatsapp', 'fc', '42');
+
+    expect(flat(stdout)).toContain('No se pudo copiar el mensaje');
+    expect(flat(stdout)).not.toContain('quedó copiado');
   });
 });
 
@@ -234,6 +284,7 @@ describe.each([
 
     expect(open).not.toHaveBeenCalled();
     expect(copy).not.toHaveBeenCalled();
+    expect(copyFile).not.toHaveBeenCalled();
     expect(stdout).toContain('https://wa.me/59899123456?text=');
     expect(stdout).toContain('factura-a_0003-00000042.pdf');
 

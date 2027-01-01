@@ -86,6 +86,7 @@ export type UiSymbolName =
   | 'edit'
   | 'ellipsis'
   | 'keyBackspace'
+  | 'keyCommand'
   | 'keyEnter'
   | 'keysMove'
   | 'keysSide'
@@ -372,6 +373,7 @@ export const UI_THEME: UiTheme = {
     edit: { ascii: '~', unicode: '✎' },
     ellipsis: { ascii: '...', unicode: '…' },
     keyBackspace: { ascii: 'backspace', unicode: '⌫' },
+    keyCommand: { ascii: 'Cmd+', unicode: '⌘' },
     keyEnter: { ascii: 'enter', unicode: '⏎' },
     keysMove: { ascii: 'arriba/abajo', unicode: '↑↓' },
     keysSide: { ascii: '<>', unicode: '←→' },

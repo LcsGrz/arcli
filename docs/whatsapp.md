@@ -2,7 +2,7 @@
 
 # WhatsApp
 
-Mandale a tu cliente el comprobante por WhatsApp: ARCLI hace el PDF y abre su chat con el mensaje escrito. **No envía nada:** vos adjuntás el PDF y apretás enviar, porque un enlace no puede llevar archivos.
+Mandale a tu cliente el comprobante por WhatsApp: ARCLI hace el PDF, abre su chat con el mensaje escrito y te deja el PDF copiado. **No envía nada:** vos lo pegás en el chat y apretás enviar, porque un enlace no puede llevar archivos.
 
 ```bash
 arcli whatsapp fc 125                                      # al teléfono de la ficha del cliente
@@ -23,7 +23,13 @@ Conviene escribirlo con `+` y el código de país. Un número argentino se entie
 
 **En testing no se usa el teléfono de la ficha:** un comprobante de prueba no le llega a tu cliente. El chat lo elegís vos, o lo decís con `--telefono`.
 
-**ARCLI no adivina.** Si no hay teléfono, o no está claro cuál es (sin código de área, dos números juntos, un interno, un 0800, letras) o no existe, copia el mensaje y abre WhatsApp para que elijas vos el chat. Antes de enviar, fijate en el chat abierto que sea la persona que buscás.
+**ARCLI no adivina.** Si no hay teléfono, o no está claro cuál es (sin código de área, dos números juntos, un interno, un 0800, letras) o no existe, abre WhatsApp para que elijas vos el chat. Antes de enviar, fijate en el chat abierto que sea la persona que buscás.
+
+## El PDF
+
+Queda copiado como archivo: hacé clic donde se escribe el mensaje y pegalo con `⌘V` en una Mac o `Ctrl+V` en Windows y Linux. Reemplaza lo que tuvieras copiado, y si copiás otra cosa antes de pegarlo, se pierde: la pantalla dice también dónde quedó guardado.
+
+En Linux hace falta `wl-copy` (paquete `wl-clipboard`) o `xclip`. Si no se pudo copiar, ARCLI te muestra la ruta para que lo adjuntes vos.
 
 ## El mensaje
 
@@ -53,4 +59,4 @@ Con `--json` o sin terminal no se abre ni se copia nada: devuelve el enlace, el 
 
 Van además los campos de `arcli pdf generar`. Sin un número seguro, `telefono` es `null`, el enlace no lleva ninguno y `avisos` dice por qué.
 
-Si al abrir falla, ARCLI muestra el enlace y copia el mensaje. Las opciones, en la [referencia](cli-reference.md#whatsapp).
+Si WhatsApp no se puede abrir, ARCLI muestra el enlace y copia el mensaje en lugar del PDF. Las opciones, en la [referencia](cli-reference.md#whatsapp).
