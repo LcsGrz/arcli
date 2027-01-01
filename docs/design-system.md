@@ -174,7 +174,7 @@ Lo que exporta `src/ui/components` con valor en ejecución (funciones y constant
 
 ## Símbolos
 
-Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada uno tiene su respaldo para `ARCLI_ASCII=1`, que cambia bordes y símbolos pero no las tildes ni la `ñ`. Un símbolo nuevo se agrega en `UI_THEME.symbols`.
+Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada uno tiene su respaldo para `ARCLI_ASCII=1`, que cambia bordes y símbolos pero no las tildes ni la `ñ`. Un símbolo nuevo se agrega en `UI_THEME.symbols`, con su descripción en la escena `bun run dev storybook iconos`, que los muestra todos juntos con un ejemplo de cada uno (no compila sin ella).
 
 | Nombre                | Unicode | ASCII          | Para                                                             |
 | --------------------- | ------- | -------------- | ---------------------------------------------------------------- |
