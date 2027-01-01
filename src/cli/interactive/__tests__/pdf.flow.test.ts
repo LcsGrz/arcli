@@ -230,14 +230,14 @@ describe('offerPdf', () => {
       expect.anything(),
     );
     expect(writePdfOutcomes).toHaveBeenCalled();
-    expect(script.chooseOrTypeStep).toHaveBeenCalledWith(
+    expect(script.chooseOrTypeStep.mock.calls).toContainEqual([
       'Condición de venta:',
       expect.arrayContaining([
         expect.objectContaining({ label: 'Tarjeta de Débito', value: 'tarjeta-debito' }),
         expect.objectContaining({ label: 'Otra', value: 'otra' }),
       ]),
       expect.objectContaining({ emptyLabel: 'Omitir', optional: true, previous: undefined }),
-    );
+    ]);
   });
 
   it('marks the sale condition of the config, so Enter keeps it', async () => {

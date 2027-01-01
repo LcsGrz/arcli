@@ -447,6 +447,6 @@ describe('askCountryCuit: de una lista donde también se escribe (TUI-36)', () =
     script = createScript([[/CUIT/, '2118']]);
 
     expect(await askCountryCuit(countryCuit, 'CUIT:')).toBe(55000002118);
-    expect(script.chooseOrTypeStep).toHaveBeenCalledTimes(1);
+    expect(script.chooseOrTypeStep.mock.calls).toHaveLength(1);
   });
 });

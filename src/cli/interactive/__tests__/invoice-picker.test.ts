@@ -889,7 +889,7 @@ describe('pickNoteInvoice', () => {
     script = createScript(searchByHand('50'));
 
     expect(await pickNoteInvoice(session, options)).toMatchObject({ origin: 'other', pointOfSale: 50 });
-    expect(script.chooseOrTypeStep).toHaveBeenCalledTimes(1);
+    expect(script.chooseOrTypeStep.mock.calls).toHaveLength(1);
     expect(getSalesPoints).toHaveBeenCalledTimes(1);
   });
 

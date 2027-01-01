@@ -27,6 +27,12 @@ function asQuestion<F extends object>(prompt: F): F {
   return new Proxy(prompt, {
     apply: (target, self, [message, ...rest]) =>
       Reflect.apply(target as (...args: unknown[]) => unknown, self, [textQuestion(message as string), ...rest]),
+    // Con `bun test`, `mock` y los métodos de la función simulada solo andan sobre ella, no sobre el Proxy.
+    get: (target, key) => {
+      const value: unknown = Reflect.get(target, key);
+
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
   });
 }
 
