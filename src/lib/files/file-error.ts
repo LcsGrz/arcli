@@ -111,7 +111,20 @@ export function describeFileError(
 
 /** El mensaje de un error para mostrarlo adentro de otro texto, traducido si es de un archivo. */
 export function errorText(error: unknown): string {
-  return describeFileError(error)?.message ?? (error instanceof Error ? error.message : String(error));
+  const described = describeFileError(error)?.message;
+
+  if (described) {
+    return described;
+  }
+
+  // Cuando ARCA contesta algo que no es XML (suele pasar cuando esta caida), `soap` lanza un objeto suelto con `Fault`.
+  if (typeof error === 'object' && error !== null && !(error instanceof Error)) {
+    return 'Fault' in error
+      ? 'llegó una página de error en vez de la respuesta. Probá en unos minutos.'
+      : 'error desconocido';
+  }
+
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Leer una carpeta o quedarse sin disco falla sin decir con que archivo: se le suma, para poder nombrarlo. */
