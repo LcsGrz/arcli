@@ -6,7 +6,7 @@
 
 <!-- arcli: familia="Responsable inscripto · B" icono="factura" orden="15" -->
 
-Responsable inscripto a consumidor final, monotributista o exento.
+Responsable inscripto a consumidor final o exento.
 
 `arcli fb` | `arcli factura b`
 

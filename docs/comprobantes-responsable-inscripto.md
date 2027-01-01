@@ -4,8 +4,8 @@
 
 Si sos responsable inscripto, emitís comprobantes **A** y **B**, con el IVA discriminado:
 
-- **A** a otro responsable inscripto (siempre con CUIT).
-- **B** a consumidores finales, monotributistas y exentos.
+- **A** a otro responsable inscripto o a un monotributista (siempre con CUIT).
+- **B** a consumidores finales y exentos.
 
 | Comprobante                    | A      | B      |
 | ------------------------------ | ------ | ------ |

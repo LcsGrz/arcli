@@ -10,8 +10,8 @@ Depende de tu condición frente al IVA y de a quién le facturás. Cada comproba
 | --- | --- | --- |
 | Monotributo | Cualquiera | [Factura C](factura-c.md) \| [Recibo C](recibo-c.md) |
 | Monotributo | Una empresa obligada a FCE | [FCE C](fce-c.md) |
-| Responsable inscripto | Otro responsable inscripto | [Factura A](factura-a.md) \| [Recibo A](recibo-a.md) |
-| Responsable inscripto | Consumidor final, monotributo o exento | [Factura B](factura-b.md) \| [Recibo B](recibo-b.md) |
+| Responsable inscripto | Otro responsable inscripto o un monotributista | [Factura A](factura-a.md) \| [Recibo A](recibo-a.md) |
+| Responsable inscripto | Consumidor final o exento | [Factura B](factura-b.md) \| [Recibo B](recibo-b.md) |
 | Responsable inscripto | Una empresa obligada a FCE | [FCE A](fce-a.md) \| [FCE B](fce-b.md) |
 | Cualquiera | Un cliente del exterior | [Factura E](factura-e.md) |
 
