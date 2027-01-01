@@ -43,6 +43,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [PDF de comprobantes](pdf-en-corto.md): cómo se activa, dónde queda y cómo generar el de uno ya emitido ([guía completa](pdf.md): leyendas, datos opcionales y la E).
 - [Lotes, JSON y automatización](lotes-y-json.md)
 - [Usar ARCLI desde tu backend](usar-desde-backend.md): correrlo como proceso desde Python, PHP o Node, sin emitir dos veces.
+- [Facturar si trabajás con plataformas](plataformas.md): PedidosYa, Cabify, Uber, DiDi y Rappi, a quién se le factura y cada cuánto.
 
 ## Referencia
 

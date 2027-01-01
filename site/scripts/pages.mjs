@@ -174,6 +174,14 @@ export const PAGES = [
     slug: 'mas/desde-tu-backend',
     src: 'docs/usar-desde-backend.md',
   },
+  {
+    description:
+      'A quién se le factura, qué factura va y cada cuánto si trabajás con PedidosYa, Cabify, Uber, DiDi o Rappi.',
+    icon: 'pila',
+    label: 'Si trabajás con plataformas',
+    slug: 'mas/plataformas',
+    src: 'docs/plataformas.md',
+  },
   { icon: 'lista', label: 'Comandos y flags', slug: 'referencia/comandos', src: 'docs/comandos.md' },
   {
     description: 'La referencia completa de ARCLI: cada comando con sus flags, sus valores y ejemplos.',
