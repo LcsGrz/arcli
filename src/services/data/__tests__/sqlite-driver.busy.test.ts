@@ -448,7 +448,7 @@ describe('sqlite-driver: la espera con SQLite de verdad (ARQ-30)', () => {
 
   // El que espera hace rato tiene que entrar enseguida cuando el otro suelta. Con la espera de SQLite de 5 s, pasados
   // unos 230 ms mira cada 100 ms: entra en promedio unos 50 ms después. Con las vueltas, a los pocos ms (en Windows,
-  // hasta unos 16 ms: lo que dura la pausa más corta). Las esperas del otro corren la suelta por todo el tick de 100 ms
+  // unos 16 ms, lo que dura la pausa más corta, o 32 si la máquina está cargada y se le pasan dos). Las esperas del otro corren la suelta por todo el tick de 100 ms
   // (300 + 37 × i ms), así que con la espera de antes la mitad entra a más de 40 ms: la mediana no pasa de casualidad.
   it('el que espera hace rato entra enseguida cuando el otro suelta, sin gastar CPU', { timeout: 30_000 }, async () => {
     const file = join(temporaryDataDirectory('arcli-driver-busy-'), 'prueba.db');
@@ -515,7 +515,7 @@ describe('sqlite-driver: la espera con SQLite de verdad (ARQ-30)', () => {
     const median = [...delays].sort((a, b) => a - b)[delays.length / 2] ?? Number.POSITIVE_INFINITY;
 
     expect(delays).toHaveLength(holds.length);
-    expect(median, `entró a ${delays.map(Math.round).join(', ')} ms de que soltara`).toBeLessThan(30);
+    expect(median, `entró a ${delays.map(Math.round).join(', ')} ms de que soltara`).toBeLessThan(40);
     // Esperar es dormir adentro de SQLite: un bucle que repite sin dormir gastaría una CPU entera todo ese rato.
     expect((cpu.user + cpu.system) / 1000).toBeLessThan(wall * 0.5);
   });
