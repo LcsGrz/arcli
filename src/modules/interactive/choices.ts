@@ -164,6 +164,16 @@ export function exportInvoiceChoice(): InteractiveChoice<ExportVoucherKind> {
   };
 }
 
+/**
+ * Lo que ofrece "Repetir un comprobante anterior": facturas, recibos (con `emisor.facturaA`, tambien los sujetos a
+ * retencion) y la E. Las notas no se repiten.
+ */
+export function repeatKindChoices(
+  facturaA: FacturaA | undefined,
+): Array<InteractiveChoice<ExportVoucherKind | VoucherKindDefinition>> {
+  return [...withWithheldChoices([...invoiceKindChoices(), ...reciboChoices()], facturaA), exportInvoiceChoice()];
+}
+
 /** Las notas E que ajusta otra nota E: el CLI las pide con `--ac nce` y `--ac nde`. */
 export function exportNoteChoices(): Array<InteractiveChoice<ExportVoucherKind>> {
   return [EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND].map((kind) => ({

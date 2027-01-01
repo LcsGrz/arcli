@@ -16,7 +16,7 @@ import { type ExportCountryNames, readExportCountryNames } from '../export-count
 import { waitForArca } from './arca-wait';
 import { runImportVouchersFlow } from './import-vouchers.flow';
 import { pickExportVoucher, pickInvoice } from './invoice-picker';
-import { offerIssuedExportPdf, offerIssuedPdf } from './issued-pdf.flow';
+import { offerIssuedExportPdf, offerIssuedPdf, type QueriedFrom } from './issued-pdf.flow';
 import { markIfNew } from './new-mark';
 import { requirePointOfSale } from './point-of-sale';
 import { type Choice, chooseStep } from './prompts';
@@ -71,8 +71,9 @@ const historyVoucherKinds = (facturaA: FacturaA | undefined): readonly HistoryVo
 async function browseExportVouchers(
   session: InteractiveSession,
   voucherKind: ExportVoucherKind,
-  pointOfSale: number,
+  query: QueriedFrom,
 ): Promise<void> {
+  const { pointOfSale } = query;
   const gateway = new ArcaClientFactory().createExportGateway(session.runtime);
   // Si no contestó, al ver el siguiente se vuelve a pedir.
   let names: Promise<ExportCountryNames> | undefined;
@@ -102,7 +103,7 @@ async function browseExportVouchers(
           legend: savedLegend(picked.origin),
         }),
       );
-      await offerIssuedExportPdf(session, detail, gateway);
+      return offerIssuedExportPdf(session, detail, gateway, query);
     },
     pointOfSale,
     showOrigins: true,
@@ -154,7 +155,7 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
     const ready = await requirePointOfSale(baseSession, selected.service, undefined, 'all');
 
     if (ready) {
-      await browseVouchers(ready.session, selected, ready.pointOfSale);
+      await browseVouchers(ready.session, selected, { pointOfSale: ready.pointOfSale, session: baseSession });
 
       return;
     }
@@ -164,10 +165,12 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
 async function browseVouchers(
   session: InteractiveSession,
   selected: HistoryVoucherKind,
-  pointOfSale: number,
+  query: QueriedFrom,
 ): Promise<void> {
+  const { pointOfSale } = query;
+
   if (selected.service === 'wsfex') {
-    await browseExportVouchers(session, selected.kind, pointOfSale);
+    await browseExportVouchers(session, selected.kind, query);
 
     return;
   }
@@ -186,7 +189,7 @@ async function browseVouchers(
       };
 
       writeTerminalOutput(formatVoucherDetailAsText(detail, { legend: savedLegend(picked.origin) }));
-      await offerIssuedPdf(session, detail);
+      return offerIssuedPdf(session, detail, query);
     },
     pointOfSale,
     showOrigins: true,

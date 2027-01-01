@@ -13,7 +13,7 @@ import { BACK, type Back, type WizardStep } from '../../modules/interactive/wiza
 import type { ParametersGateway, SalesPoint } from '../../modules/parameters/parameters';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
-import { formatSalesPointRows, formatSalesPointsFailed, writeTerminalOutput } from '../../ui';
+import { formatSalesPointRows, formatSalesPointsFailed, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import type { GlobalCliOptions } from '../types';
 
@@ -229,6 +229,53 @@ export async function withExportPointOfSale(
     if (result !== BACK || !asked) {
       return result;
     }
+  }
+}
+
+/**
+ * Emitir desde un comprobante que se está consultando (Mis comprobantes), con el punto de venta de esa consulta. El de
+ * la config vale como siempre. Sin uno, el consultado se usa si ARCA lo tiene habilitado para emitir (la consulta
+ * ofrece también los bloqueados y los de baja); si no, se pide como siempre, y volver desde la primera pregunta de
+ * `run` vuelve a pedirlo. Esc ahí devuelve BACK.
+ */
+export async function withQueriedPointOfSale(
+  session: InteractiveSession,
+  service: SalesPointService,
+  queried: number,
+  run: (ready: InteractiveSession) => Promise<Back | void>,
+): Promise<Back | void> {
+  if (configuredPointOfSale(session)) {
+    return run(session);
+  }
+
+  const result = await waitForArca(LOADING_TEXT, () => session.salesPoints.get(service), { pending: true });
+  const enabled = result.ok ? salesPointOptions(result.points, { include: 'enabled' }) : [];
+
+  if (enabled.some(({ number }) => number === queried)) {
+    return run(withChosenPointOfSale(session, queried));
+  }
+
+  // Sin lista no se sabe si sirve: la pregunta arranca con el consultado.
+  let previous = enabled.length === 0 ? queried : undefined;
+
+  if (enabled.length > 0) {
+    writeTerminalOutput(
+      noticePanel(`El punto de venta ${queried} no está habilitado en ARCA para emitir: elegí otro.`, 'warning'),
+    );
+  }
+
+  for (;;) {
+    const ready = await requirePointOfSale(session, service, previous);
+
+    if (!ready) {
+      return BACK;
+    }
+
+    if ((await run(ready.session)) !== BACK) {
+      return;
+    }
+
+    previous = ready.pointOfSale;
   }
 }
 

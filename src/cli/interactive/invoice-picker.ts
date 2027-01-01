@@ -120,6 +120,12 @@ type PickerVoucherKind = Pick<VoucherKindDefinition, 'family'> & {
   readonly shortcut: string;
 };
 
+/** Un comprobante ya identificado: su punto de venta y su número. */
+export interface VoucherPlace {
+  readonly number: number;
+  readonly pointOfSale: number;
+}
+
 interface PickVoucherOptions<T> {
   /**
    * Por que el elegido no sirve para lo que se arma (la nota, "Repetir"), o `undefined` si sirve. Si no sirve, el motivo
@@ -132,12 +138,17 @@ interface PickVoucherOptions<T> {
   readonly complete?: (invoice: T, records: VoucherRecordStore | undefined, pointOfSale: number) => Promise<T>;
   /** Sin mirar lo guardado en esta computadora, tambien en produccion: el asociado de la nota E (LIBRO-1 PR 3b). */
   readonly arcaOnly?: boolean;
+  /**
+   * Ya elegido afuera (Mis comprobantes): sin lista ni preguntas, se busca como uno ingresado a mano y pasa por
+   * `complete` y `accept`. Si no se puede usar, se avisa y es BACK.
+   */
+  readonly chosen?: VoucherPlace;
   readonly message: string;
   /**
    * Modo explorar: en vez de devolver el elegido, lo pasa aca y vuelve a mostrar la lista sin perder lo cargado.
-   * Solo se sale con "Volver".
+   * Se sale con "Volver" o si devuelve `true`.
    */
-  readonly onPick?: (picked: PickedVoucher<T>) => Promise<void> | void;
+  readonly onPick?: (picked: PickedVoucher<T>) => Promise<boolean | void> | boolean | void;
   readonly pointOfSale: number;
   /** El elegido la vez anterior, al volver a la pregunta: arranca marcado (o escrito, si se ingreso a mano). */
   readonly previous?: { readonly number: number; readonly pointOfSale: number };
@@ -275,7 +286,17 @@ async function askVoucherByNumber<T extends { readonly number: number; readonly 
     return BACK;
   }
 
-  const { number, pointOfSale } = typed;
+  return searchVoucher(source, lookup, voucherKind, typed);
+}
+
+/** El de `place`, con lo que `askVoucherByNumber` hace después de preguntarlo. */
+async function searchVoucher<T extends { readonly number: number; readonly unreadable?: undefined }, M>(
+  source: VoucherSource<T, M>,
+  lookup: PickerLookup,
+  voucherKind: PickerVoucherKind,
+  place: VoucherPlace,
+): Promise<Back | PickedVoucher<T> | { readonly accepted: M }> {
+  const { number, pointOfSale } = place;
   const { environment } = lookup;
   const search = await orShowQueryError(() =>
     lookup.search(
@@ -517,6 +538,39 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         waitOptions,
       ),
   };
+  const completed = async (found: PickedVoucher<T>): Promise<PickedVoucher<T>> => {
+    if (!complete) {
+      return found;
+    }
+
+    const { invoice, pointOfSale: at } = found;
+
+    return { ...found, invoice: await lookup.search(() => complete(invoice, lookup.options.records, at)) };
+  };
+
+  if (options.chosen) {
+    const found = await searchVoucher(source, lookup, voucherKind, options.chosen);
+
+    if (found === BACK) {
+      return BACK;
+    }
+
+    if ('accepted' in found) {
+      return found.accepted;
+    }
+
+    const picked = await completed(found);
+    const rejection = accept?.(picked);
+
+    if (rejection !== undefined) {
+      writeTerminalOutput(noticePanel(rejection, 'warning'));
+
+      return BACK;
+    }
+
+    return picked;
+  }
+
   const scope = { environment, pointOfSale, shortcut: voucherKind.shortcut };
   // Lo de cada tanda de "cargar mas" se guarda despues de mostrarla (page-saves.ts). Su base, aparte y sin cambiarle
   // el texto a ningun spinner: con la base tomada, cada intento bloquea a lo sumo unos 50 ms (`responsive`).
@@ -744,11 +798,7 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         picked = { invoice: answer, origin: batches.originOf(answer), pointOfSale };
       }
 
-      if (complete) {
-        const { invoice, pointOfSale: chosen } = picked;
-
-        picked = { ...picked, invoice: await lookup.search(() => complete(invoice, lookup.options.records, chosen)) };
-      }
+      picked = await completed(picked);
 
       const rejection = accept?.(picked);
 
@@ -767,7 +817,10 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
         return picked;
       }
 
-      await onPick(picked);
+      if ((await onPick(picked)) === true) {
+        return picked;
+      }
+
       defaultChoice = answer;
     }
   } finally {
