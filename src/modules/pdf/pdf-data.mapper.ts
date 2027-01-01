@@ -33,6 +33,7 @@ import type {
   PdfVoucherExtras,
 } from './pdf.types';
 import { buildPdfLegends, EXPORT_IVA_LEGEND, voucherLetterLegend } from './pdf-legends';
+import { paymentAccountData } from './pdf-payment-account';
 
 /**
  * El nombre del tipo de documento, el que usa `@arcli/pdf` para calcular el tipo del QR (`CUIT`, `CUIL`,
@@ -226,6 +227,7 @@ export function mapBillingResultToPdfData(
   const number = resolveVoucherNumber(result);
   const isConsumer = payload.DocTipo === CONSUMER_DOCUMENT_TYPE_CODE;
   const isUnidentified = isConsumer && !payload.DocNro;
+  const fce = buildFce(payload.Opcionales);
   const iva = discriminatesIva(voucherKind.letter) ? buildIvaEntries(payload.Iva) : [];
 
   return {
@@ -246,8 +248,9 @@ export function mapBillingResultToPdfData(
     concepto: payload.Concepto,
     condicionVenta: formatSaleCondition(extras.condicionVenta),
     cotizacion: payload.MonCotiz,
+    ...paymentAccountData(voucherKind, fce, extras.cuenta),
     emisor: issuer,
-    fce: buildFce(payload.Opcionales),
+    fce,
     fechaServicioDesde: payload.FchServDesde,
     fechaServicioHasta: payload.FchServHasta,
     fechaVtoPago: payload.FchVtoPago,

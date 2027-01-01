@@ -33,6 +33,7 @@ import {
   type PlannedChange,
   type PlannedChangeNotes,
   plannedChangeNotes,
+  planPdfAccount,
 } from './bank-accounts.file';
 import {
   type ArcliConfig,
@@ -66,6 +67,7 @@ import {
 import { configFilePath, type ConfigStore, type StoredConfig } from './config-store';
 import { withUnknownKeys } from './config-unknown-keys';
 import { parseConfigValue } from './config-value-parser';
+import { informedCbuWarning } from './pdf-account';
 import { themeBackgroundWarning } from './theme-name';
 
 /** Las claves con la ruta de un secreto, y cuál es: al guardarlas se avisa si otros usuarios lo pueden leer. */
@@ -373,6 +375,10 @@ export class ConfigService {
       return planDefaultCbuAlias(this.getPath(), String(parsedValue));
     }
 
+    if (key === 'pdfCuenta') {
+      return planPdfAccount(this.getPath(), String(parsedValue));
+    }
+
     // Se guarda igual: el aviso sale junto a los demás (en `--json`, en `avisos`).
     const warning = this.valueWarning(canonicalKey, String(parsedValue));
 
@@ -382,7 +388,10 @@ export class ConfigService {
         setAtPath(draft, canonicalKey, parsedValue);
       },
       keys: [canonicalKey],
-      ...(warning ? { warnings: () => [warning] } : {}),
+      warnings: (saved) =>
+        [warning, key === 'emisor.facturaA' ? informedCbuWarning(parsedValue, saved.pdfCuenta) : undefined].filter(
+          (text) => text !== undefined,
+        ),
     };
   }
 

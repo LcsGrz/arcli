@@ -273,6 +273,7 @@ const VALUES: Readonly<Record<ConfigPublicKey, readonly string[]>> = {
   'monotributo.tope': ['30.000.000', '30000000,50', '30000000.5', '0', '1,234'],
   pdf: ['siempre', 'Preguntar', 'nunca', 'si'],
   pdfCarpeta: ['@pdfs', 'relativa/pdfs'],
+  pdfCuenta: ['no', ' Predeterminada ', '0110599520000012345678', 'mi.alias.cbu', 'otra', '0170099220000067797370'],
   pdfNavegador: ['@navegador', '@no-existe'],
   puntoVenta: INTEGERS,
   ticketPath: ['@tickets', 'relativa/tickets'],

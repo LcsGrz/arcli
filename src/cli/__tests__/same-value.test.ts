@@ -220,6 +220,7 @@ const CONFIG_KEYS: Readonly<Record<ConfigPublicKey, Classification>> = {
   'monotributo.tope': 'importe',
   pdf: OWN,
   pdfCarpeta: 'ruta',
+  pdfCuenta: OWN,
   pdfNavegador: 'ruta',
   puntoVenta: 'entero',
   tema: OWN,

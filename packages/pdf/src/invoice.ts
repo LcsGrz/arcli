@@ -4,7 +4,7 @@ import { type Ctx, FONT, line, MM, pageBox, PX, useFont } from './context.js';
 import { drawItems, drawReceipt } from './detail.js';
 import { formatVoucherNumber, isReceipt, voucherHeading } from './format.js';
 import { drawBanner, drawHeader } from './header.js';
-import { drawAssociated, drawExportReceiver, drawFce, drawReceiver } from './receiver.js';
+import { drawAssociated, drawExportReceiver, drawFce, drawPaymentAccount, drawReceiver } from './receiver.js';
 import { drawSummary } from './summary.js';
 import { resolveTheme } from './theme.js';
 import type { InvoicePdfData, InvoicePdfOptions } from './types.js';
@@ -64,6 +64,7 @@ function drawCopy(ctx: Ctx, data: InvoicePdfData, options: InvoicePdfOptions, co
   y = drawHeader(ctx, data, options.logo, y);
   y = data.cbteLetra === 'E' ? drawExportReceiver(ctx, data, y) : drawReceiver(ctx, data, y);
   y = drawFce(ctx, data, y);
+  y = drawPaymentAccount(ctx, data, y);
   y = drawAssociated(ctx, data, y);
   y = isReceipt(data.cbteTipo) ? drawReceipt(ctx, data, y) : drawItems(ctx, data, y);
   placeSummary(ctx, data, y);

@@ -2,6 +2,7 @@ import type { BillingCommandInput } from '../billing/billing.schemas';
 import type { BillingExecutionResult } from '../billing/billing.types.internal';
 import { resolveSaleCondition } from '../catalog/sale-condition';
 import type { ArcliConfig } from '../config/config.schemas';
+import { resolvePdfAccount } from '../config/pdf-account';
 import type { ExportExecutionResult } from '../export/export.types';
 
 import { interruptedPdfError } from './pdf.errors';
@@ -41,11 +42,12 @@ export type BillingPdfInput = Pick<
 export function billingPdfVoucher(
   result: BillingExecutionResult,
   input: BillingPdfInput,
-  config: Pick<ArcliConfig, 'condicionVenta' | 'emisor'>,
+  config: Pick<ArcliConfig, 'aliasCbu' | 'cbu' | 'condicionVenta' | 'cuentas' | 'emisor' | 'pdfCuenta'>,
 ): PdfVoucher {
   return {
     extras: {
       condicionVenta: resolveSaleCondition(input, config),
+      cuenta: resolvePdfAccount(config),
       descripcion: input.pdfDescription,
       facturaA: config.emisor.facturaA,
       receptorDomicilio: input.receiverAddress,

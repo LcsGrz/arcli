@@ -17,6 +17,7 @@ import type {
 } from '../../modules/pdf/pdf.types';
 import { buildPdfFileName } from '../../modules/pdf/pdf-file-name';
 import { resolvePdfIssuer } from '../../modules/pdf/pdf-issuer';
+import { missingPaymentAccount } from '../../modules/pdf/pdf-payment-account';
 import { writeNewFile } from '../files/write-new-file';
 
 import type { PdfRenderer } from './pdf-renderer';
@@ -120,5 +121,11 @@ export async function writeVoucherPdf<Result extends BillingExecutionResult | Ex
 
   const path = writeNewFile(target, bytes);
 
-  return texts.length > 0 ? { missingCharacters: { itemCount: data.items.length, texts }, path } : { path };
+  const missingAccount = missingPaymentAccount(result.voucherKind, data.fce, input.extras?.cuenta);
+
+  return {
+    ...(missingAccount === undefined ? {} : { missingAccount }),
+    ...(texts.length > 0 ? { missingCharacters: { itemCount: data.items.length, texts } } : {}),
+    path,
+  };
 }

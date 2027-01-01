@@ -4,7 +4,7 @@ import { THEME_NAMES } from '../../lib/themes/themes';
 import { ivaConditionCode, ivaConditionLabel } from '../catalog/arca-codes';
 import { SALE_CONDITION_KEYS, SALE_CONDITION_LABELS } from '../catalog/sale-condition';
 import { FACTURA_A_LABELS, facturaASchema } from '../catalog/voucher-values';
-import { formatSavedAccount } from '../config/bank-accounts';
+import { formatBankAccount, formatSavedAccount, listBankAccounts } from '../config/bank-accounts';
 import {
   type ArcliConfig,
   arcliDefaultConceptSchema,
@@ -20,6 +20,7 @@ import {
 } from '../config/config.schemas';
 import { CONFIG_LABELS } from '../config/config.sections';
 import type { ConfigPublicKey } from '../config/config-key-table';
+import { PDF_ACCOUNT_DEFAULT, PDF_ACCOUNT_NONE, pdfAccountRef } from '../config/pdf-account';
 import { MAX_RECENT_VOUCHERS, RECENT_VOUCHERS_LIMIT } from '../vouchers/voucher-history';
 
 import { conceptChoices, ivaRateChoices } from './choices';
@@ -179,6 +180,12 @@ const FIELD_DEFINITIONS: ReadonlyArray<Omit<ConfigField, 'label'>> = [
     read: (c) => c.pdf,
   },
   { key: 'pdfCarpeta', path: 'carpeta', read: (c) => c.pdfCarpeta },
+  // El asistente la elige de las cuentas guardadas (`withSavedAccounts`).
+  {
+    hint: 'predeterminada, no, o el nombre, el CBU o el alias de una cuenta guardada; por defecto no',
+    key: 'pdfCuenta',
+    read: (c) => c.pdfCuenta,
+  },
   { key: 'pdfNavegador', path: 'archivo', read: (c) => c.pdfNavegador },
   {
     choices: SALE_CONDITION_KEYS,
@@ -253,6 +260,27 @@ export function getConfigField(key: ConfigPublicKey): ConfigField {
   }
 
   return field;
+}
+
+/** `pdfCuenta` con las cuentas de la config para elegir: ahí no se escribe un CBU. Los demás campos quedan como están. */
+export function withSavedAccounts(field: ConfigField, config: ArcliConfig): ConfigField {
+  if (field.key !== 'pdfCuenta') {
+    return field;
+  }
+
+  const { accounts, predeterminada } = listBankAccounts(config);
+  const options: ReadonlyArray<readonly [value: string, label: string]> = [
+    [PDF_ACCOUNT_NONE, 'No, sin cuenta'],
+    ...(predeterminada ? [[PDF_ACCOUNT_DEFAULT, `La predeterminada (ahora, ${predeterminada.nombre})`] as const] : []),
+    ...accounts.map((account) => [pdfAccountRef(account), formatBankAccount(account)] as const),
+  ];
+
+  return {
+    ...field,
+    choiceLabels: Object.fromEntries(options),
+    choices: options.map(([value]) => value),
+    hint: 'Sale en facturas y notas de débito, para que te transfieran',
+  };
 }
 
 /** El entorno en que va a emitir el asistente: el de `--produccion` o `--testing` de `arcli interactivo`, o el de la config. */

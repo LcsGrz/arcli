@@ -252,6 +252,7 @@ emisor.facturaA
     guarda emisor.facturaA = "comun"
   " CBU-Informada "
     guarda lo mismo
+    aviso: Tus comprobantes A dicen "PAGO EN CBU INFORMADA": la cuenta del PDF (`pdfCuenta`) tiene que ser la que le informaste a ARCA.
   "sujeta-a-retencion"
     guarda emisor.facturaA = "sujeta-a-retencion"
   "si"
@@ -779,6 +780,30 @@ pdfCarpeta
     asistente: El valor no puede estar vacío.
   "  "
     INPUT_VALIDATION_ERROR, sugerencia 1: `pdfCarpeta` no puede estar vacío.
+    asistente: El valor no puede estar vacío.
+pdfCuenta
+  "no"
+    guarda pdfCuenta = "no"
+  " Predeterminada "
+    guarda lo mismo
+    aviso: Tus comprobantes A dicen "PAGO EN CBU INFORMADA": la cuenta del PDF (`pdfCuenta`) tiene que ser la que le informaste a ARCA.
+  "0110599520000012345678"
+    guarda pdfCuenta = "cuenta-5678"
+    aviso: Tus comprobantes A dicen "PAGO EN CBU INFORMADA": la cuenta del PDF (`pdfCuenta`) tiene que ser la que le informaste a ARCA.
+  "mi.alias.cbu"
+    guarda pdfCuenta = "cuenta-5678"
+    aviso: Tus comprobantes A dicen "PAGO EN CBU INFORMADA": la cuenta del PDF (`pdfCuenta`) tiene que ser la que le informaste a ARCA.
+  "otra"
+    INPUT_VALIDATION_ERROR, sugerencia 3: No hay una cuenta guardada con el nombre otra.
+  "0170099220000067797370"
+    INPUT_VALIDATION_ERROR, sugerencia 3: No hay una cuenta guardada con el CBU 0170099220000067797370.
+  "x"
+    INPUT_VALIDATION_ERROR, sugerencia 3: No hay una cuenta guardada con el nombre x.
+  ""
+    INPUT_VALIDATION_ERROR, sugerencia 1: `pdfCuenta` no puede estar vacío.
+    asistente: El valor no puede estar vacío.
+  "  "
+    INPUT_VALIDATION_ERROR, sugerencia 1: `pdfCuenta` no puede estar vacío.
     asistente: El valor no puede estar vacío.
 pdfNavegador
   "@navegador"

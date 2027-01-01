@@ -1,7 +1,7 @@
 import { issuerJson } from '../../lib/identity/run-issuer';
 import { type SavedClientLink, serializeSavedClientLink } from '../clients/saved-client';
-import { missingCharacterNotices } from '../pdf/missing-characters';
 import type { PdfOutcome } from '../pdf/pdf.types';
+import { pdfNotices } from '../pdf/pdf-notices';
 
 import type { EmissionResponse } from './emission-result';
 
@@ -39,7 +39,7 @@ export function emissionJsonHeader<Item>(
 
   return {
     atajo: voucherKind.shortcut,
-    avisos: [...warnings, ...missingCharacterNotices(pdf)],
+    avisos: [...warnings, ...pdfNotices(pdf)],
     cae: response.cae,
     caeVencimiento: response.caeVencimiento,
     // Solo si se facturó a un cliente guardado (aditivo).

@@ -354,6 +354,12 @@ pdfCarpeta
     + 	"pdfCarpeta": "<config>/pdfs",
   eliminar
     igual
+pdfCuenta
+  establecer
+    línea 18
+    + 	"pdfCuenta": "predeterminada",
+  eliminar
+    igual
 pdfNavegador
   establecer
     línea 18

@@ -49,6 +49,7 @@
 │  PDF                                                                                     │
 │    Cuándo generar el PDF                    preguntar (por defecto)                      │
 │    Carpeta de PDFs                          .../arcli/comprobantes (por defecto)         │
+│    Cuenta para cobrar en el PDF             no (por defecto)                             │
 │    Navegador para PDFs (deprecado)          no se usa                                    │
 │    Condición de venta (PDF de A, B y C)     sin configurar                               │
 │                                                                                          │
@@ -136,6 +137,7 @@
 │  ␛[36mPDF␛[39m                                                                                     │
 │    ␛[2mCuándo generar el PDF                  ␛[22m  preguntar (por defecto)                      │
 │    ␛[2mCarpeta de PDFs                        ␛[22m  ␛]8;;file://<home>/arcli/comprobantes␛\.../arcli/comprobantes␛]8;;␛\ (por defecto)         │
+│    ␛[2mCuenta para cobrar en el PDF           ␛[22m  no (por defecto)                             │
 │    ␛[2mNavegador para PDFs (deprecado)        ␛[22m  no se usa                                    │
 │    ␛[2mCondición de venta (PDF de A, B y C)   ␛[22m  ␛[2msin configurar␛[22m                               │
 │                                                                                          │
@@ -223,6 +225,7 @@
 │  PDF                                                                                     │
 │    Cuándo generar el PDF                    siempre                                      │
 │    Carpeta de PDFs                          .../config/pdfs                              │
+│    Cuenta para cobrar en el PDF             predeterminada                               │
 │    Navegador para PDFs (deprecado)          .../config/navegador                         │
 │    Condición de venta (PDF de A, B y C)     a 45 días                                    │
 │                                                                                          │
@@ -311,6 +314,7 @@
 │  ␛[36mPDF␛[39m                                                                                     │
 │    ␛[2mCuándo generar el PDF                  ␛[22m  siempre                                      │
 │    ␛[2mCarpeta de PDFs                        ␛[22m  ␛]8;;file://<config>/pdfs␛\.../config/pdfs␛]8;;␛\                              │
+│    ␛[2mCuenta para cobrar en el PDF           ␛[22m  predeterminada                               │
 │    ␛[2mNavegador para PDFs (deprecado)        ␛[22m  ␛]8;;file://<config>/navegador␛\.../config/navegador␛]8;;␛\                         │
 │    ␛[2mCondición de venta (PDF de A, B y C)   ␛[22m  a 45 días                                    │
 │                                                                                          │
