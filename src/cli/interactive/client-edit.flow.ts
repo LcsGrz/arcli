@@ -170,7 +170,7 @@ export async function askEditedValue(
     );
   }
 
-  return askTextStep(`${field.id === 'emails' ? 'Emails, separados por coma' : field.label}:`, {
+  return askTextStep(`${field.id === 'emails' ? 'Emails, separados por coma' : field.label}`, {
     hint: clearable && current ? '(vacío lo borra)' : undefined,
     previousAnswer: current,
     validate: (value) => {

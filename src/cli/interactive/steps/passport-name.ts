@@ -15,7 +15,7 @@ type PassportNameState = Parameters<typeof receiverInputFields>[0] & {
 
 /** La pregunta del nombre del PDF (`askReceiverName`), antes de emitir: Esc vuelve. */
 export function askPassportName(previous: string | undefined): Promise<Back | string> {
-  return askTextStep('Nombre o razón social del receptor:', {
+  return askTextStep('Nombre o razón social del receptor', {
     hint: SKIP_HINT,
     previousAnswer: previous,
     validate: validateReceiverName,

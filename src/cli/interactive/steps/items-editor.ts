@@ -5,7 +5,7 @@ import { otherCurrencyPriceProblem } from '../../../modules/interactive/saved-it
 import { amountCurrencyCode } from '../../../modules/interactive/steps/amount';
 import { BACK, type Back, type StepMemo } from '../../../modules/interactive/wizard';
 import type { VoucherItemInput } from '../../../modules/vouchers/voucher-item';
-import { noticePanel, writeTerminalOutput } from '../../../ui';
+import { noticePanel, withIcon, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
 import { chooseStep, editRowsStep } from '../prompts';
 
@@ -144,7 +144,7 @@ function currencyName(currency: string): string {
   return code === DEFAULT_CURRENCY_CODE ? 'pesos' : code;
 }
 
-const EDITOR_OPTIONS = { addLabel: '+ Agregar ítem', minRows: 1 };
+const EDITOR_OPTIONS = { addLabel: withIcon('add', 'Agregar ítem'), minRows: 1 };
 
 interface EditItemsOptions<T> {
   /** Donde queda la última lista, terminada o a medias: al volver se arranca con ella. */

@@ -7,6 +7,7 @@ import { BACK } from '../../../modules/interactive/wizard';
 import { type RowActionsListRow, stripAnsi } from '../../../ui';
 import { EDIT_DATA } from '../emission-prompt';
 import type { Choice, EditRowsOptions, FilterListRow, TextStepOptions } from '../prompts';
+import { textQuestion } from '../text-question';
 
 import { chooseOrTypeInitialTerm, type ChooseOrTypeStepOptions, enterOnChooseOrType } from './script';
 
@@ -237,10 +238,12 @@ export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssis
    * que arranco escrito o marcado, asi la invariante 4 mira que al volver arranque con lo respondido.
    */
   async function chooseOrTypeStep<T>(
-    message: string,
+    text: string,
     rows: ReadonlyArray<FilterListRow<T>>,
     typeOptions: ChooseOrTypeStepOptions<T>,
   ): Promise<T | typeof BACK | undefined> {
+    const message = textQuestion(text);
+
     count(message);
 
     const previousAnswer = typeOptions.previous === undefined ? undefined : String(typeOptions.previous);
@@ -323,7 +326,9 @@ export function createRandomAssistant(g: fc.GeneratorValue, options: RandomAssis
     return answer;
   }
 
-  async function askTextStep(message: string, textOptions: TextStepOptions = {}): Promise<string | typeof BACK> {
+  async function askTextStep(text: string, textOptions: TextStepOptions = {}): Promise<string | typeof BACK> {
+    const message = textQuestion(text);
+
     count(message);
 
     const record = (answer: string | typeof BACK) => {

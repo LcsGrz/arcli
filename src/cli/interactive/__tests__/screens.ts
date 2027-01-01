@@ -19,6 +19,7 @@ import type {
   TextStepOptions,
 } from '../prompts';
 import { SKIP_ROW } from '../text-hints';
+import { textQuestion } from '../text-question';
 
 import { chooseOrTypeInitialTerm, createScript, type ScriptedAnswer } from './script';
 
@@ -191,7 +192,7 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
     events.push({
       kind: 'prompt',
       lines: [
-        `? [texto] ${normalizeScreen(message)}`,
+        `? [texto] ${normalizeScreen(textQuestion(message))}`,
         // Se ve solo mientras se responde: la linea de la respuesta queda con la pregunta sola.
         ...(options.hint ? [`  aclara al preguntar: ${options.hint}`] : []),
         ...(options.inputHelp ? [`  ayuda: ${options.inputHelp}`] : []),
@@ -282,7 +283,7 @@ export function createScreens(steps: ReadonlyArray<readonly [RegExp, ScriptedAns
     events.push({
       kind: 'prompt',
       lines: [
-        `? [${rows.length > 0 ? 'lista o texto' : 'texto, sin filas'}] ${normalizeScreen(message)}`,
+        `? [${rows.length > 0 ? 'lista o texto' : 'texto, sin filas'}] ${normalizeScreen(textQuestion(message))}`,
         ...(options.header ? [`  encabezado: ${normalizeScreen(options.header)}`] : []),
         ...(options.help ? [`  ayuda: ${normalizeScreen(options.help)}`] : []),
         ...(options.backRow === false ? ['  sin "← Volver"'] : []),

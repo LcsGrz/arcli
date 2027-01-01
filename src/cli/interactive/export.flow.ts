@@ -153,7 +153,7 @@ export async function askPermitsStep(
   _state: unknown,
   { previous }: { readonly previous?: { readonly permits?: readonly string[] } | undefined },
 ): Promise<typeof BACK | { readonly permits: readonly string[] | undefined }> {
-  const answer = await askTextStep('Permisos de embarque ya existentes, separados por coma (Enter si no hay):', {
+  const answer = await askTextStep('Permisos de embarque ya existentes, separados por coma (Enter si no hay)', {
     previousAnswer: previous?.permits?.join(', '),
   });
 
@@ -243,7 +243,7 @@ export function exportSteps(
           return { clientAddress: saved };
         }
 
-        const answer = await askTextStep('Domicilio del cliente:', {
+        const answer = await askTextStep('Domicilio del cliente', {
           previousAnswer: previous?.clientAddress,
           validate: validateExportText('clientAddress', 'El domicilio'),
         });
@@ -292,8 +292,8 @@ export function exportSteps(
         const cuit = await askCountryCuit(
           { country, countryCuits: tables.countryCuits },
           state.countryCuitMissing
-            ? `ARCA no tiene un CUIT publicado para ${country.name}. Elegí el CUIT del país o escribilo:`
-            : `CUIT del país de ${country.name}:`,
+            ? `ARCA no tiene un CUIT publicado para ${country.name}. Elegí el CUIT del país o escribilo`
+            : `CUIT del país de ${country.name}`,
           {
             emptyLabel: 'Sin CUIT del país (solo ID impositivo)',
             optional: true,
@@ -328,8 +328,8 @@ export function exportSteps(
 
         const answer = await askTextStep(
           required
-            ? 'ID impositivo del cliente en su país (sin CUIT del país, ARCA lo pide):'
-            : 'ID impositivo del cliente en su país:',
+            ? 'ID impositivo del cliente en su país (sin CUIT del país, ARCA lo pide)'
+            : 'ID impositivo del cliente en su país',
           {
             hint: required ? undefined : SKIP_HINT,
             previousAnswer: previous?.clientTaxId,
@@ -425,7 +425,7 @@ export function exportSteps(
         // Sin la tabla (ARCA la devolvio vacia o fallo: `tolerantTableLoader`), la lista sin filas es una pregunta de
         // texto, y va sin validar contra la tabla, como la actividad (la vista previa avisa).
         if (list.length === 0) {
-          const typed = await chooseOrTypeStep<string>('Incoterm (ARCA no devolvió la lista), por ejemplo FOB:', [], {
+          const typed = await chooseOrTypeStep<string>('Incoterm (ARCA no devolvió la lista), por ejemplo FOB', [], {
             parse: (value) => value.trim().toUpperCase(),
             previous: marked,
             validate: (value) => (value.trim() ? true : 'El incoterm es obligatorio en la factura E de bienes.'),
@@ -472,7 +472,7 @@ export function exportSteps(
         // Sugerencias de una lista donde tambien se escribe (TUI-26): ARCA la toma como texto libre. Arranca en la de
         // por defecto, que el comando equivalente no lleva (`--forma-pago` solo si es otra).
         const answer = await chooseOrTypeStep<string>(
-          'Forma de pago:',
+          'Forma de pago',
           EXPORT_PAYMENT_TERMS_SUGGESTIONS.map((terms) => ({ label: terms, value: terms })),
           {
             help: 'Elegí una o escribí otra, de hasta 50 caracteres.',

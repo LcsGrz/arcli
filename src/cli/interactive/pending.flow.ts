@@ -306,7 +306,7 @@ export async function runPendingsFlow(options: GlobalCliOptions, watch: PendingW
     // Los que hay que revisar se emiten de a uno.
     const sendable = found.filter(({ estado }) => estado !== 'a-revisar');
     const all = sendable.length > 0 ? [actionChoice('check', 'Emitir todos', EMIT_ALL), new Separator(' ')] : [];
-    const exportChoice = [new Separator(' '), actionChoice('check', 'Exportar', EXPORT)];
+    const exportChoice = [new Separator(' '), actionChoice('download', 'Exportar', EXPORT)];
     const choice = await chooseStep<string>(
       '¿Qué hacemos con los pendientes?',
       [...all, ...found.map((pending) => ({ name: optionName(pending), value: pending.id })), ...exportChoice],

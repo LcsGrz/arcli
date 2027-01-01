@@ -397,7 +397,7 @@ describe('requirePointOfSale', () => {
     askTextStepMock.mockResolvedValueOnce(BACK);
 
     await expect(requirePointOfSale(createSession('testing', null), 'wsfe')).resolves.toBeUndefined();
-    expect(askTextStepMock).toHaveBeenCalledWith('Punto de venta:', expect.anything());
+    expect(askTextStepMock).toHaveBeenCalledWith('Punto de venta', expect.anything());
   });
 });
 

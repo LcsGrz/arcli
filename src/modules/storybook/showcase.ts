@@ -860,7 +860,7 @@ function buildComponentsScene(): string {
   // El editor de ítems de la E (NAV-10): uno para modificar, uno para borrar y el cursor en el primero.
   const rowActions = renderRowActionsList({
     active: 0,
-    addLabel: '+ Agregar ítem',
+    addLabel: withIcon('add', 'Agregar ítem'),
     backLabel: withIcon('back', 'Volver'),
     highlight: (text) => colorize(text, 'highlight'),
     pageSize: 12,

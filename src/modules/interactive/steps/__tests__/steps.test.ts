@@ -52,16 +52,16 @@ describe('lentes', () => {
 
 describe('amountQuestion (REV-74, #12)', () => {
   it('nombra la moneda extranjera con su ISO, tambien desde el codigo de ARCA', () => {
-    expect(amountQuestion('Monto total', 'USD')).toBe('Monto total en USD:');
-    expect(amountQuestion('Monto total', 'DOL')).toBe('Monto total en USD:');
-    expect(amountQuestion('Monto total', '060')).toBe('Monto total en EUR:');
+    expect(amountQuestion('Monto total', 'USD')).toBe('Monto total en USD');
+    expect(amountQuestion('Monto total', 'DOL')).toBe('Monto total en USD');
+    expect(amountQuestion('Monto total', '060')).toBe('Monto total en EUR');
   });
 
   it('en pesos, o sin moneda todavia, no la nombra', () => {
-    expect(amountQuestion('Monto total', 'ARS')).toBe('Monto total:');
-    expect(amountQuestion('Monto total', 'PES')).toBe('Monto total:');
-    expect(amountQuestion('Monto total', undefined)).toBe('Monto total:');
-    expect(amountQuestion('Monto total', '')).toBe('Monto total:');
+    expect(amountQuestion('Monto total', 'ARS')).toBe('Monto total');
+    expect(amountQuestion('Monto total', 'PES')).toBe('Monto total');
+    expect(amountQuestion('Monto total', undefined)).toBe('Monto total');
+    expect(amountQuestion('Monto total', '')).toBe('Monto total');
   });
 });
 

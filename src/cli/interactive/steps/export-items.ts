@@ -106,7 +106,7 @@ async function askUnit({ typed }: ItemPartQuestion, rows: ReturnType<typeof unit
           defaultValue: marked,
           help: 'Escribí el nombre o el código de ARCA, por ejemplo "litros" o "5".',
         })
-      : await chooseOrTypeStep<number>('Unidad (ARCA no devolvió la lista), por ejemplo 7:', [], {
+      : await chooseOrTypeStep<number>('Unidad (ARCA no devolvió la lista), por ejemplo 7', [], {
           parse: (text) => parseStrictInteger(text) as number,
           previous: marked,
           validate: validateExportUnitCode,
@@ -167,7 +167,7 @@ function exportItemsKit(
           validate: validateItemDescription,
         }),
       ({ mode, typed }) =>
-        askTextPart('Cantidad:', 'quantity', typed, {
+        askTextPart('Cantidad', 'quantity', typed, {
           defaultValue: mode === 'first' ? String(FIRST_EXPORT_ITEM_DEFAULTS.quantity) : undefined,
           validate: validateItemNumber('La cantidad'),
         }),

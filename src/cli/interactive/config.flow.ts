@@ -166,7 +166,7 @@ async function askField(
     // De la lista o escrito (TUI-35, TUI-39): un valor propio guardado arranca escrito, y Enter lo deja. Sin valor
     // guardado arranca en "Dejar sin configurar" (o el de por defecto): Enter no guarda la primera fila.
     const answer = await chooseOrTypeStep<string | typeof CLEAR | typeof KEEP>(
-      `${field.label}:`,
+      `${field.label}`,
       [
         ...list.rows,
         ...(current && !options.required ? [{ label: texts.clear, value: CLEAR } as const] : []),
@@ -238,7 +238,7 @@ async function askField(
     ]
       .filter(Boolean)
       .join(', ');
-    const answer = await askTextStep(`${field.label}${hint ? ` (${hint})` : ''}:`, {
+    const answer = await askTextStep(`${field.label}${hint ? ` (${hint})` : ''}`, {
       defaultValue: current,
       validate: (text) => {
         if (canClear && text.trim() === '-') {

@@ -56,9 +56,9 @@
 
 ? [lista] ¿Qué hacemos con este comprobante?
   arranca en: ← Volver
-  · ✓ Mandar por email
-  · ✓ Mandar por WhatsApp (nuevo) — Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás
-  · ✓ Generar el PDF
+  · → Mandar por email
+  · → Mandar por WhatsApp (nuevo) — Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás
+  · ↓ Generar el PDF
   > ← Volver
   = ← Volver
 
@@ -91,9 +91,9 @@
 
 ? [lista] ¿Qué hacemos con este comprobante?
   arranca en: ← Volver
-  · ✓ Mandar por email
-  · ✓ Mandar por WhatsApp (nuevo) — Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás
-  · ✓ Generar el PDF
+  · → Mandar por email
+  · → Mandar por WhatsApp (nuevo) — Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás
+  · ↓ Generar el PDF
   > ← Volver
   = ← Volver
 

@@ -103,7 +103,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
   {
     name: 'qr',
     run: async (_state, { previous }) => {
-      const qr = await askTextStep('URL del QR:', {
+      const qr = await askTextStep('URL del QR', {
         inputHelp: 'empieza con https://www.arca.gob.ar/fe/qr/',
         previousAnswer: previous?.qr,
         validate: validateVoucherCheckQr,
@@ -116,7 +116,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
   {
     name: 'emisor',
     run: async (_state, { previous }) => {
-      const issuer = await askTextStep('CUIT del emisor:', {
+      const issuer = await askTextStep('CUIT del emisor', {
         previousAnswer: previous?.issuer,
         validate: validateCuit,
       });
@@ -141,7 +141,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
     dependsOn: ['tipo'],
     name: 'codigo',
     run: async (_state, { previous }) => {
-      const code = await askTextStep('Código de ARCA del comprobante:', {
+      const code = await askTextStep('Código de ARCA del comprobante', {
         inputHelp: 'de 1 a 999, como 81',
         previousAnswer: previous?.typeCode,
         validate: validateVoucherCheckTypeCode,
@@ -154,7 +154,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
   {
     name: 'comprobante',
     run: async (_state, { previous }) => {
-      const voucher = await askTextStep('Punto de venta y número:', {
+      const voucher = await askTextStep('Punto de venta y número', {
         inputHelp: 'como 3-1234 o 00003-00001234',
         previousAnswer: previous?.voucher,
         validate: validateVoucherCheckNumber,
@@ -166,7 +166,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
   },
   dateStep<VoucherCheckAnswers>({
     date: fieldLens('date'),
-    message: 'Fecha del comprobante:',
+    message: 'Fecha del comprobante',
     name: 'fecha',
     skip: (state) => state.source !== 'datos',
     validate: () => (value) => validateVoucherCheckDate(value, new Date()),
@@ -174,7 +174,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
   {
     name: 'importe',
     run: async (_state, { previous }) => {
-      const amount = await askTextStep('Monto total:', {
+      const amount = await askTextStep('Monto total', {
         inputHelp: 'como figura en el comprobante; puede ser 0',
         previousAnswer: amountInputText(previous?.amount),
         validate: validateVoucherCheckTotal,
@@ -187,7 +187,7 @@ const STEPS: ReadonlyArray<WizardStep<VoucherCheckAnswers>> = [
   {
     name: 'cae',
     run: async (_state, { previous }) => {
-      const cae = await askTextStep('CAE:', {
+      const cae = await askTextStep('CAE', {
         inputHelp: '14 dígitos',
         previousAnswer: previous?.cae,
         validate: validateVoucherCheckCae,

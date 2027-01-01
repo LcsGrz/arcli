@@ -75,7 +75,7 @@ async function askGmailPassword(): Promise<Back | string> {
   }
 
   for (;;) {
-    const typed = await askSecretStep('Contraseña de aplicación:', { validate: notEmpty });
+    const typed = await askSecretStep('Contraseña de aplicación', { validate: notEmpty });
 
     if (typed === BACK) {
       return BACK;
@@ -93,7 +93,7 @@ async function askGmailPassword(): Promise<Back | string> {
 }
 
 const askPassword = (gmail: boolean): Promise<Back | string> =>
-  gmail ? askGmailPassword() : askSecretStep('Contraseña:', { validate: notEmpty });
+  gmail ? askGmailPassword() : askSecretStep('Contraseña', { validate: notEmpty });
 
 const STEPS: ReadonlyArray<WizardStep<EmailAnswers>> = [
   {
@@ -118,7 +118,7 @@ const STEPS: ReadonlyArray<WizardStep<EmailAnswers>> = [
   {
     name: 'sender',
     run: async (_state, { previous }) => {
-      const sender = await askTextStep('Tu email:', {
+      const sender = await askTextStep('Tu email', {
         inputHelp: 'como nombre@dominio.com',
         previousAnswer: previous?.sender,
         validate: validateSender,
@@ -130,7 +130,7 @@ const STEPS: ReadonlyArray<WizardStep<EmailAnswers>> = [
   {
     name: 'server',
     run: async (_state, { previous }) => {
-      const server = await askTextStep('Servidor para mandar (SMTP):', {
+      const server = await askTextStep('Servidor para mandar (SMTP)', {
         inputHelp: 'como smtp.miempresa.com',
         previousAnswer: previous?.server,
         validate: (value) => validateConfigKey('email.servidor', value),
@@ -151,7 +151,7 @@ const STEPS: ReadonlyArray<WizardStep<EmailAnswers>> = [
   {
     name: 'port',
     run: async (_state, { previous }) => {
-      const port = await askTextStep('Puerto:', {
+      const port = await askTextStep('Puerto', {
         defaultValue: String(previous?.port ?? DEFAULT_EMAIL_PORT),
         validate: (value) => validateConfigKey('email.puerto', value),
       });
@@ -164,7 +164,7 @@ const STEPS: ReadonlyArray<WizardStep<EmailAnswers>> = [
     dependsOn: ['sender'],
     name: 'user',
     run: async ({ sender }, { previous }) => {
-      const user = await askTextStep('Usuario:', {
+      const user = await askTextStep('Usuario', {
         defaultValue: previous?.user ?? sender,
         hint: '(casi siempre es tu email)',
         validate: notEmpty,

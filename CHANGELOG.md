@@ -156,7 +156,8 @@ arcli planilla facturas.csv
 - **Factura E:** `--cuit-pais` acepta guiones (#636).
 - **Facturas:** un pendiente rechazado en moneda extranjera, sin cotización escrita, se reintenta con la oficial del momento (#643).
 - **Instalación:** ARCLI vuelve a sugerir el comando que corresponde para actualizarlo si lo instalaste con pnpm 11 (#641).
-- **Asistente:** los botones que solo muestran algo, como **Ver el período anterior**, llevan una flecha en vez del lápiz (#672).
+- **Asistente:** cada botón lleva un ícono según lo que hace: `→` te lleva a otro lado, `↓` deja un archivo y `+` suma algo (#672, #675).
+- **Asistente:** todas las preguntas donde escribís terminan en dos puntos; a las de tus datos les faltaban (#675).
 
 <details><summary>Detalle</summary>
 

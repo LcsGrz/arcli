@@ -59,7 +59,7 @@ async function askByHand(
 ): Promise<Back | ClientAnswer> {
   // Con otro nombre, lo del cliente anterior no es suyo.
   const known = isSameExportClient(name, current.name) ? current : undefined;
-  const address = await askTextStep('Domicilio del cliente:', {
+  const address = await askTextStep('Domicilio del cliente', {
     previousAnswer: known?.address,
     validate: validateExportText('clientAddress', 'El domicilio'),
   });

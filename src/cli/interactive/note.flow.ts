@@ -441,7 +441,7 @@ export function noteSteps(
       message: (state) => {
         const other = requireStepValue(state.otherSystemInvoice, 'otherSystemInvoice');
 
-        return `Fecha ${withPreposition(requireStepValue(state.invoiceKind, 'invoiceKind'))} ${formatVoucherNumber(other.pointOfSale, other.number)}:`;
+        return `Fecha ${withPreposition(requireStepValue(state.invoiceKind, 'invoiceKind'))} ${formatVoucherNumber(other.pointOfSale, other.number)}`;
       },
       name: 'fecha-asociado',
       skip: (state) => !state.otherSystemInvoice,
@@ -457,7 +457,7 @@ export function noteSteps(
     editable(
       dateStep<NoteState>({
         date: fieldLens('periodFrom'),
-        message: 'Período desde:',
+        message: 'Período desde',
         name: 'periodo-desde',
         skip: (state) => !isPeriodNote(state),
         validate: noteRule(
@@ -477,7 +477,7 @@ export function noteSteps(
     editable(
       dateStep<NoteState>({
         date: fieldLens('periodTo'),
-        message: 'Período hasta:',
+        message: 'Período hasta',
         name: 'periodo-hasta',
         skip: (state) => !isPeriodNote(state),
         validate: noteRule(

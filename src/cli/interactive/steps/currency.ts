@@ -103,7 +103,7 @@ async function askAgreedExchangeRate(
   // Solo una escrita a mano arranca como antes; una sugerida se vuelve a sugerir (la oficial puede haber cambiado).
   const typed = previous?.exchangeRateSource === undefined ? previous?.exchangeRate : undefined;
   const suggestedText = typed === undefined ? amountInputText(suggested?.rate) : undefined;
-  const rate = await askTextStep(`Cotización de ${iso}${suggested ? ` (${describeSuggestion(suggested)})` : ''}:`, {
+  const rate = await askTextStep(`Cotización de ${iso}${suggested ? ` (${describeSuggestion(suggested)})` : ''}`, {
     previousAnswer: suggestedText ?? amountInputText(typed),
     validate,
   });

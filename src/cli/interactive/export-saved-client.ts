@@ -21,7 +21,7 @@ import type { ExportTables } from './steps/export';
  * la pregunta del nombre con la lista de los guardados, y lo que se carga de él sin preguntar la primera vez.
  */
 
-const CLIENT_NAME_QUESTION = 'Nombre o razón social del cliente del exterior:';
+const CLIENT_NAME_QUESTION = 'Nombre o razón social del cliente del exterior';
 
 /** Lo del cliente guardado que no se pregunta, la primera vez (sin respuesta): queda editable. */
 export const savedFor = (state: ExportFlowState, answered: unknown): SavedExportClientChoice | undefined =>

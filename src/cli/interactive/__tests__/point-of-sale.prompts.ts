@@ -1,6 +1,7 @@
 import { BACK } from '../../../modules/interactive/wizard';
 import { stripAnsi } from '../../../ui';
 import type { FilterListRow } from '../prompts';
+import { textQuestion } from '../text-question';
 
 import { type ChooseOrTypeStepOptions, createScript, failOnUnusedAnswers, type ScriptedAnswer } from './script';
 
@@ -108,9 +109,9 @@ export function answeringPrompts(actual: typeof import('../prompts')): typeof im
   return {
     ...actual,
     askText: async (...args: Parameters<Script['askTextStep']>) =>
-      answering(() => nextFor(args[0], { kind: 'text' }).askTextStep(...args)),
+      answering(() => nextFor(textQuestion(args[0]), { kind: 'text' }).askTextStep(...args)),
     askTextStep: async (...args: Parameters<Script['askTextStep']>) =>
-      answering(() => nextFor(args[0], { kind: 'text' }).askTextStep(...args)),
+      answering(() => nextFor(textQuestion(args[0]), { kind: 'text' }).askTextStep(...args)),
     chooseFromFilterList: async (...args: Parameters<Script['chooseFromFilterList']>) =>
       answering(() => nextFor(args[0], { kind: 'other' }).chooseFromFilterList(...args)),
     chooseManyStep: async (...args: Parameters<Script['chooseManyStep']>) =>
@@ -125,7 +126,7 @@ export function answeringPrompts(actual: typeof import('../prompts')): typeof im
       }),
     chooseOrTypeStep: async (...args: Parameters<Script['chooseOrTypeStep']>) =>
       answering(() =>
-        nextFor(args[0], {
+        nextFor(textQuestion(args[0]), {
           kind: 'chooseOrTypeStep',
           options: args[2] as ChooseOrTypeStepOptions<unknown>,
           rows: args[1],

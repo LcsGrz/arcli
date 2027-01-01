@@ -74,7 +74,7 @@ async function askExtra(
   }
 
   const answered = field === 'emails' ? answers.emails?.join(', ') : answers[field];
-  const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : EDIT_LABELS[field]}:`, {
+  const answer = await askTextStep(`${field === 'emails' ? 'Emails, separados por coma' : EDIT_LABELS[field]}`, {
     hint: SKIP_HINT,
     previousAnswer: answered ?? (field === 'domicilio' ? defaults.domicilio : undefined),
     validate: field === 'emails' ? validateEmails : undefined,

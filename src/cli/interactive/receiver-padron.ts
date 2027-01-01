@@ -35,7 +35,7 @@ export async function askDocumentNumber(
   const prompt =
     DOCUMENT_PROMPTS[documentType === undefined || documentType === 'consumidor-final' ? 'cuit' : documentType];
 
-  return askTextStep(`${prompt.label} ${owner}:`, {
+  return askTextStep(`${prompt.label} ${owner}`, {
     previousAnswer: previous === undefined ? undefined : String(previous),
     validate: withRules(prompt.validate),
   });

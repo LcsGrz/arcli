@@ -10,7 +10,7 @@ import { voucherKindKeywords } from '../../modules/interactive/choices';
 import { BACK } from '../../modules/interactive/wizard';
 import { formatVoucherDetailAsText, savedLegend } from '../../modules/vouchers/voucher-history.presenter';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
-import { uiSymbol, writeTerminalOutput } from '../../ui';
+import { uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { type ExportCountryNames, readExportCountryNames } from '../export-country-names';
 
 import { waitForArca } from './arca-wait';
@@ -30,7 +30,7 @@ function importChoices(): Array<Choice<typeof IMPORT> | Separator> {
     markIfNew(
       {
         description: 'Sumá lo que emitiste por fuera de ARCLI, desde el CSV de Mis Comprobantes',
-        name: `+ Importar de ARCA${uiSymbol('ellipsis')}`,
+        name: withIcon('add', `Importar de ARCA${uiSymbol('ellipsis')}`),
         short: 'Importar de ARCA',
         value: IMPORT,
       },

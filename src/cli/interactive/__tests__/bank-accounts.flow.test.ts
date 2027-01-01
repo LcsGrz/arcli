@@ -238,7 +238,7 @@ describe('Configuración > Cuentas bancarias', () => {
     await runConfigMenu();
 
     expect(question(0).message).toContain('CBU');
-    expect(question(1)).toMatchObject({ hint: '(Enter para omitirlo)', message: 'Alias del CBU:' });
+    expect(question(1)).toMatchObject({ hint: '(Enter para omitirlo)', message: 'Alias del CBU' });
     expect(question(2)).toMatchObject({ defaultValue: 'cuenta-7370', message: expect.stringContaining('Nombre') });
     expect(saved()).toEqual({
       aliasCbu: ALIAS,
@@ -331,7 +331,7 @@ describe('Configuración > Cuentas bancarias', () => {
 
     await runConfigMenu();
 
-    expect(question(0)).toMatchObject({ defaultValue: 'otro.alias', message: 'Alias del CBU ("-" para borrarlo):' });
+    expect(question(0)).toMatchObject({ defaultValue: 'otro.alias', message: 'Alias del CBU ("-" para borrarlo)' });
     expect(question(0).validate?.('-')).toBe(true);
     expect(question(0).validate?.('abc')).toContain('entre 6 y 20');
     expect(question(1).defaultValue).toBe('nuevo.alias');

@@ -25,7 +25,7 @@ import { showStepError } from './show-assistant-error';
 /** Cómo sale: un borrador que envía la persona o, con la cuenta configurada, ARCLI. */
 export type EmailWay = { readonly account: ArcliConfig['email'] } | 'borrador';
 
-const DRAFT_CHOICE = actionChoice('check', 'Abrir un borrador en tu correo', 'borrador' as const, {
+const DRAFT_CHOICE = actionChoice('arrow', 'Abrir un borrador en tu correo', 'borrador' as const, {
   description: 'Lo revisás y lo enviás vos, sin darle tu contraseña a ARCLI',
 });
 const SETUP_CHOICE = actionChoice('edit', 'Configurar el envío automático', 'configurar' as const, {
@@ -33,7 +33,7 @@ const SETUP_CHOICE = actionChoice('edit', 'Configurar el envío automático', 'c
 });
 
 export const WHATSAPP_CHOICE = markIfNew(
-  actionChoice('check', 'Mandar por WhatsApp', 'whatsapp' as const, {
+  actionChoice('arrow', 'Mandar por WhatsApp', 'whatsapp' as const, {
     description: 'Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás',
   }),
   'whatsapp',
@@ -151,7 +151,7 @@ export async function offerEmittedDelivery<R extends EmailableResult>(options: {
         '¿Se lo mandamos al cliente?',
         [
           actionChoice('cross', 'No', 'no'),
-          ...(ready ? [actionChoice('check', 'Mandar por email', 'si' as const)] : [DRAFT_CHOICE, SETUP_CHOICE]),
+          ...(ready ? [actionChoice('arrow', 'Mandar por email', 'si' as const)] : [DRAFT_CHOICE, SETUP_CHOICE]),
           WHATSAPP_CHOICE,
         ],
         'no',

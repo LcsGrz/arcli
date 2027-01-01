@@ -36,7 +36,7 @@ const saveClientChoices = (): Array<Choice<SaveAnswer>> => [
 ];
 
 /** El nombre de un receptor sin nombre (un DNI sin PDF): antes del alias. */
-const CLIENT_NAME_QUESTION = 'Nombre del cliente (Enter para omitir):';
+const CLIENT_NAME_QUESTION = 'Nombre del cliente (Enter para omitir)';
 
 /** Lo que usa la oferta: la config y, para vincular lo emitido, el CUIT y el entorno de la base de comprobantes. */
 type SaveClientRuntime = Pick<CliArcaRuntime, 'config' | 'cuit' | 'environment'>;

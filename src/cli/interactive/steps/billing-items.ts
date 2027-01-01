@@ -34,7 +34,7 @@ export function askItemUnit(
   previous: string | undefined,
   validate: (unit: string) => string | true,
 ): Promise<Back | string> {
-  return chooseOrTypeStep<string>('Unidad:', BILLING_UNIT_CHOICES, {
+  return chooseOrTypeStep<string>('Unidad', BILLING_UNIT_CHOICES, {
     help: 'Elegí una o escribí otra, por ejemplo "sesión".',
     parse: (text) => text,
     previous,
@@ -97,7 +97,7 @@ export function billingItemsKit({
           validate: billingItemDescriptionProblem,
         }),
       ({ mode, typed }) =>
-        askTextPart('Cantidad:', 'quantity', typed, {
+        askTextPart('Cantidad', 'quantity', typed, {
           defaultValue: mode === 'first' ? String(FIRST_EXPORT_ITEM_DEFAULTS.quantity) : undefined,
           validate: billingItemQuantityProblem(typed.description ?? ''),
         }),

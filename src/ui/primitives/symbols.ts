@@ -19,10 +19,10 @@ export function keysHelpSeparator(): string {
 }
 
 /**
- * Los iconos de un boton de accion: confirmar (`check`), dejar como esta (`cross`), editar (`edit`), ver otra cosa
- * (`arrow`), volver (`back`) y reintentar (`retry`).
+ * Los iconos de un boton de accion: confirmar (`check`), dejar como esta (`cross`), editar (`edit`), ir a otro lado
+ * (`arrow`), dejar un archivo (`download`), sumar algo (`add`), volver (`back`) y reintentar (`retry`).
  */
-export type ActionIcon = 'arrow' | 'back' | 'check' | 'cross' | 'edit' | 'retry';
+export type ActionIcon = 'add' | 'arrow' | 'back' | 'check' | 'cross' | 'download' | 'edit' | 'retry';
 
 /**
  * El texto de un boton con su icono adelante, como "← Volver": `✓ Sí, emitir ahora`, `✕ No, dejarlo`. Con

@@ -48,7 +48,7 @@ import type {
 } from '../../modules/vouchers/voucher-query';
 import type { VoucherRecordStore } from '../../modules/vouchers/voucher-record-store';
 import { withCancellableQueries } from '../../services/arca/query-cancellation';
-import { colorize, legendLines, noticePanel, statusBarWidth, uiSymbol, writeTerminalOutput } from '../../ui';
+import { colorize, legendLines, noticePanel, statusBarWidth, uiSymbol, withIcon, writeTerminalOutput } from '../../ui';
 import { LOCAL_RECORDS_BUSY_TEXT, openLocalVoucherRecords, writeLocalDataNotices } from '../local-records';
 
 import { type ArcaWaitOptions, waitForArca } from './arca-wait';
@@ -199,7 +199,7 @@ async function askPointOfSaleAndNumber(
     const pointOfSale = await askPointOfSale(salesPoints, {
       defaultValue: defaultPointOfSale,
       include: 'all',
-      message: 'Punto de venta:',
+      message: 'Punto de venta',
       previous: chosen,
       validate: validate.pointOfSale,
     });
@@ -210,7 +210,7 @@ async function askPointOfSaleAndNumber(
 
     chosen = pointOfSale;
 
-    const number = await askTextStep('Número:', {
+    const number = await askTextStep('Número', {
       previousAnswer: previous ? String(previous.number) : undefined,
       validate: validate.number,
     });
@@ -614,7 +614,10 @@ async function pickVoucher<T extends { readonly number: number; readonly unreada
           choices.push(new Separator(' '), new PinnedSeparator(colorize(` Cargando${uiSymbol('ellipsis')}`, 'muted')));
         } else if (batches.hasMore) {
           choices.push(new Separator(' '), {
-            name: `+ ${batches.firstBatchPending ? 'Volver a cargar' : 'Cargar más'}${uiSymbol('ellipsis')}`,
+            name: withIcon(
+              'add',
+              `${batches.firstBatchPending ? 'Volver a cargar' : 'Cargar más'}${uiSymbol('ellipsis')}`,
+            ),
             value: LOAD_MORE,
           });
         }

@@ -8,8 +8,9 @@ import type { Choice } from './prompts';
  */
 
 /**
- * Un boton de accion con su icono adelante, como "← Volver": `✓` hace algo o sigue (tambien lo que borra o reemplaza),
- * `✕` es el "No" que deja como esta o vuelve, `✎` edita o pide otro dato, `→` solo muestra otra cosa y `↻` vuelve a intentar. Todo
+ * Un boton de accion con su icono adelante, como "← Volver": `✓` confirma, termina o sigue (tambien lo que borra o
+ * reemplaza), `✕` es el "No" que deja como esta o vuelve, `✎` edita o pide otro dato, `→` lleva a otro lado, `↓` deja
+ * un archivo, `+` suma algo y `↻` vuelve a intentar. Todo
  * boton lleva uno (ver docs/design-system.md, "Botones de acción"). La respuesta que queda escrita ("✔ ¿Emitimos? Sí, emitir ahora") va sin
  * el icono.
  */

@@ -77,7 +77,7 @@ const descriptionStep: WizardStep<AdvancedOptions> = {
   name: 'pdf-descripcion',
   writes: ['pdfDescription'],
   run: async (current, { previous }) => {
-    const description = await askTextStep('Descripción del comprobante:', {
+    const description = await askTextStep('Descripción del comprobante', {
       hint: PDF_DESCRIPTION_HINT,
       previousAnswer: previous ? previous.pdfDescription : current.pdfDescription,
       validate: (value) => pdfDescriptionError(value) ?? true,
@@ -120,7 +120,7 @@ const QUESTIONS: BillingOptionalQuestions = {
       name: 'exento',
       writes: ['exemptAmount'],
       run: async (current, { previous }) => {
-        const exempt = await askTextStep('Parte exenta del monto total (vacío si no hay):', {
+        const exempt = await askTextStep('Parte exenta del monto total (vacío si no hay)', {
           previousAnswer: amountInputText(previous?.exemptAmount),
           validate: billingRule(
             context,
@@ -138,7 +138,7 @@ const QUESTIONS: BillingOptionalQuestions = {
       name: 'no-gravado',
       writes: ['untaxedAmount'],
       run: async (current, { previous }) => {
-        const untaxed = await askTextStep('Parte no gravada del monto total (vacío si no hay):', {
+        const untaxed = await askTextStep('Parte no gravada del monto total (vacío si no hay)', {
           previousAnswer: amountInputText(previous?.untaxedAmount),
           validate: billingRule(
             context,
@@ -155,7 +155,7 @@ const QUESTIONS: BillingOptionalQuestions = {
   ],
   // La ventana de ARCA (tambien sin las reglas del flujo) y que no quede antes del periodo o del asociado.
   fecha: (context) => [
-    optionalDate(context, 'fecha', 'Fecha del comprobante:', 'billingDate', (value) =>
+    optionalDate(context, 'fecha', 'Fecha del comprobante', 'billingDate', (value) =>
       validateBillingDate(value, context.concept, context.voucherKind, new Date()),
     ),
   ],
@@ -171,7 +171,7 @@ const QUESTIONS: BillingOptionalQuestions = {
         const answered = previous ? previous.saleCondition : current.saleCondition;
         const saved = answered === undefined ? context.savedClientPdf?.configSaleCondition : answered;
         const condition = await chooseOrTypeStep<string>(
-          'Condición de venta:',
+          'Condición de venta',
           SALE_CONDITION_KEYS.map((key) => ({ keywords: key, label: SALE_CONDITION_LABELS[key], value: key })),
           {
             emptyLabel: 'Sin condición de venta',
@@ -217,7 +217,7 @@ const QUESTIONS: BillingOptionalQuestions = {
     },
   ],
   vencimiento: (context) => [
-    optionalDate(context, 'vencimiento', 'Vencimiento del pago:', 'paymentDueDate', (value) =>
+    optionalDate(context, 'vencimiento', 'Vencimiento del pago', 'paymentDueDate', (value) =>
       validateDate(value, new Date()),
     ),
   ],

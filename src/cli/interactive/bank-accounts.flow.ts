@@ -147,7 +147,7 @@ async function addAccount(): Promise<void> {
     {
       name: 'cbu',
       run: async (_state, { previous }) => {
-        const cbu = await askTextStep('CBU (22 dígitos):', {
+        const cbu = await askTextStep('CBU (22 dígitos)', {
           previousAnswer: previous?.cbu,
           validate: (text) => {
             const valid = validateCbu(text);
@@ -164,7 +164,7 @@ async function addAccount(): Promise<void> {
       name: 'alias',
       dependsOn: ['cbu'],
       run: async (_state, { previous }) => {
-        const alias = await askTextStep('Alias del CBU:', {
+        const alias = await askTextStep('Alias del CBU', {
           hint: SKIP_HINT,
           previousAnswer: previous?.alias,
           validate: validateOptionalCbuAlias,
@@ -181,7 +181,7 @@ async function addAccount(): Promise<void> {
           cbu ?? '',
           accounts.map((account) => account.nombre),
         );
-        const nombre = await askTextStep('Nombre corto, para elegirla:', {
+        const nombre = await askTextStep('Nombre corto, para elegirla', {
           defaultValue: automatic,
           hint: '(por ejemplo, el banco)',
           previousAnswer: previous?.nombre,
@@ -224,7 +224,7 @@ async function addAccount(): Promise<void> {
 
 /** El alias de una guardada, con el actual propuesto: Enter lo deja, y vacío o "-" lo borra. */
 async function changeAlias(account: BankAccount): Promise<void> {
-  const answer = await askTextStep(`Alias del CBU${account.alias ? ' ("-" para borrarlo)' : ''}:`, {
+  const answer = await askTextStep(`Alias del CBU${account.alias ? ' ("-" para borrarlo)' : ''}`, {
     defaultValue: account.alias,
     hint: account.alias ? undefined : SKIP_HINT,
     validate: (text) => (text.trim() === '-' ? true : validateOptionalCbuAlias(text)),

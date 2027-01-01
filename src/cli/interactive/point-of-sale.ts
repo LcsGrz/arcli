@@ -187,7 +187,7 @@ export async function requirePointOfSale(
 
   const pointOfSale = await askPointOfSale(pointOfSaleList(session, service), {
     include,
-    message: 'Punto de venta:',
+    message: 'Punto de venta',
     previous,
     // Uno que hoy no emite se puede buscar: el tope es solo del que emite.
     validate: include === 'enabled' ? validateIssuingPointOfSale[service] : validatePointOfSale,
