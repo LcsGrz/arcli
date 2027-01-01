@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { noticePanel } from '../../../ui';
 import { CANCELLED_NOTICE } from '../../emission-texts';
-import { runEmissionFromMenu } from '../clients.flow';
+import { runEmissionFromMenu } from '../emission-from-menu';
 
 /**
  * Ctrl+C al emitirle a un cliente desde Clientes ("Emitir una factura a este cliente"): el aviso gris de "no se hizo

@@ -4,9 +4,10 @@ import type { ExportIssuedVoucher } from '../../../modules/export/export.types';
 import { createSalesPointsCache } from '../../../modules/interactive/sales-points';
 import { BACK } from '../../../modules/interactive/wizard';
 import type { SalesPoint } from '../../../modules/parameters/parameters';
-import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
+import { type IssuedVoucher, VoucherQueryError } from '../../../modules/vouchers/voucher-history';
 import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { runHistoryFlow } from '../history.flow';
+import { runQueriesMenu } from '../queries.flow';
 
 import {
   arcaHistory,
@@ -17,7 +18,7 @@ import {
   textsOf,
   useTerminalCapture,
 } from './local-first.fixture';
-import { createScript, noteExportItem, type ScriptedAnswer } from './script';
+import { createScript, KEEP, noteExportItem, type ScriptedAnswer } from './script';
 
 /*
  * Mis comprobantes: hacer una nota o repetir desde el comprobante que se está viendo, sin volver a elegirlo.
@@ -350,5 +351,117 @@ describe('Mis comprobantes: las acciones de una factura E', () => {
     ]);
 
     expect(terminal.text()).toContain('Se copian el cliente ACME LLC');
+  });
+});
+
+describe('Mis comprobantes sin punto de venta en la config: desde una nota E se puede volver', () => {
+  const session = () => ({
+    ...createLocalFirstSession('testing', arcaHistory([]), {
+      config: { puntoVentaPorDefecto: undefined },
+      pointOfSale: 0,
+    }),
+    salesPoints: salesPoints(salesPoint(4)),
+  });
+  const toInvoice = [
+    [/Qué comprobantes querés consultar/, 'Factura de exportación E'],
+    [/Punto de venta/, '4'],
+    [/Qué factura de exportación E querés ver/, '00004-00000001'],
+  ] as const;
+  const leave = [
+    [ACTION, 'Volver'],
+    [/Qué factura de exportación E querés ver/, BACK],
+  ] as const;
+
+  it('Esc en la primera pregunta vuelve a la factura', async () => {
+    script = createScript([...toInvoice, [ACTION, CREDIT], [/En qué moneda va la nota/, BACK], ...leave]);
+
+    await runHistoryFlow(session());
+  });
+
+  it('si ARCA falla al buscar el comprobante elegido, lo dice una vez y vuelve a la factura', async () => {
+    exportGateway.getVoucher
+      .mockClear()
+      .mockResolvedValueOnce(EXPORT_INVOICE)
+      .mockRejectedValueOnce(new VoucherQueryError('ARCA no contestó bien', {}, 'Volvé a consultar.', 'prueba'))
+      // Con el bucle, la tercera consulta corta el test en vez de colgarlo.
+      .mockRejectedValue(new Error('consultó de nuevo'));
+    script = createScript([...toInvoice, [ACTION, CREDIT], ...leave]);
+
+    await runHistoryFlow(session());
+
+    expect(exportGateway.getVoucher).toHaveBeenCalledTimes(2);
+    expect(terminal.text()).toContain('ARCA no contestó bien');
+    exportGateway.getVoucher.mockReset().mockImplementation(async () => EXPORT_INVOICE);
+  });
+});
+
+describe('Mis comprobantes desde Consultas', () => {
+  const toActions = [
+    [/Qué querés consultar/, 'Mis comprobantes'],
+    [/Qué comprobantes querés consultar/, 'Factura C'],
+    [/Qué factura C querés ver/, '00003-00000002'],
+    [ACTION, CREDIT],
+  ] as const;
+  const session = () => createLocalFirstSession('testing', arcaHistory(INVOICES));
+
+  it('al terminar la nota vuelve al menú principal', async () => {
+    script = createScript([...toActions, ...creditNoteSteps]);
+
+    await runQueriesMenu(session());
+  });
+
+  it('Ctrl+C en la nota dice que no se emitió nada y vuelve al menú principal', async () => {
+    script = createScript(toActions);
+    const answer = script.chooseStep.getMockImplementation()!;
+
+    script.chooseStep.mockImplementation((message, ...rest) =>
+      /Total o parcial/.test(message)
+        ? Promise.reject(Object.assign(new Error('Ctrl+C'), { name: 'ExitPromptError' }))
+        : answer(message, ...rest),
+    );
+
+    await runQueriesMenu(session());
+
+    expect(terminal.text()).toContain('Cancelado. No se emitió nada.');
+  });
+});
+
+describe('Mis comprobantes: la nota de una FCE y de un recibo', () => {
+  const viewKind = async (
+    name: string,
+    question: RegExp,
+    vouchers: readonly IssuedVoucher[],
+    steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>,
+  ) => {
+    script = createScript([
+      [/Qué comprobantes querés consultar/, name],
+      [question, '00003-00000002'],
+      [ACTION, CREDIT],
+      ...steps,
+    ]);
+    await runHistoryFlow(createLocalFirstSession('testing', arcaHistory(vouchers)));
+  };
+
+  it('desde una FCE C', async () => {
+    await viewKind(
+      'Factura de crédito electrónica C',
+      /Qué factura de crédito electrónica C querés ver/,
+      INVOICES.map((invoice) => ({ ...invoice, documentNumber: 30709965812, documentTypeCode: 80 })),
+      [
+        [/Total o parcial/, 'Anular el total'],
+        [/Condición frente al IVA/, KEEP],
+        [/rechazó la factura/, 'No'],
+        [/Agregamos algún opcional/, []],
+        [/Emitimos/, DONT_EMIT],
+      ],
+    );
+
+    expect(terminal.text()).toMatch(/arcli ncec .*--ac fcec --apv 3 --ar 2 /);
+  });
+
+  it('desde un recibo C', async () => {
+    await viewKind('Recibo C', /Qué recibo C querés ver/, INVOICES, creditNoteSteps);
+
+    expect(terminal.text()).toMatch(/arcli ncc .*--ac rc --apv 3 --ar 2 /);
   });
 });

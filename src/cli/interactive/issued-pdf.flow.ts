@@ -39,6 +39,7 @@ import { waitingSpinner } from '../voucher-query';
 import { actionChoice } from './action-choice';
 import { deliverWaiting, waitForArca } from './arca-wait';
 import { chooseEmailWay, deliverByEmail, deliverByWhatsapp, type EmailWay, WHATSAPP_CHOICE } from './delivery-offer';
+import { runEmissionFromMenu } from './emission-from-menu';
 import { runExportNoteFlow } from './export-note.flow';
 import { runExportRepeatFlow } from './export-repeat.flow';
 import { orShowQueryError } from './invoice-picker';
@@ -138,7 +139,8 @@ async function askIssuedAction(
       return action;
     }
 
-    if ((await emit(action)) !== BACK) {
+    // Ctrl+C en una nota o un repetir: Consultas no emite, así que el aviso de que no se emitió nada va acá.
+    if ((await runEmissionFromMenu(() => emit(action))) !== BACK) {
       return 'terminado';
     }
   }
