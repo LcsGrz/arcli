@@ -1,0 +1,118 @@
+/* Herramientas: el formulario y lo que contesta */
+.sl-markdown-content .arcli-tool {
+  display: grid;
+  gap: 1.1rem;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: var(--arcli-radius-lg);
+  background: var(--sl-color-gray-6);
+}
+
+.arcli-tool fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.arcli-tool legend,
+.arcli-tool .field > span {
+  display: block;
+  margin-bottom: 0.45rem;
+  padding: 0;
+  color: var(--sl-color-white);
+  font-weight: 600;
+}
+
+/* La opción elegida se ve por el borde y el círculo, no solo por el color */
+.arcli-tool fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: var(--arcli-radius-sm);
+  background: var(--sl-color-black);
+  color: var(--sl-color-gray-2);
+  cursor: pointer;
+}
+
+.arcli-tool fieldset label:has(input:checked) {
+  border-color: var(--arcli-celeste);
+  color: var(--sl-color-white);
+}
+
+.arcli-tool input[type='radio'] {
+  margin: 0;
+  accent-color: var(--arcli-celeste);
+}
+
+/* 1rem: con menos, iOS agranda la página al tocar el campo */
+.arcli-tool .field input,
+.arcli-tool .field select {
+  width: 100%;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: var(--arcli-radius-sm);
+  background: var(--sl-color-black);
+  color: var(--sl-color-white);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.arcli-tool-answer {
+  padding: 1rem 1.1rem;
+  border-left: 3px solid var(--arcli-verde);
+  border-radius: var(--arcli-radius-sm);
+  background: var(--sl-color-black);
+}
+
+.arcli-tool-answer.aviso {
+  border-left-color: var(--arcli-sol);
+}
+
+.arcli-tool-answer strong {
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-h4);
+}
+
+.arcli-tool-answer p {
+  margin: 0.35rem 0 0;
+}
+
+.arcli-tool-answer dl {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.85rem 0 0;
+}
+
+.arcli-tool-answer dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--sl-color-gray-5);
+  padding-bottom: 0.3rem;
+}
+
+.arcli-tool-answer dd {
+  margin: 0;
+  color: var(--sl-color-white);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.arcli-tool-answer .cmd {
+  margin-top: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.arcli-tool-answer a {
+  display: inline-block;
+  margin-top: 0.85rem;
+  color: var(--sl-color-text-accent);
+}

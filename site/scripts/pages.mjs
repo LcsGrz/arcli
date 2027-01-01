@@ -5,7 +5,7 @@
 import { readVouchers, VOUCHER_DIR } from './lib/vouchers.mjs';
 
 /** Secciones generadas: se borran y se vuelven a escribir en cada corrida. */
-export const GENERATED_SECTIONS = ['empezar', 'uso', 'comprobantes', 'mas', 'referencia', 'ayuda'];
+export const GENERATED_SECTIONS = ['empezar', 'uso', 'comprobantes', 'mas', 'herramientas', 'referencia', 'ayuda'];
 
 /** Las secciones del menu, en orden, con su nombre y la entrada del encabezado. */
 export const SECTIONS = [
@@ -13,6 +13,7 @@ export const SECTIONS = [
   { dir: 'uso', label: 'Formas de uso' },
   { dir: 'comprobantes', label: 'Comprobantes' },
   { dir: 'mas', label: 'Más' },
+  { dir: 'herramientas', label: 'Herramientas' },
   { dir: 'referencia', label: 'Referencia' },
   { dir: 'ayuda', label: 'Ayuda' },
 ];
@@ -173,6 +174,30 @@ export const PAGES = [
     label: 'Desde tu backend',
     slug: 'mas/desde-tu-backend',
     src: 'docs/usar-desde-backend.md',
+  },
+  {
+    icon: 'pregunta',
+    label: 'Qué factura te toca',
+    slug: 'herramientas/que-factura',
+    src: 'docs/herramientas/que-factura.md',
+  },
+  {
+    icon: 'pila',
+    label: 'Tu categoría del monotributo',
+    slug: 'herramientas/monotributo',
+    src: 'docs/herramientas/monotributo.md',
+  },
+  {
+    icon: 'check',
+    label: 'Revisar un CUIT',
+    slug: 'herramientas/revisar-un-cuit',
+    src: 'docs/herramientas/revisar-un-cuit.md',
+  },
+  {
+    icon: 'menos',
+    label: 'Sacar o sumar el IVA',
+    slug: 'herramientas/sacar-el-iva',
+    src: 'docs/herramientas/sacar-el-iva.md',
   },
   { icon: 'lista', label: 'Comandos y flags', slug: 'referencia/comandos', src: 'docs/comandos.md' },
   {
