@@ -269,7 +269,7 @@ export type EmissionResult =
   ({ readonly kind: 'emitted' } & AuthorizedVoucher) | { readonly kind: 'in-doubt' | 'not-sent' | 'pending' };
 
 /** El punto de venta y el número de lo que ARCA autorizó. */
-export interface AuthorizedVoucher {
+interface AuthorizedVoucher {
   readonly number: number;
   readonly pointOfSale: number;
 }
