@@ -58,7 +58,7 @@ Con varios, la config se reparte:
 | Dónde                      | Qué guarda                                                                                                                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config.json`              | Lo tuyo, igual con cualquier CUIT: `tema`, `filasPorLista`, `json`, `bruto`, `copias`, `asistente.*` y `mcp.confirmacion`. También la lista (`emisores`) y cuál está en uso (`emisorEnUso`) |
-| `datos/<CUIT>/config.json` | Todo lo demás: `entorno`, `puntoVenta`, certificados, cuentas, `emisor.*`, lo que se usa al facturar, `emitir`, `exportacion.*`, `monotributo.tope`, `pdf*` y `email.*`                     |
+| `datos/<CUIT>/config.json` | Todo lo demás: `entorno`, `puntoVenta`, certificados, cuentas, `emisor.*`, lo que se usa al facturar, `emitir`, `exportacion.*`, `monotributo.*`, `pdf*` y `email.*`                        |
 
 `arcli config` las muestra juntas y `arcli config establecer` y `eliminar` guardan cada clave donde va. `arcli config ruta` da la del CUIT elegido. El `cuit` de cada una no se cambia ni se borra, tampoco si después queda uno solo: para usar otro, sumalo con `arcli emisores agregar` y elegilo con `arcli emisores usar`. La contraseña que guarda `arcli email configurar` también es de cada CUIT (`datos/<CUIT>/email.clave`).
 
@@ -211,9 +211,10 @@ Solo si emitís la Factura E.
 
 ### Monotributo
 
-| Clave              | Tipo   | Valor por defecto  | Descripción                                                                                                                                                                                                         |
-| ------------------ | ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monotributo.tope` | number | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla, y `arcli resumen` y el aviso de la vista previa miden contra ese |
+| Clave                | Tipo    | Valor por defecto  | Descripción                                                                                                                                                                                                         |
+| -------------------- | ------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monotributo.tope`   | number  | el de tu categoría | Tope de ingresos anuales propio, en pesos (`30.000.000` o `30000000`); pisa el de tu categoría. `arcli monotributo` lo muestra debajo de la tabla, y `arcli resumen` y el aviso de la vista previa miden contra ese |
+| `monotributo.avisos` | boolean | `true`             | Recordar cuándo vencen la cuota y la recategorización, en el inicio del asistente y en `arcli resumen` ([cuándo](consultas.md#fechas-del-monotributo))                                                              |
 
 ### PDF y datos del emisor
 

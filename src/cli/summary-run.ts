@@ -11,6 +11,7 @@ import type {
 import { isExportVoucherType } from '../modules/catalog/voucher-types';
 import { BACK, type Back } from '../modules/interactive/wizard';
 import { toLocalDataAppError } from '../modules/local-data/local-data-app-errors';
+import { findMonotributoReminders } from '../modules/monotributo/monotributo.dates';
 import { padronFailureParts } from '../modules/padron/padron';
 import type { VoucherDateRange } from '../modules/vouchers/voucher-series';
 import type { ArcaClient } from '../services/arca/arca-client.factory';
@@ -24,7 +25,7 @@ import { actionChoice } from './interactive/action-choice';
 import { BACK_CHOICE, chooseOne } from './interactive/prompts';
 import { openLocalClients } from './local-clients';
 import { openLocalVoucherRecords } from './local-records';
-import { loadCategoriesTable, saveCategoryOf } from './monotributo-report';
+import { loadCategoriesTable, openMonotributoStore, saveCategoryOf } from './monotributo-report';
 
 /*
  * Lo que comparten `arcli resumen` y "Cuánto te queda del tope" del asistente: las consultas a ARCA, las preguntas sobre
@@ -109,6 +110,15 @@ export async function readSummary({
       ...(environment === config.entornoPorDefecto ? {} : { commandEnvironment: environment }),
       ...(config.monotributo?.tope === undefined ? {} : { configuredLimit: config.monotributo.tope }),
       confirmation,
+      dueDates: (isMonotributista) =>
+        findMonotributoReminders({
+          config,
+          cuit,
+          environment,
+          isMonotributista,
+          now,
+          openCategories: openMonotributoStore,
+        }),
       environment,
       facturaA: config.emisor.facturaA,
       findClient: (document) => openLocalClients(config, { quiet: true }).store.findByDocument(document),

@@ -1297,6 +1297,8 @@ Si faltan varios seguidos y ningún comando los trae juntos, en producción mand
 
 **Estimación.** Con el tope y sin `--anterior`, dice cómo cerrarías el período al ritmo de los últimos 6 meses completos y en qué mes pasarías el tope. Con menos de 3 meses completos no estima y dice por qué; tampoco si tu categoría empezó dentro del período y no hay comprobantes de antes. Si ya lo pasaste, no estima el mes. Cómo hace la cuenta: [Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo).
 
+**Fechas.** Si sos monotributista, los avisos recuerdan cuándo vence la cuota y hasta cuándo podés recategorizarte, en los días previos. Se apagan con `monotributo.avisos` en la [config](configuration.md#monotributo). Detalle: [Consultas](consultas.md#fechas-del-monotributo).
+
 **Contra un año antes.** Con el resumen completo, compara el total con el de las mismas fechas de un año antes y dice tu mejor cliente y cuántos son nuevos. Si a esas fechas les falta algo o no hay nada guardado, no compara y dice por qué, sin tocar el tope. Detalle: [Consultas](consultas.md#cuánto-te-queda-del-tope-del-monotributo).
 
 Si en el padrón no figurás como monotributista, o no se pudo saber tu categoría, muestra el total sin tope y dice por qué. Sale con `0` esté completo o no: lo dice `completo` en el [JSON](input-output.md#resumen-del-monotributo-resumen). Sale con `1` si no se pudo hacer.

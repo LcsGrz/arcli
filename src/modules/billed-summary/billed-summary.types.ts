@@ -1,6 +1,7 @@
 import type { FacturaA } from '../catalog/voucher-values';
 import type { ArcliEnvironment } from '../config/config.schemas';
 import type { MonotributoCategoryLetter, MonotributoTable } from '../monotributo/monotributo';
+import type { MonotributoDueDate } from '../monotributo/monotributo.dates';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
 import type { VoucherDateRange, VoucherSeries } from '../vouchers/voucher-series';
 
@@ -136,6 +137,8 @@ export interface BilledSummary extends SummaryAmount {
   readonly cerrado?: { readonly comando: string } & VoucherDateRange;
   readonly comparacion: SummaryComparison;
   readonly completo: boolean;
+  /** Los vencimientos del monotributo que se avisan hoy. */
+  readonly dueDates: readonly MonotributoDueDate[];
   readonly environment: ArcliEnvironment;
   readonly exclusion?: ExclusionRisk;
   readonly faltantes: readonly SummaryGap[];
@@ -161,6 +164,8 @@ export interface BilledSummaryInput {
   /** `monotributo.tope`, en pesos. */
   readonly configuredLimit?: number;
   readonly confirmation: ImportConfirmation;
+  /** Los vencimientos que se avisan hoy; con lo que dijo el padrón, si se supo. */
+  readonly dueDates: (isMonotributista: boolean | undefined) => readonly MonotributoDueDate[];
   readonly environment: ArcliEnvironment;
   readonly facturaA?: FacturaA;
   /** El cliente guardado con ese documento, para nombrar al que se guardó sin nombre. */

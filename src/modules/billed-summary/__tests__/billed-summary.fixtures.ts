@@ -74,6 +74,7 @@ export function summaryOf(records: readonly StoredVoucherRecord[], { lastNumbers
     anterior: false,
     arca: arcaWith(records),
     confirmation: 'todo-importado',
+    dueDates: () => [],
     environment: 'produccion',
     findClient: async () => undefined,
     loadTable: async () => ({ notices: [], table: BUNDLED_MONOTRIBUTO_TABLE }),

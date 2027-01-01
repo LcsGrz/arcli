@@ -131,6 +131,25 @@ Para guardarlo, `--exportar resumen.csv` o **Exportar**, debajo del resumen, en 
 
 Necesita autorizar el [padrón](certificado-testing.md#qué-servicios-autorizar) para saber tu categoría; sin eso, muestra el total sin tope. Detalle: [referencia](cli-reference.md#resumen-del-monotributo) y [JSON](input-output.md#resumen-del-monotributo-resumen).
 
+### Fechas del monotributo
+
+Si sos monotributista, ARCLI te recuerda dos fechas, en los avisos de `arcli resumen` y en el inicio del [asistente](modo-interactivo.md):
+
+| Qué                 | Cuándo avisa                            | Qué dice                                   |
+| ------------------- | --------------------------------------- | ------------------------------------------ |
+| La cuota del mes    | Del 15 al 20                            | `La cuota del monotributo vence el 20/01.` |
+| La recategorización | Del 15/01 al 05/02 y del 15/07 al 05/08 | `Hasta el 05/02 podés recategorizarte.`    |
+
+Las fechas son las que publica ARCA: [la cuota se paga hasta el día 20](https://www.arca.gob.ar/monotributo/ayuda/pagos.asp) y [el trámite se hace hasta el 5 de febrero o de agosto](https://www.arca.gob.ar/monotributo/ayuda/recategorizacion.asp). Si caen sábado o domingo, el aviso sigue hasta el lunes y dice que pueden pasar al día hábil siguiente. ARCLI no conoce los feriados ni las prórrogas: ante la duda, mirá la página de ARCA.
+
+Es solo un recordatorio. ARCLI no sabe si ya pagaste la cuota ni si ya hiciste el trámite, y no le pregunta nada a ARCA para avisarte.
+
+Sale en producción y si consta que sos monotributista: por `emisor.condicionIva` o, si no la configuraste, por tu categoría (queda guardada al correr `arcli resumen` o `arcli monotributo`) o `monotributo.tope`. Para apagarlo, en **Configuración** → **Modificar configuración**, o con:
+
+```bash
+arcli config establecer monotributo.avisos no
+```
+
 ## Libro IVA Digital
 
 Arma los dos archivos de ventas del Libro IVA Digital de un mes (`LIBRO_IVA_DIGITAL_VENTAS_CBTE.txt` y `LIBRO_IVA_DIGITAL_VENTAS_ALICUOTAS.txt`), con el [diseño de registro de ARCA](https://www.arca.gob.ar/iva/documentos/libro-iva-digital-diseno-registros.pdf), desde los comprobantes guardados en esta computadora. No va a ARCA ni necesita el certificado. Los deja en una carpeta `libro-iva-<CUIT>-<AAAAMM>` (con `-testing` al final si son de prueba), solo para tu usuario, porque tienen datos de tus clientes. Si ya existe, no la pisa salvo con `--reemplazar`; `--carpeta` elige dónde crearla.

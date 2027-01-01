@@ -6,7 +6,8 @@ exit: 0
   "anterior": false,
   "avisos": [
     "Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.",
-    "El total es parcial: no está comprobado que estén todos los comprobantes, así que no se calcula cuánto te queda del tope."
+    "El total es parcial: no está comprobado que estén todos los comprobantes, así que no se calcula cuánto te queda del tope.",
+    "La cuota del monotributo vence el 20/11."
   ],
   "cantidad": 3,
   "categoria": null,

@@ -55,6 +55,16 @@ describe('liveListFits', () => {
     expect(liveListFits(choices, tops)).toBe(false);
   });
 
+  it.each([
+    [true, 14],
+    ['sin-linea', 13],
+  ] as const)('con `compactTop` en %s, menos líneas en blanco arriba de la pregunta', (compactTop, rows) => {
+    resize(80, rows);
+    expect(liveListFits(options(3), ['barra'], compactTop)).toBe(true);
+    resize(80, rows - 1);
+    expect(liveListFits(options(3), ['barra'], compactTop)).toBe(false);
+  });
+
   it('sin alto conocido, 24 filas', () => {
     resize(80, 0);
     expect(liveListFits(options(14), [])).toBe(true);

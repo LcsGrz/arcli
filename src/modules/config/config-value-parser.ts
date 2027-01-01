@@ -390,6 +390,7 @@ export function parseConfigValue(
     case 'consultarPadron':
     case 'copias':
     case 'email.copia':
+    case 'monotributo.avisos':
     case 'asistente.comandoEquivalente':
     case 'asistente.ofrecerGuardarCliente':
     case 'output.emitirPorDefecto':

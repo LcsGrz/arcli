@@ -81,6 +81,13 @@ const promptPrefix = (top: string) => ({
 const PROMPT_PREFIX = promptPrefix('\n\n');
 /** Una sola linea arriba: para una pregunta que ya tiene una linea en blanco fija antes, como el menu bajo la barra. */
 const COMPACT_PROMPT_PREFIX = promptPrefix('\n');
+const TIGHT_PROMPT_PREFIX = promptPrefix('');
+
+/**
+ * Las lineas en blanco arriba de una pregunta: dos; con `true`, una, y con `sin-linea`, ninguna (queda la fija de lo que
+ * va antes).
+ */
+export type CompactTop = 'sin-linea' | boolean;
 
 // Los iconos y el spinner de @inquirer son Unicode: con ARCLI_ASCII=1 se reemplazan.
 const ASCII_THEME = usesAsciiBorders()
@@ -140,7 +147,7 @@ export async function chooseOne<T>(
   defaultValue?: T,
   options: {
     readonly back?: { readonly label: string; readonly value: T };
-    readonly compactTop?: boolean;
+    readonly compactTop?: CompactTop;
     readonly escapeLabel?: string;
     readonly escapeValue?: T;
     readonly filter?: boolean;
@@ -170,7 +177,7 @@ export async function chooseOne<T>(
     keys,
     live,
   } = options;
-  const prefix = compactTop ? COMPACT_PROMPT_PREFIX : PROMPT_PREFIX;
+  const prefix = compactTop === 'sin-linea' ? TIGHT_PROMPT_PREFIX : compactTop ? COMPACT_PROMPT_PREFIX : PROMPT_PREFIX;
   const config = {
     back,
     choices,

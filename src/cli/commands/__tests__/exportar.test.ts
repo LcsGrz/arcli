@@ -186,6 +186,7 @@ describe('el CSV', () => {
         "Cierre del período;31/12/2026",
         "Estimación;No pasarías el tope",
         "Aviso;Función experimental. Este número sale de los comprobantes guardados en esta computadora. Antes de tomar una decisión, comparalo con el del Portal Monotributo de ARCA.",
+        "Aviso;La cuota del monotributo vence el 20/11.",
         "Aviso;Es una estimación: al ritmo de los últimos 6 meses completos ($ 124.999,92 por mes), cerrarías el 31/12/2026 con $ 1.999.999,34 y no pasarías el tope. Por lo facturado, te correspondería la categoría A. No cuenta aumentos de precios ni cambios de los topes.",
         "Aviso;La categoría también mira la superficie, la luz y el alquiler, no solo lo facturado.",
         "Aviso;No se compara con un año antes: no hay comprobantes guardados del 01/01/2025 al 18/11/2025.",

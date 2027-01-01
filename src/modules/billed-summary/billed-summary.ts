@@ -88,6 +88,9 @@ export async function buildBilledSummary(input: BilledSummaryInput): Promise<Bil
         })
       : { faltantes: [], motivo: 'incompleto' as const, periodo: rangeYearBefore(periodo) },
     completo,
+    dueDates: input.dueDates(
+      status === undefined || status.kind === 'desconocida' ? undefined : status.kind === 'monotributista',
+    ),
     environment,
     faltantes,
     ...(mejorCliente ? { mejorCliente } : {}),

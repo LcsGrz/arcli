@@ -37,6 +37,7 @@
 │                                                                                          │
 │  Monotributo                                                                             │
 │    Tope de ingresos anuales propio          el de tu categoría                           │
+│    Recordar la cuota y la recategorización  sí (por defecto)                             │
 │                                                                                          │
 │  Datos del emisor (PDF)                                                                  │
 │    Razón social                             sin configurar                               │
@@ -124,6 +125,7 @@
 │                                                                                          │
 │  ␛[36mMonotributo␛[39m                                                                             │
 │    ␛[2mTope de ingresos anuales propio        ␛[22m  el de tu categoría                           │
+│    ␛[2mRecordar la cuota y la recategorización␛[22m  sí (por defecto)                             │
 │                                                                                          │
 │  ␛[36mDatos del emisor (PDF)␛[39m                                                                  │
 │    ␛[2mRazón social                           ␛[22m  ␛[2msin configurar␛[22m                               │
@@ -211,6 +213,7 @@
 │                                                                                          │
 │  Monotributo                                                                             │
 │    Tope de ingresos anuales propio          $ 30.000.000                                 │
+│    Recordar la cuota y la recategorización  no                                           │
 │                                                                                          │
 │  Datos del emisor (PDF)                                                                  │
 │    Razón social                             Ana Ficticia                                 │
@@ -299,6 +302,7 @@
 │                                                                                          │
 │  ␛[36mMonotributo␛[39m                                                                             │
 │    ␛[2mTope de ingresos anuales propio        ␛[22m  $ 30.000.000                                 │
+│    ␛[2mRecordar la cuota y la recategorización␛[22m  no                                           │
 │                                                                                          │
 │  ␛[36mDatos del emisor (PDF)␛[39m                                                                  │
 │    ␛[2mRazón social                           ␛[22m  Ana Ficticia                                 │

@@ -82,6 +82,7 @@ const CONFIG_KEY_TABLE = {
   tema: { scope: 'user', stored: 'tema' },
   'mcp.confirmacion': { scope: 'user', stored: 'mcp.confirmacion' },
   'whatsapp.mensaje': { scope: 'issuer', stored: 'whatsapp.mensaje' },
+  'monotributo.avisos': { scope: 'issuer', stored: 'monotributo.avisos' },
 } as const satisfies Record<string, ScopedKeyRow>;
 
 export type ConfigPublicKey = keyof typeof CONFIG_KEY_TABLE;
@@ -140,6 +141,7 @@ export const BOOLEAN_CONFIG_KEYS: readonly ConfigPublicKey[] = [
   'email.copia',
   'emitir',
   'json',
+  'monotributo.avisos',
   'verificarFce',
 ];
 

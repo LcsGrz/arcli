@@ -29,6 +29,7 @@ const CONFIG_VALUE_OVERRIDES: Partial<Record<ConfigPublicKey, string>> = {
   'email.cuerpo': 'un texto, con las mismas variables',
   'whatsapp.mensaje': 'un texto, con las variables de `email.asunto`',
   'emisor.facturaA': `${facturaASchema.options.join(', ')}; por defecto comun`,
+  'monotributo.avisos': `${BOOLEAN_CONFIG_VALUES}; por defecto si`,
   'email.copia': `${BOOLEAN_CONFIG_VALUES}; por defecto no`,
   'mcp.confirmacion': `${mcpConfirmationSchema.options.join(', ')}; por defecto ${DEFAULT_MCP_CONFIRMATION}`,
   copias: `${BOOLEAN_CONFIG_VALUES}; por defecto si`,

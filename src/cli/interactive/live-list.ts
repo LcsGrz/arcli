@@ -3,6 +3,7 @@ import type { Separator } from '@inquirer/core';
 import { visibleWidth } from '../../ui';
 
 import type { ListSelectChoice } from './list-select';
+import type { CompactTop } from './prompts';
 import { terminalRows } from './terminal';
 
 /** El prefijo, la pregunta, las lineas en blanco y las de la opcion que se puede sumar, con su separador. */
@@ -19,6 +20,8 @@ const DEFAULT_COLUMNS = 80;
 export function liveListFits<T>(
   choices: ReadonlyArray<ListSelectChoice<T> | Separator>,
   tops: readonly string[],
+  /** El de la pregunta (ver `chooseOne`): lleva una linea en blanco menos, o dos. */
+  compactTop: CompactTop = false,
 ): boolean {
   const columns = process.stdout.columns || DEFAULT_COLUMNS;
   const linesOf = (width: number): number => Math.max(1, Math.ceil(width / columns));
@@ -31,5 +34,7 @@ export function liveListFits<T>(
   const description = Math.max(1, ...options.map((option) => height(option.description ?? '')));
   const top = Math.max(0, ...tops.map((text) => (text ? height(text) + 1 : 0)));
 
-  return top + CHROME_LINES + rows + separators + description + linesOf(HELP_WIDTH) <= terminalRows();
+  const chrome = CHROME_LINES - (compactTop === 'sin-linea' ? 2 : compactTop ? 1 : 0);
+
+  return top + chrome + rows + separators + description + linesOf(HELP_WIDTH) <= terminalRows();
 }

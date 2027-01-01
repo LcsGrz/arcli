@@ -28,6 +28,8 @@ exit: 0
 |    controlador fiscal). Si ya está todo: `arcli resumen --todo-importado     |
 |    --produccion`                                                             |
 |                                                                              |
+|  La cuota del monotributo vence el 20/11.                                    |
+|                                                                              |
 |  No se compara con un año antes: el resumen no está completo.                |
 |                                                                              |
 +------------------------------------------------------------------------------+

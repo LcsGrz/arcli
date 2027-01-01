@@ -520,6 +520,17 @@ whatsapp.mensaje
     - 	}
     + 	},
     + 	"whatsapp": {}
+monotributo.avisos
+  establecer
+    línea 12
+    + 	},
+    + 	"monotributo": {
+    + 		"avisos": false
+  eliminar
+    línea 12
+    - 	}
+    + 	},
+    + 	"monotributo": {}
 aliasCbu
   establecer
     línea 12

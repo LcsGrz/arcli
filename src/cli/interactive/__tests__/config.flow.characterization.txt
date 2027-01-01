@@ -33,6 +33,7 @@ Factura de exportación (E)
 
 Monotributo
   Tope de ingresos anuales propio: el de tu categoría [monotributo.tope]
+  Recordar la cuota y la recategorización: sí (por defecto) [monotributo.avisos]
 
 Datos del emisor (PDF)
   Razón social: sin configurar [emisor.razonSocial]
@@ -177,6 +178,12 @@ Preguntas
   monotributo.tope
     escribe: Tope de ingresos anuales propio (ingresos anuales en pesos, por ejemplo 30.000.000; por defecto, el de tu categoría):
       propone nada
+  monotributo.avisos
+    elige: Recordar la cuota y la recategorización:
+      "si" Sí
+      "no" No
+      Symbol(mantener) Dejar el de por defecto (sí)
+      propone nada
   emisor.razonSocial
     escribe: Razón social:
       propone nada
@@ -313,6 +320,7 @@ Factura de exportación (E)
 
 Monotributo
   Tope de ingresos anuales propio: $ 30.000.000 [monotributo.tope]
+  Recordar la cuota y la recategorización: no [monotributo.avisos]
 
 Datos del emisor (PDF)
   Razón social: Ana Ficticia [emisor.razonSocial]
@@ -457,6 +465,12 @@ Preguntas
   monotributo.tope
     escribe: Tope de ingresos anuales propio (ingresos anuales en pesos, por ejemplo 30.000.000; por defecto, el de tu categoría, "-" para volver al de por defecto):
       propone "30000000"
+  monotributo.avisos
+    elige: Recordar la cuota y la recategorización:
+      "si" Sí
+      "no" No
+      Symbol(borrar) Volver al de por defecto (sí)
+      propone "no"
   emisor.razonSocial
     escribe: Razón social ("-" para borrar):
       propone "Ana Ficticia"

@@ -1,9 +1,8 @@
 import { formatArgentineDate } from '../../lib/dates/argentine-date-time';
-import { isMonotributoIvaCondition } from '../catalog/arca-codes';
 import { formatMoneyLabel } from '../catalog/labels';
 import type { ArcliConfig, ArcliEnvironment } from '../config/config.schemas';
 import { findMonotributoCategory, type MonotributoCategoryLetter } from '../monotributo/monotributo';
-import { currentKnownTable, savedOwnCategory } from '../monotributo/monotributo.service';
+import { currentKnownTable, isKnownMonotributista, savedOwnCategory } from '../monotributo/monotributo.service';
 import type { MonotributoStore } from '../monotributo/monotributo.store';
 import { fromCents, toCents } from '../vouchers/voucher-record.values';
 import type { VoucherRecordStore } from '../vouchers/voucher-record-store';
@@ -93,15 +92,11 @@ const sumPesos = (vouchers: readonly VoucherAmount[]): number =>
  * de la categoría va con el período de la recategorización. Ninguno si no consta que está en el monotributo.
  */
 function limitsFor({ config, cuit, environment, now, openCategories }: LimitWarningInput): Limit[] {
-  const condition = config.emisor?.condicionIva;
   const configured = config.monotributo?.tope;
   const store = openCategories();
   const own = savedOwnCategory({ cuit: String(cuit), environment, now, store });
-  const isMonotributista =
-    condition === undefined ? Boolean(own?.letter) || configured !== undefined : isMonotributoIvaCondition(condition);
 
-  // `letter` en null: el padrón dijo que no tiene categoría.
-  if (!isMonotributista || own?.letter === null) {
+  if (!isKnownMonotributista(config, own)) {
     return [];
   }
 
@@ -109,7 +104,7 @@ function limitsFor({ config, cuit, environment, now, openCategories }: LimitWarn
   const limitOf = (letter: MonotributoCategoryLetter | undefined) =>
     table && letter && findMonotributoCategory(table, letter)?.grossIncomeLimit;
   const top = limitOf(TOP_CATEGORY);
-  const category = configured ?? limitOf(own?.letter);
+  const category = configured ?? limitOf(own?.letter ?? undefined);
   const { cierre, desde } = summaryPeriod(now, false);
 
   return [
