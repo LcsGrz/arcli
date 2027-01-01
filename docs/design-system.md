@@ -182,12 +182,14 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 | `cross`               | `✕`     | `x`            | Botón que deja como está                                         |
 | `done`                | `✔`     | `v`            | Pregunta respondida                                              |
 | `edit`                | `✎`     | `~`            | Botón que edita                                                  |
+| `add`                 | `+`     | `+`            | Botón o fila que suma algo                                       |
+| `download`            | `↓`     | `\/`           | Botón que deja un archivo                                        |
 | `retry`               | `↻`     | `@`            | Botón que vuelve a intentar                                      |
 | `bullet`              | `•`     | `-`            | Listas y entre teclas en la ayuda (`keysHelpSeparator`)          |
 | `separator`           | `·`     | `-`            | Datos en una línea                                               |
 | `dash`                | `—`     | `-`            | Dato y su valor actual                                           |
 | `ellipsis`            | `…`     | `...`          | Texto recortado                                                  |
-| `arrow`               | `→`     | `->`           | Ruta en un menú, botón que solo muestra otra cosa                |
+| `arrow`               | `→`     | `->`           | Ruta en un menú, botón que lleva a otro lado                     |
 | `back`                | `←`     | `<`            | Volver                                                           |
 | `pointer`             | `❯`     | `>`            | Cursor en una lista                                              |
 | `rule`                | `┈`     | `-`            | Regla de un listado                                              |
@@ -216,14 +218,16 @@ Se piden con `uiSymbol('check')`, nunca escritos a mano en un presenter. Cada un
 
 **Botones de acción.** Todo botón lleva ícono: cada opción de un `confirm`, de un "Sí" o "No" en una lista y de una pregunta que decide cómo sigue ("¿Qué hacemos?"). Las opciones de un menú o de una lista de datos (un cliente, una moneda, un tipo de comprobante) no son botones y van sin ícono. El ícono va adelante del texto, en el mismo lugar que la flecha de `← Volver`, con `withIcon` (o `actionChoice` en una lista del asistente), nunca concatenado a mano. Sin color: el del texto.
 
-| Botón                                                                | Ícono | Ejemplos                                                                                                                       |
-| -------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Hace algo, termina el paso o sigue; también lo que borra o reemplaza | `✓`   | `Sí, emitir ahora`, `Sí, guardarlo`, `Confirmar`, `Listo`, `No, guardarlo así`, `No, seguir`, `Sí, configurar`, `Sí, eliminar` |
-| El "No" que deja todo como está, vuelve o lo deja para después       | `✕`   | `No, dejar sin emitir`, `No, dejarlo`, `No, volver a la lista`, `No, volver`, `Después`, `Ahora no`, `No volver a preguntar`   |
-| Edita, suma datos o pide otro                                        | `✎`   | `No, editar datos`, `Modificar los ítems`, `Sí, agregar más datos`, `Sí, agregar otra alícuota`, `No, ingresar otro monto`     |
-| Solo muestra otra cosa, sin cambiar nada                             | `→`   | `Ver el período anterior`, `Ver el cliente`, `Ver el CSR de nuevo`                                                             |
-| Vuelve a intentar lo que falló, como una consulta a ARCA             | `↻`   | `Volver a consultar`                                                                                                           |
-| Vuelve a la pantalla anterior, al pie de una lista                   | `←`   | `Volver`, `Volver al menú`                                                                                                     |
+| Botón                                                               | Ícono | Ejemplos                                                                                                                         |
+| ------------------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Confirma, termina el paso o sigue; también lo que borra o reemplaza | `✓`   | `Sí, emitir ahora`, `Sí, emitir y generar el PDF`, `Guardar`, `Confirmar`, `Listo`, `Emitir todos`, `No, seguir`, `Sí, eliminar` |
+| El "No" que deja todo como está, vuelve o lo deja para después      | `✕`   | `No, dejar sin emitir`, `No, dejarlo`, `No, volver a la lista`, `No, volver`, `Después`, `Ahora no`, `No volver a preguntar`     |
+| Edita, suma datos a lo que se está cargando o pide otro             | `✎`   | `No, editar datos`, `Modificar los ítems`, `Sí, agregar más datos`, `Sí, agregar otra alícuota`, `No, ingresar otro monto`       |
+| Lleva a otro lado: otra pantalla, el correo, WhatsApp o solo ver    | `→`   | `Mandar por email`, `Mandar por WhatsApp`, `Abrir un borrador en tu correo`, `Emitir una factura a este CUIT`, `Ver el cliente`  |
+| Deja un archivo                                                     | `↓`   | `Generar el PDF`, `Exportar`                                                                                                     |
+| Suma algo: a tus datos guardados o a la lista                       | `+`   | `Importar de ARCA`, `Traer de ARCA los que faltan`, `Guardarlo como cliente`, `Agregar ítem`, `Cargar más…`                      |
+| Vuelve a intentar lo que falló, como una consulta a ARCA            | `↻`   | `Volver a consultar`                                                                                                             |
+| Vuelve a la pantalla anterior, al pie de una lista                  | `←`   | `Volver`, `Volver al menú`                                                                                                       |
 
 `confirm` pone `✓` en el "Sí" y `✕` en el "No". Si un lado lleva otro ícono, pasale `icons`, que cambia el ícono pero no lo saca: `{ icons: { no: 'check', yes: 'edit' } }` en "¿Agregás más datos?", donde el que guarda es el "No". Una lista con botones los arma con `actionChoice`, y el test `button-icons.test.ts` frena un botón sin ícono.
 
@@ -274,6 +278,7 @@ Nunca `N/D`: no dice si falta, no aplica o falló. `renderKeyValueRows` no muest
 
 ## Textos
 
+- **Las preguntas de texto, número, ruta o fecha terminan en `:`** (`CUIT del emisor:`), salvo las que preguntan (`¿Desde qué fecha?`). No se escriben: se pasa solo el texto y los pone `textQuestion` (`src/cli/interactive/text-question.ts`), que usan `askText`, `askTextStep`, `askSecretStep`, `askPathStep` y `chooseOrTypeStep`; la aclaración que se ve solo mientras se responde va como `hint`. El test `text-questions.test.ts` frena un `:` escrito a mano.
 - **Voseo y tildes:** `Revisá`, `Usá`, `¿Emitimos?`. Sí/no con tilde: `sí`.
 - **Letra del comprobante en mayúscula:** `factura C`. Los atajos van en minúscula: `fc`.
 - **ARCLI en mayúscula cuando se nombra el programa:** `Cerrar ARCLI`. En minúscula solo como comando, entre backticks: `` `arcli config revisar` ``.

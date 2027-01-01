@@ -126,7 +126,7 @@ function askField(field: EditField, values: Draft, others: readonly StoredItem[]
       return askCurrency(current);
     case 'alias':
     case 'codigo':
-      return askTextStep(`${LABELS[field]}:`, {
+      return askTextStep(`${LABELS[field]}`, {
         hint: current ? '(vacío lo borra)' : undefined,
         previousAnswer: current,
         validate: (text) => {

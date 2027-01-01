@@ -98,7 +98,7 @@ type AfterPadron = 'emitir' | 'guardar' | 'no' | 'ver';
  * ficha (CLIENTES-1 PR 4).
  */
 async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome> {
-  const answer = await askTextStep('CUIT a consultar:', { validate: validateCuit });
+  const answer = await askTextStep('CUIT a consultar', { validate: validateCuit });
 
   if (answer === BACK) {
     return 'seguir';
@@ -138,11 +138,11 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
     const next = await chooseOne<AfterPadron>(
       `¿Le emitimos una factura a ${taxpayer.name ?? formatCuit(cuit)}?`,
       [
-        actionChoice('check', 'Emitir una factura a este CUIT', 'emitir' as const),
+        actionChoice('arrow', 'Emitir una factura a este CUIT', 'emitir' as const),
         ...(saved.client
           ? [actionChoice('arrow', 'Ver el cliente', 'ver' as const)]
           : saved.available
-            ? [actionChoice('check', 'Guardarlo como cliente', 'guardar' as const)]
+            ? [actionChoice('add', 'Guardarlo como cliente', 'guardar' as const)]
             : []),
         actionChoice('cross', 'No, volver', 'no' as const),
       ],
@@ -179,7 +179,7 @@ async function runPadronQuery(session: InteractiveSession): Promise<QueryOutcome
 
 /** "Si un cliente recibe FCE", como `arcli fce obligado` con la fecha de hoy. Devuelve si mostró la respuesta. */
 async function runFceObligationQuery(session: InteractiveSession): Promise<boolean> {
-  const answer = await askTextStep('CUIT del cliente:', { validate: validateCuit });
+  const answer = await askTextStep('CUIT del cliente', { validate: validateCuit });
 
   if (answer === BACK) {
     return false;

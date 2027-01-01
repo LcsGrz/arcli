@@ -201,7 +201,7 @@ export function exportRepeatSteps(
         // Al volver arranca escrito, si es del destino (REV-74, #10).
         const cuit = await askCountryCuit(
           { country, countryCuits: tables.countryCuits },
-          `ARCA no tiene un CUIT publicado para ${country.name}. Elegí el CUIT del país o escribilo:`,
+          `ARCA no tiene un CUIT publicado para ${country.name}. Elegí el CUIT del país o escribilo`,
           {
             previous: previous?.options?.clientCountryCuit,
             // Un dato fiscal sin default razonable: Enter vacio no elige el primero de la tabla.

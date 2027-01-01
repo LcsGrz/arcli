@@ -191,8 +191,8 @@ describe('prompts', () => {
   it('la aclaracion "(Enter para omitirlo)" se ve al preguntar, y un Enter vacio deja la respuesta vacia (TUI-19)', async () => {
     textInputMock.mockResolvedValueOnce('' as never);
     textInputMock.mockResolvedValueOnce('' as never);
-    await askTextStep('Alias del CBU:', { hint: SKIP_HINT });
-    await askText('Domicilio del receptor:', { hint: SKIP_HINT });
+    await askTextStep('Alias del CBU', { hint: SKIP_HINT });
+    await askText('Domicilio del receptor', { hint: SKIP_HINT });
 
     const message = (call: unknown[] | undefined) => stripAnsi((call?.[0] as { message: string }).message);
 
@@ -209,7 +209,7 @@ describe('prompts', () => {
   // linea de respuesta puede mostrar lo resuelto (TUI-18).
   it('askTextStep: la ayuda va como placeholder y la linea muestra la respuesta resuelta', async () => {
     textInputMock.mockResolvedValueOnce('-1' as never);
-    await askTextStep('Fecha:', { answered: () => '17/11/2026', inputHelp: 'hoy, ayer, mañana, +N o -N' });
+    await askTextStep('Fecha', { answered: () => '17/11/2026', inputHelp: 'hoy, ayer, mañana, +N o -N' });
 
     expect(textInputMock.mock.calls[0]?.[0]).toMatchObject({
       help: '[esc] para volver',
@@ -220,7 +220,7 @@ describe('prompts', () => {
 
     // Con las dos: la aclaracion antes de los dos puntos y lo que se puede escribir como placeholder.
     textInputMock.mockResolvedValueOnce('' as never);
-    await askTextStep('Fecha de pago:', { hint: SKIP_HINT, inputHelp: 'hoy, ayer, mañana, +N o -N' });
+    await askTextStep('Fecha de pago', { hint: SKIP_HINT, inputHelp: 'hoy, ayer, mañana, +N o -N' });
     expect(textInputMock.mock.calls[1]?.[0]).toMatchObject({
       message: 'Fecha de pago (Enter para omitirlo):',
       placeholder: 'hoy, ayer, mañana, +N o -N',
@@ -231,7 +231,7 @@ describe('prompts', () => {
   it('askTextStep: "<" con `answered` de fecha vuelve atras sin tirar', async () => {
     textInputMock.mockResolvedValueOnce('<' as never);
 
-    expect(await askTextStep('Fecha:', { answered: (value) => completeDateInput(value, new Date()) })).toBe(BACK);
+    expect(await askTextStep('Fecha', { answered: (value) => completeDateInput(value, new Date()) })).toBe(BACK);
   });
 
   it('Esc en una confirmacion cuenta como no', async () => {

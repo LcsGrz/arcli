@@ -68,6 +68,7 @@ export type UiColorToken =
   | 'testing'
   | 'warning';
 export type UiSymbolName =
+  | 'add'
   | 'arrow'
   | 'back'
   | 'batchCurrent'
@@ -83,6 +84,7 @@ export type UiSymbolName =
   | 'cross'
   | 'dash'
   | 'done'
+  | 'download'
   | 'edit'
   | 'ellipsis'
   | 'keyBackspace'
@@ -354,6 +356,7 @@ export const UI_THEME: UiTheme = {
     },
   },
   symbols: {
+    add: { ascii: '+', unicode: '+' },
     arrow: { ascii: '->', unicode: '→' },
     back: { ascii: '<', unicode: '←' },
     batchCurrent: { ascii: '[*]', unicode: '◉' },
@@ -369,6 +372,7 @@ export const UI_THEME: UiTheme = {
     cross: { ascii: 'x', unicode: '✕' },
     dash: { ascii: '-', unicode: '—' },
     done: { ascii: 'v', unicode: '✔' },
+    download: { ascii: '\\/', unicode: '↓' },
     edit: { ascii: '~', unicode: '✎' },
     ellipsis: { ascii: '...', unicode: '…' },
     keyBackspace: { ascii: 'backspace', unicode: '⌫' },

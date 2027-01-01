@@ -447,7 +447,7 @@ export async function removeIssuerCommand(
   if (canAsk) {
     writeTerminalRaw(`\n${formatIssuerRemovalAsText(issuer, data, leftFiles(scan, outside))}\n`);
 
-    const typed = await askTextStep('Para eliminarlo, escribí el CUIT:', {
+    const typed = await askTextStep('Para eliminarlo, escribí el CUIT', {
       escapeLabel: 'no eliminar nada',
       validate: (value) => isSameCuit(value, issuer.cuit) || 'No es el CUIT que se va a eliminar.',
     });

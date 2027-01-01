@@ -140,7 +140,7 @@ export function activityStep<S>(def: ActivityStepDef<S>): WizardStep<S> {
       const activities = await def.activities();
       const { header, rows } = activityRows(activities);
       const answer = await chooseOrTypeStep<number>(
-        rows.length > 0 ? 'Actividad de WSFEX:' : 'Actividad de WSFEX, por ejemplo 620100:',
+        rows.length > 0 ? 'Actividad de WSFEX' : 'Actividad de WSFEX, por ejemplo 620100',
         rows,
         {
           emptyLabel: 'Sin actividad (no se informa)',
@@ -179,7 +179,7 @@ export function exportPaymentDateStep<S extends { readonly options?: ExportOptio
       get: (state) => state.paymentDate,
       set: (paymentDate) => ({ paymentDate }) as Partial<S>,
     },
-    message: 'Fecha de pago (Enter para la fecha del comprobante):',
+    message: 'Fecha de pago (Enter para la fecha del comprobante)',
     name: 'fecha-pago',
     optional: true,
     skip: (state) => {
@@ -231,11 +231,11 @@ export function exportCurrencyStep<S>(def: ExportCurrencyStepDef<S>): WizardStep
           : toArcaCurrencyCode(habitual);
       const table = await def.currencies();
       const choices = exportCurrencyChoices(table);
-      const message = 'Moneda del comprobante:';
+      const message = 'Moneda del comprobante';
       const answer =
         table.length > 0
           ? await chooseStep(
-              message,
+              `${message}:`,
               choices,
               availableChoice(choices, typed, DEFAULT_EXPORT_CURRENCY_CODE),
               undefined,

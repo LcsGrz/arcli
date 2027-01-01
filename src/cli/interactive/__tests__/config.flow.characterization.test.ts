@@ -7,6 +7,7 @@ import { stripAnsi } from '../../../ui';
 import { normalize, saveFullConfig, useConfigKeysFixture } from '../../__tests__/config-keys.fixture';
 import { runConfigMenu } from '../config.flow';
 import { askTextStep, chooseOne, chooseOrTypeStep, chooseStep } from '../prompts';
+import { textQuestion } from '../text-question';
 
 /**
  * "Modificar configuración" con cada clave (REV-37): las secciones, el orden, la etiqueta y el valor de la lista, y la
@@ -73,14 +74,14 @@ async function describeMenu(): Promise<string[]> {
     return (menus === 1 ? 'cambiar' : BACK) as never;
   });
   vi.mocked(askTextStep).mockImplementation((message, options) =>
-    ask(`    escribe: ${message}`, `      propone ${shown(options?.defaultValue)}`),
+    ask(`    escribe: ${textQuestion(message)}`, `      propone ${shown(options?.defaultValue)}`),
   );
   vi.mocked(chooseOrTypeStep).mockImplementation((message, rows, options) => {
     // La tabla de monedas entera no: las primeras y la cuenta.
     const listed = rows.length > 20 ? [...rows.slice(0, 3), ...rows.slice(-1)] : rows;
 
     return ask(
-      `    elige o escribe: ${message}`,
+      `    elige o escribe: ${textQuestion(message)}`,
       ...listed.map((row) => `      ${shown(row.value)} ${row.label}`),
       ...(rows.length > 20 ? [`      (${rows.length} filas)`] : []),
       `      propone ${shown(options.previous)}`,

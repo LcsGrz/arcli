@@ -69,7 +69,7 @@ async function chooseEnvironment(): Promise<ArcliEnvironment | Back> {
  * @internal Exportado para los tests.
  */
 export async function runImportCertificate(): Promise<'importado' | Back> {
-  const answer = await askTextStep('Ruta del .crt que bajaste de ARCA (podés arrastrarlo acá):', {
+  const answer = await askTextStep('Ruta del .crt que bajaste de ARCA (podés arrastrarlo acá)', {
     validate: validateCertificateFile,
   });
 
@@ -178,7 +178,7 @@ export async function runGenerateCertificate(environment?: ArcliEnvironment): Pr
   }
 
   if (pending !== 'ver') {
-    const alias = await askTextStep('Nombre del certificado en ARCA (alias):', {
+    const alias = await askTextStep('Nombre del certificado en ARCA (alias)', {
       defaultValue: DEFAULT_CERTIFICATE_ALIAS,
     });
 

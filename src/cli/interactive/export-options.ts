@@ -109,7 +109,7 @@ export async function askDestinationCountry(
     choices.map((country) => [String(country.code), country.name]),
   );
   const answer = await chooseOrTypeStep<string>(
-    'País de destino:',
+    'País de destino',
     choices.map((country, index) => ({
       keywords: String(country.code),
       label: rows[index] ?? country.name,
@@ -199,7 +199,7 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
         name: 'cuit-pais',
         run: async (current, { previous }) => {
           const countryCuit = requireStepValue(context.countryCuit, 'countryCuit');
-          const cuit = await askCountryCuit(countryCuit, `CUIT del país del cliente (${countryCuit.country.name}):`, {
+          const cuit = await askCountryCuit(countryCuit, `CUIT del país del cliente (${countryCuit.country.name})`, {
             previous: previous?.clientCountryCuit ?? current.clientCountryCuit,
           });
 
@@ -214,7 +214,7 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
           get: (current) => current.voucherDate,
           set: (voucherDate) => ({ voucherDate }),
         },
-        message: 'Fecha del comprobante:',
+        message: 'Fecha del comprobante',
         name: 'fecha',
         // La ventana de ARCA y, en las notas, no antes del asociado (`EXPORT_RULES`).
         validate: (current) =>
@@ -253,7 +253,7 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
                   { filter: true },
                 )
               : await chooseOrTypeStep<number>(
-                  'Idioma del comprobante (ARCA no devolvió la lista), por ejemplo 1:',
+                  'Idioma del comprobante (ARCA no devolvió la lista), por ejemplo 1',
                   [],
                   {
                     parse: (text) => parseStrictInteger(text) as number,
@@ -271,7 +271,7 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
         name: 'incoterm',
         run: async (current, { previous }) => {
           const incoterm = requireStepValue(context.incoterm, 'incoterm');
-          const answer = await askTextStep(`Descripción del incoterm ${incoterm.code}:`, {
+          const answer = await askTextStep(`Descripción del incoterm ${incoterm.code}`, {
             defaultValue: current.incotermDescription ?? incoterm.description,
             previousAnswer: previous?.incotermDescription,
             validate: validateExportText('incotermDescription'),
@@ -293,7 +293,7 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
       {
         name: 'observaciones',
         run: async (current, { previous }) => {
-          const observations = await askTextStep('Observaciones (Enter si no hay):', {
+          const observations = await askTextStep('Observaciones (Enter si no hay)', {
             previousAnswer: previous?.observations ?? current.observations,
             validate: validateExportText('observations'),
           });
@@ -304,7 +304,7 @@ function exportQuestions(languageNames: Map<number, string>): ExportOptionalQues
       {
         name: 'observaciones-comerciales',
         run: async (current, { previous }) => {
-          const commercial = await askTextStep('Observaciones comerciales (Enter si no hay):', {
+          const commercial = await askTextStep('Observaciones comerciales (Enter si no hay)', {
             previousAnswer: previous?.commercialObservations ?? current.commercialObservations,
             validate: validateExportText('commercialObservations'),
           });

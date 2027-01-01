@@ -15,7 +15,7 @@ export function amountCurrencyCode(currencyCode: string | undefined): string {
 export function amountQuestion(label: string, currencyCode: string | undefined): string {
   const code = amountCurrencyCode(currencyCode);
 
-  return code === DEFAULT_CURRENCY_CODE ? `${label}:` : `${label} en ${code}:`;
+  return code === DEFAULT_CURRENCY_CODE ? label : `${label} en ${code}`;
 }
 
 /**

@@ -98,7 +98,7 @@ export async function askAlias(
   }
 
   for (;;) {
-    const answer = await askTextStep('Alias para encontrarlo:', {
+    const answer = await askTextStep('Alias para encontrarlo', {
       hint: '(vacío, sin alias)',
       previousAnswer: proposed,
       validate: (value) => {
@@ -272,7 +272,7 @@ export function addSteps(
       run: async (state, { previous }) => {
         const kind = state.kind as Exclude<DocumentKind, 'exterior'>;
         const prompt = DOCUMENT_PROMPTS[kind];
-        const answer = await askTextStep(`${prompt.label} del cliente:`, {
+        const answer = await askTextStep(`${prompt.label} del cliente`, {
           previousAnswer: previous?.number,
           validate: prompt.validate,
         });
@@ -309,28 +309,28 @@ export function addSteps(
       ask: (state) =>
         foreign(state)
           ? {
-              message: 'Nombre o razón social del cliente del exterior:',
+              message: 'Nombre o razón social del cliente del exterior',
               required: 'Escribí el nombre o la razón social.',
             }
-          : { message: 'Razón social o nombre:' },
+          : { message: 'Razón social o nombre' },
       dependsOn: sameDocument,
       skip: (state) => state.saved !== undefined || Boolean(state.lookup?.taxpayer?.name),
     }),
     textStep('paisDestino', fixes, {
       ask: () => ({
-        message: 'País (el código de ARCA, como 212, o su nombre):',
+        message: 'País (el código de ARCA, como 212, o su nombre)',
         required: 'Escribí el país: su código de ARCA o su nombre.',
       }),
       dependsOn: ['tipo'],
       skip: (state) => !foreign(state),
     }),
     textStep('cuitPais', fixes, {
-      ask: () => ({ message: 'CUIT del país:' }),
+      ask: () => ({ message: 'CUIT del país' }),
       dependsOn: ['tipo', 'paisDestino'],
       skip: (state) => !foreign(state),
     }),
     textStep('idImpositivo', fixes, {
-      ask: () => ({ message: 'ID impositivo del cliente en su país:' }),
+      ask: () => ({ message: 'ID impositivo del cliente en su país' }),
       dependsOn: ['tipo'],
       skip: (state) => !foreign(state),
     }),

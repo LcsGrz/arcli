@@ -102,7 +102,7 @@ export function askDescription(
   const more = mode === 'more';
 
   return askTextPart(
-    more ? `Descripción del ítem ${position} (Enter para terminar):` : `Descripción del ítem ${position}:`,
+    more ? `Descripción del ítem ${position} (Enter para terminar)` : `Descripción del ítem ${position}`,
     'description',
     typed,
     {

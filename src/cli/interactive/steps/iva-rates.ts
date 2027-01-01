@@ -17,7 +17,7 @@ import { amountQuestion } from '../../../modules/interactive/steps/amount';
 import type { Lens } from '../../../modules/interactive/steps/lens';
 import { amountValidator } from '../../../modules/interactive/validators';
 import { BACK, type Back, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
-import { noticePanel, writeTerminalOutput } from '../../../ui';
+import { noticePanel, withIcon, writeTerminalOutput } from '../../../ui';
 import { actionChoice } from '../action-choice';
 import { markIfNew } from '../new-mark';
 import { askTextStep, type Choice, chooseStep, editRowsStep } from '../prompts';
@@ -309,7 +309,7 @@ const editorTitle = (count: number) =>
   `Alícuotas (${count}): modificá o borrá las que quieras, o presioná Enter para continuar`;
 
 const EDITOR_OPTIONS = {
-  addLabel: '+ Agregar alícuota',
+  addLabel: withIcon('add', 'Agregar alícuota'),
   minRows: 1,
   minRowsNotice:
     'Queda al menos una alícuota: con una sola tasa, volvé a "Alícuota de IVA" y elegila. Para cambiarla, modificala con espacio.',

@@ -7,6 +7,7 @@ import { runInvoiceFlow } from '../invoice.flow';
 import { runNoteFlow } from '../note.flow';
 import type { Choice, ChooseOrTypeStepOptions, EditRowsOptions, FilterListRow, TextStepOptions } from '../prompts';
 import { runRepeatFlow } from '../repeat.flow';
+import { textQuestion } from '../text-question';
 
 import { approvingSession, EMIT, emitted, WHAT_TO_EDIT } from './emission-edit.harness';
 import { withoutTerminal } from './screens';
@@ -86,7 +87,9 @@ function createAnswerer(rules: readonly Rule[]) {
   return {
     asked,
     prompts: {
-      askTextStep: (message: string, options: TextStepOptions = {}) => {
+      askTextStep: (text: string, options: TextStepOptions = {}) => {
+        const message = textQuestion(text);
+
         typed.push([message, options.previousAnswer]);
 
         return scriptFor(message).askTextStep(message, options);

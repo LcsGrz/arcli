@@ -15,8 +15,20 @@ import type {
   TextStepOptions,
 } from '../prompts';
 import { SKIP_ROW, TAB_ANSWER } from '../text-hints';
+import { textQuestion } from '../text-question';
 
 export type { ChooseOrTypeStepOptions } from '../prompts';
+
+/**
+ * Arma la pregunta como la de verdad (`textQuestion`) antes de anotarla: lo que se busca en el guion y en `mock.calls`
+ * es lo que se ve, con los dos puntos.
+ */
+function asQuestion<F extends object>(prompt: F): F {
+  return new Proxy(prompt, {
+    apply: (target, self, [message, ...rest]) =>
+      Reflect.apply(target as (...args: unknown[]) => unknown, self, [textQuestion(message as string), ...rest]),
+  });
+}
 
 /** Las opciones de una lista, sin los separadores. */
 export function onlyChoices<T>(choices: ReadonlyArray<Choice<T> | Separator>): Array<Choice<T>> {
@@ -470,10 +482,10 @@ export function createScript(steps: ReadonlyArray<readonly [RegExp, ScriptedAnsw
 
   return {
     asked,
-    askTextStep,
+    askTextStep: asQuestion(askTextStep),
     chooseFromFilterList,
     chooseManyStep,
-    chooseOrTypeStep,
+    chooseOrTypeStep: asQuestion(chooseOrTypeStep),
     chooseStep,
     chooseStepWhileLoading,
     editRowsStep,

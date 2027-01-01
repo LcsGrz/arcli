@@ -106,9 +106,9 @@ export async function runSummaryQuery(session: InteractiveSession): Promise<void
       // El número principal se repite: en una terminal de 24 filas la ficha queda arriba.
       `${summaryHeadline(summary)} ¿Y ahora?`,
       [
-        ...(importable ? [actionChoice('check', 'Importar de ARCA', 'importar' as const)] : []),
+        ...(importable ? [actionChoice('add', 'Importar de ARCA', 'importar' as const)] : []),
         actionChoice('arrow', anterior ? 'Ver el período en curso' : 'Ver el período anterior', 'periodo' as const),
-        actionChoice('check', 'Exportar', 'exportar' as const),
+        actionChoice('download', 'Exportar', 'exportar' as const),
       ],
       last,
       {

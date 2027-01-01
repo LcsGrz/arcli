@@ -92,8 +92,8 @@ function actionsOf(result: PeriodVouchers): Array<Choice<Action>> {
 
   return [
     ...(found || filtered ? [actionChoice('edit', 'Filtrar', 'filtrar' as const)] : []),
-    ...(found ? [actionChoice('check', 'Exportar', 'exportar' as const)] : []),
-    ...(result.faltantes.length > 0 ? [actionChoice('check', 'Traer de ARCA los que faltan', 'traer' as const)] : []),
+    ...(found ? [actionChoice('download', 'Exportar', 'exportar' as const)] : []),
+    ...(result.faltantes.length > 0 ? [actionChoice('add', 'Traer de ARCA los que faltan', 'traer' as const)] : []),
     actionChoice('edit', 'Cambiar el período', 'periodo' as const),
   ];
 }

@@ -34,6 +34,7 @@ import { rowActionsList, type RowActionsListConfig } from './row-actions-list';
 import { type HelpKey, terminalRows } from './terminal';
 import { SKIP_HINT, SKIP_ROW, TAB_ANSWER } from './text-hints';
 import { textInput } from './text-input';
+import { textQuestion } from './text-question';
 
 export interface Choice<T> {
   readonly description?: string;
@@ -226,18 +227,10 @@ export async function chooseOne<T>(
   return 'answer' in result && result.answer !== BACK ? result.answer : escapeValue;
 }
 
-/**
- * La aclaracion de una pregunta de texto ("(Enter para omitirlo)") va antes de los dos puntos, y solo mientras se
- * responde: en la linea "✔ pregunta respuesta" queda la pregunta sola, asi un Enter vacio se ve vacio (TUI-19).
+/*
+ * Con aclaracion, va antes de los dos puntos y solo mientras se responde: en la linea "✔ pregunta respuesta" queda la
+ * pregunta sola, asi un Enter vacio se ve vacio (TUI-19).
  */
-function withHint(message: string, hint: string | undefined): string {
-  if (!hint) {
-    return message;
-  }
-
-  return message.endsWith(':') ? `${message.slice(0, -1)} ${hint}:` : `${message} ${hint}`;
-}
-
 export async function askText(
   message: string,
   options: {
@@ -249,13 +242,14 @@ export async function askText(
     readonly validate?: (value: string) => string | true;
   } = {},
 ): Promise<string> {
+  const question = textQuestion(message);
   const previousAnswer = options.previousAnswer?.trim() || undefined;
   const answer = await openPrompt((signal) =>
     textInput(
       {
         default: options.defaultValue,
         initial: previousAnswer,
-        message: withHint(message, options.hint),
+        message: textQuestion(message, options.hint),
         theme: textTheme(),
         validate: options.validate,
       },
@@ -265,7 +259,7 @@ export async function askText(
   );
 
   if (options.hint) {
-    writeAnsweredLine(message, answer.trim());
+    writeAnsweredLine(question, answer.trim());
   }
 
   return answer.trim();
@@ -521,19 +515,20 @@ export async function askPathStep(
   message: string,
   options: { readonly extensions: readonly string[]; readonly validate?: (path: string) => string | true },
 ): Promise<Back | string> {
+  const question = textQuestion(message);
   const result = await runStepPrompt(
     (context) =>
       pathInput(
         {
           escapeLabel: 'volver',
           extensions: options.extensions,
-          message,
+          message: question,
           theme: textTheme(),
           validate: options.validate,
         },
         context,
       ),
-    (answer) => ({ answer, message }),
+    (answer) => ({ answer, message: question }),
   );
 
   return !('answer' in result) || result.answer === BACK ? BACK : result.answer;
@@ -578,6 +573,7 @@ function textStepHelp({ escapeLabel, tab }: TextStepOptions): string {
  * `inputHelp` como placeholder (`textInput`).
  */
 export async function askTextStep(message: string, options: TextStepOptions = {}): Promise<Back | string> {
+  const question = textQuestion(message);
   const previousAnswer = options.previousAnswer?.trim() || undefined;
   const result = await runStepPrompt(
     (context) =>
@@ -587,7 +583,7 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
           help: textStepHelp(options),
           tab: options.tab !== undefined,
           initial: previousAnswer,
-          message: withHint(message, options.hint),
+          message: textQuestion(message, options.hint),
           placeholder: options.inputHelp,
           theme: textTheme(),
           validate: (value) => (value.trim() === BACK_TEXT ? true : (options.validate?.(value) ?? true)),
@@ -601,7 +597,7 @@ export async function askTextStep(message: string, options: TextStepOptions = {}
           : options.answered && answer.trim() !== BACK_TEXT
             ? options.answered(answer.trim())
             : answer.trim(),
-      message,
+      message: question,
     }),
   );
 
@@ -623,9 +619,11 @@ export async function askSecretStep(
   message: string,
   { validate }: Pick<TextStepOptions, 'validate'> = {},
 ): Promise<Back | string> {
+  const question = textQuestion(message);
   const result = await runStepPrompt(
-    (context) => textInput({ help: ESCAPE_HELP, message, secret: true, theme: textTheme(), validate }, context),
-    () => ({ answer: 'escrita (no se muestra)', message }),
+    (context) =>
+      textInput({ help: ESCAPE_HELP, message: question, secret: true, theme: textTheme(), validate }, context),
+    () => ({ answer: 'escrita (no se muestra)', message: question }),
   );
 
   return !('answer' in result) || result.answer === BACK ? BACK : result.answer.trim();
@@ -982,6 +980,7 @@ export async function chooseOrTypeStep<T>(
     return typeWithoutRows(message, options);
   }
 
+  const question = textQuestion(message);
   const emptyLabel = options.emptyLabel ?? SKIP_ROW;
   const listed: Array<FilterListRow<ChooseOrTypeAnswer<T>>> = [
     // Solo con el filtro vacio: lo escrito busca un valor, no "sin valor".
@@ -999,7 +998,7 @@ export async function chooseOrTypeStep<T>(
           header: options.header,
           help: options.help,
           initialTerm,
-          message,
+          message: question,
           mode: 'elegir',
           requireChoice: options.requireChoice,
           pageSize:
@@ -1020,8 +1019,8 @@ export async function chooseOrTypeStep<T>(
       ),
     (answer) =>
       answer !== undefined && 'text' in answer
-        ? { answer: answer.text, message }
-        : filterListAnsweredLine(message, listed, answer),
+        ? { answer: answer.text, message: question }
+        : filterListAnsweredLine(question, listed, answer),
   );
   const answer = filterListChoice(result);
 

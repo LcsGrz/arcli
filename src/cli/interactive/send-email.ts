@@ -130,7 +130,7 @@ export async function askRecipients(
     (environment === 'testing'
       ? [buildEmailStatus(config, nodeLocalFiles).sender ?? '']
       : await savedEmails(config, client));
-  const written = await askTextStep('Email (si son varios, separados por coma):', {
+  const written = await askTextStep('Email (si son varios, separados por coma)', {
     escapeLabel,
     previousAnswer: proposed.join(', '),
     validate: validateRecipients,

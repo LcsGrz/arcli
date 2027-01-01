@@ -46,7 +46,7 @@ export function pointOfSaleField({ shown, original, session }: Editing): Field {
     ask: (current) =>
       askPointOfSale(pointOfSaleList(session, service), {
         include: 'enabled',
-        message: 'Punto de venta:',
+        message: 'Punto de venta',
         previous: current,
         validate: validateIssuingPointOfSale[service],
       }),
@@ -110,7 +110,7 @@ function periodField({ shown, original }: Editing): Field {
   const end = (side: 'desde' | 'hasta', key: keyof Period): WizardStep<Period> =>
     dateStep<Period>({
       date: fieldLens(key),
-      message: `Período ${side}:`,
+      message: `Período ${side}`,
       name: `periodo-${side}`,
       validate: () => (value) => validateDate(value, new Date()),
     });

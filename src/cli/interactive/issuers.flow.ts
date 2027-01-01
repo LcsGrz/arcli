@@ -110,7 +110,7 @@ function checkNew(configured: SavedIssuers, input: Issuer): string | true {
 /** El CUIT y el alias del que se suma; BACK con Esc en el CUIT. */
 async function askNewIssuer(configured: SavedIssuers): Promise<Back | Issuer> {
   for (;;) {
-    const cuit = await askTextStep('CUIT que querés agregar:', {
+    const cuit = await askTextStep('CUIT que querés agregar', {
       validate: (value) => checkNew(configured, { cuit: value }),
     });
 
@@ -118,7 +118,7 @@ async function askNewIssuer(configured: SavedIssuers): Promise<Back | Issuer> {
       return BACK;
     }
 
-    const alias = await askTextStep('Alias para reconocerlo (opcional, Enter lo saltea):', {
+    const alias = await askTextStep('Alias para reconocerlo (opcional, Enter lo saltea)', {
       validate: (value) => !value.trim() || checkNew(configured, { alias: value, cuit }),
     });
 
@@ -174,7 +174,7 @@ async function aliasFlow(issuers: ListedIssuers): Promise<void> {
     return;
   }
 
-  const answer = await askTextStep(`Alias${chosen.alias === undefined ? '' : ' ("-" para sacarlo)'}:`, {
+  const answer = await askTextStep(`Alias${chosen.alias === undefined ? '' : ' ("-" para sacarlo)'}`, {
     defaultValue: chosen.alias,
   });
 

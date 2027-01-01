@@ -36,9 +36,9 @@ export function writeItemWarnings(context: ItemsContext): void {
 // Las preguntas
 // ---------------------------------------------------------------------------------------------------------------
 
-/** La pregunta del precio, con la moneda si ya se sabe y no es pesos: "Precio final en USD, con IVA incluido:". */
+/** La pregunta del precio, con la moneda si ya se sabe y no es pesos: "Precio final en USD, con IVA incluido". */
 export const priceQuestion = (currency?: string): string =>
-  `${amountQuestion('Precio final', currency).slice(0, -1)}, con IVA incluido:`;
+  `${amountQuestion('Precio final', currency)}, con IVA incluido`;
 
 /** El alias que ya usa otro: lo mismo que diría el guardado, antes de seguir preguntando. */
 export function aliasProblem(others: readonly StoredItem[], text: string): string | true {
@@ -50,7 +50,7 @@ export function aliasProblem(others: readonly StoredItem[], text: string): strin
 }
 
 export const askDescription = (previous: string | undefined): Promise<Back | string> =>
-  askTextStep('Descripción, como sale en el comprobante:', {
+  askTextStep('Descripción, como sale en el comprobante', {
     previousAnswer: previous,
     validate: (text) => itemInputProblem({ descripcion: text }),
   });
@@ -112,7 +112,7 @@ export async function addItemFlow(context: ItemsContext): Promise<undefined> {
       step('unidad', askUnit),
       step('moneda', askCurrency),
       step('alias', (previous) =>
-        askTextStep('Alias, un nombre corto para encontrarlo:', {
+        askTextStep('Alias, un nombre corto para encontrarlo', {
           hint: SKIP_HINT,
           previousAnswer: previous,
           validate: (text) => (text.trim() ? aliasProblem(saved, text) : true),

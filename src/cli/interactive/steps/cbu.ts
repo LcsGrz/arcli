@@ -160,7 +160,7 @@ export function cbuSteps<S extends InvoiceState>(
     {
       name: 'cbu',
       run: async (_state, { previous }) => {
-        const cbu = await askTextStep('CBU del emisor (22 dígitos):', {
+        const cbu = await askTextStep('CBU del emisor (22 dígitos)', {
           previousAnswer: previous?.cbu,
           validate: validateCbu,
         });
@@ -172,7 +172,7 @@ export function cbuSteps<S extends InvoiceState>(
     {
       name: 'alias-cbu',
       run: async (_state, { previous }) => {
-        const alias = await askTextStep('Alias del CBU:', {
+        const alias = await askTextStep('Alias del CBU', {
           hint: SKIP_HINT,
           previousAnswer: previous?.cbuAlias,
           validate: validateOptionalCbuAlias,

@@ -12,6 +12,7 @@ import { openLocalItems } from '../../local-clients';
 import { promptCancellation } from '../../prompt-cancellation';
 import { runItemsMenu } from '../items.flow';
 import type { Choice } from '../prompts';
+import { textQuestion } from '../text-question';
 
 import { damageClientsBase, ISSUER_CUIT, occurrences, removeLocalData } from './saved-clients.fixture';
 import { createScript, KEEP, rejecting, type ScriptedAnswer } from './script';
@@ -34,7 +35,7 @@ vi.mock('../prompts', async (importOriginal) => {
   const ask =
     <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => {
-      await beforeAnswer(String(args[0]));
+      await beforeAnswer(textQuestion(String(args[0])));
 
       return run(...args);
     };

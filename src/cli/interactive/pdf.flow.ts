@@ -38,7 +38,7 @@ export async function askSaleCondition(current: string | undefined): Promise<Bac
   const isKey = (value: string | undefined): value is SaleConditionKey =>
     SALE_CONDITION_KEYS.includes(value as SaleConditionKey);
   const answer = await chooseOrTypeStep<string>(
-    'Condición de venta:',
+    'Condición de venta',
     // La clave tambien la encuentra al escribir: "contado" o "cheque".
     SALE_CONDITION_KEYS.map((key) => ({ keywords: key, label: SALE_CONDITION_LABELS[key], value: key })),
     {
@@ -64,13 +64,13 @@ const pdfNotGenerated = ({ email }: BillingCommandInput): string =>
 /** La de antes de emitir (la habitual del cliente guardado) arranca escrita, y borrarla deja "Según detalle". */
 export function askPdfDescription(current?: string): Promise<string> {
   return current
-    ? askText('Descripción del comprobante:', { hint: PDF_DESCRIPTION_HINT, previousAnswer: current })
-    : askText(`Descripción del comprobante (Enter para "${DEFAULT_PDF_DESCRIPTION}")`);
+    ? askText('Descripción del comprobante', { hint: PDF_DESCRIPTION_HINT, previousAnswer: current })
+    : askText('Descripción del comprobante', { hint: `(Enter para "${DEFAULT_PDF_DESCRIPTION}")` });
 }
 
 /** Lo que trajo el padron se propone: Enter lo deja, en lugar de borrarlo. */
 export function askReceiverName(current?: string): Promise<string> {
-  return askText('Nombre o razón social del receptor:', {
+  return askText('Nombre o razón social del receptor', {
     defaultValue: current,
     hint: current ? undefined : SKIP_HINT,
   });
@@ -78,7 +78,7 @@ export function askReceiverName(current?: string): Promise<string> {
 
 /** Como `askReceiverName`. */
 export function askReceiverAddress(current?: string): Promise<string> {
-  return askText('Domicilio del receptor:', { defaultValue: current, hint: current ? undefined : SKIP_HINT });
+  return askText('Domicilio del receptor', { defaultValue: current, hint: current ? undefined : SKIP_HINT });
 }
 
 /**

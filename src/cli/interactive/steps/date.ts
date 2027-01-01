@@ -85,7 +85,7 @@ export function servicePeriodSteps<S>(def: ServicePeriodStepsDef<S>): Array<Wiza
   const end = (side: 'desde' | 'hasta', field: 'serviceEndDate' | 'serviceStartDate', date: Lens<S, string>) =>
     dateStep<S>({
       date,
-      message: `Servicio ${side}:`,
+      message: `Servicio ${side}`,
       name: `${def.prefix}-${side}`,
       skip: def.skip,
       validate: (state) =>

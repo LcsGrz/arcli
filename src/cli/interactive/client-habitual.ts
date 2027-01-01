@@ -147,14 +147,14 @@ export async function askHabitualValue(
   clearable: boolean,
   bankAccounts: BankAccounts,
 ): Promise<Back | null | string> {
-  const message = `${HABITUAL_LABELS[key]} habitual:`;
+  const message = `${HABITUAL_LABELS[key]} habitual`;
   const fixed = fixedChoices(key, bankAccounts);
 
   if (fixed) {
     const choices: Array<Choice<string>> = [...fixed, ...(clearable ? [{ name: CLEAR_LABEL, value: CLEAR }] : [])];
     // Las cuentas y los tipos de ARCA son listas de datos: se filtran escribiendo. El concepto y el tipo de exportación,
     // preguntas con botones.
-    const answer = await chooseStep(message, choices, current, undefined, { filter: DATA_LIST_KEYS.has(key) });
+    const answer = await chooseStep(`${message}:`, choices, current, undefined, { filter: DATA_LIST_KEYS.has(key) });
 
     return answer === CLEAR ? null : answer;
   }
@@ -175,7 +175,7 @@ export async function askHabitualValue(
     return answer === BACK ? BACK : (answer ?? null);
   }
 
-  const answer = await askTextStep(key === 'incoterm' ? `${message.slice(0, -1)}, por ejemplo FOB:` : message, {
+  const answer = await askTextStep(key === 'incoterm' ? `${message}, por ejemplo FOB` : message, {
     hint: clearable ? '(vacío lo borra)' : undefined,
     previousAnswer: current,
     validate: (value) => (clearable && !value.trim() ? true : validateHabitual(key, value)),

@@ -51,4 +51,16 @@ describe('íconos de los botones del asistente', () => {
   it('ninguna opción toma el texto de una constante de botón (`*_LABEL`) sin ícono', () => {
     expect(matches(/\bname:\s*(?!CLEAR_LABEL\b)[A-Z][A-Z_]*_LABEL\b/g)).toEqual([]);
   });
+
+  // La ✓ es de lo que confirma, termina o sigue: lo que lleva a otro lado va con →, lo que deja un archivo con ↓ y lo
+  // que suma, con +.
+  it('un "Mandar…", "Abrir…", "Exportar", "Generar…", "Importar…" o "Traer…" no lleva la ✓', () => {
+    expect(
+      matches(/actionChoice\(\s*'check',\s*['`](?:Mandar|Abrir|Exportar|Generar|Importar|Traer)(?!\p{L})[^'`]*['`]/gu),
+    ).toEqual([]);
+  });
+
+  it('ningún "+ …" de una lista se escribe a mano: el símbolo sale de withIcon', () => {
+    expect(matches(/\b(?:name|addLabel):\s*['"`]\+ [^'"`]*['"`]/g)).toEqual([]);
+  });
 });

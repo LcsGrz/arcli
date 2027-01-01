@@ -82,9 +82,9 @@ const askIssuedAction = async (cae: string | undefined): Promise<IssuedAction> =
     ? chooseOne<IssuedAction>(
         '¿Qué hacemos con este comprobante?',
         [
-          actionChoice('check', 'Mandar por email', 'email' as const),
+          actionChoice('arrow', 'Mandar por email', 'email' as const),
           WHATSAPP_CHOICE,
-          actionChoice('check', 'Generar el PDF', 'pdf' as const),
+          actionChoice('download', 'Generar el PDF', 'pdf' as const),
         ],
         'no',
         { back: { label: withIcon('back', 'Volver'), value: 'no' }, escapeValue: 'no' },
@@ -280,7 +280,7 @@ async function askExportTexts({ doubtful, missingTexts }: IssuedExportPdf): Prom
         ? written(await askReceiverAddress(address), address)
         : undefined,
     pdfDescription: description
-      ? written(await askText('Descripción del ítem:', { defaultValue: description }), description)
+      ? written(await askText('Descripción del ítem', { defaultValue: description }), description)
       : undefined,
   };
 }

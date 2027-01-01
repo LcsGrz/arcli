@@ -266,7 +266,7 @@ export function repeatSteps(
       run: async (state, { previous }) => {
         writeTerminalOutput(noticePanel(requireStepValue(copiedNotice(state), 'el aviso del receptor'), 'warning'));
 
-        const cuit = await askTextStep('CUIT del receptor:', {
+        const cuit = await askTextStep('CUIT del receptor', {
           previousAnswer: previous?.documentNumber === undefined ? undefined : String(previous.documentNumber),
           // No puede ser el CUIT emisor (10069).
           validate: scopedRuleValidator(
