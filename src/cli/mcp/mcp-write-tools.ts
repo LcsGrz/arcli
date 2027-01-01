@@ -329,7 +329,7 @@ const editClient = defineConfirmedTool({
 
 /**
  * Lo único que se puede cambiar. Una clave nueva no entra hasta que alguien la suma. Afuera a propósito: certificados,
- * claves, tickets y todo lo que es una ruta; la cuenta bancaria; `emitir`, `entorno` y `cuit`, que deciden qué se emite
+ * claves, tickets y todo lo que es una ruta; las cuentas bancarias y `pdfCuenta`, a dónde se cobra; `emitir`, `entorno` y `cuit`, que deciden qué se emite
  * de verdad y a nombre de quién; `verificarFce`, `consultarPadron` y `copias`, que son controles; `json` y `bruto`, que
  * cambian lo que contesta cada comando, y las deprecadas.
  *

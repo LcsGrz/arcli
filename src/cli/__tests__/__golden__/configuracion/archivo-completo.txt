@@ -64,6 +64,7 @@
 	},
 	"pdf": "siempre",
 	"pdfCarpeta": "<config>/pdfs",
+	"pdfCuenta": "predeterminada",
 	"pdfNavegador": "<config>/navegador",
 	"whatsapp": {
 		"mensaje": "Hola, {receptor}: {total}."
@@ -92,13 +93,13 @@ concepto
     línea 35
     - 	"conceptoPorDefecto": "productos-servicios",
 condicionVenta
-    línea 71
+    línea 72
     - 	"condicionVenta": "a 45 días",
 cuenta
     línea 33
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
-    aviso: AVISOS Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
+    aviso: AVISOS Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa. Era la cuenta de tus PDF (`pdfCuenta`): van a salir sin cuenta para pagar. Elegí otra con `arcli config establecer pdfCuenta <nombre|CBU>`.
 cuit
     línea 32
     - 	"cuit": "20123456786",
@@ -157,7 +158,7 @@ exportacion.key.testing
     - 			"testing": "<config>/expo-key-testing.pem"
     + 			"produccion": "<config>/expo-key-produccion.pem"
 filasPorLista
-    línea 72
+    línea 73
     - 	"filasPorLista": 20,
 ivaReceptor
     línea 36
@@ -192,22 +193,25 @@ pdf
 pdfCarpeta
     línea 66
     - 	"pdfCarpeta": "<config>/pdfs",
-pdfNavegador
+pdfCuenta
     línea 67
+    - 	"pdfCuenta": "predeterminada",
+pdfNavegador
+    línea 68
     - 	"pdfNavegador": "<config>/navegador",
 puntoVenta
-    línea 73
+    línea 74
     - 	"puntoVentaPorDefecto": 3,
 ticketPath
-    línea 74
+    línea 75
     - 	"ticketPath": "<config>/tickets-propios",
 verificarFce
-    línea 76
+    línea 77
     - 	"copias": false,
     - 	"verificarFce": true
     + 	"copias": false
 consultarPadron
-    línea 75
+    línea 76
     - 	"consultarPadron": false,
 asistente.comandoEquivalente
     línea 29
@@ -218,7 +222,7 @@ asistente.ofrecerGuardarCliente
     - 		"ofrecerGuardarCliente": false
     + 		"comandoEquivalente": false
 copias
-    línea 76
+    línea 77
     - 	"copias": false,
 email.servidor
     línea 45
@@ -256,7 +260,7 @@ mcp.confirmacion
     - 	},
     + 	"mcp": {},
 whatsapp.mensaje
-    línea 68
+    línea 69
     - 	"whatsapp": {
     - 		"mensaje": "Hola, {receptor}: {total}."
     - 	},
@@ -269,8 +273,8 @@ cbu
     línea 33
     - 	"cbu": "0110599520000012345678",
     - 	"aliasCbu": "mi.alias.cbu",
-    aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa.
+    aviso: AVISOS La clave "cbu" está deprecada y se va a sacar en la 3.0.0: usá `arcli config eliminar cuenta <nombre>`. Se borró también el alias mi.alias.cbu de la config: sin el CBU no se usa. Era la cuenta de tus PDF (`pdfCuenta`): van a salir sin cuenta para pagar. Elegí otra con `arcli config establecer pdfCuenta <nombre|CBU>`.
 comprobantesPorLista
-    línea 72
+    línea 73
     - 	"filasPorLista": 20,
     aviso: AVISOS La clave "comprobantesPorLista" está deprecada y se va a sacar en la 3.0.0: usá `filasPorLista`.

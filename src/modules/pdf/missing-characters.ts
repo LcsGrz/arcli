@@ -5,6 +5,7 @@ import type { PdfMissingCharacters, PdfOutcome } from './pdf.types';
 /** Los datos del PDF con texto libre, como se nombran al hablar de ellos. Los demás vienen de las tablas de ARCA. */
 const FIELD_NAMES: Readonly<Record<string, string>> = {
   condicionVenta: 'la condición de venta',
+  'cuentaPago.nombre': 'el nombre de tu cuenta bancaria',
   'emisor.domicilioComercial': 'tu domicilio',
   'emisor.iibb': 'tu número de ingresos brutos',
   'emisor.razonSocial': 'tu nombre o razón social',

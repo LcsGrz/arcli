@@ -118,6 +118,17 @@ async function habitualOwnersNotice(account: BankAccount): Promise<string[]> {
   return [`Es la cuenta habitual de ${names}: sus FCE van a dar error hasta que ${fix} en Clientes > Editar.`];
 }
 
+/** Antes de "¿La eliminamos?": si es la que se eligió para los PDF. Con `predeterminada` no: pasa a serlo otra. */
+function pdfAccountNotice(account: BankAccount): string[] {
+  const { pdfCuenta } = withConfigService((service) => service.getConfig());
+
+  return pdfCuenta !== undefined && findBankAccount([account], pdfCuenta)
+    ? [
+        'Es la que sale en tus PDF para que te paguen: van a salir sin cuenta hasta que elijas otra en Modificar configuración.',
+      ]
+    : [];
+}
+
 /** Las filas de la lista, con la predeterminada marcada; se busca por nombre, CBU y alias. */
 function accountRows(
   accounts: readonly BankAccount[],
@@ -264,7 +275,7 @@ function showSheet(account: BankAccount): BankAccount | undefined {
 
 /** "¿La eliminamos?": el aviso con lo que pasa con los clientes y la confirmación. `true` si se eliminó. */
 async function removeAccount(account: BankAccount): Promise<boolean> {
-  const notices = await habitualOwnersNotice(account);
+  const notices = [...pdfAccountNotice(account), ...(await habitualOwnersNotice(account))];
 
   const panel = attentionPanel(
     'Eliminar cuenta',

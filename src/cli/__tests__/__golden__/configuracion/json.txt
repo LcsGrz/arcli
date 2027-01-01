@@ -76,6 +76,7 @@
   },
   "pdf": "siempre",
   "pdfCarpeta": ".../config/pdfs",
+  "pdfCuenta": "predeterminada",
   "pdfNavegador": ".../config/navegador",
   "puntoVenta": 3,
   "bruto": true,

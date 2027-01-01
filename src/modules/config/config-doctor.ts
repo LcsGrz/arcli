@@ -21,6 +21,7 @@ import {
   formatEnvironmentLabel,
   MISSING_CUIT_MESSAGE,
 } from './config.schemas';
+import { CHOOSE_PDF_ACCOUNT, describeMissingPdfAccount, resolvePdfAccount } from './pdf-account';
 
 /** Como se agrupan los chequeos en el texto de `config revisar`, en este orden; el JSON no las lleva. */
 export const CONFIG_DOCTOR_SECTIONS = [
@@ -385,6 +386,17 @@ export function buildConfigDoctorReport(
 
   if (logoProblem) {
     checks.push({ category: 'warning', detail: logoProblem, label: 'Logo', section: 'pdf' });
+  }
+
+  const pdfAccount = resolvePdfAccount(config);
+
+  if (pdfAccount?.missing !== undefined) {
+    checks.push({
+      category: 'warning',
+      detail: `${describeMissingPdfAccount(pdfAccount.missing)}: los PDF salen sin cuenta para pagar. ${CHOOSE_PDF_ACCOUNT}`,
+      label: 'Cuenta del PDF',
+      section: 'pdf',
+    });
   }
 
   // Estos dos son un consejo, no un aviso: no impiden nada, y un `warning` dejaria `ok` en false.

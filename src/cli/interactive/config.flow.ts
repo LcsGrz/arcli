@@ -15,6 +15,7 @@ import {
   uninstallCompletion,
 } from '../../modules/completion/installer';
 import { COMPLETION_SHELLS, type CompletionShell } from '../../modules/completion/shell-scripts';
+import { listBankAccounts } from '../../modules/config/bank-accounts';
 import {
   configDefaultText,
   type ConfigPathSnapshot,
@@ -34,6 +35,7 @@ import type { ConfigService } from '../../modules/config/config.service';
 import { buildConfigDoctorReport } from '../../modules/config/config-doctor';
 import type { ConfigPublicKey } from '../../modules/config/config-key-table';
 import { configFilePath } from '../../modules/config/config-store';
+import { informedCbuWarning } from '../../modules/config/pdf-account';
 import { formatDesktopShortcutAsText } from '../../modules/desktop-shortcut/desktop-shortcut.presenter';
 import { createDesktopShortcut, currentDesktopShortcutEnvironment } from '../../modules/desktop-shortcut/installer';
 import {
@@ -41,6 +43,7 @@ import {
   type ConfigField,
   getConfigField,
   resolveActiveEnvironment,
+  withSavedAccounts,
 } from '../../modules/interactive/config-fields';
 import { changesArcaAccess } from '../../modules/interactive/config-lists';
 import { inspectProductionCredentials } from '../../modules/interactive/production-credentials';
@@ -446,7 +449,17 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
       continue;
     }
 
-    const result = await askField(field, config, { lists });
+    if (field.key === 'pdfCuenta' && config.pdfCuenta === undefined && listBankAccounts(config).accounts.length === 0) {
+      writeTerminalOutput(
+        noticePanel(
+          `Todavía no guardaste cuentas bancarias. Agregá una en Configuración ${uiSymbol('arrow')} Cuentas bancarias y volvé para elegirla.`,
+          'muted',
+        ),
+      );
+      continue;
+    }
+
+    const result = await askField(withSavedAccounts(field, config), config, { lists });
 
     if ((result === 'guardado' || result === 'borrado') && changesArcaAccess(field.key)) {
       lists.reset();
@@ -477,6 +490,15 @@ async function runChangeField(flags: EnvironmentFlags): Promise<void> {
 
       if (field.key === 'pdfNavegador' && result === 'guardado') {
         writeTerminalOutput(attentionNoticesPanel('Avisos', [PDF_BROWSER_DEPRECATION_WARNING]));
+      }
+
+      const informed =
+        (field.key === 'pdfCuenta' || field.key === 'emisor.facturaA') && result === 'guardado'
+          ? informedCbuWarning(saved.emisor.facturaA, saved.pdfCuenta)
+          : undefined;
+
+      if (informed) {
+        writeTerminalOutput(attentionNoticesPanel('Avisos', [informed]));
       }
 
       if (field.key === 'mcp.confirmacion' && result === 'guardado' && saved.mcp?.confirmacion === 'chat') {

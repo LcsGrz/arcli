@@ -329,6 +329,15 @@ pdfCarpeta
     + 	"pdfCarpeta": "<config>/pdfs"
   eliminar
     igual
+pdfCuenta
+  establecer
+    línea 12
+    - 	}
+    + 	},
+    + 	"pdfCuenta": "predeterminada"
+    aviso: AVISOS No hay una cuenta bancaria predeterminada: el PDF sale sin cuenta hasta que la elijas con `arcli config establecer cuenta <nombre|CBU>`.
+  eliminar
+    igual
 pdfNavegador
   establecer
     línea 12
