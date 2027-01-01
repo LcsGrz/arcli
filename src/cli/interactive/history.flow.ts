@@ -16,7 +16,7 @@ import { type ExportCountryNames, readExportCountryNames } from '../export-count
 import { waitForArca } from './arca-wait';
 import { runImportVouchersFlow } from './import-vouchers.flow';
 import { pickExportVoucher, pickInvoice } from './invoice-picker';
-import { offerIssuedExportPdf, offerIssuedPdf } from './issued-pdf.flow';
+import { offerIssuedExportPdf, offerIssuedPdf, type QueriedFrom } from './issued-pdf.flow';
 import { markIfNew } from './new-mark';
 import { requirePointOfSale } from './point-of-sale';
 import { type Choice, chooseStep } from './prompts';
@@ -71,8 +71,9 @@ const historyVoucherKinds = (facturaA: FacturaA | undefined): readonly HistoryVo
 async function browseExportVouchers(
   session: InteractiveSession,
   voucherKind: ExportVoucherKind,
-  pointOfSale: number,
-): Promise<void> {
+  query: QueriedFrom,
+): Promise<boolean> {
+  const { pointOfSale } = query;
   const gateway = new ArcaClientFactory().createExportGateway(session.runtime);
   // Si no contestó, al ver el siguiente se vuelve a pedir.
   let names: Promise<ExportCountryNames> | undefined;
@@ -83,7 +84,7 @@ async function browseExportVouchers(
       return read;
     }));
 
-  await pickExportVoucher(session, gateway, {
+  const left = await pickExportVoucher(session, gateway, {
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
     onPick: async (picked) => {
       const countries = await waitForArca(COUNTRIES_TEXT, countryNames);
@@ -102,22 +103,26 @@ async function browseExportVouchers(
           legend: savedLegend(picked.origin),
         }),
       );
-      await offerIssuedExportPdf(session, detail, gateway);
+      return offerIssuedExportPdf(session, detail, gateway, query);
     },
     pointOfSale,
     showOrigins: true,
     voucherKind,
   });
+
+  return left !== BACK;
 }
 
 /**
+ * Devuelve `true` si desde un comprobante se terminó una nota o un repetir.
+ *
  * Consultar comprobantes de cualquier tipo, tambien la E: la lista de los ultimos, cargar mas o buscar por numero.
  * Al elegir uno muestra el detalle, ofrece su PDF y vuelve a la lista. Como `ultimos` y `consultar`: lo guardado en esta computadora
  * primero, con la leyenda de origenes bajo la lista y el pie "Guardado en esta computadora" en el detalle. Sin punto de
  * venta en la config, despues del tipo se elige de la lista de WSFE o de WSFEX (TUI-38), con todos (tambien los
  * bloqueados y los de baja: sirve para buscar comprobantes viejos); Esc ahi vuelve al tipo.
  */
-export async function runHistoryFlow(baseSession: InteractiveSession): Promise<void> {
+export async function runHistoryFlow(baseSession: InteractiveSession): Promise<boolean> {
   const { config, environment } = baseSession.runtime;
   const imports = environment === 'produccion' ? importChoices() : [];
   const kinds = historyVoucherKinds(config.emisor.facturaA);
@@ -141,7 +146,7 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
     );
 
     if (answer === BACK) {
-      return;
+      return false;
     }
 
     if (answer === IMPORT) {
@@ -154,9 +159,7 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
     const ready = await requirePointOfSale(baseSession, selected.service, undefined, 'all');
 
     if (ready) {
-      await browseVouchers(ready.session, selected, ready.pointOfSale);
-
-      return;
+      return browseVouchers(ready.session, selected, { pointOfSale: ready.pointOfSale, session: baseSession });
     }
   }
 }
@@ -164,17 +167,17 @@ export async function runHistoryFlow(baseSession: InteractiveSession): Promise<v
 async function browseVouchers(
   session: InteractiveSession,
   selected: HistoryVoucherKind,
-  pointOfSale: number,
-): Promise<void> {
-  if (selected.service === 'wsfex') {
-    await browseExportVouchers(session, selected.kind, pointOfSale);
+  query: QueriedFrom,
+): Promise<boolean> {
+  const { pointOfSale } = query;
 
-    return;
+  if (selected.service === 'wsfex') {
+    return browseExportVouchers(session, selected.kind, query);
   }
 
   const voucherKind = selected.kind;
 
-  await pickInvoice(session, {
+  const left = await pickInvoice(session, {
     message: `¿Qué ${formatVoucherLabel(voucherKind)} querés ver?`,
     onPick: async (picked) => {
       const detail = {
@@ -186,10 +189,12 @@ async function browseVouchers(
       };
 
       writeTerminalOutput(formatVoucherDetailAsText(detail, { legend: savedLegend(picked.origin) }));
-      await offerIssuedPdf(session, detail);
+      return offerIssuedPdf(session, detail, query);
     },
     pointOfSale,
     showOrigins: true,
     voucherKind,
   });
+
+  return left !== BACK;
 }

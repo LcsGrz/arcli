@@ -110,7 +110,12 @@ async function productionSession(
   return { ...session, runtime: { ...session.runtime, environment: 'produccion' } };
 }
 
-async function golden(name: string, steps: Steps, session: InteractiveSession, run: typeof runHistoryFlow) {
+async function golden(
+  name: string,
+  steps: Steps,
+  session: InteractiveSession,
+  run: (session: InteractiveSession) => Promise<unknown>,
+) {
   screens = createScreens(steps);
   await recordFlow(screens, () => run(session));
   await expectScreens(screens, name);

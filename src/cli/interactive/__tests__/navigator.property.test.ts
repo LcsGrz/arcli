@@ -403,7 +403,7 @@ const FLOWS: readonly Flow[] = [
     name: 'nota de débito',
     run: (session) => runNoteFlow(session, 'debito'),
   },
-  { excludeChoices: OTHER_FLOWS, family: 'billing', name: 'Repetir', run: runRepeatFlow },
+  { excludeChoices: OTHER_FLOWS, family: 'billing', name: 'Repetir', run: (session) => runRepeatFlow(session) },
   { family: 'export', name: 'factura E', run: (session) => runExportFlow(session) },
   // CLIENTES-1 PR 4: "Cliente guardado", el documento ya guardado (P4 b) y la lista de la E, con `--cliente`.
   {

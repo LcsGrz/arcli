@@ -7,12 +7,11 @@ import { isForeignClient } from '../../modules/clients/saved-client';
 import { listBankAccounts } from '../../modules/config/bank-accounts';
 import type { SalesPointsCache } from '../../modules/interactive/sales-points';
 import { savedClientWithoutInvoice } from '../../modules/interactive/saved-client-choice';
-import { BACK, type Back } from '../../modules/interactive/wizard';
+import { BACK } from '../../modules/interactive/wizard';
 import { SAVED_REMOVAL_NOTE } from '../../modules/local-data/local-save.presenter';
 import { attentionPanel, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadLocalRuntime } from '../arca-runtime';
 import { confirmChange } from '../confirm-below';
-import { CANCELLED_NOTICE } from '../emission-texts';
 import { formatExportedList } from '../export-file';
 import { type LocalClients, openLocalClients } from '../local-clients';
 import type { GlobalCliOptions } from '../types';
@@ -30,12 +29,13 @@ import {
   PADRON_WARNINGS,
   writeClientWarnings,
 } from './clients-shared';
+import { runEmissionFromMenu } from './emission-from-menu';
 import { runExportFlow } from './export.flow';
 import { exportFileFlow } from './export-file.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { markIfNew } from './new-mark';
 import { createAssistantSalesPoints } from './point-of-sale';
-import { chooseStep, isPromptCancellation } from './prompts';
+import { chooseStep } from './prompts';
 import { isUnreadableClients, withReadableBase, writeUnreadableClients } from './saved-clients';
 import { browseSavedList, runOptionMenu } from './saved-list-menu';
 import { createInteractiveSession, type InteractiveSession } from './session';
@@ -52,24 +52,6 @@ const NO_CLIENTS = 'Todavía no guardaste clientes.';
 
 /** Lo que hace `withReadableBase` en este menú si la base no se puede leer. */
 const UNREADABLE = { otherwise: 'seguir', then: 'no se pueden ver ni guardar clientes' } as const;
-
-/**
- * Una opción que emite, abierta desde un menú que no emite: cancelarla (Ctrl+C) dice que no se emitió nada y vuelve al
- * menú principal, como desde Consultas.
- */
-export async function runEmissionFromMenu(run: () => Promise<Back | undefined | void>): Promise<Back | undefined> {
-  try {
-    return (await run()) === BACK ? BACK : undefined;
-  } catch (error) {
-    if (!isPromptCancellation(error)) {
-      throw error;
-    }
-
-    writeTerminalOutput(noticePanel(CANCELLED_NOTICE, 'muted'));
-
-    return undefined;
-  }
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // La ficha

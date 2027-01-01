@@ -13,7 +13,7 @@ import { BACK, type Back, type WizardStep } from '../../modules/interactive/wiza
 import type { ParametersGateway, SalesPoint } from '../../modules/parameters/parameters';
 import { ArcaClientFactory } from '../../services/arca/arca-client.factory';
 import { ArcaParametersGateway } from '../../services/arca/arca-parameters.gateway';
-import { formatSalesPointRows, formatSalesPointsFailed, writeTerminalOutput } from '../../ui';
+import { formatSalesPointRows, formatSalesPointsFailed, noticePanel, writeTerminalOutput } from '../../ui';
 import { loadArcaRuntime } from '../arca-runtime';
 import type { GlobalCliOptions } from '../types';
 
@@ -211,25 +211,74 @@ export async function withExportPointOfSale(
   run: (ready: SessionWithPointOfSale) => Promise<Back | void>,
   chosen: ChosenExportPointOfSale = {},
 ): Promise<Back | void> {
+  return askingPointOfSale(session, 'wsfex', run, chosen);
+}
+
+/**
+ * Corre `run` con el punto de venta de la config o con el de la lista del servicio, arrancando en `chosen`. Solo cuando
+ * se preguntó (la sesión no traía uno), volver desde la primera pregunta de `run` (BACK) vuelve a la lista; Esc ahí
+ * devuelve BACK.
+ */
+async function askingPointOfSale(
+  session: InteractiveSession,
+  service: SalesPointService,
+  run: (ready: SessionWithPointOfSale) => Promise<Back | void>,
+  chosen: ChosenExportPointOfSale,
+): Promise<Back | void> {
+  // De la sesión de entrada: la que devuelve `requirePointOfSale` lo trae aunque no se haya preguntado.
+  const asks = configuredPointOfSale(session) === undefined;
+
   for (;;) {
-    const ready = await requirePointOfSale(session, 'wsfex', chosen.value);
+    const ready = await requirePointOfSale(session, service, chosen.value);
 
     if (!ready) {
       return BACK;
     }
 
-    const asked = ready.session.typedPointOfSale !== undefined;
-
-    if (asked) {
+    if (asks) {
       chosen.value = ready.pointOfSale;
     }
 
     const result = await run(ready);
 
-    if (result !== BACK || !asked) {
+    if (result !== BACK || !asks) {
       return result;
     }
   }
+}
+
+/**
+ * Emitir desde un comprobante que se está consultando (Mis comprobantes), con el punto de venta de esa consulta. El de
+ * la config vale como siempre. Sin uno, el consultado se usa si ARCA lo tiene habilitado para emitir (la consulta
+ * ofrece también los bloqueados y los de baja); si no, se pide como siempre (`askingPointOfSale`).
+ */
+export async function withQueriedPointOfSale(
+  session: InteractiveSession,
+  service: SalesPointService,
+  queried: number,
+  run: (ready: InteractiveSession) => Promise<Back | void>,
+): Promise<Back | void> {
+  if (configuredPointOfSale(session)) {
+    return run(session);
+  }
+
+  const result = await waitForArca(LOADING_TEXT, () => session.salesPoints.get(service), { pending: true });
+  const enabled = result.ok ? salesPointOptions(result.points, { include: 'enabled' }) : [];
+
+  if (enabled.some(({ number }) => number === queried)) {
+    return run(withChosenPointOfSale(session, queried));
+  }
+
+  if (enabled.length > 0) {
+    writeTerminalOutput(
+      noticePanel(`El punto de venta ${queried} no está habilitado en ARCA para emitir: elegí otro.`, 'warning'),
+    );
+  }
+
+  // Sin lista no se sabe si sirve: la pregunta arranca con el consultado.
+  return askingPointOfSale(session, service, (ready) => run(ready.session), {
+    value: enabled.length === 0 ? queried : undefined,
+  });
 }
 
 /**

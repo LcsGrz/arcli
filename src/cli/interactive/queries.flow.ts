@@ -35,13 +35,8 @@ import { formatFceStatusAsText } from '../fce-status-output';
 
 import { actionChoice } from './action-choice';
 import { waitForArca } from './arca-wait';
-import {
-  clientsContextOf,
-  clientSheet,
-  runEmissionFromMenu,
-  savedClientByCuit,
-  saveQueriedClient,
-} from './clients.flow';
+import { clientsContextOf, clientSheet, savedClientByCuit, saveQueriedClient } from './clients.flow';
+import { runEmissionFromMenu } from './emission-from-menu';
 import { runHistoryFlow } from './history.flow';
 import { runInvoiceFlow } from './invoice.flow';
 import { runMonotributoQuery } from './monotributo.flow';
@@ -341,8 +336,7 @@ async function runTablesQuery(session: InteractiveSession): Promise<void> {
 async function runQuery(session: InteractiveSession, option: QueryOption): Promise<QueryOutcome> {
   switch (option) {
     case 'comprobantes':
-      await runHistoryFlow(session);
-      return 'seguir';
+      return (await runHistoryFlow(session)) ? 'menu' : 'seguir';
     case 'periodo':
       await runPeriodVouchersQuery(session);
       return 'seguir';
