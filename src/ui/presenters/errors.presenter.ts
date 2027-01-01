@@ -53,10 +53,23 @@ function formatErrorHint(error: AppError): string | null {
 const NETWORK_ERROR =
   /\b(?:EAI_AGAIN|ECONNABORTED|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|ETIMEDOUT)\b|socket hang up|fetch failed/;
 
-function formatUnexpectedErrorHint(error: unknown, message: string): string {
-  return error instanceof ArcaDeadlineError || NETWORK_ERROR.test(message)
-    ? 'Revisá tu conexión a internet y probá de nuevo en unos minutos. Con `arcli estado` ves si ARCA responde.'
-    : `Si el problema persiste, revisá la configuración con \`arcli config revisar\` o avisanos en ${ISSUES_URL}.`;
+const CONNECTION_HINT =
+  'Revisá tu conexión a internet y probá de nuevo en unos minutos. Con `arcli estado` ves si ARCA responde.';
+
+/** El titulo y la sugerencia de un error que no es de la app: si no hubo respuesta, no es una falla de ARCLI. */
+function describeUnexpectedError(error: unknown, message: string): { hint: string; title: string } {
+  if (error instanceof ArcaDeadlineError) {
+    return { hint: CONNECTION_HINT, title: 'ARCA no contesta' };
+  }
+
+  if (NETWORK_ERROR.test(message)) {
+    return { hint: CONNECTION_HINT, title: 'Sin conexión' };
+  }
+
+  return {
+    hint: `Si el problema persiste, revisá la configuración con \`arcli config revisar\` o avisanos en ${ISSUES_URL}.`,
+    title: 'Error inesperado',
+  };
 }
 
 const TRANSIENT_ERROR_TITLES = {
@@ -128,11 +141,7 @@ export function formatAppError(error: unknown): string {
 
   const { error: message, sugerencia } = serializeError(error);
   const { transient } = summarizeError(error);
+  const { hint, title } = describeUnexpectedError(error, message);
 
-  return errorPanel(
-    transient ? TRANSIENT_ERROR_TITLES[transient] : 'Error inesperado',
-    message,
-    [],
-    sugerencia ?? formatUnexpectedErrorHint(error, message),
-  );
+  return errorPanel(transient ? TRANSIENT_ERROR_TITLES[transient] : title, message, [], sugerencia ?? hint);
 }
