@@ -165,13 +165,18 @@ function exemptLabels(exemptAmount: number | undefined, untaxedAmount: number | 
  * Lo que "Repetir" copia de una A, B, C, FCE o recibo, dicho al elegirlo, como en la E. El receptor que la letra no
  * admite no va (se pide el CUIT) y el monto tampoco si no se puede reproducir.
  */
-export function copiedInvoiceNotice(invoice: CopyableInvoice, voucherKind: VoucherKindDefinition): string {
+export function copiedInvoiceNotice(
+  invoice: CopyableInvoice,
+  voucherKind: VoucherKindDefinition,
+  // Corrigiendo el cliente, el receptor no va.
+  { receiverCopied = true }: { readonly receiverCopied?: boolean } = {},
+): string {
   const receiver = copyInvoiceReceiver(invoice);
   const { currencyCode, exemptAmount, ivaRate, ivaRateAmounts, limitation, untaxedAmount } = copyInvoiceAmounts(
     invoice,
     voucherKind.letter,
   );
-  const copiesReceiver = receiver && copiedReceiverNotice(receiver, voucherKind) === undefined;
+  const copiesReceiver = receiverCopied && receiver && copiedReceiverNotice(receiver, voucherKind) === undefined;
   const label = receiver?.documentType === 'consumidor-final' ? 'consumidor final' : formatReceiver(invoice);
   const copied = [
     ...(copiesReceiver ? [`el receptor (${label})`] : []),

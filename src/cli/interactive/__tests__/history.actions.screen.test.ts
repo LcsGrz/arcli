@@ -40,7 +40,7 @@ describe('80x24', () => {
 
       expect(from, screen()).toBeGreaterThanOrEqual(0);
       expect(menu).toMatch(
-        /Mandar por email.*Mandar por WhatsApp.*Generar el PDF.*nota de crédito.*nota de débito.*Repetirlo.*Volver/s,
+        /Mandar por email.*Mandar por WhatsApp.*Generar el PDF.*Corregirla.*nota de crédito.*nota de débito.*Repetirlo.*Volver/s,
       );
       expect(menu).toMatch(/elegir/);
       expect(shown.length).toBeLessThanOrEqual(24);

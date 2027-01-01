@@ -12,7 +12,8 @@ import {
   describeCurrency,
   describeServicePeriod,
 } from '../../modules/interactive/billing-optionals';
-import { repeatKindChoices } from '../../modules/interactive/choices';
+import { conceptChoices, repeatKindChoices } from '../../modules/interactive/choices';
+import type { InvoiceChange } from '../../modules/interactive/correction';
 import {
   asksCopiedExempt,
   copiedInvoiceCbu,
@@ -37,7 +38,16 @@ import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '.
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
-import { amountEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from './editable-data';
+import {
+  amountEdit,
+  conceptEdit,
+  consumerEdit,
+  editable,
+  ivaConditionEdit,
+  optionalsEdit,
+  receiverEdit,
+  type StepEdit,
+} from './editable-data';
 import { runExportRepeatFlow } from './export-repeat.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount, invoiceTotalFinalize } from './invoice.flow';
@@ -54,18 +64,26 @@ import {
 } from './point-of-sale';
 import { askTextStep, chooseStep } from './prompts';
 import { assistantItems } from './saved-items';
-import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
+import { type EmissionFollowUp, emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { cbuSteps, offerSavingCbu } from './steps/cbu';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { currencySteps } from './steps/currency';
 import { servicePeriodSteps } from './steps/date';
 import { passportNameStep } from './steps/passport-name';
-import { receiverIvaStep } from './steps/receiver';
+import { receiverIvaStep, receiverSteps } from './steps/receiver';
 import { sameAmountStep } from './steps/same-amount';
 import { voucherKindStep } from './voucher-kind-step';
 
 type RepeatPeriod = 'actual' | 'anterior' | 'hoy' | 'otro';
+
+/** Corrigiendo el detalle: dónde se cambia cada cosa. */
+const DETAIL_CHANGE_NOTICE =
+  'Para cambiar ítems o el monto, respondé "No" en "¿Mismo monto?". La descripción se escribe al generar el PDF.';
+
+/** La condición frente al IVA se edita desde "¿Emitimos?" solo junto con el cliente nuevo. */
+const editableIvaCondition = (step: WizardStep<RepeatState>, change: InvoiceChange | undefined) =>
+  change === 'cliente' ? editable(step, ivaConditionEdit()) : step;
 
 /** El comprobante A, B, C, FCE o recibo que ya se eligio afuera (Mis comprobantes): no se pregunta. */
 export type ChosenRepeatVoucher = VoucherPlace & { readonly voucherKind: VoucherKindDefinition };
@@ -108,6 +126,8 @@ export function repeatSteps(
   today: Date = new Date(),
   retry: AmountCurrencyRetry<RepeatState> = invoiceAmountRetry(),
   chosen?: ChosenRepeatVoucher,
+  // Corregir una factura: lo que se pregunta en vez de copiarlo.
+  change?: InvoiceChange,
 ): Array<WizardStep<RepeatState>> {
   const { config } = session.runtime;
   const savedItems = assistantItems(config);
@@ -124,7 +144,10 @@ export function repeatSteps(
     context: (state) => ({
       concept: state.concept ?? 'servicios',
       // El receptor sale del comprobante elegido: con otro, el documento del consumidor final escrito antes se olvida.
-      consumer: invoiceConsumer(state, copiedFrom(state)),
+      consumer: invoiceConsumer(
+        state,
+        change === 'cliente' ? `${copiedFrom(state)}:${state.documentType}` : copiedFrom(state),
+      ),
       // La alicuota y el exento vienen de la factura elegida: con otra, arrancan con lo copiado de esa.
       copiedFrom: copiedFrom(state),
       currencyLock: currencyLock(state),
@@ -239,7 +262,13 @@ export function repeatSteps(
         const copy = copyInvoiceAmounts(original, voucherKind.letter);
         const foreign = foreignCurrencyOf(original);
 
-        writeTerminalOutput(noticePanel(copiedInvoiceNotice(original, voucherKind), 'info'));
+        writeTerminalOutput(
+          noticePanel(copiedInvoiceNotice(original, voucherKind, { receiverCopied: change !== 'cliente' }), 'info'),
+        );
+
+        if (change === 'detalle') {
+          writeTerminalOutput(noticePanel(DETAIL_CHANGE_NOTICE, 'info'));
+        }
 
         if (copy.limitation) {
           writeTerminalOutput(
@@ -259,7 +288,8 @@ export function repeatSteps(
             sameCurrency: foreign !== undefined && original.sameCurrency === true,
             untaxedAmount: copy.untaxedAmount,
           },
-          ...receiver,
+          // Con otro cliente, del receptor no se copia nada: lo preguntan los pasos que siguen.
+          ...(change === 'cliente' ? { concept: receiver.concept } : receiver),
           items: copy.limitation ? undefined : original.savedItems,
           original,
           originalPointOfSale: picked.pointOfSale,
@@ -290,11 +320,40 @@ export function repeatSteps(
           ? BACK
           : { documentNumber: normalizeDocumentNumber(cuit), documentType: 'cuit', ivaCondition: undefined };
       },
-      skip: (state) => copiedNotice(state) === undefined,
+      skip: (state) => change === 'cliente' || copiedNotice(state) === undefined,
       writes: ['documentNumber'],
     },
+    ...receiverSteps<RepeatState>({
+      dependsOn: ['tipo'],
+      letter: letterOf,
+      message: () => '¿A quién le facturás?',
+      rules,
+      skip: () => change !== 'cliente',
+    }).map((step) => editable(step, receiverEdit())),
     // ARCA no devuelve la condicion IVA de la factura, asi que se pregunta.
-    receiverIvaStep<RepeatState>({ dependsOn: ['tipo', 'factura', 'cuit-receptor'], letter: letterOf, session }),
+    editableIvaCondition(
+      receiverIvaStep<RepeatState>({
+        dependsOn: ['tipo', 'factura', 'cuit-receptor', 'receptor', 'documento'],
+        letter: letterOf,
+        session,
+      }),
+      change,
+    ),
+    {
+      // Corrigiendo el concepto: arranca marcado el de la factura.
+      edit: conceptEdit(),
+      name: 'concepto',
+      run: async (state, { previous }) => {
+        const concept = await chooseStep(
+          '¿Qué estás facturando?',
+          conceptChoices(),
+          previous?.concept ?? state.concept,
+        );
+
+        return concept === BACK ? BACK : { concept };
+      },
+      skip: () => change !== 'detalle',
+    },
     editable(
       sameAmountStep<RepeatState>({
         amount: fieldLens('totalAmount'),
@@ -431,7 +490,7 @@ export function repeatSteps(
     // El pasaporte puede ser el del receptor o el del consumidor final: va cuando ya se sabe.
     passportNameStep<RepeatState>({
       answer: (passportName) => ({ passportName }),
-      dependsOn: ['factura'],
+      dependsOn: ['factura', 'receptor', 'documento'],
       letter: letterOf,
       optionals: 'opcionales',
     }),
@@ -449,7 +508,12 @@ export function repeatSteps(
 }
 
 /** Devuelve BACK si se vuelve desde la primera pregunta: con `chosen`, a donde se eligio el comprobante. */
-export async function runRepeatFlow(session: InteractiveSession, chosen?: ChosenRepeatVoucher): Promise<Back | void> {
+export async function runRepeatFlow(
+  session: InteractiveSession,
+  chosen?: ChosenRepeatVoucher,
+  // Corregir una factura: qué cambia en la nueva y qué avisarle a quien la abrió.
+  options: { readonly change?: InvoiceChange; readonly followUp?: EmissionFollowUp<RepeatState> } = {},
+): Promise<Back | void> {
   const retry = invoiceAmountRetry<RepeatState>();
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). Repetir E ya paso por su propia vista previa.
   const emission = emissionStep<RepeatState, BillingPreviewItem>(
@@ -462,10 +526,11 @@ export async function runRepeatFlow(session: InteractiveSession, chosen?: Chosen
             undefined,
             context,
           ),
-    { fixed: 'repetido' },
+    // Con otro cliente, el receptor sí se puede editar.
+    { fixed: options.change === 'cliente' ? 'comprobante' : 'repetido', followUp: options.followUp },
   );
   const state = await runWizard(
-    repeatSteps(session, configuredPointOfSale(session), new Date(), retry, chosen),
+    repeatSteps(session, configuredPointOfSale(session), new Date(), retry, chosen, options.change),
     { advanced: { currencyCode: DEFAULT_CURRENCY_CODE, sameCurrency: false }, voucherKind: chosen?.voucherKind },
     undefined,
     {

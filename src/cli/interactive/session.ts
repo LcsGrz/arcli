@@ -41,6 +41,7 @@ import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
 import {
+  type AuthorizedVoucher,
   closeWithEmission,
   type EmissionClosing,
   type EmissionContext,
@@ -94,6 +95,12 @@ export function createInteractiveSession(
   };
 }
 
+/** Lo que necesita saber quien abre un flujo que emite como parte de otro (`EmissionContext`). */
+export interface EmissionFollowUp<S = unknown> {
+  readonly onAuthorized?: (voucher: AuthorizedVoucher, state: S) => void;
+  readonly nothingEmitted?: string;
+}
+
 /** La vista previa y la emision como `confirm` de `runWizard`, y si ARCA lo autorizo. */
 export interface EmissionStep<S> {
   /** Si ARCA autorizo lo emitido: aprobado u observado con CAE (`isAuthorized`). Antes de emitir o sin emitir, false. */
@@ -119,7 +126,7 @@ export function emissionStep<S, P>(
     state: S,
     context: EmissionContext<P>,
   ) => Promise<Back | boolean | { readonly edit: readonly string[] }> | undefined,
-  options: { readonly fixed?: FixedData } = {},
+  options: { readonly fixed?: FixedData; readonly followUp?: EmissionFollowUp<S> } = {},
 ): EmissionStep<S> {
   let authorized = false;
   let emitted: EmittedVoucher | undefined;
@@ -140,6 +147,8 @@ export function emissionStep<S, P>(
       const result = await emit(state, {
         ...context,
         ...(options.fixed ? { fixed: options.fixed } : {}),
+        ...(options.followUp?.nothingEmitted ? { nothingEmitted: options.followUp.nothingEmitted } : {}),
+        onAuthorized: (voucher) => options.followUp?.onAuthorized?.(voucher, state),
         issuerMemo,
         keepPreview: (preview) => {
           kept = { previewed: preview, state };
@@ -386,6 +395,11 @@ export function billingEmissionClosing(
         previewShown,
         raw: false,
       }),
+    identify: (result) => {
+      const number = result.response.arcaNumber ?? result.voucherNumber;
+
+      return number === undefined ? undefined : { number, pointOfSale: result.payload.PtoVta };
+    },
     localSave: localSaveOfBilling,
     notices: async (results) => {
       if (savedClients) {

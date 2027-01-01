@@ -20,6 +20,10 @@ import { requireStepValue, type WizardFinalize } from './wizard';
 export interface ExportNoteState {
   /** Que ajusta la nota, elegido en el selector de comprobantes: la factura E u otra nota E (`--ac nde` o `--ac nce`). */
   readonly associatedKind?: ExportVoucherKind;
+  /** Corrigiendo una factura: la nota va por su total o por la diferencia, en su moneda. */
+  readonly correction?: 'diferencia' | 'total';
+  /** "De más" o "de menos": lo que tendría que haber sido la factura. */
+  readonly expectedTotal?: number;
   /** Sobre un comprobante en moneda extranjera: en esa moneda o en pesos (diferencia de cambio). */
   readonly currency?: NoteCurrency;
   /** La cotizacion escrita a mano; sin ella, la del asociado, como el CLI sin `--cm`. */

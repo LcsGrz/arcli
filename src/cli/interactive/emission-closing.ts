@@ -45,11 +45,12 @@ async function confirmEmission(
   question: string,
   plan: EmissionConfirmationPlan,
   options: EmissionPromptOptions,
+  nothingEmitted: string,
 ): Promise<Back | EditData | EmissionChoice | typeof SCHEDULE | false> {
   const answer = await askEmission(question, plan, 'volver', options);
 
   if (answer === false) {
-    writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
+    writeTerminalOutput(noticePanel(nothingEmitted, 'muted'));
   }
 
   return answer;
@@ -106,7 +107,7 @@ export async function chooseDataToEdit(
 async function decideEmission(
   question: string,
   issuer: EmissionIssuer,
-  context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
+  context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed' | 'nothingEmitted'>,
   onReopenReturn: () => void,
   copyCommand: (() => string) | undefined,
   /** "No, programar para otro día": BACK vuelve a "¿Emitimos?". */
@@ -130,11 +131,16 @@ async function decideEmission(
     }
 
     const choice = await issuer.confirm((plan) =>
-      confirmEmission(question, plan, {
-        ...(copyCommand ? { copyCommand } : {}),
-        editable: context.editable.length > 0,
-        schedulable: schedule !== undefined,
-      }),
+      confirmEmission(
+        question,
+        plan,
+        {
+          ...(copyCommand ? { copyCommand } : {}),
+          editable: context.editable.length > 0,
+          schedulable: schedule !== undefined,
+        },
+        context.nothingEmitted ?? NOTHING_EMITTED_NOTICE,
+      ),
     );
 
     if (choice === SCHEDULE) {
@@ -173,6 +179,7 @@ async function rejectedAsBack<T>(
     readonly isBlocking: (error: unknown) => boolean;
     readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
     readonly queryErrors: boolean;
+    readonly nothingEmitted: string;
   },
 ): Promise<Back | T> {
   try {
@@ -201,6 +208,7 @@ async function rejectedAsBack<T>(
     }
 
     writeBackToLastQuestion(
+      options.nothingEmitted,
       queryError
         ? 'seguí desde ahí para volver a consultar.'
         : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.',
@@ -211,9 +219,9 @@ async function rejectedAsBack<T>(
 }
 
 /** El aviso de una vista previa que no se armo y vuelve a la ultima pregunta, con que hacer ahi (`next`). */
-function writeBackToLastQuestion(next: string): void {
+function writeBackToLastQuestion(nothingEmitted: string, next: string): void {
   writeTerminalOutput(
-    noticePanel(`No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${next}`, 'muted'),
+    noticePanel(`${nothingEmitted} Volvemos a la última pregunta con lo que respondiste: ${next}`, 'muted'),
   );
 }
 
@@ -242,6 +250,16 @@ export interface EmissionContext<P> extends WizardConfirmContext {
   readonly keepPreview?: (previewed: P) => void;
   /** Con CAE, despues del PDF: lo emitido y su receptor, para ofrecer guardarlo como cliente (CLIENTES-1 PR 5). */
   readonly onEmitted?: (emitted: EmittedVoucher) => void;
+  /** Apenas ARCA autoriza, antes del PDF: el número con el que salió, para contarlo si después se corta. */
+  readonly onAuthorized?: (voucher: AuthorizedVoucher) => void;
+  /** En lugar de "No se emitió nada.", en un flujo que viene después de otro comprobante que sí salió. */
+  readonly nothingEmitted?: string;
+}
+
+/** El punto de venta y el número de lo que ARCA autorizó. */
+export interface AuthorizedVoucher {
+  readonly number: number;
+  readonly pointOfSale: number;
 }
 
 /** El nombre y el domicilio del receptor escritos para el PDF: pisan los de la entrada al guardarlo como cliente. */
@@ -283,6 +301,8 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    */
   readonly equivalentCommand?: () => string;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
+  /** Con qué número salió, para `EmissionContext.onAuthorized`. */
+  readonly identify: (result: R) => AuthorizedVoucher | undefined;
   /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
   readonly localSave: (result: R) => LocalSaveSubject | undefined;
   /**
@@ -401,6 +421,7 @@ async function previewOrRetry<T>(
   options: {
     readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
     readonly queryErrors: boolean;
+    readonly nothingEmitted: string;
     readonly unread?: UnreadTables;
   },
 ): Promise<Back | T> {
@@ -423,7 +444,7 @@ async function previewOrRetry<T>(
           throw new ReportedError(error);
         }
 
-        writeBackToLastQuestion('seguí desde ahí para volver a consultar.');
+        writeBackToLastQuestion(options.nothingEmitted, 'seguí desde ahí para volver a consultar.');
 
         return BACK;
       }
@@ -461,7 +482,8 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       ? { environment: runtime.environment, isBatch: false, pendings: leavePending.pendings, unsent }
       : undefined;
   };
-  const previewOptions = { leaveOptions, queryErrors, unread };
+  const nothingEmitted = context.nothingEmitted ?? NOTHING_EMITTED_NOTICE;
+  const previewOptions = { leaveOptions, nothingEmitted, queryErrors, unread };
   const first = kept ?? (await previewOrRetry(closing.preview, previewOptions));
 
   if (first === BACK) {
@@ -564,6 +586,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       cleanUp: async () => leavePending?.pendings.cleanUp(),
       environment: runtime.environment,
       isBatch: false,
+      nothingEmitted,
       writeNotices: async () => closing.pendingNotices?.(),
     },
     ({ seenSales, willAsk }) =>
@@ -612,6 +635,14 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
           }
 
           writeTerminalOutput(closing.format(result, { previewShown: true }));
+          authorized = isAuthorized(result.response);
+
+          const issued = authorized ? closing.identify(result) : undefined;
+
+          if (issued) {
+            context.onAuthorized?.(issued);
+          }
+
           writeLocalSaveNotices([closing.localSave(result)]);
           await closing.notices?.(outcome.results);
           await closing.pendingNotices?.();
@@ -622,8 +653,6 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
             delivery,
             issuer,
           );
-
-          authorized = isAuthorized(result.response);
 
           if (authorized && result.response.cae && closing.receiver && context.onEmitted) {
             context.onEmitted({

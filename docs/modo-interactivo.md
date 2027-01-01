@@ -570,7 +570,7 @@ En uno con CAE, debajo del detalle pregunta **¿Qué hacemos con este comprobant
 
 #### Desde el comprobante, una nota o repetirlo
 
-La misma pregunta ofrece **Hacer una nota de crédito**, **Hacer una nota de débito** y **Repetirlo**, con ese comprobante ya elegido: no se pregunta el tipo ni cuál. Después son los pasos de [Nota de crédito o débito](#nota-de-crédito-o-débito) y de [Repetir](#repetir-un-comprobante-anterior), con la misma vista previa y confirmación. **Volver** o **Esc** en la primera pregunta vuelve al comprobante; al terminar, volvés al menú principal, igual que si entrabas por ahí.
+La misma pregunta ofrece [**Corregirla**](#corregirla), **Hacer una nota de crédito**, **Hacer una nota de débito** y **Repetirlo**, con ese comprobante ya elegido: no se pregunta el tipo ni cuál. Después son los pasos de [Nota de crédito o débito](#nota-de-crédito-o-débito) y de [Repetir](#repetir-un-comprobante-anterior), con la misma vista previa y confirmación. **Volver** o **Esc** en la primera pregunta vuelve al comprobante; al terminar, volvés al menú principal, igual que si entrabas por ahí.
 
 Cada opción sale solo si corresponde:
 
@@ -587,6 +587,24 @@ Cada opción sale solo si corresponde:
 Las notas E de bienes u otros tipos de exportación ofrecen las dos notas. Sin CAE no sale ninguna, y tampoco con un tipo de documento del receptor que el asistente no maneja.
 
 El punto de venta es el de la config. Sin uno, es el que estás consultando si ARCA lo tiene habilitado para emitir; si no, se pide como siempre.
+
+#### Corregirla
+
+En una factura A, B, C o de exportación E con CAE, la pregunta suma **Corregirla**, para cuando no sabés qué comprobante hace falta. Pregunta **¿Qué salió mal?**, dice qué va y por qué, y arranca ese flujo con todo cargado.
+
+| Qué salió mal                     | Qué se hace                                                           |
+| --------------------------------- | --------------------------------------------------------------------- |
+| Facturé de más                    | Nota de crédito por la diferencia                                     |
+| Facturé de menos                  | Nota de débito por la diferencia                                      |
+| El cliente está mal               | Nota de crédito por el total y después la factura nueva, sin cliente  |
+| El concepto o el detalle está mal | Nota de crédito por el total y después la factura nueva, para cambiar |
+| No tenía que facturar             | Nota de crédito por el total                                          |
+
+- **De más o de menos:** pregunta cuánto tendría que haber sido y la nota va por la diferencia. Se calcula si la factura tiene una sola alícuota (o es C) y no lleva exento, no gravado ni tributos, y en la E, donde sale un renglón por la diferencia. Si no, la nota pregunta el monto como siempre.
+- **Por el total:** la nota lleva los importes de la factura, sin preguntar "¿Total o parcial?". Si la factura tiene tributos o una alícuota que no se puede deducir, pregunta el monto.
+- **La nota va en la moneda de la factura.**
+- **La factura nueva** se ofrece solo si la nota salió con CAE y anuló la factura entera. Es [Repetir](#repetir-un-comprobante-anterior): con otro cliente, pregunta a quién le facturás (sin la lista de clientes guardados) y la condición frente al IVA; con otro detalle, pregunta el concepto, los ítems o el monto se cambian contestando **No** en "¿Mismo monto?" y la descripción se escribe al generar el PDF. En la E con otro cliente, la factura nueva se hace desde **Emitir factura**.
+- Cada comprobante tiene su vista previa, su comando equivalente y su "¿Emitimos?". Si la nota queda sin emitir o falla, no se ofrece la factura nueva. Si cancelás después de emitir, la pantalla dice qué salió, con su número, y qué falta.
 
 #### Importar de ARCA
 

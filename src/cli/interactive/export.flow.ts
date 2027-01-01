@@ -659,6 +659,10 @@ export async function emitExportVoucher(
         }),
       format: (result, { previewShown }) =>
         formatExportResultAsText(result, { environment: runtime.environment, previewShown, raw: false }),
+      identify: (result) => ({
+        number: result.response.arcaNumber ?? result.payload.Cbte_nro,
+        pointOfSale: result.payload.Punto_vta,
+      }),
       localSave: localSaveOfExport,
       notices: (results) => writeSavedClientUseNotices(results, clients, usedItems),
       leavePending: {

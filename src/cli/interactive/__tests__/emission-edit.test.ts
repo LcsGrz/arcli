@@ -112,6 +112,7 @@ function createClosing(pdf: 'nunca' | 'siempre' = 'nunca') {
     emit,
     equivalentCommand,
     format,
+    identify: () => undefined,
     generatePdf: vi.fn(async () => undefined),
     localSave: () => undefined,
     preview,
