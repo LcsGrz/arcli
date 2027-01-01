@@ -113,6 +113,7 @@ import {
   sampleUnreadableClients,
 } from './client-samples';
 import { buildExportSamples } from './export-samples';
+import { buildIconSections } from './icons-scene';
 import { buildLocalDataSamples } from './local-data-samples';
 import { buildPendingSamples } from './pending-samples';
 import { STORYBOOK_SHOWCASE_THEME } from './showcase-theme';
@@ -132,6 +133,7 @@ export type StorybookScene =
   | 'datos'
   | 'errores'
   | 'exportacion'
+  | 'iconos'
   | 'json';
 
 function createVoucherKind(partial: Partial<VoucherKindDefinition>): VoucherKindDefinition {
@@ -337,6 +339,10 @@ function buildBordersScene(): string {
     `${colorize('Sección (arcli ejemplos):', 'muted')}\n${sectionHeading('Factura C')}`,
     `${colorize('Comando para copiar:', 'muted')}\n${command}`,
   ].join('\n\n');
+}
+
+function buildIconsScene(): string {
+  return [sceneTitle('Íconos', 'Cada símbolo del tema, para qué es y un ejemplo'), ...buildIconSections()].join('\n\n');
 }
 
 /** `fromApp`: las pantallas de comprobantes que arma la app CLI, como la revisión de `--revisar`. */
@@ -1060,6 +1066,7 @@ export interface StorybookAppScenes {
 /** El orden de las escenas en la salida completa y en la vista de a una de `arcli storybook`. */
 export const STORYBOOK_SCENE_ORDER: readonly StorybookScene[] = [
   'colores',
+  'iconos',
   'bordes',
   'componentes',
   'configuracion',
@@ -1094,6 +1101,7 @@ export function renderStorybookShowcase(
     datos: buildLocalDataScene,
     errores: buildErrorScene,
     exportacion: buildExportScene,
+    iconos: buildIconsScene,
     json: buildJsonScene,
   };
 

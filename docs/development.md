@@ -245,7 +245,7 @@ Las reglas de la salida están en el [design system](design-system.md). Para ite
 ```bash
 bun run dev storybook              # de a una escena: ←/→ otra escena, q o esc salen; una escena alta sale entera y se recorre con la terminal
 bun run dev storybook --completo   # todas seguidas (también sin terminal: a un archivo o un pipe)
-bun run dev storybook colores      # o: bordes, certificados, clientes, componentes, comprobantes, configuracion, consultas, datos, errores, exportacion, json
+bun run dev storybook colores      # o: bordes, certificados, clientes, componentes, comprobantes, configuracion, consultas, datos, errores, exportacion, iconos, json
 ```
 
 De a una, una línea más ancha que la terminal se corta con `…`: para verla entera, la escena sola o `--completo`.
