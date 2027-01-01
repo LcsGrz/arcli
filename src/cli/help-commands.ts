@@ -27,6 +27,7 @@ export function createStorybookHelp(): string {
         '  - arcli storybook datos',
         '  - arcli storybook errores',
         '  - arcli storybook exportacion',
+        '  - arcli storybook iconos',
         '  - arcli storybook json',
       ].join('\n'),
     ),
