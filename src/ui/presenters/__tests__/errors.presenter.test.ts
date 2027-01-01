@@ -99,14 +99,17 @@ describe('errors.presenter', () => {
   });
 
   it.each([
-    ['an unrelated error', new Error('socket hang up')],
-    ['a non-Error value', 'coe.alreadyAuthenticated'],
-  ])('reports %s as UNEXPECTED_ERROR without a suggestion', (_name, error) => {
+    ['an unrelated error', new Error('boom'), 'ERROR INESPERADO'],
+    ['a dropped connection', new Error('socket hang up'), 'SIN CONEXIÓN'],
+    ['a deadline', new ArcaDeadlineError('ARCA', 30_000), 'ARCA NO CONTESTA'],
+    ['a deadline of the login', new ArcaDeadlineError('WSAA', 60_000), 'ARCA NO CONTESTA'],
+    ['a non-Error value', 'coe.alreadyAuthenticated', 'ERROR INESPERADO'],
+  ])('reports %s as UNEXPECTED_ERROR without a suggestion', (_name, error, title) => {
     expect(serializeError(error)).toMatchObject({
       codigo: 'UNEXPECTED_ERROR',
       sugerencia: null,
     });
-    expect(formatAppError(error)).toContain('ERROR INESPERADO');
+    expect(formatAppError(error)).toContain(title);
   });
 
   it.each(['ARCA', 'WSAA'] as const)('a deadline of %s hints at the connection, not at the config', (service) => {
