@@ -263,7 +263,7 @@ export interface EmissionContext<P> extends WizardConfirmContext {
 
 /**
  * En qué quedó una emisión: salió con CAE; no se mandó o ARCA la rechazó; no se sabe (se mandó sin respuesta clara, o ya
- * hay una igual emitida); o quedó en Pendientes y va a salir.
+ * hay una igual emitida); o quedó en Pendientes, para emitirla desde ahí.
  */
 export type EmissionResult =
   ({ readonly kind: 'emitted' } & AuthorizedVoucher) | { readonly kind: 'in-doubt' | 'not-sent' | 'pending' };

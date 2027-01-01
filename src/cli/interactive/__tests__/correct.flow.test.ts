@@ -595,7 +595,7 @@ describe('Corregirla: la factura nueva que no se sabe si salió', () => {
     expect(terminal.text()).not.toMatch(ORDER_NEW);
   });
 
-  it('dejada pendiente: va a salir, no hay que hacerla de nuevo', async () => {
+  it('dejada pendiente: se emite desde Pendientes, no hay que hacerla de nuevo', async () => {
     const createVoucher = emittingAll();
     const session = createLocalFirstSession('testing', arcaHistory(INVOICES));
     const getNextVoucherNumber = vi.fn(async () => {
@@ -618,7 +618,7 @@ describe('Corregirla: la factura nueva que no se sabe si salió', () => {
       billingGateway: { ...session.billingGateway, createVoucher, getNextVoucherNumber },
     }).catch(() => undefined);
 
-    expect(terminal.text()).toContain('La factura nueva quedó en "Pendientes" y va a salir');
+    expect(terminal.text()).toContain('La factura nueva quedó en "Pendientes": emitila desde ahí');
     expect(terminal.text()).not.toMatch(ORDER_NEW);
   });
 
@@ -635,7 +635,7 @@ describe('Corregirla: la factura nueva que no se sabe si salió', () => {
 });
 
 describe('Corregirla: la nota que queda para después', () => {
-  it('dejada pendiente: va a salir, y después falta la factura nueva', async () => {
+  it('dejada pendiente: se emite desde Pendientes, y después falta la factura nueva', async () => {
     const session = createLocalFirstSession('testing', arcaHistory(INVOICES));
     const getNextVoucherNumber = vi.fn(async (): Promise<number> => {
       throw new Error('connect ECONNREFUSED 127.0.0.1:443');
@@ -653,7 +653,7 @@ describe('Corregirla: la nota que queda para después', () => {
       billingGateway: { ...session.billingGateway, getNextVoucherNumber },
     }).catch(() => undefined);
 
-    expect(terminal.text()).toContain('La nota de crédito C quedó en "Pendientes" y va a salir');
+    expect(terminal.text()).toContain('La nota de crédito C quedó en "Pendientes": emitila desde ahí');
     expect(terminal.text()).toContain('Cuando salga, falta la factura nueva');
     expect(terminal.text()).not.toContain('fijate en "Mis comprobantes"');
   });

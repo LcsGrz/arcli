@@ -27,7 +27,7 @@ export interface LeavePendingOptions {
   /** La fila de cada lugar, si vino de una planilla. */
   readonly rows?: BatchRows;
   readonly unsent: readonly UnsentVoucher[];
-  /** Se contestó que sí: queda para emitirse desde Pendientes. */
+  /** Se contestó que sí y se guardó: queda para emitirlo desde Pendientes. */
   readonly onLeft?: () => void;
   /** Mientras se entrega una emisión, las preguntas van ahí (`DeliveryInterruption`). */
   readonly whileAsking?: DeliveryInterruption['whileAsking'];
@@ -102,13 +102,12 @@ async function tell(error: unknown, left: LeftPendings, options: LeavePendingOpt
  */
 export async function offerToLeavePending(error: unknown, options: LeavePendingOptions): Promise<boolean> {
   const accepted = await askToLeave(options);
-
-  if (accepted) {
-    options.onLeft?.();
-  }
-
   const left = accepted ? await leavePending(options.pendings.store, options.unsent) : undefined;
   const retry = retryText(error);
+
+  if (left?.saved.length) {
+    options.onLeft?.();
+  }
 
   if (left) {
     await tell(error, left, options);

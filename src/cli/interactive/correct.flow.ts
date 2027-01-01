@@ -165,7 +165,7 @@ const NOT_SENT: EmissionResult = { kind: 'not-sent' };
 const emittedNumber = (result: EmissionResult & { readonly kind: 'emitted' }): string =>
   formatVoucherNumber(result.pointOfSale, result.number);
 
-/** Lo que falta de la factura nueva, con la nota ya emitida. Se manda a hacerla solo si se sabe que no salió ni va a salir. */
+/** Lo que falta de la factura nueva, con la nota ya emitida. Se manda a hacerla solo si se sabe que no salió ni quedó pendiente. */
 function invoiceProgress(invoice: EmissionResult, change: InvoiceChange, original: string): string {
   switch (invoice.kind) {
     case 'emitted':
@@ -173,7 +173,7 @@ function invoiceProgress(invoice: EmissionResult, change: InvoiceChange, origina
     case 'in-doubt':
       return 'No sabemos si la factura nueva salió: antes de hacerla, fijate en "Mis comprobantes" y en "Pendientes".';
     case 'pending':
-      return 'La factura nueva quedó en "Pendientes" y va a salir: no la hagas de nuevo.';
+      return 'La factura nueva quedó en "Pendientes": emitila desde ahí, no la hagas de nuevo.';
     case 'not-sent':
       return `Falta la factura nueva. ${howToFollow(change, original)}`;
   }
@@ -193,7 +193,7 @@ function correctionProgress(
     case 'in-doubt':
       return `No sabemos si la ${noteName} salió: antes de corregir de nuevo, fijate en "Mis comprobantes" y en "Pendientes".${change ? ' No hacemos la factura nueva.' : ''}`;
     case 'pending':
-      return `La ${noteName} quedó en "Pendientes" y va a salir: no la hagas de nuevo.${change ? ` Cuando salga, falta la factura nueva. ${howToFollow(change, original)}` : ''}`;
+      return `La ${noteName} quedó en "Pendientes": emitila desde ahí, no la hagas de nuevo.${change ? ` Cuando salga, falta la factura nueva. ${howToFollow(change, original)}` : ''}`;
     case 'emitted':
       return [
         `Se emitió la ${noteName} ${emittedNumber(note)}.`,
