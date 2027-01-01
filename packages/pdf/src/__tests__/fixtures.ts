@@ -322,10 +322,18 @@ const NOTA_DEBITO_E: InvoicePdfData = {
   cbteTipo: 20,
 };
 
+/** Con la cuenta para cobrar, que no es un dato fiscal. */
+const FACTURA_A_CUENTA: InvoicePdfData = {
+  ...FACTURA_A_CBU_INFORMADA,
+  cbteDesde: 54,
+  cuentaPago: { alias: 'taller.nandu.cobros', cbu: '0070054220000001234569', nombre: 'galicia' },
+};
+
 /** Todas, por nombre de archivo. */
 export const FAMILIES = {
   'factura-a': FACTURA_A,
   'factura-a-cbu-informada': FACTURA_A_CBU_INFORMADA,
+  'factura-a-cuenta': FACTURA_A_CUENTA,
   'factura-a-dolares': FACTURA_A_DOLARES,
   'factura-a-items': FACTURA_A_ITEMS,
   'factura-a-monotributista': FACTURA_A_MONOTRIBUTISTA,

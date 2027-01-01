@@ -1158,3 +1158,46 @@ describe('pdf generar: la E y sus notas', () => {
     expect(savedPdfs()).toEqual([]);
   });
 });
+
+describe('la cuenta para cobrar (`pdfCuenta`)', () => {
+  const ACCOUNTS = [
+    { alias: 'mi.alias.galicia', cbu: '0070054220000001234569', nombre: 'galicia' },
+    { cbu: '0110599520000012345678', nombre: 'nacion' },
+  ];
+
+  it('sale al emitir y al rehacer el PDF; eliminada la cuenta, el PDF sale sin ella y avisa', async () => {
+    configure({ cuentas: ACCOUNTS, pdfCuenta: 'galicia' });
+
+    expect((await emit('fa', FA)).data.cuentaPago).toEqual(ACCOUNTS[0]);
+
+    const again = await regenerate('fa', '42', '--produccion');
+
+    expect(again.data.cuentaPago).toEqual(ACCOUNTS[0]);
+    expect(noticesOf(again.json)).not.toContain('cuenta');
+
+    configure({ cuentas: ACCOUNTS.slice(1), pdfCuenta: 'galicia' });
+
+    const without = await regenerate('fa', '42', '--produccion');
+
+    expect(without.data).not.toHaveProperty('cuentaPago');
+    expect(noticesOf(without.json)).toContain(
+      'La cuenta galicia ya no está guardada: el PDF salió sin cuenta para pagar.',
+    );
+  });
+
+  it('al emitir, el aviso va en `avisos`', async () => {
+    configure({ cuentas: ACCOUNTS, pdfCuenta: 'predeterminada' });
+
+    const json = jsonOf(await run(['fa', ...FA, '--emitir', '--exportar-pdf', '--json']));
+
+    expect(noticesOf(json)).toContain('No hay una cuenta bancaria predeterminada: el PDF salió sin cuenta');
+  });
+
+  it('un recibo no la lleva ni avisa que falta', async () => {
+    configure({ cuentas: ACCOUNTS, pdfCuenta: 'santander' });
+
+    const json = jsonOf(await run(['ra', ...FA, '--emitir', '--exportar-pdf', '--json']));
+
+    expect(noticesOf(json)).not.toContain('santander');
+  });
+});

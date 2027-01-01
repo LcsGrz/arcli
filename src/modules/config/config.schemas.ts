@@ -196,6 +196,8 @@ export const arcliConfigSchema = z.object({
     .default({ emitirPorDefecto: false, jsonPorDefecto: false, brutoPorDefecto: false }),
   pdf: arcliPdfModeSchema.optional(),
   pdfCarpeta: z.string().trim().min(1).optional(),
+  /** La cuenta para cobrar que sale en el PDF (`pdf-account.ts`). Sin definir, ninguna. */
+  pdfCuenta: z.string().trim().min(1).optional(),
   pdfNavegador: z.string().trim().min(1).optional(),
   /** El texto propio de `arcli whatsapp`, con las variables de `VOUCHER_TEXT_VARIABLES`. */
   whatsapp: z

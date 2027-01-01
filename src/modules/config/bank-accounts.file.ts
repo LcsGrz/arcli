@@ -17,6 +17,14 @@ import type { CanonicalConfigKey } from './config-key-table';
 import { invalidSavedConfigError } from './config-problems';
 import type { StoredConfig } from './config-store';
 import { withUnknownAccountKeys } from './config-unknown-keys';
+import {
+  CHOOSE_PDF_ACCOUNT,
+  describeMissingPdfAccount,
+  informedCbuWarning,
+  parsePdfAccount,
+  PDF_ACCOUNT_NONE,
+  resolvePdfAccount,
+} from './pdf-account';
 
 /**
  * Las cuentas bancarias en el `config.json`, sin validar el resto: `ConfigService` las lee y las escribe así en cada
@@ -80,7 +88,62 @@ export function planBankAccounts(
         (account) => !after.some((kept) => isSameCbu(kept.cbu, account.cbu)),
       );
     },
-    warnings: (saved) => change(readBankAccounts(saved, configPath)).warnings,
+    warnings: (saved) => {
+      const before = readBankAccounts(saved, configPath);
+      const result = change(before);
+
+      return [...result.warnings, ...lostPdfAccountWarning(saved.pdfCuenta, before, result)];
+    },
+  };
+}
+
+/** La cuenta que salía en los PDF y con este cambio ya no está. */
+function lostPdfAccountWarning(chosen: unknown, before: SavedBankAccounts, after: BankAccountsChange): string[] {
+  if (typeof chosen !== 'string' || !resolvePdfAccount({ ...before, pdfCuenta: chosen })?.account) {
+    return [];
+  }
+
+  const { accounts: cuentas, predeterminada } = after;
+  const { missing } = resolvePdfAccount({ cbu: predeterminada?.cbu, cuentas: [...cuentas], pdfCuenta: chosen }) ?? {};
+
+  return missing === undefined
+    ? []
+    : [`Era la cuenta de tus PDF (\`pdfCuenta\`): van a salir sin cuenta para pagar. ${CHOOSE_PDF_ACCOUNT}`];
+}
+
+/** `emisor.facturaA` de lo guardado, sin validar. */
+function savedFacturaA({ emisor }: StoredConfig): unknown {
+  return typeof emisor === 'object' && emisor !== null && 'facturaA' in emisor ? emisor.facturaA : undefined;
+}
+
+/** `config establecer pdfCuenta`: se busca entre las cuentas que se releen al escribir. */
+export function planPdfAccount(configPath: string, raw: string): PlannedChange {
+  // `no` no mira las cuentas: también sirve con una lista ilegible.
+  const parse = (saved: StoredConfig) =>
+    raw.trim().toLowerCase() === PDF_ACCOUNT_NONE
+      ? PDF_ACCOUNT_NONE
+      : parsePdfAccount(listBankAccounts(readBankAccounts(saved, configPath)), raw);
+
+  return {
+    apply: (draft) => setAtPath(draft, 'pdfCuenta', parse(draft)),
+    keys: ['pdfCuenta'],
+    warnings: (saved) => {
+      const pdfCuenta = parse(saved);
+      const missing =
+        pdfCuenta === PDF_ACCOUNT_NONE
+          ? undefined
+          : resolvePdfAccount({ ...readBankAccounts(saved, configPath), pdfCuenta })?.missing;
+      const informed = informedCbuWarning(savedFacturaA(saved), pdfCuenta);
+
+      return [
+        ...(missing === undefined
+          ? []
+          : [
+              `${describeMissingPdfAccount(missing)}: el PDF sale sin cuenta hasta que la elijas con \`arcli config establecer cuenta <nombre|CBU>\`.`,
+            ]),
+        ...(informed ? [informed] : []),
+      ];
+    },
   };
 }
 

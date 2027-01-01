@@ -342,3 +342,41 @@ describe('mapBillingResultToPdfData: la unidad de cada ítem', () => {
     expect([unitOf(1), unitOf(2), unitOf(1, 'unidades')]).toEqual(['unidad', 'unidades', 'unidad']);
   });
 });
+
+describe('mapBillingResultToPdfData: la cuenta para cobrar', () => {
+  const ACCOUNT = { alias: 'mi.alias.galicia', cbu: '0070054220000001234569', nombre: 'galicia' };
+  const FCE_CBU = { Id: '2101', Valor: '0110599520000012345678' };
+  const map = (shortcut: string, payload: Partial<UnnumberedVoucherRequest> = {}) =>
+    mapBillingResultToPdfData(createResult(shortcut, { ...FACTURA_A, ...payload }), ISSUER, {
+      cuenta: { account: ACCOUNT },
+    });
+
+  it('va en las facturas y las notas de débito; en notas de crédito y recibos, no', () => {
+    const withAccount = Object.keys(VOUCHER_KIND_MAP).filter((shortcut) => map(shortcut).cuentaPago !== undefined);
+
+    expect(withAccount.sort()).toEqual(
+      ['fa', 'fb', 'fc', 'fcea', 'fceb', 'fcec', 'nda', 'ndb', 'ndc', 'ndea', 'ndeb', 'ndec'].sort(),
+    );
+    expect(map('fc').cuentaPago).toEqual(ACCOUNT);
+  });
+
+  it('también en la A sujeta a retención (la que era M)', () => {
+    const voucherKind = getVoucherKindByArcaType(51)!;
+    const result = { ...createResult('fa', FACTURA_A), voucherKind };
+
+    expect(mapBillingResultToPdfData(result, ISSUER, { cuenta: { account: ACCOUNT } }).cuentaPago).toEqual(ACCOUNT);
+  });
+
+  it('la FCE que ya dice su CBU no cambia', () => {
+    const data = map('fcea', { Opcionales: [FCE_CBU] });
+
+    expect(data).not.toHaveProperty('cuentaPago');
+    expect(data.fce?.cbu).toBe(FCE_CBU.Valor);
+  });
+
+  it('sin elegir una, o si ya no está guardada, el dato no va', () => {
+    for (const cuenta of [undefined, { missing: 'galicia' }]) {
+      expect(mapBillingResultToPdfData(createResult('fc', {}), ISSUER, { cuenta })).not.toHaveProperty('cuentaPago');
+    }
+  });
+});

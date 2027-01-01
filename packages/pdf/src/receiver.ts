@@ -194,6 +194,40 @@ export function drawFce(ctx: Ctx, data: InvoicePdfData, y: number): number {
   return cursor + 6 * PX;
 }
 
+/** A dónde transferir el pago, en su recuadro: arriba del detalle, lejos del QR y del CAE. */
+export function drawPaymentAccount(ctx: Ctx, data: InvoicePdfData, y: number): number {
+  const { cuentaPago: account } = data;
+
+  if (!account) {
+    return y;
+  }
+
+  const { page, theme } = ctx;
+  const { paymentAccount: texts } = theme.texts;
+  const size = theme.sizes.receiver;
+  const x = page.left + 8 * PX;
+  const width = page.inner - 16 * PX;
+  const top = y + 2 * PX;
+  const fields = [
+    [texts.alias, account.alias],
+    [texts.cbu, account.cbu],
+    [texts.account, account.nombre],
+  ] as const;
+  const row = fields
+    .filter(([, value]) => value)
+    .flatMap(([label, value], index): Segment[] => [
+      [BOLD, `${index > 0 ? GAP : ''}${label} `],
+      [FONT, value ?? ''],
+    ]);
+  let cursor = top + 5 * PX;
+
+  cursor += writeSegments(ctx, [[BOLD, texts.title]], x, cursor, { size, width }) + 2 * PX;
+  cursor += writeSegments(ctx, row, x, cursor, { size, width }) + 5 * PX;
+  box(ctx, page.left, top, page.inner, cursor - top);
+
+  return cursor + 8 * PX;
+}
+
 /**
  * Lo que ajusta una nota: "Comprobantes asociados: FACTURA 00003-00000118 (08/11/2026), …" o "Período asociado:
  * 01/10/2026 al 31/10/2026".

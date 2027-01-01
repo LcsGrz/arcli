@@ -201,6 +201,30 @@ ARCA solo guarda números: no tiene el nombre del emisor, ni el del cliente, ni 
 
 El CUIT es el de siempre (`cuit`). En una terminal los que falten [se piden antes de emitir](#si-faltan-los-datos-del-emisor); si quedan sin completar, el PDF no se genera y el error `PDF_ISSUER_INCOMPLETE` lista los comandos para cargarlos.
 
+### La cuenta para cobrar
+
+Si querés que tu cliente vea en el PDF a dónde transferirte, elegí una de tus [cuentas guardadas](configuration.md#cuenta-bancaria):
+
+```bash
+arcli config establecer pdfCuenta galicia
+```
+
+Sale en un recuadro propio, "Para pagar por transferencia", arriba del detalle, con el alias, el CBU y el nombre que le pusiste a la cuenta (el automático, como `cuenta-7370`, no sale). Sin configurar no sale ninguna, y el PDF es el de siempre.
+
+| `pdfCuenta`                  | Qué sale en el PDF                                             |
+| ---------------------------- | -------------------------------------------------------------- |
+| `no`                         | ninguna cuenta (por defecto)                                   |
+| `predeterminada`             | la predeterminada del momento: si elegís otra, cambia con ella |
+| el nombre, el CBU o el alias | esa cuenta, que tiene que estar guardada                       |
+
+- **Dónde va:** en las facturas y las notas de débito `A`, `B` y `C`, también en las sujetas a retención. No va en notas de crédito ni en recibos, porque ahí no se cobra, ni en la `E`. Una factura FCE ya imprime su CBU y no cambia; sus notas de débito sí la llevan.
+- **Siempre con los datos de ahora:** ARCLI guarda qué cuenta elegiste, no su CBU. Si le cambiás el alias, el próximo PDF sale con el nuevo, también al rehacer uno viejo.
+- **Si eliminás esa cuenta,** el PDF sale sin ninguna y un aviso lo dice (con `--json`, en `avisos`). `arcli config revisar` también.
+- **Con `emisor.facturaA` en `cbu-informada`,** la cuenta del PDF tiene que ser la que le informaste a ARCA: tu cliente tiene que pagarte en esa. ARCLI no sabe cuál es, así que te lo recuerda al configurarla.
+- **No es un dato fiscal:** ARCA no la recibe. Es distinta de la cuenta de las FCE, que sí viaja en el comprobante.
+
+En el asistente: Configuración → Modificar configuración → PDF → **Cuenta para cobrar en el PDF**, que se elige de la lista.
+
 ### Del comprobante (flags opcionales)
 
 | Flag                                | En el JSON de `--cargar` | Si no se pasa                                          |
@@ -266,7 +290,7 @@ Las facturas C no llevan ninguna de las dos.
 
 La RG 5762/2025 pide una leyenda junto a la letra según [qué factura A emitís](configuration.md#qué-factura-a-emitís):
 
-- **"PAGO EN CBU INFORMADA"** (art. 21), con `emisor.facturaA` en `cbu-informada`: en la factura, las notas y el recibo `A`, y en la FCE `A` con sus notas. La CBU no se imprime: la norma pide solo la leyenda. No es la cuenta de las FCE (`cuenta`).
+- **"PAGO EN CBU INFORMADA"** (art. 21), con `emisor.facturaA` en `cbu-informada`: en la factura, las notas y el recibo `A`, y en la FCE `A` con sus notas. La norma pide solo la leyenda: la CBU se imprime si elegís [la cuenta para cobrar](#la-cuenta-para-cobrar), que tiene que ser la informada. No es la cuenta de las FCE (`cuenta`).
 - **"OPERACIÓN SUJETA A RETENCIÓN"** (art. 10), en los comprobantes 51 a 54, los que salen con `sujeta-a-retencion`.
 
 Nunca van las dos, y en `B`, `C` y `E` no va ninguna.

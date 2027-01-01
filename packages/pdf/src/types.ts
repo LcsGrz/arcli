@@ -83,6 +83,14 @@ export interface InvoicePdfFce {
   readonly transferencia?: string;
 }
 
+/** A dónde transferir el pago. */
+export interface InvoicePdfPaymentAccount {
+  readonly alias?: string;
+  readonly cbu: string;
+  /** El banco o el nombre de la cuenta. */
+  readonly nombre?: string;
+}
+
 /** Los importes del Régimen de Transparencia Fiscal al Consumidor (RG 5614, Ley 27.743). */
 export interface InvoicePdfFiscalTransparency {
   readonly ivaContenido: number;
@@ -113,6 +121,11 @@ export interface InvoicePdfData {
   /** Condición de venta impresa ("Contado", "Cuenta Corriente"). Solo A, B y C. */
   readonly condicionVenta?: string;
   readonly cotizacion?: number;
+  /**
+   * La cuenta para cobrar, en un recuadro propio arriba del detalle. No es un dato fiscal: ARCA no la recibe, y el CBU de
+   * una FCE va en `fce`. El paquete no deduce si corresponde: la dibuja si viene.
+   */
+  readonly cuentaPago?: InvoicePdfPaymentAccount;
   /** País de destino de la E. */
   readonly destinoComprobante?: string;
   /** Moneda de la E con su código ISO y su nombre: "USD - Dólar Estadounidense". */

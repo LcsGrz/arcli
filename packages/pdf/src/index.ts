@@ -13,6 +13,7 @@ export type {
   InvoicePdfIva,
   InvoicePdfMissingCharacters,
   InvoicePdfOptions,
+  InvoicePdfPaymentAccount,
   InvoicePdfPeriod,
   InvoicePdfReceiver,
   InvoicePdfTax,

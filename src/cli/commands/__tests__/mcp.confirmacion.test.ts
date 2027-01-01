@@ -651,7 +651,17 @@ describe('la config que se puede cambiar', () => {
   it.each([
     ...['cert.produccion', 'cert.testing', 'key.produccion', 'key.testing', 'exportacion.cert.produccion'],
     ...['exportacion.key.testing', 'ticketPath', 'cuenta', 'cbu', 'aliasCbu', 'cuit', 'emitir', 'entorno'],
-    ...['json', 'bruto', 'verificarFce', 'consultarPadron', 'copias', 'emisor.logo', 'pdfCarpeta', 'pdfNavegador'],
+    ...[
+      'json',
+      'bruto',
+      'verificarFce',
+      'consultarPadron',
+      'copias',
+      'emisor.logo',
+      'pdfCarpeta',
+      'pdfCuenta',
+      'pdfNavegador',
+    ],
     ...['cotizacion', 'no.existe', '__proto__'],
   ])('%s no se puede cambiar', async (clave) => {
     await connect(YES);

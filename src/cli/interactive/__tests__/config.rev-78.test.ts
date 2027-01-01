@@ -176,6 +176,7 @@ const UNSAVED_VALUES = {
   'monotributo.tope': 'el de tu categoría',
   pdf: 'preguntar (por defecto)',
   pdfCarpeta: '.../arcli/comprobantes (por defecto)',
+  pdfCuenta: 'no (por defecto)',
   pdfNavegador: 'no se usa',
   ticketPath: '.../config/tickets (por defecto)',
   verificarFce: 'no (por defecto)',
@@ -474,5 +475,25 @@ describe('E. el comando equivalente (TUI-47)', () => {
     const { options } = await equivalentCommandQuestion();
 
     expect(backOptions(options)).toEqual(['Volver al de por defecto (sí)']);
+  });
+});
+
+describe('la cuenta para cobrar en el PDF', () => {
+  it('se elige de las cuentas guardadas, sin escribir un CBU', async () => {
+    save('cuenta', '0110599520000012345678');
+
+    const { options, values } = await questionOf('pdfCuenta');
+
+    expect(options.slice(0, 3)).toEqual([
+      'No, sin cuenta',
+      'La predeterminada (ahora, cuenta-5678)',
+      'cuenta-5678: 0110599520000012345678',
+    ]);
+    expect(values.slice(0, 3)).toEqual(['no', 'predeterminada', 'cuenta-5678']);
+    expect(vi.mocked(askTextStep)).not.toHaveBeenCalled();
+  });
+
+  it('sin cuentas guardadas no pregunta: dice dónde agregar una', async () => {
+    await expect(questionOf('pdfCuenta')).rejects.toThrow('No preguntó pdfCuenta');
   });
 });

@@ -10,7 +10,6 @@ import { unsentEmail, type VoucherEmailInput } from '../../modules/email/email-r
 import { describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
 import { type ExportPdfInput, issuedExportPdf, parseExportPdfInput } from '../../modules/pdf/issued-export-pdf';
 import { assertIssuedPdfSupported, issuedPdf, issuedPdfInputSchema } from '../../modules/pdf/issued-pdf';
-import { missingCharacterNotices } from '../../modules/pdf/missing-characters';
 import { describeIssuedExportPdf, describeIssuedPdf, formatPdfOutcomeAsText } from '../../modules/pdf/pdf.presenter';
 import { serializePdfOutcome } from '../../modules/pdf/pdf.serialize';
 import type { SavedPdf } from '../../modules/pdf/pdf.types';
@@ -20,6 +19,7 @@ import {
   generatePdfs,
   type PdfVoucher,
 } from '../../modules/pdf/pdf-generation';
+import { pdfNotices } from '../../modules/pdf/pdf-notices';
 import { serializeVoucherKind } from '../../modules/vouchers/voucher-history.presenter';
 import { type LookedUpVoucherDetail, savedRecordOf, type SavedRecordRead } from '../../modules/vouchers/voucher-lookup';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
@@ -180,10 +180,7 @@ export function issuedEmailable(
 }
 
 /** Todo lo que hay que mirar en ese PDF. */
-export const issuedPdfNotices = ({ notices, pdf }: IssuedPdf): string[] => [
-  ...notices,
-  ...missingCharacterNotices(pdf),
-];
+export const issuedPdfNotices = ({ notices, pdf }: IssuedPdf): string[] => [...notices, ...pdfNotices(pdf)];
 
 /** Dónde quedó el PDF, con sus avisos. `email`, lo que pasó al mandarlo. */
 export function issuedPdfPanels({ detail, notices, pdf }: IssuedPdf, email?: EmailOutcome): string {
