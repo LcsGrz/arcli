@@ -61,6 +61,7 @@ Funcionan en el [sitio](https://arcli.com.ar/herramientas/que-factura/), sin ins
 - [Reglas de validación](validation-rules.md): qué valida ARCLI y qué rechaza ARCA.
 - [Glosario](glossary.md): CAE, WSAA, punto de venta y demás términos.
 - [Limitaciones](limitations.md): qué no hace y por qué.
+- [Qué se probó y qué no](que-se-probo.md): qué comprobantes se emitieron de verdad contra ARCA.
 - [llms.txt](../llms.txt): referencia condensada para agentes de IA con acceso a terminal.
 
 ## Ayuda

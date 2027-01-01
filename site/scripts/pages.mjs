@@ -226,6 +226,12 @@ export const PAGES = [
   },
   { icon: 'glosario', label: 'Glosario', slug: 'referencia/glosario', src: 'docs/glossary.md' },
   { icon: 'alerta', label: 'Limitaciones', slug: 'referencia/limitaciones', src: 'docs/limitations.md' },
+  {
+    icon: 'frasco',
+    label: 'Qué se probó y qué no',
+    slug: 'referencia/que-se-probo',
+    src: 'docs/que-se-probo.md',
+  },
   { icon: 'llave', label: 'Problemas frecuentes', slug: 'ayuda/problemas-frecuentes', src: 'docs/troubleshooting.md' },
   {
     description: 'Qué cambió en cada versión de ARCLI y qué tenés que tener en cuenta si ya lo usás.',
