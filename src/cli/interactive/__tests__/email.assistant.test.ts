@@ -67,7 +67,10 @@ vi.mock('../batch-review', async () => {
 });
 vi.mock('ora', async () => (await import('./fake-ora')).fakeOra());
 vi.mock('../../../services/browser/open-url', () => ({ openUrl: vi.fn(), tryOpenUrl: vi.fn(async () => true) }));
-vi.mock('../../../services/clipboard/clipboard', () => ({ copyToClipboard: vi.fn(() => true) }));
+vi.mock('../../../services/clipboard/clipboard', () => ({
+  copyFileToClipboard: vi.fn(() => true),
+  copyToClipboard: vi.fn(() => true),
+}));
 vi.mock('../../../services/email/mail-draft', () => ({ mailDrafter: { open: vi.fn() } }));
 vi.mock('../../../services/arca/wsfe-status', async () => ({
   fetchWsfeServerStatus: vi.fn(async () => ({ app: 'OK', auth: 'OK', db: 'OK' })),
@@ -213,7 +216,7 @@ describe('al emitir, por WhatsApp', () => {
 
     expect(open).toHaveBeenCalledTimes(1);
     expect(chat().pathname).toBe('/5491144445555');
-    expect(shown(run)).toContain('falta que lo envíes');
+    expect(shown(run)).toContain('El PDF quedó copiado: pegalo en el chat');
     expect(delivered()).toBe(0);
   });
 

@@ -7,7 +7,7 @@ import type { WhatsappOptions } from './whatsapp.action';
 
 /**
  * `arcli whatsapp <tipo> <numero>`: abre el chat del cliente con el mensaje de un comprobante ya emitido y hace su PDF,
- * como `pdf generar`, para adjuntarlo. No emite ni manda nada.
+ * como `pdf generar`, y lo copia para pegarlo. No emite ni manda nada.
  */
 export function registerWhatsappCommand(program: Command): void {
   const whatsapp = addIssuedPdfOptions(

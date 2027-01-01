@@ -255,7 +255,7 @@ Después de emitir y de generar el PDF pregunta **¿Se lo mandamos al cliente?**
 
 ### WhatsApp
 
-**Mandar por WhatsApp** es [`arcli whatsapp`](whatsapp.md): está después de emitir y de generar el PDF, y en **Mis comprobantes**. Abre el chat del teléfono de la ficha del cliente con el mensaje escrito; vos adjuntás el PDF y lo enviás. Sin un teléfono seguro, copia el mensaje y elegís el chat. En testing elegís el chat siempre: no usa el teléfono de la ficha. El texto se cambia en **Configuración → WhatsApp**.
+**Mandar por WhatsApp** es [`arcli whatsapp`](whatsapp.md): está después de emitir y de generar el PDF, y en **Mis comprobantes**. Abre el chat del teléfono de la ficha del cliente con el mensaje escrito y copia el PDF; vos lo pegás en el chat y lo enviás. Sin un teléfono seguro, elegís el chat. En testing elegís el chat siempre: no usa el teléfono de la ficha. El texto se cambia en **Configuración → WhatsApp**.
 
 ### Email con un archivo
 
@@ -564,7 +564,7 @@ En uno con CAE, debajo del detalle pregunta **¿Qué hacemos con este comprobant
 
 **Mandar por email** es [`arcli email enviar`](email.md#mandar-uno-ya-emitido): hace el PDF igual que arriba y, si le falta algún dato, muestra los avisos y pregunta **¿Mandamos el email igual?**, con **No, no mandarlo** marcado. Después pide la dirección, con la de la ficha del cliente ya escrita (en testing, la tuya si el email está configurado; sin cuenta, el campo arranca vacío). Si el email no está configurado, pregunta **¿Cómo lo mandamos por email?**: **Abrir un borrador en tu correo**, marcado, o **Configurar el envío automático**. Con el borrador no pregunta **¿Mandamos el email igual?**: lo revisás antes de enviarlo.
 
-**Mandar por WhatsApp** hace el PDF igual que arriba y abre el chat ([guía](whatsapp.md)).
+**Mandar por WhatsApp** hace el PDF igual que arriba, abre el chat y copia el PDF para pegarlo ([guía](whatsapp.md)).
 
 #### Importar de ARCA
 

@@ -7,7 +7,7 @@ import {
   type WhatsappChat,
 } from '../modules/whatsapp/whatsapp-chat';
 import { tryOpenUrl } from '../services/browser/open-url';
-import { copyToClipboard } from '../services/clipboard/clipboard';
+import { copyFileToClipboard, copyToClipboard } from '../services/clipboard/clipboard';
 import {
   attentionNoticesPanel,
   commandPanel,
@@ -16,6 +16,7 @@ import {
   resolveKeyValueLabelWidth,
   sheetPanel,
   supportsHyperlinks,
+  uiSymbol,
   writeTerminalOutput,
 } from '../ui';
 
@@ -23,7 +24,7 @@ import { assistantClients } from './interactive/saved-clients';
 
 /*
  * WhatsApp de un comprobante emitido, igual en `arcli whatsapp` y en el asistente: ARCLI no manda nada, abre el chat con
- * el mensaje escrito y la persona adjunta el PDF y lo envía.
+ * el mensaje escrito y el PDF copiado, y la persona lo pega y lo envía.
  */
 
 /** El chat de ese comprobante, con la ficha de su cliente si está guardado en esta computadora. */
@@ -87,10 +88,15 @@ function chatLabel({ client, phone }: WhatsappChat): string {
   return name ? `${name} · +${phone}` : `+${phone}`;
 }
 
-function chatPanel(chat: WhatsappChat, pdfPath: string, status: Parameters<typeof sheetPanel>[2]): string {
+function chatPanel(
+  chat: WhatsappChat,
+  pdfPath: string,
+  status: Parameters<typeof sheetPanel>[2],
+  pdfLabel = 'Adjuntar',
+): string {
   const rows: Array<[string, string]> = [
     ['Chat', chatLabel(chat)],
-    ['Adjuntar', supportsHyperlinks() ? pathLink(pdfPath) : pdfPath],
+    [pdfLabel, supportsHyperlinks() ? pathLink(pdfPath) : pdfPath],
   ];
 
   return sheetPanel(
@@ -117,42 +123,55 @@ export function formatWhatsappChat(chat: WhatsappChat, pdfPath: string): string 
   ].join('\n');
 }
 
-/**
- * Abre el chat. Sin un número seguro, el mensaje además se copia; si no se puede abrir, se copia y se muestra el
- * enlace. Nunca dice que se envió.
- */
-export async function openWhatsappChat(chat: WhatsappChat, pdfPath: string): Promise<void> {
-  const copyMessage = () => copyToClipboard(chat.message);
-  let copied = chat.phone ? undefined : copyMessage();
-  const opened = await tryOpenUrl(chat.link);
+/** La tecla de pegar, como la ve la persona en su teclado. */
+const pasteKey = (): string => (process.platform === 'darwin' ? `${uiSymbol('keyCommand')}V` : 'Ctrl+V');
 
-  if (!opened) {
-    copied ??= copyMessage();
+/** El paso que falta con el chat abierto: lo hace la persona. */
+function nextStep({ phone }: WhatsappChat, pdfCopied: boolean): string {
+  if (pdfCopied) {
+    return phone
+      ? `El PDF quedó copiado: pegalo en el chat con ${pasteKey()} y envialo`
+      : `El PDF quedó copiado: elegí el chat, pegalo con ${pasteKey()} y envialo`;
   }
 
-  const copyNotice =
-    copied === undefined
-      ? undefined
-      : copied
-        ? 'El mensaje quedó copiado, para pegarlo en el chat.'
-        : 'No se pudo copiar el mensaje: copialo de arriba.';
+  return phone
+    ? 'Chat abierto: adjuntá el PDF y envialo vos'
+    : 'WhatsApp abierto: elegí el chat, adjuntá el PDF y envialo vos';
+}
+
+/**
+ * Abre el chat y copia el PDF para pegarlo: el mensaje ya va en el enlace. Si no se puede abrir, copia el mensaje y
+ * muestra el enlace. El portapapeles guarda una sola cosa, así que se copia recién al saber si abrió. Nunca dice que se
+ * envió.
+ */
+export async function openWhatsappChat(chat: WhatsappChat, pdfPath: string): Promise<void> {
+  if (await tryOpenUrl(chat.link)) {
+    const pdfCopied = copyFileToClipboard(pdfPath);
+
+    writeTerminalOutput(
+      [
+        chatPanel(
+          chat,
+          pdfPath,
+          { footer: nextStep(chat, pdfCopied), tone: 'success' },
+          pdfCopied ? 'PDF' : 'Adjuntar',
+        ),
+        ...withNotices([describeChatGap(chat)]),
+      ].join('\n'),
+    );
+
+    return;
+  }
+
+  const copyNotice = copyToClipboard(chat.message)
+    ? 'El mensaje quedó copiado, para pegarlo en el chat.'
+    : 'No se pudo copiar el mensaje: copialo de arriba.';
 
   writeTerminalOutput(
     [
-      chatPanel(
-        chat,
-        pdfPath,
-        opened
-          ? {
-              footer: chat.phone
-                ? 'Chat abierto: falta que lo envíes vos'
-                : 'WhatsApp abierto: elegí el chat; falta que lo envíes vos',
-              tone: 'success',
-            }
-          : { footer: 'No se pudo abrir WhatsApp', tone: 'warning' },
-      ),
+      chatPanel(chat, pdfPath, { footer: 'No se pudo abrir WhatsApp', tone: 'warning' }),
       ...withNotices([describeChatGap(chat), copyNotice]),
-      ...(opened ? [] : [linkPanel(chat)]),
+      linkPanel(chat),
     ].join('\n'),
   );
 }

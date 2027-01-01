@@ -1108,10 +1108,10 @@ Lo guardado en esta computadora y sus copias. No va a ARCA.
 ### WhatsApp
 
 `arcli whatsapp <atajo|código> <numero> [--telefono <n>]`, con las demás opciones de `pdf generar`: hace el PDF de uno ya emitido y abre
-el chat del cliente con el mensaje escrito. **No envía nada**: la persona adjunta el PDF y lo envía. El teléfono es el de la ficha
+el chat del cliente con el mensaje escrito y el PDF copiado. **No envía nada**: la persona pega el PDF en el chat y lo envía. El teléfono es el de la ficha
 (`clientes editar --telefono`); si falta o es dudoso no se adivina y la persona elige el chat. `--telefono` vale solo esa vez.
 En testing no se usa el de la ficha: sin `--telefono`, la persona elige el chat.
-Con `--json` o sin terminal no abre nada: los campos de `pdf generar` más `whatsapp: {enlace, mensaje, telefono|null}` y `avisos`.
+Con `--json` o sin terminal no abre ni copia nada: los campos de `pdf generar` más `whatsapp: {enlace, mensaje, telefono|null}` y `avisos`.
 El texto se cambia con la clave `whatsapp.mensaje` (variables como `{total}`); en testing lleva `[PRUEBA]`.
 
 ### `arcli email`

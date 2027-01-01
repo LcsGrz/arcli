@@ -67,7 +67,7 @@ arcli planilla facturas.csv
 - **Facturas:** `--programar` con `--email` manda el comprobante con su PDF el día que sale, también con `--repetir mensual` (#650).
 - **Asistente:** programá un comprobante para otro día o todos los meses, con email si querés; "Programados" los muestra y los cancela (#646, #651).
 - **Facturas:** programá desde tu programa de IA, también todos los meses, y mirá o cancelá lo programado; siempre confirmás vos (#647).
-- **Facturas:** `arcli whatsapp` y **Mandar por WhatsApp** en el asistente abren el chat del cliente con el mensaje escrito; vos adjuntás el PDF (#664, #667).
+- **Facturas:** `arcli whatsapp` y **Mandar por WhatsApp** en el asistente abren el chat con el mensaje escrito y el PDF copiado, para pegarlo (#664, #667, #674).
 - **Config:** `mcp.confirmacion` elige cómo confirmás lo que hace tu programa de IA: en un diálogo, en el chat o con el comando (#652).
 - **Facturas:** con más de un CUIT, ARCLI dice con cuál estás facturando antes y después de emitir, también desde un programa de IA (#633).
 - **Asistente:** con más de un CUIT, "Cambiar de CUIT" en el menú y "Tus CUIT" en Configuración, sin cerrar ARCLI (#638).
@@ -116,7 +116,7 @@ arcli planilla facturas.csv
 
 **Elegir el CUIT desde la IA.** Las herramientas de `arcli mcp` aceptan `emisor`, el alias o el CUIT con el que trabaja ese pedido, y `emisores` los lista. Sin `emisor` va el que estaba en uso al abrirse. La IA no puede cambiar el que está en uso, ni agregar o eliminar uno. Ver [Si facturás con más de un CUIT](docs/conectar-con-ia.md#si-facturás-con-más-de-un-cuit).
 
-**WhatsApp.** `arcli whatsapp <tipo> <numero>` hace el PDF de un comprobante ya emitido y abre el chat del teléfono de la ficha con el mensaje escrito. No envía nada. Sin teléfono, o si no está claro o no existe, copia el mensaje y elegís el chat; en testing lo elegís siempre, salvo con `--telefono`, que vale solo esa vez. El texto se cambia con `whatsapp.mensaje`, también desde **Configuración**. Con `--json` o sin terminal no abre nada y devuelve el enlace. Después de emitir, la pregunta pasa a **¿Se lo mandamos al cliente?**.
+**WhatsApp.** `arcli whatsapp <tipo> <numero>` hace el PDF de un comprobante ya emitido y abre el chat del teléfono de la ficha con el mensaje escrito. El PDF queda copiado como archivo: lo pegás con ⌘V o Ctrl+V y lo enviás vos. ARCLI no envía nada. Sin teléfono, o si no está claro o no existe, elegís el chat; en testing lo elegís siempre, salvo con `--telefono`, que vale solo esa vez. El texto se cambia con `whatsapp.mensaje`, también desde **Configuración**. Con `--json` o sin terminal no abre nada y devuelve el enlace. Después de emitir, la pregunta pasa a **¿Se lo mandamos al cliente?**.
 
 **Exportar tus listas.** `arcli clientes`, `items`, `pendientes` y `resumen` suman `--exportar <archivo>`, que ya tenía `arcli comprobantes`: `.xlsx`, `.csv` con montos con coma y fechas DD/MM/AAAA, o `.json`, con lo mismo que `--json`. Con una búsqueda exporta solo lo encontrado. Un archivo que ya existe no se pisa sin `--reemplazar`. En el `.xlsx` los importes van como número y las fechas como fecha; los documentos, el CAE y los códigos, como texto. Un texto que empieza con `=` no se ejecuta. `arcli cierre` deja la lista en CSV.
 
@@ -156,7 +156,8 @@ arcli planilla facturas.csv
 - **Factura E:** `--cuit-pais` acepta guiones (#636).
 - **Facturas:** un pendiente rechazado en moneda extranjera, sin cotización escrita, se reintenta con la oficial del momento (#643).
 - **Instalación:** ARCLI vuelve a sugerir el comando que corresponde para actualizarlo si lo instalaste con pnpm 11 (#641).
-- **Asistente:** los botones que solo muestran algo, como **Ver el período anterior**, llevan una flecha en vez del lápiz (#672).
+- **Asistente:** cada botón lleva un ícono según lo que hace: `→` te lleva a otro lado, `↓` deja un archivo y `+` suma algo (#672, #675).
+- **Asistente:** todas las preguntas donde escribís terminan en dos puntos; a las de tus datos les faltaban (#675).
 
 <details><summary>Detalle</summary>
 

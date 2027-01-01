@@ -713,11 +713,11 @@ export function createWhatsappHelp(): string {
     section(
       'Detalles',
       [
-        '  - ARCLI no envía nada: abre el chat con el mensaje escrito. Vos adjuntás el PDF y lo enviás.',
+        '  - ARCLI no envía nada: abre el chat con el mensaje escrito y copia el PDF. Vos lo pegás en el chat y lo enviás.',
         '  - No emite nada: hace el PDF como `arcli pdf generar`, con las mismas opciones.',
         '  - El teléfono es el de la ficha del cliente (`arcli clientes editar <cliente> --telefono <numero>`).',
         '  - En testing no se usa el de la ficha: el chat lo elegís vos, salvo con `--telefono`.',
-        '  - Sin teléfono, o si no está claro qué número es, copia el mensaje y elegís el chat en WhatsApp.',
+        '  - Sin teléfono, o si no está claro qué número es, elegís el chat en WhatsApp.',
         '  - El texto se cambia con `arcli config establecer whatsapp.mensaje <texto>`; en testing lleva [PRUEBA].',
         '  - Sin terminal o con `--json` no abre ni copia nada.',
       ].join('\n'),
