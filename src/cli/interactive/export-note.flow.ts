@@ -1,5 +1,4 @@
 import { formatArcaDateAsArgentineDate, formatDateAsArcaDate } from '../../lib/dates/arca-date';
-import { errorText } from '../../lib/files/file-error';
 import { creditNoteOverTotalHint, isCreditNoteOverTotal } from '../../modules/billing/billing.associated-lookup';
 import {
   EXPORT_CREDIT_NOTE_KIND,
@@ -13,7 +12,6 @@ import { formatMoneyLabel } from '../../modules/catalog/labels';
 import { formatVoucherLabel, formatVoucherWithArticle } from '../../modules/catalog/voucher-names';
 import type { ExportPreview } from '../../modules/export/export.emission';
 import type { ExportGateway } from '../../modules/export/export.gateway';
-import { assertExportNoteMatchesAssociated } from '../../modules/export/export.notes';
 import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
 import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import { copyExportItems } from '../../modules/interactive/export-copy';
@@ -28,6 +26,7 @@ import { canChooseNoteCurrency, noteCurrencyChoices } from '../../modules/intera
 import { exportAsksExchangeRate } from '../../modules/interactive/steps/currency';
 import { fieldLens } from '../../modules/interactive/steps/lens';
 import { validateExportAssociatedVoucher } from '../../modules/interactive/validators';
+import { exportAssociatedProblem } from '../../modules/interactive/voucher-actions';
 import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { formatVoucherNumber } from '../../modules/vouchers/voucher-number';
 import { noticePanel, writeTerminalOutput } from '../../ui';
@@ -38,7 +37,7 @@ import { askPermitsStep, emitExportVoucher } from './export.flow';
 import { exportItemsEdit, noteExchangeRateEdit, permitsEdit } from './export-editable-data';
 import { type ExportOptionalsGroup, exportOptionalsGroup, exportOptionalsStep } from './export-options';
 import { withFinalizeNotice } from './finalize-notice';
-import { pickExportVoucher } from './invoice-picker';
+import { pickExportVoucher, type VoucherPlace } from './invoice-picker';
 import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { chooseStep } from './prompts';
 import { assistantItems } from './saved-items';
@@ -62,37 +61,6 @@ function describeInvoice(invoice: ExportIssuedVoucher): string {
   const kind = getExportVoucherKindByArcaType(invoice.arcaType) ?? EXPORT_VOUCHER_KIND;
 
   return `${kind.displayName} ${formatVoucherNumber(invoice.pointOfSale, invoice.number)} del ${formatArcaDateAsArgentineDate(invoice.date)} a ${invoice.clientName}, por ${formatMoneyLabel(invoice.total, invoice.currencyCode)}.`;
-}
-
-/**
- * Lo que ARCA controla entre el tipo de la nota y el de su asociado (una ND de servicios solo ajusta una factura,
- * una NC no ajusta otra NC...), con las mismas reglas que el CLI, antes de pedir los items. Con `date` (la fecha elegida
- * en los opcionales; por defecto hoy) controla tambien que la nota no sea anterior al asociado. El tope de la NC se
- * controla en el total de los items.
- */
-function validateAssociated(
-  voucherKind: ExportVoucherKind,
-  associated: ExportIssuedVoucher,
-  date = formatDateAsArcaDate(new Date()),
-): string | true {
-  try {
-    assertExportNoteMatchesAssociated({
-      associated,
-      kind: voucherKind,
-      note: {
-        amount: 0,
-        currencyCode: associated.currencyCode,
-        date,
-        destinationCountry: associated.destinationCountry,
-        exchangeRate: associated.exchangeRate,
-        exportType: associated.exportType,
-      },
-    });
-
-    return true;
-  } catch (error) {
-    return errorText(error);
-  }
 }
 
 /** Como en "Repetir" E: por que los items arrancan con un renglon por el total. */
@@ -120,6 +88,7 @@ export function exportNoteSteps(
   session: InteractiveSession,
   gateway: Pick<ExportGateway, 'getLanguages' | 'getLastVoucherNumber' | 'getUnits' | 'getVoucher'>,
   pointOfSale: number,
+  chosenVoucher?: VoucherPlace,
 ): Array<WizardStep<ExportNoteState>> {
   const voucherKind = kind === 'credito' ? EXPORT_CREDIT_NOTE_KIND : EXPORT_DEBIT_NOTE_KIND;
   const ruleEnv = noteRuleEnv(kind);
@@ -132,6 +101,11 @@ export function exportNoteSteps(
       // punto de venta, de la lista de WSFEX). Siempre de ARCA, como con flags: lo traido se guarda (LIBRO-1 PR 3b).
       name: 'factura',
       run: async (state, { previous }) => {
+        // Con el asociado ya elegido no hay lista a la que volver: se vuelve a donde se eligio.
+        if (chosenVoucher && previous) {
+          return BACK;
+        }
+
         const associatedKind = state.associatedKind ?? EXPORT_VOUCHER_KIND;
         const chosen = previous?.invoice;
         // Si la nota no puede ajustar el elegido, el selector lo dice y vuelve a la lista con lo cargado, hasta que
@@ -140,11 +114,10 @@ export function exportNoteSteps(
           accept: ({ invoice }) => {
             writeTerminalOutput(noticePanel(describeInvoice(invoice), 'info'));
 
-            const valid = validateAssociated(voucherKind, invoice);
-
-            return valid === true ? undefined : valid;
+            return exportAssociatedProblem(voucherKind, invoice, formatDateAsArcaDate(new Date()));
           },
           arcaOnly: true,
+          chosen: chosenVoucher,
           // ARCA cambia letras en sus textos: los de la nota salen de los guardados, si estan.
           complete: completeWithSavedTexts,
           message: `¿Sobre qué ${formatVoucherLabel(associatedKind)}?`,
@@ -310,10 +283,12 @@ export function runExportNoteFlow(
   kind: 'credito' | 'debito',
   associatedKind: ExportVoucherKind = EXPORT_VOUCHER_KIND,
   chosen?: ChosenExportPointOfSale,
+  // El asociado ya elegido afuera (Mis comprobantes).
+  chosenVoucher?: VoucherPlace,
 ): Promise<typeof BACK | void> {
   return withExportPointOfSale(
     baseSession,
-    ({ pointOfSale, session }) => runExportNoteWizard(session, pointOfSale, kind, associatedKind),
+    ({ pointOfSale, session }) => runExportNoteWizard(session, pointOfSale, kind, associatedKind, chosenVoucher),
     chosen,
   );
 }
@@ -323,6 +298,7 @@ async function runExportNoteWizard(
   pointOfSale: number,
   kind: 'credito' | 'debito',
   associatedKind: ExportVoucherKind,
+  chosenVoucher: VoucherPlace | undefined,
 ): Promise<typeof BACK | void> {
   const gateway = createExportVoucherGateway(session.runtime);
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15).
@@ -335,7 +311,7 @@ async function runExportNoteWizard(
     { fixed: 'asociado' },
   );
   const state = await runWizard(
-    exportNoteSteps(kind, session, gateway.asking, pointOfSale),
+    exportNoteSteps(kind, session, gateway.asking, pointOfSale, chosenVoucher),
     { associatedKind },
     undefined,
     {

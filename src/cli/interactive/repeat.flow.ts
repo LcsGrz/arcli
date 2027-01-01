@@ -2,7 +2,9 @@ import { currentMonthPeriod, previousMonthPeriod, type ServicePeriod } from '../
 import type { BillingPreviewItem } from '../../modules/billing/billing.preview';
 import { BILLING_RULES } from '../../modules/billing/billing.rules';
 import { DEFAULT_CURRENCY_CODE } from '../../modules/catalog/currency-defaults';
+import { EXPORT_VOUCHER_KIND } from '../../modules/catalog/export-kinds';
 import { formatMoneyLabel } from '../../modules/catalog/labels';
+import type { VoucherKindDefinition } from '../../modules/catalog/voucher-kind.types';
 import { discriminatesIva } from '../../modules/catalog/voucher-kind-map';
 import { completeWithSavedItems, type CopyableInvoice, itemsFit } from '../../modules/interactive/billing-items';
 import {
@@ -10,12 +12,7 @@ import {
   describeCurrency,
   describeServicePeriod,
 } from '../../modules/interactive/billing-optionals';
-import {
-  exportInvoiceChoice,
-  invoiceKindChoices,
-  reciboChoices,
-  withWithheldChoices,
-} from '../../modules/interactive/choices';
+import { repeatKindChoices } from '../../modules/interactive/choices';
 import {
   asksCopiedExempt,
   copiedInvoiceCbu,
@@ -36,7 +33,7 @@ import { scopedRuleValidator } from '../../modules/interactive/rule-validator';
 import { foreignCurrencyOf, repeatCurrencyLock } from '../../modules/interactive/steps/currency';
 import { fieldLens, nestedLens } from '../../modules/interactive/steps/lens';
 import { normalizeDocumentNumber, validateCuit } from '../../modules/interactive/validators';
-import { BACK, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
+import { BACK, type Back, requireStepValue, runWizard, type WizardStep } from '../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../ui';
 
 import { billingOptionalsGroup, billingOptionalsStep } from './advanced-options';
@@ -44,7 +41,7 @@ import { amountEdit, consumerEdit, editable, optionalsEdit, type StepEdit } from
 import { runExportRepeatFlow } from './export-repeat.flow';
 import { withFinalizeNotice } from './finalize-notice';
 import { invoiceAmountRetry, invoiceConsumer, invoiceConsumerAmount, invoiceTotalFinalize } from './invoice.flow';
-import { pickInvoice } from './invoice-picker';
+import { pickInvoice, type VoucherPlace } from './invoice-picker';
 import { markIfNew } from './new-mark';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import {
@@ -69,6 +66,9 @@ import { sameAmountStep } from './steps/same-amount';
 import { voucherKindStep } from './voucher-kind-step';
 
 type RepeatPeriod = 'actual' | 'anterior' | 'hoy' | 'otro';
+
+/** El comprobante A, B, C, FCE o recibo que ya se eligio afuera (Mis comprobantes): no se pregunta. */
+export type ChosenRepeatVoucher = VoucherPlace & { readonly voucherKind: VoucherKindDefinition };
 
 /** @internal Exportado para los tests. */
 export interface RepeatState extends InvoiceState {
@@ -107,6 +107,7 @@ export function repeatSteps(
   pointOfSale: number | undefined,
   today: Date = new Date(),
   retry: AmountCurrencyRetry<RepeatState> = invoiceAmountRetry(),
+  chosen?: ChosenRepeatVoucher,
 ): Array<WizardStep<RepeatState>> {
   const { config } = session.runtime;
   const savedItems = assistantItems(config);
@@ -155,12 +156,13 @@ export function repeatSteps(
 
   const pickVoucherKind: WizardStep<RepeatState> = {
     name: 'tipo',
+    skip: () => chosen !== undefined,
     run: (_state, { previous }) =>
       voucherKindStep({
-        choices: () => [
-          ...withWithheldChoices([...invoiceKindChoices(), ...reciboChoices()], config.emisor.facturaA),
-          markIfNew(exportInvoiceChoice(), 'repetir-e'),
-        ],
+        choices: () =>
+          repeatKindChoices(config.emisor.facturaA).map((choice) =>
+            choice.value === EXPORT_VOUCHER_KIND ? markIfNew(choice, 'repetir-e') : choice,
+          ),
         message: '¿Qué comprobante querés repetir?',
         previous: previous?.voucherKind,
         // La E, del punto de venta de la config o de la lista de WSFEX (TUI-38): volver desde su primera pregunta
@@ -204,13 +206,19 @@ export function repeatSteps(
       // Sin `reapply`: escribe `advanced` entero, pero no se edita y va antes de todo lo editable, asi que al pasar sin
       // preguntar ningun paso anterior cambio ese objeto (su respuesta guardada es la de este mismo estado).
       run: async (state, { previous }) => {
+        // Con el comprobante ya elegido no hay lista a la que volver: se vuelve a donde se eligio.
+        if (chosen && previous) {
+          return BACK;
+        }
+
         const voucherKind = requireStepValue(state.voucherKind, 'voucherKind');
         const picked = await pickInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otro.
           accept: ({ invoice }) => unsupportedDocumentNotice(invoice),
           // Los ítems solo los tiene lo guardado en esta computadora.
-          complete: (invoice, records, chosen) =>
-            completeWithSavedItems(invoice, records, { arcaType: voucherKind.arcaType, pointOfSale: chosen }),
+          complete: (invoice, records, at) =>
+            completeWithSavedItems(invoice, records, { arcaType: voucherKind.arcaType, pointOfSale: at }),
+          chosen,
           message: '¿Cuál repetimos?',
           pointOfSale: requireStepValue(state.pointOfSale ?? pointOfSale, 'pointOfSale'),
           previous:
@@ -440,7 +448,8 @@ export function repeatSteps(
   ]);
 }
 
-export async function runRepeatFlow(session: InteractiveSession): Promise<void> {
+/** Devuelve BACK si se vuelve desde la primera pregunta: con `chosen`, a donde se eligio el comprobante. */
+export async function runRepeatFlow(session: InteractiveSession, chosen?: ChosenRepeatVoucher): Promise<Back | void> {
   const retry = invoiceAmountRetry<RepeatState>();
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15). Repetir E ya paso por su propia vista previa.
   const emission = emissionStep<RepeatState, BillingPreviewItem>(
@@ -456,8 +465,8 @@ export async function runRepeatFlow(session: InteractiveSession): Promise<void> 
     { fixed: 'repetido' },
   );
   const state = await runWizard(
-    repeatSteps(session, configuredPointOfSale(session), new Date(), retry),
-    { advanced: { currencyCode: DEFAULT_CURRENCY_CODE, sameCurrency: false } },
+    repeatSteps(session, configuredPointOfSale(session), new Date(), retry, chosen),
+    { advanced: { currencyCode: DEFAULT_CURRENCY_CODE, sameCurrency: false }, voucherKind: chosen?.voucherKind },
     undefined,
     {
       confirm: emission.confirm,
@@ -465,7 +474,11 @@ export async function runRepeatFlow(session: InteractiveSession): Promise<void> 
     },
   );
 
-  if (!state || state.exported) {
+  if (!state) {
+    return BACK;
+  }
+
+  if (state.exported) {
     return;
   }
 

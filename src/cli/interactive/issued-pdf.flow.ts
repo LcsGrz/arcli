@@ -1,8 +1,10 @@
+import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
 import { resolveSaleCondition } from '../../modules/catalog/sale-condition';
 import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
 import { withPrintedNames } from '../../modules/export/export.printed-names';
-import { BACK, type Back } from '../../modules/interactive/wizard';
+import { issuedVoucherActions, type VoucherActions } from '../../modules/interactive/voucher-actions';
+import { BACK, type Back, requireStepValue } from '../../modules/interactive/wizard';
 import { describeLocalLookup, describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
 import {
   type ExportPdfInput,
@@ -37,10 +39,17 @@ import { waitingSpinner } from '../voucher-query';
 import { actionChoice } from './action-choice';
 import { deliverWaiting, waitForArca } from './arca-wait';
 import { chooseEmailWay, deliverByEmail, deliverByWhatsapp, type EmailWay, WHATSAPP_CHOICE } from './delivery-offer';
+import { runEmissionFromMenu } from './emission-from-menu';
+import { runExportNoteFlow } from './export-note.flow';
+import { runExportRepeatFlow } from './export-repeat.flow';
 import { orShowQueryError } from './invoice-picker';
 import { completeIssuer } from './issuer';
+import { markIfNew } from './new-mark';
+import { runNoteFlow } from './note.flow';
 import { askPdfDescription, askReceiverAddress, askReceiverName, askSaleCondition } from './pdf.flow';
-import { askText, chooseOne, confirm } from './prompts';
+import { configuredPointOfSale, withQueriedPointOfSale } from './point-of-sale';
+import { askText, type Choice, chooseOne, confirm } from './prompts';
+import { runRepeatFlow } from './repeat.flow';
 import { askRecipients, type EmailRecipientRef } from './send-email';
 import type { InteractiveSession } from './session';
 
@@ -71,25 +80,109 @@ function warnPdfNotices(notices: readonly string[]): void {
   }
 }
 
-type IssuedAction = 'email' | 'no' | 'pdf' | 'whatsapp';
+type PdfAction = 'email' | 'pdf' | 'whatsapp';
+type EmitAction = 'nota-credito' | 'nota-debito' | 'repetir';
+type IssuedAction = 'no' | EmitAction | PdfAction;
+
+/** La consulta desde la que se está viendo el comprobante. */
+export interface QueriedFrom {
+  /** El punto de venta que se está consultando: puede no ser el del comprobante, si se ingresó a mano. */
+  readonly pointOfSale: number;
+  /** La sesión sin el punto de venta elegido para consultar: sin uno en la config, al emitir se valida. */
+  readonly session: InteractiveSession;
+}
+
+const isEmitAction = (action: IssuedAction): action is EmitAction =>
+  action === 'nota-credito' || action === 'nota-debito' || action === 'repetir';
+
+const today = (): string => formatDateAsArcaDate(new Date());
+
+/** Mandar, PDF, notas y repetir: cada una solo si corresponde al comprobante. */
+function actionChoices(actions: VoucherActions, withPdf: boolean): Array<Choice<IssuedAction>> {
+  const emit = (action: EmitAction, text: string) =>
+    markIfNew(actionChoice<IssuedAction>('arrow', text, action), 'acciones-del-comprobante');
+
+  return [
+    ...(withPdf
+      ? [
+          actionChoice<IssuedAction>('arrow', 'Mandar por email', 'email'),
+          WHATSAPP_CHOICE,
+          actionChoice<IssuedAction>('download', 'Generar el PDF', 'pdf'),
+        ]
+      : []),
+    ...(actions.creditNote ? [emit('nota-credito', 'Hacer una nota de crédito')] : []),
+    ...(actions.debitNote ? [emit('nota-debito', 'Hacer una nota de débito')] : []),
+    ...(actions.repeat ? [emit('repetir', 'Repetirlo')] : []),
+  ];
+}
 
 /**
- * Qué hacer con el comprobante que se está viendo. Arranca en "Volver", para que Enter siga volviendo a la lista. Uno sin
- * CAE no puede tener PDF.
+ * Qué hacer con el comprobante que se está viendo. Arranca en "Volver", para que Enter siga volviendo a la lista. Una
+ * nota o repetir corren acá: volver desde su primera pregunta vuelve a esta, y terminarlos es `'terminado'`. Sin nada
+ * que ofrecer, no pregunta.
  */
-const askIssuedAction = async (cae: string | undefined): Promise<IssuedAction> =>
-  cae
-    ? chooseOne<IssuedAction>(
-        '¿Qué hacemos con este comprobante?',
-        [
-          actionChoice('arrow', 'Mandar por email', 'email' as const),
-          WHATSAPP_CHOICE,
-          actionChoice('download', 'Generar el PDF', 'pdf' as const),
-        ],
-        'no',
-        { back: { label: withIcon('back', 'Volver'), value: 'no' }, escapeValue: 'no' },
-      )
-    : 'no';
+async function askIssuedAction(
+  choices: Array<Choice<IssuedAction>>,
+  emit: (action: EmitAction) => Promise<Back | void>,
+): Promise<'no' | 'terminado' | PdfAction> {
+  if (choices.length === 0) {
+    return 'no';
+  }
+
+  for (;;) {
+    const action = await chooseOne<IssuedAction>('¿Qué hacemos con este comprobante?', choices, 'no', {
+      back: { label: withIcon('back', 'Volver'), value: 'no' },
+      escapeValue: 'no',
+    });
+
+    if (!isEmitAction(action)) {
+      return action;
+    }
+
+    // Ctrl+C en una nota o un repetir: Consultas no emite, así que el aviso de que no se emitió nada va acá.
+    if ((await runEmissionFromMenu(() => emit(action))) !== BACK) {
+      return 'terminado';
+    }
+  }
+}
+
+/** La nota o el repetir de un A, B, C, FCE o recibo, con el comprobante que se está viendo. */
+function emitFromVoucher(
+  detail: Extract<VoucherDetail, { service: 'wsfe' }>,
+  query: QueriedFrom,
+): (action: EmitAction) => Promise<Back | void> {
+  const chosen = { number: detail.voucher.number, pointOfSale: detail.pointOfSale, voucherKind: detail.voucherKind };
+
+  return (action) =>
+    withQueriedPointOfSale(query.session, 'wsfe', query.pointOfSale, (session) =>
+      action === 'repetir'
+        ? runRepeatFlow(session, chosen)
+        : runNoteFlow(session, action === 'nota-credito' ? 'credito' : 'debito', chosen),
+    );
+}
+
+/** Lo mismo con la E y sus notas. */
+function emitFromExportVoucher(
+  detail: IssuedExportDetail,
+  query: QueriedFrom,
+): (action: EmitAction) => Promise<Back | void> {
+  const chosen = { number: detail.voucher.number, pointOfSale: detail.pointOfSale };
+
+  return (action) =>
+    withQueriedPointOfSale(query.session, 'wsfex', query.pointOfSale, async (session) => {
+      const pointOfSale = requireStepValue(configuredPointOfSale(session), 'pointOfSale');
+
+      return action === 'repetir'
+        ? runExportRepeatFlow(session, pointOfSale, chosen)
+        : runExportNoteFlow(
+            session,
+            action === 'nota-credito' ? 'credito' : 'debito',
+            detail.voucherKind,
+            undefined,
+            chosen,
+          );
+    });
+}
 
 /** Lo que se hace con el PDF además de guardarlo. */
 type Way = EmailWay | 'whatsapp';
@@ -184,24 +277,33 @@ async function writePdf(
 }
 
 /**
- * Mis comprobantes: el PDF del A, B o C que se está viendo, como `arcli pdf generar`. Lo que se contesta va solo
- * al PDF. Si ARCLI no lo arma (`issuedPdfObstacle`), en lugar de la pregunta dice por qué.
+ * Mis comprobantes: lo que se puede hacer con el A, B o C que se está viendo: su PDF, como `arcli pdf generar` (lo que
+ * se contesta va solo al PDF), una nota o repetirlo. Si ARCLI no arma el PDF (`issuedPdfObstacle`), dice por qué y
+ * ofrece el resto. Devuelve `true` si terminó una nota o un repetir: ahí termina la consulta.
  */
 export async function offerIssuedPdf(
   session: InteractiveSession,
   detail: Extract<VoucherDetail, { service: 'wsfe' }>,
-): Promise<void> {
+  query: QueriedFrom,
+): Promise<boolean | void> {
   const { pointOfSale, voucher, voucherKind } = detail;
 
   const obstacle = issuedPdfObstacle(voucher);
 
   if (obstacle) {
     writeTerminalOutput(noticePanel(obstacle, 'muted'));
-
-    return;
   }
 
-  const action = await askIssuedAction(voucher.cae);
+  const actions = issuedVoucherActions(detail, session.runtime.config.emisor.facturaA, today());
+  const action = await askIssuedAction(
+    actionChoices(actions, !obstacle && Boolean(voucher.cae)),
+    emitFromVoucher(detail, query),
+  );
+
+  if (action === 'terminado') {
+    return true;
+  }
+
   const way = action === 'email' ? await chooseEmailWay() : action === 'whatsapp' ? action : undefined;
 
   if (action === 'no' || (action === 'email' && !way)) {
@@ -286,15 +388,26 @@ async function askExportTexts({ doubtful, missingTexts }: IssuedExportPdf): Prom
 }
 
 /**
- * Mis comprobantes: el PDF de la E o la nota E que se está viendo. Lo busca de nuevo, como `arcli pdf generar`, porque la
+ * Mis comprobantes: lo mismo con la E o la nota E. Su PDF lo busca de nuevo, como `arcli pdf generar`, porque la
  * lista no trae los nombres que imprime el PDF: si se emitió con ARCLI están guardados y no se consulta a ARCA.
  */
 export async function offerIssuedExportPdf(
   session: InteractiveSession,
-  { environment, pointOfSale, service, voucher, voucherKind }: IssuedExportDetail,
+  viewed: IssuedExportDetail,
   gateway: ExportGateway,
-): Promise<void> {
-  const action = await askIssuedAction(voucher.cae);
+  query: QueriedFrom,
+): Promise<boolean | void> {
+  const { environment, pointOfSale, service, voucher, voucherKind } = viewed;
+  const actions = issuedVoucherActions(viewed, session.runtime.config.emisor.facturaA, today());
+  const action = await askIssuedAction(
+    actionChoices(actions, Boolean(voucher.cae)),
+    emitFromExportVoucher(viewed, query),
+  );
+
+  if (action === 'terminado') {
+    return true;
+  }
+
   const way = action === 'email' ? await chooseEmailWay() : action === 'whatsapp' ? action : undefined;
 
   if (action === 'no' || (action === 'email' && !way)) {

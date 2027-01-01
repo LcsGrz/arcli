@@ -35,7 +35,7 @@ import { askPermitsStep, emitExportVoucher } from './export.flow';
 import { activityEdit, exportItemsEdit, exportPaymentEdit, paymentDateEdit, permitsEdit } from './export-editable-data';
 import { askCountryCuit, type ExportOptionalsGroup, exportOptionalsGroup, exportOptionalsStep } from './export-options';
 import { withFinalizeNotice } from './finalize-notice';
-import { pickExportVoucher } from './invoice-picker';
+import { pickExportVoucher, type VoucherPlace } from './invoice-picker';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { offerConfig } from './save-to-config';
 import { assistantItems } from './saved-items';
@@ -88,6 +88,7 @@ export function exportRepeatSteps(
   >,
   tables: ExportRepeatTables,
   pointOfSale: number,
+  chosen?: VoucherPlace,
 ): Array<WizardStep<ExportRepeatState>> {
   const configuredActivity = session.runtime.config.exportacion?.actividad;
   const ruleEnv = exportRuleEnv(configuredActivity);
@@ -115,6 +116,11 @@ export function exportRepeatSteps(
     {
       name: 'factura',
       run: async (_state, { previous }) => {
+        // Con la factura ya elegida no hay lista a la que volver: se vuelve a donde se eligio.
+        if (chosen && previous) {
+          return BACK;
+        }
+
         const countryOf = (invoice: { readonly destinationCountry: number }) =>
           tables.countries.find((entry) => entry.code === invoice.destinationCountry);
         const picked = await pickExportVoucher(session, gateway, {
@@ -125,6 +131,7 @@ export function exportRepeatSteps(
               : `El destino de la factura (${invoice.destinationCountry}) ya no está en la tabla de países de ARCA. Usá \`arcli fe\` con otro destino.`,
           // Como en las notas: los textos guardados ganan a los de ARCA, que cambia letras.
           complete: completeWithSavedTexts,
+          chosen,
           message: '¿Cuál repetimos?',
           pointOfSale,
           previous: previous?.original,
@@ -284,6 +291,8 @@ function repeatOptionals(
 export async function runExportRepeatFlow(
   session: InteractiveSession,
   pointOfSale: number,
+  // La factura ya elegida afuera (Mis comprobantes).
+  chosen?: VoucherPlace,
 ): Promise<typeof BACK | void> {
   const gateway = createExportVoucherGateway(session.runtime);
   const tables = await loadExportTables(gateway);
@@ -302,7 +311,7 @@ export async function runExportRepeatFlow(
     { fixed: 'repetido' },
   );
   const state = await runWizard<ExportRepeatState>(
-    exportRepeatSteps(session, gateway.asking, tables, pointOfSale),
+    exportRepeatSteps(session, gateway.asking, tables, pointOfSale, chosen),
     {},
     undefined,
     {

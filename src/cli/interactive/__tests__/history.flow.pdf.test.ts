@@ -27,6 +27,7 @@ import {
   storedEmittedInvoice,
   storedExportVoucher,
   storedInvoice,
+  textsOf,
   useTerminalCapture,
 } from './local-first.fixture';
 import { createScript, type ScriptedAnswer } from './script';
@@ -328,10 +329,11 @@ describe('Mis comprobantes: el PDF del que se está viendo', () => {
   it.each<[string, Partial<IssuedVoucher>, RegExp]>([
     ['con otros tributos', { taxesAmount: 50 }, /otros tributos.* \$ 50\./],
     ['con CAEA', { emissionType: 'CAEA' }, /CAEA/],
-  ])('uno %s: no ofrece el PDF y dice por qué', async (_name, fields, reason) => {
+  ])('uno %s: no ofrece el PDF, dice por qué y ofrece el resto', async (_name, fields, reason) => {
     script = createScript([
       [/Qué comprobantes querés consultar/, 'Factura C'],
       [/Qué factura C querés ver/, '00003-00000002'],
+      [PDF_QUESTION, 'Volver'],
       [/Qué factura C querés ver/, BACK],
     ]);
 
@@ -343,6 +345,9 @@ describe('Mis comprobantes: el PDF del que se está viendo', () => {
 
     expect(terminal.text()).toMatch(reason);
     expect(drawn).toEqual([]);
+    const offered = script.chooseStep.mock.calls.find(([message]) => PDF_QUESTION.test(message))?.[1];
+    expect(textsOf(offered).join(' ')).not.toMatch(/PDF|email|WhatsApp/);
+    expect(textsOf(offered).join(' ')).toContain('Hacer una nota de crédito');
   });
 
   it('Esc en una pregunta vuelve a la lista sin generarlo', async () => {

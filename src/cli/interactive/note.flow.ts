@@ -72,7 +72,7 @@ import {
 import type { EmissionContext } from './emission-closing';
 import { runExportNoteFlow } from './export-note.flow';
 import { withFinalizeNotice } from './finalize-notice';
-import { pickNoteInvoice } from './invoice-picker';
+import { pickNoteInvoice, type VoucherPlace } from './invoice-picker';
 import { chooseKindInTwoSteps } from './kind-two-steps';
 import { exchangeRateSuggestionLoader, officialExchangeRateLoader } from './official-exchange-rate';
 import {
@@ -99,6 +99,9 @@ import {
   receiverSteps,
   withHabitualAdvanced,
 } from './steps/receiver';
+
+/** El asociado A, B, C, FCE o recibo que ya se eligio afuera (Mis comprobantes): no se pregunta. */
+export type ChosenNoteVoucher = VoucherPlace & { readonly voucherKind: VoucherKindDefinition };
 
 const isOverNote = (state: NoteState): boolean => isNote(state.invoiceKind);
 
@@ -238,6 +241,7 @@ export function noteSteps(
   retry: AmountCurrencyRetry<NoteState> = noteAmountRetry(session),
   // Los asociados guardados que la vista previa ya verifico en ARCA (`previewNote`).
   verified: VerifiedInvoices = new WeakMap(),
+  chosen?: ChosenNoteVoucher,
 ): Array<WizardStep<NoteState>> {
   const { config } = session.runtime;
   // Uno por flujo, como en la factura (CLIENTES-1 PR 4): "Cliente guardado" en las notas por período.
@@ -311,6 +315,7 @@ export function noteSteps(
   const steps: Array<WizardStep<NoteState>> = [
     {
       name: 'tipo-factura',
+      skip: () => chosen !== undefined,
       run: (state, { previous }) => askAssociatedKind(session, state, previous?.invoiceKind, exportPointOfSale),
     },
     // Sin punto de venta en la config, despues del comprobante: la nota E lo pide de su lista, adentro de su asistente.
@@ -341,20 +346,26 @@ export function noteSteps(
         return target === BACK ? BACK : { target };
       },
       // ARCA no acepta periodo asociado en notas FCE (10196); una nota sobre otra nota ya eligio el comprobante.
-      skip: (state) => Boolean(state.invoiceKind?.isElectronicCredit) || isOverNote(state),
+      skip: (state) => Boolean(chosen) || Boolean(state.invoiceKind?.isElectronicCredit) || isOverNote(state),
     },
     {
       dependsOn: ['tipo-factura', 'punto-venta'],
       name: 'factura',
       run: async (state, { previous }) => {
+        // Con el asociado ya elegido no hay lista a la que volver: se vuelve a donde se eligio.
+        if (chosen && previous) {
+          return BACK;
+        }
+
         const invoiceKind = requireStepValue(state.invoiceKind, 'invoiceKind');
         const previousNumber = previous?.invoice?.number ?? previous?.otherSystemInvoice?.number;
         const picked = await pickNoteInvoice(withChosenPointOfSale(session, state.pointOfSale), {
           // Con un documento que ARCLI no maneja no se puede copiar el receptor: el selector lo dice y se elige otra.
           accept: ({ invoice }) => unsupportedDocumentNotice(invoice),
+          chosen,
           // Los ítems solo los tiene lo guardado en esta computadora.
-          complete: (invoice, records, chosen) =>
-            completeWithSavedItems(invoice, records, { arcaType: invoiceKind.arcaType, pointOfSale: chosen }),
+          complete: (invoice, records, at) =>
+            completeWithSavedItems(invoice, records, { arcaType: invoiceKind.arcaType, pointOfSale: at }),
           message: `¿Sobre qué ${formatVoucherLabel(invoiceKind)}?`,
           pointOfSale: pointOfSaleOf(state),
           previous:
@@ -672,7 +683,12 @@ export function noteInputEnv(session: InteractiveSession, pointOfSale: number): 
   return { config: session.runtime.config, issuerCuit: session.runtime.cuit, pointOfSale };
 }
 
-export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): Promise<void> {
+/** Devuelve BACK si se vuelve desde la primera pregunta: con `chosen`, a donde se eligio el asociado. */
+export async function runNoteFlow(
+  session: InteractiveSession,
+  kind: NoteKind,
+  chosen?: ChosenNoteVoucher,
+): Promise<Back | void> {
   const configured = configuredPointOfSale(session);
   // La moneda de los opcionales solo se usa en las de periodo; las de una factura van en la de la factura o en pesos.
   const retry = noteAmountRetry(session);
@@ -688,13 +704,18 @@ export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): 
             verifiedNoteState(state, verified),
             context,
             verified,
+            chosen !== undefined,
           ),
     { fixed: 'asociado' },
   );
 
   const state = await runWizard(
-    noteSteps(session, configured, kind, retry, verified),
-    { advanced: initialAdvancedOptions(session.runtime.config), kind },
+    noteSteps(session, configured, kind, retry, verified, chosen),
+    {
+      advanced: initialAdvancedOptions(session.runtime.config),
+      kind,
+      ...(chosen ? { invoiceKind: chosen.voucherKind, target: 'factura' as const } : {}),
+    },
     undefined,
     {
       confirm: emission.confirm,
@@ -721,7 +742,11 @@ export async function runNoteFlow(session: InteractiveSession, kind: NoteKind): 
     },
   );
 
-  if (state && !state.exported) {
+  if (!state) {
+    return BACK;
+  }
+
+  if (!state.exported) {
     // Solo en las de período: en una sobre una factura el receptor sale del asociado (CLIENTES-1 PR 5).
     if (isPeriodNote(state)) {
       await offerSavingClient(session.runtime, emission.emitted(), activeSavedClient(state) !== undefined);
@@ -759,6 +784,8 @@ function redoWithArca(
   invoiceKind: VoucherKindDefinition,
   pointOfSale: number,
   context?: EmissionContext<BillingPreviewItem>,
+  // El asociado vino elegido de afuera: no hay pregunta a la que volver para elegir otro.
+  chosen = false,
 ): Back | { readonly edit: readonly string[] } {
   const unsupported = unsupportedDocumentNotice(arca);
 
@@ -771,7 +798,7 @@ function redoWithArca(
   if (context?.reopen) {
     writeTerminalOutput(
       noticePanel(
-        `Para seguir con ${formatVoucherWithArticle(invoiceKind)} ${formatVoucherNumber(pointOfSale, arca.number)} como la tiene ARCA, respondé lo que cambió. Para elegir otra, volvé hasta "¿Sobre qué ${formatVoucherLabel(invoiceKind)}?".`,
+        `Para seguir con ${formatVoucherWithArticle(invoiceKind)} ${formatVoucherNumber(pointOfSale, arca.number)} como la tiene ARCA, respondé lo que cambió.${chosen ? '' : ` Para elegir otra, volvé hasta "¿Sobre qué ${formatVoucherLabel(invoiceKind)}?".`}`,
         'info',
       ),
     );
@@ -796,6 +823,7 @@ async function previewNote(
   state: NoteState,
   context: EmissionContext<BillingPreviewItem>,
   verified: VerifiedInvoices,
+  chosen: boolean,
 ): ReturnType<typeof previewAndEmit> {
   const env = noteInputEnv(session, pointOfSale);
   const read = noteReadAssociated(state, env);
@@ -807,7 +835,7 @@ async function previewNote(
   // Ya se encontro distinto en ARCA, pero llega lo guardado: lo guardado nunca se emite. No hay vuelta sin fin: al
   // rehacer, el `reapply` de "factura" pone el de ARCA, que no es clave de `verified`; y si coincidio, `known` es el mismo.
   if (storedInvoice && known && known !== storedInvoice && invoiceKind) {
-    return redoWithArca(known, invoiceKind, state.invoicePointOfSale ?? pointOfSale, context);
+    return redoWithArca(known, invoiceKind, state.invoicePointOfSale ?? pointOfSale, context, chosen);
   }
 
   // Con `reopen` se reusa la vista previa de antes (TUI-29): no se vuelve a consultar ARCA.
