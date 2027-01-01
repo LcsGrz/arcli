@@ -600,11 +600,12 @@ En una factura A, B, C o de exportación E con CAE, la pregunta suma **Corregirl
 | El concepto o el detalle está mal | Nota de crédito por el total y después la factura nueva, para cambiar |
 | No tenía que facturar             | Nota de crédito por el total                                          |
 
-- **De más o de menos:** pregunta cuánto tendría que haber sido y la nota va por la diferencia. Se calcula si la factura tiene una sola alícuota (o es C) y no lleva exento, no gravado ni tributos, y en la E, donde sale un renglón por la diferencia. Si no, la nota pregunta el monto como siempre.
-- **Por el total:** la nota lleva los importes de la factura, sin preguntar "¿Total o parcial?". Si la factura tiene tributos o una alícuota que no se puede deducir, pregunta el monto.
+- **De más o de menos:** pregunta cuánto tendría que haber sido y la nota va por la diferencia. Se calcula si la factura tiene una sola alícuota (o es C) y no lleva exento, no gravado ni tributos, y en la E, donde sale un renglón por la diferencia. Si no, la nota pregunta el monto como siempre. Si ARCA tiene otro total que el guardado en la computadora, la diferencia se calcula con el de ARCA.
+- **Por el total:** la nota lleva los importes de la factura, sin preguntar "¿Total o parcial?". Si tiene una alícuota que no se puede deducir, pregunta el monto. Con tributos o percepciones no se ofrece lo que anula (la nota solo puede ser parcial): quedan de más y de menos.
 - **La nota va en la moneda de la factura.**
 - **La factura nueva** se ofrece solo si la nota salió con CAE y anuló la factura entera. Es [Repetir](#repetir-un-comprobante-anterior): con otro cliente, pregunta a quién le facturás (sin la lista de clientes guardados) y la condición frente al IVA; con otro detalle, pregunta el concepto, los ítems o el monto se cambian contestando **No** en "¿Mismo monto?" y la descripción se escribe al generar el PDF. En la E con otro cliente, la factura nueva se hace desde **Emitir factura**.
-- Cada comprobante tiene su vista previa, su comando equivalente y su "¿Emitimos?". Si la nota queda sin emitir o falla, no se ofrece la factura nueva. Si cancelás después de emitir, la pantalla dice qué salió, con su número, y qué falta.
+- Cada comprobante tiene su vista previa, su comando equivalente y su "¿Emitimos?". Dentro de una corrección no se ofrece programarlo para otro día. Si la nota no sale, no se ofrece la factura nueva.
+- Si la corrección termina o se corta sin todo emitido, la pantalla dice qué salió, con su número, y qué pasa con lo que falta. Manda a hacer la factura nueva solo si no salió ni va a salir; si quedó en **Pendientes**, avisa que va a salir; y si no se sabe (ARCA cortó después de mandarla, o ya había una venta igual sin confirmar), manda a mirar **Mis comprobantes** y **Pendientes** antes de hacerla. Con la factura ya anulada, no hace falta volver a elegir **Corregirla**.
 
 #### Importar de ARCA
 

@@ -250,11 +250,23 @@ export interface EmissionContext<P> extends WizardConfirmContext {
   readonly keepPreview?: (previewed: P) => void;
   /** Con CAE, despues del PDF: lo emitido y su receptor, para ofrecer guardarlo como cliente (CLIENTES-1 PR 5). */
   readonly onEmitted?: (emitted: EmittedVoucher) => void;
-  /** Apenas ARCA autoriza, antes del PDF: el número con el que salió, para contarlo si después se corta. */
-  readonly onAuthorized?: (voucher: AuthorizedVoucher) => void;
+  /**
+   * Cómo va quedando la emisión, para quien la abrió como parte de otro flujo: sin ningún aviso, no se mandó nada. Avisa
+   * apenas se manda y apenas ARCA contesta, antes del PDF, así sirve también si después se corta.
+   */
+  readonly onResult?: (result: EmissionResult) => void;
+  /** No ofrece "No, programar para otro día". */
+  readonly withoutSchedule?: boolean;
   /** En lugar de "No se emitió nada.", en un flujo que viene después de otro comprobante que sí salió. */
   readonly nothingEmitted?: string;
 }
+
+/**
+ * En qué quedó una emisión: salió con CAE; no se mandó o ARCA la rechazó; no se sabe (se mandó sin respuesta clara, o ya
+ * hay una igual emitida); o quedó en Pendientes y va a salir.
+ */
+export type EmissionResult =
+  ({ readonly kind: 'emitted' } & AuthorizedVoucher) | { readonly kind: 'in-doubt' | 'not-sent' | 'pending' };
 
 /** El punto de venta y el número de lo que ARCA autorizó. */
 export interface AuthorizedVoucher {
@@ -301,7 +313,7 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    */
   readonly equivalentCommand?: () => string;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
-  /** Con qué número salió, para `EmissionContext.onAuthorized`. */
+  /** Con qué número salió, para `EmissionContext.onResult`. */
   readonly identify: (result: R) => AuthorizedVoucher | undefined;
   /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
   readonly localSave: (result: R) => LocalSaveSubject | undefined;
@@ -475,11 +487,12 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   const kept = context.reopen ? context.previewed : undefined;
   const unread = closing.unreadTables;
   const { leavePending } = closing;
+  const onLeft = () => context.onResult?.({ kind: 'pending' });
   const leaveOptions = (error: unknown): LeavePendingOptions | undefined => {
     const unsent = leavePending?.unsentAfterPreview?.(error) ?? [];
 
     return leavePending && unsent.length > 0
-      ? { environment: runtime.environment, isBatch: false, pendings: leavePending.pendings, unsent }
+      ? { environment: runtime.environment, isBatch: false, onLeft, pendings: leavePending.pendings, unsent }
       : undefined;
   };
   const nothingEmitted = context.nothingEmitted ?? NOTHING_EMITTED_NOTICE;
@@ -534,7 +547,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
   const issuer = createEmissionIssuer(runtime.config, [{ email: previewed.preview.email, pdf }], context.issuerMemo);
-  const scheduling = closing.schedule;
+  const scheduling = context.withoutSchedule ? undefined : closing.schedule;
   const schedule =
     scheduling &&
     (async (): Promise<Back | undefined> => {
@@ -595,13 +608,22 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
         (interruption, setSpinnerText) =>
           closing.emit(
             previewed,
-            interruption,
+            {
+              ...interruption,
+              onSending: (voucher) => {
+                interruption.onSending?.(voucher);
+                context.onResult?.({ kind: 'in-doubt' });
+              },
+            },
             () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT),
             issuer.config(),
             seenSales,
           ),
         async (outcome, delivery) => {
           if (willAsk(outcome)) {
+            // Ya hay una venta igual emitida: puede ser esta.
+            context.onResult?.({ kind: 'in-doubt' });
+
             return;
           }
 
@@ -616,6 +638,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
             return failOfferingPending(outcome.error, {
               environment: runtime.environment,
               isBatch: false,
+              onLeft,
               pendings: leavePending.pendings,
               unsent: outcome.unsent ?? [],
               whileAsking: delivery.whileAsking,
@@ -640,7 +663,9 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
           const issued = authorized ? closing.identify(result) : undefined;
 
           if (issued) {
-            context.onAuthorized?.(issued);
+            context.onResult?.({ kind: 'emitted', ...issued });
+          } else if (result.response.status === 'rechazado') {
+            context.onResult?.({ kind: 'not-sent' });
           }
 
           writeLocalSaveNotices([closing.localSave(result)]);

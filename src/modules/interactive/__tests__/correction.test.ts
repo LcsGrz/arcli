@@ -73,6 +73,17 @@ describe('qué se puede corregir', () => {
     expect(correctionProblems(VOUCHER_KIND_MAP.fc, { creditNote: false, debitNote: false, repeat: false })).toEqual([]);
   });
 
+  it('con tributos no sale lo que anula: la nota solo puede ser parcial', () => {
+    expect(correctionProblems(VOUCHER_KIND_MAP.fa, ALL, { taxesAmount: 10 })).toEqual(['de-mas', 'de-menos']);
+    expect(correctionProblems(VOUCHER_KIND_MAP.fa, ALL, { taxesAmount: 0 })).toEqual(EVERY_PROBLEM);
+  });
+
+  it('con tributos y sin nota de débito ni parcial posible, nada', () => {
+    const actions = { creditNote: false, debitNote: false, repeat: true };
+
+    expect(correctionProblems(VOUCHER_KIND_MAP.fa, actions, { taxesAmount: 10 })).toEqual([]);
+  });
+
   it('ARCLI no arma la factura E con otro cliente', () => {
     expect(canPrefillNewInvoice('cliente', true)).toBe(false);
     expect(canPrefillNewInvoice('detalle', true)).toBe(true);

@@ -18,13 +18,16 @@ import { noticePanel, writeTerminalOutput } from '../../ui';
 import { isPromptCancellation } from '../prompt-cancellation';
 
 import { actionChoice } from './action-choice';
-import type { AuthorizedVoucher } from './emission-closing';
+import type { EmissionResult } from './emission-closing';
 import { chooseStep } from './prompts';
 
 /** Lo que un flujo de nota o de factura le cuenta a la corrección. */
 export interface CorrectionFollowUp {
-  /** ARCA la autorizó, con su número. */
-  readonly onAuthorized: (voucher: AuthorizedVoucher & { readonly total: number }) => void;
+  /**
+   * En qué va la emisión, con los totales con que salió: el de la nota y el de la factura asociada, como quedó después de
+   * verificarla en ARCA.
+   */
+  readonly onResult: (result: EmissionResult, totals: { readonly invoice?: number; readonly note?: number }) => void;
   readonly nothingEmitted?: string;
 }
 
@@ -138,7 +141,10 @@ export async function runCorrectionFlow(
       !canComputeDifference(target.voucher, target.invoiceKind.letter)
     ) {
       writeTerminalOutput(
-        noticePanel('La factura mezcla distintos IVA o importes: el monto de la nota lo escribís vos.', 'muted'),
+        noticePanel(
+          'Con los importes de esta factura no se puede calcular la diferencia: el monto de la nota lo escribís vos.',
+          'muted',
+        ),
       );
     }
 
@@ -148,37 +154,82 @@ export async function runCorrectionFlow(
   }
 }
 
-async function correct(
-  target: CorrectionTarget,
-  plan: CorrectionPlan,
-  names: { readonly isExport: boolean; readonly noteName: string; readonly original: string },
-): Promise<Back | void> {
-  const { isExport, noteName, original } = names;
+interface Names {
+  readonly isExport: boolean;
+  readonly noteName: string;
+  readonly original: string;
+}
+
+const NOT_SENT: EmissionResult = { kind: 'not-sent' };
+
+const emittedNumber = (result: EmissionResult & { readonly kind: 'emitted' }): string =>
+  formatVoucherNumber(result.pointOfSale, result.number);
+
+/** Lo que falta de la factura nueva, con la nota ya emitida. Se manda a hacerla solo si se sabe que no salió ni va a salir. */
+function invoiceProgress(invoice: EmissionResult, change: InvoiceChange, original: string): string {
+  switch (invoice.kind) {
+    case 'emitted':
+      return `La factura nueva salió con el número ${emittedNumber(invoice)}.`;
+    case 'in-doubt':
+      return 'No sabemos si la factura nueva salió: antes de hacerla, fijate en "Mis comprobantes" y en "Pendientes".';
+    case 'pending':
+      return 'La factura nueva quedó en "Pendientes" y va a salir: no la hagas de nuevo.';
+    case 'not-sent':
+      return `Falta la factura nueva. ${howToFollow(change, original)}`;
+  }
+}
+
+/** Qué salió y qué falta, cuando la corrección termina sin todo emitido o se corta. Sin nada que contar, `undefined`. */
+function correctionProgress(
+  results: { readonly annulled: boolean; readonly invoice: EmissionResult; readonly note: EmissionResult },
+  change: InvoiceChange | undefined,
+  { noteName, original }: Names,
+): string | undefined {
+  const { annulled, invoice, note } = results;
+
+  switch (note.kind) {
+    case 'not-sent':
+      return change ? 'La nota no salió: la factura queda como está y no hacemos la factura nueva.' : undefined;
+    case 'in-doubt':
+      return `No sabemos si la ${noteName} salió: antes de corregir de nuevo, fijate en "Mis comprobantes" y en "Pendientes".${change ? ' No hacemos la factura nueva.' : ''}`;
+    case 'pending':
+      return `La ${noteName} quedó en "Pendientes" y va a salir: no la hagas de nuevo.${change ? ` Cuando salga, falta la factura nueva. ${howToFollow(change, original)}` : ''}`;
+    case 'emitted':
+      return [
+        `Se emitió la ${noteName} ${emittedNumber(note)}.`,
+        ...(annulled
+          ? [`${original.replace(/^la/, 'La')} ya quedó anulada: no hace falta volver a elegir "Corregirla".`]
+          : []),
+        ...(change ? [invoiceProgress(invoice, change, original)] : []),
+      ].join(' ');
+  }
+}
+
+async function correct(target: CorrectionTarget, plan: CorrectionPlan, names: Names): Promise<Back | void> {
+  const { isExport } = names;
   const { newInvoice: change } = plan;
-  let note: (AuthorizedVoucher & { readonly total: number }) | undefined;
-  let invoice: AuthorizedVoucher | undefined;
-  const emittedNote = (voucher: AuthorizedVoucher) =>
-    `Se emitió la ${noteName} ${formatVoucherNumber(voucher.pointOfSale, voucher.number)}.`;
-  /** Qué salió y qué falta, cuando la corrección termina sin la factura nueva o se corta. */
-  const progress = (): string => {
-    if (!note) {
-      return '';
-    }
+  let note: EmissionResult = NOT_SENT;
+  let invoice: EmissionResult = NOT_SENT;
+  let noteTotal = 0;
+  let invoiceTotal = target.total;
+  // La nota la anuló entera: solo entonces una factura nueva no cobra dos veces.
+  const annulled = (): boolean => plan.annuls && annulsWholeInvoice(noteTotal, invoiceTotal);
+  const progress = (): string | undefined => correctionProgress({ annulled: annulled(), invoice, note }, change, names);
+  const writeProgress = (prefix = ''): void => {
+    const text = progress();
 
-    if (!change) {
-      return emittedNote(note);
+    if (text) {
+      writeTerminalOutput(noticePanel(`${prefix}${text}`, note.kind === 'not-sent' ? 'muted' : 'warning'));
     }
-
-    return invoice
-      ? `${emittedNote(note)} La factura nueva salió con el número ${formatVoucherNumber(invoice.pointOfSale, invoice.number)}.`
-      : `${emittedNote(note)} Falta la factura nueva. ${howToFollow(change, original)}`;
   };
 
   try {
     return await target.withSession(async (flows) => {
       const back = await flows.note(plan, {
-        onAuthorized: (voucher) => {
-          note = voucher;
+        onResult: (result, totals) => {
+          note = result;
+          noteTotal = totals.note ?? 0;
+          invoiceTotal = totals.invoice ?? target.total;
         },
       });
 
@@ -186,22 +237,21 @@ async function correct(
         return BACK;
       }
 
-      if (!change) {
+      // Sin factura nueva, con la nota emitida o dejada sin emitir ya está todo dicho.
+      if (!change && (note.kind === 'emitted' || note.kind === 'not-sent')) {
         return undefined;
       }
 
-      if (!note) {
-        writeTerminalOutput(
-          noticePanel('La nota no salió: la factura queda como está y no hacemos la factura nueva.', 'muted'),
-        );
+      if (!change || note.kind !== 'emitted') {
+        writeProgress();
 
         return undefined;
       }
 
-      if (!annulsWholeInvoice(note.total, target.total)) {
+      if (!annulled()) {
         writeTerminalOutput(
           noticePanel(
-            `${emittedNote(note)} Fue por ${formatMoneyLabel(note.total, target.currency)} y la factura, por ${formatMoneyLabel(target.total, target.currency)}: no la anula entera, así que no hacemos la factura nueva para no cobrar dos veces.`,
+            `Se emitió la ${names.noteName} ${emittedNumber(note)}. Fue por ${formatMoneyLabel(noteTotal, target.currency)} y la factura, por ${formatMoneyLabel(invoiceTotal, target.currency)}: no la anula entera, así que no hacemos la factura nueva para no cobrar dos veces.`,
             'warning',
           ),
         );
@@ -223,8 +273,8 @@ async function correct(
 
           const result = await flows.newInvoice(change, {
             nothingEmitted: 'La factura nueva no se emitió.',
-            onAuthorized: (voucher) => {
-              invoice = voucher;
+            onResult: (outcome) => {
+              invoice = outcome;
             },
           });
 
@@ -234,31 +284,21 @@ async function correct(
         }
       }
 
-      if (!invoice) {
-        writeTerminalOutput(noticePanel(progress(), 'warning'));
+      if (invoice.kind !== 'emitted') {
+        writeProgress();
       }
 
       return undefined;
     });
   } catch (error) {
-    if (note) {
-      const cancelled = isPromptCancellation(error);
+    const cancelled = isPromptCancellation(error);
+    const nothingOut = note.kind === 'not-sent';
 
-      writeTerminalOutput(noticePanel(cancelled ? `Cancelado. ${progress()}` : progress(), 'warning'));
+    writeProgress(cancelled && !nothingOut ? 'Cancelado. ' : '');
 
-      // Cancelar no puede terminar en "No se emitió nada": ya se dijo qué salió.
-      if (cancelled) {
-        return;
-      }
-    } else if (change) {
-      writeTerminalOutput(
-        noticePanel(
-          isPromptCancellation(error)
-            ? 'La factura queda como está y no hacemos la factura nueva.'
-            : 'No hacemos la factura nueva. Antes de volver a intentar, fijate en "Mis comprobantes" si la nota salió.',
-          'warning',
-        ),
-      );
+    // Cancelar con algo afuera no puede terminar en "No se emitió nada": ya se dijo qué hay.
+    if (cancelled && !nothingOut) {
+      return undefined;
     }
 
     throw error;

@@ -41,10 +41,10 @@ import type { GlobalCliOptions } from '../types';
 
 import { waitForArca } from './arca-wait';
 import {
-  type AuthorizedVoucher,
   closeWithEmission,
   type EmissionClosing,
   type EmissionContext,
+  type EmissionResult,
   type EmittedVoucher,
   type FixedData,
   WITHOUT_EDIT,
@@ -97,8 +97,9 @@ export function createInteractiveSession(
 
 /** Lo que necesita saber quien abre un flujo que emite como parte de otro (`EmissionContext`). */
 export interface EmissionFollowUp<S = unknown> {
-  readonly onAuthorized?: (voucher: AuthorizedVoucher, state: S) => void;
+  readonly onResult?: (result: EmissionResult, state: S) => void;
   readonly nothingEmitted?: string;
+  readonly withoutSchedule?: boolean;
 }
 
 /** La vista previa y la emision como `confirm` de `runWizard`, y si ARCA lo autorizo. */
@@ -148,7 +149,8 @@ export function emissionStep<S, P>(
         ...context,
         ...(options.fixed ? { fixed: options.fixed } : {}),
         ...(options.followUp?.nothingEmitted ? { nothingEmitted: options.followUp.nothingEmitted } : {}),
-        onAuthorized: (voucher) => options.followUp?.onAuthorized?.(voucher, state),
+        ...(options.followUp?.withoutSchedule ? { withoutSchedule: true } : {}),
+        onResult: (outcome) => options.followUp?.onResult?.(outcome, state),
         issuerMemo,
         keepPreview: (preview) => {
           kept = { previewed: preview, state };

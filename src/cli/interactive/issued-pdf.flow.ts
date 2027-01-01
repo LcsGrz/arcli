@@ -32,6 +32,7 @@ import {
   type PdfVoucher,
 } from '../../modules/pdf/pdf-generation';
 import { pdfNotices } from '../../modules/pdf/pdf-notices';
+import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
 import { attentionNoticesPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
@@ -44,7 +45,7 @@ import { actionChoice } from './action-choice';
 import { deliverWaiting, waitForArca } from './arca-wait';
 import { type CorrectionFlows, type CorrectionFollowUp, runCorrectionFlow } from './correct.flow';
 import { chooseEmailWay, deliverByEmail, deliverByWhatsapp, type EmailWay, WHATSAPP_CHOICE } from './delivery-offer';
-import type { AuthorizedVoucher } from './emission-closing';
+import type { EmissionResult } from './emission-closing';
 import { runEmissionFromMenu } from './emission-from-menu';
 import { runExportNoteFlow } from './export-note.flow';
 import { runExportRepeatFlow } from './export-repeat.flow';
@@ -167,13 +168,14 @@ function emitFromVoucher(
   const chosen = { number: voucher.number, pointOfSale, voucherKind };
   const withSession = (run: (session: InteractiveSession) => Promise<Back | void>) =>
     withQueriedPointOfSale(query.session, 'wsfe', query.pointOfSale, run);
-  const followUp = <S extends { readonly totalAmount?: number }>({
-    nothingEmitted,
-    onAuthorized,
-  }: CorrectionFollowUp) => ({
-    nothingEmitted,
-    onAuthorized: (authorized: AuthorizedVoucher, state: S) =>
-      onAuthorized({ ...authorized, total: state.totalAmount ?? 0 }),
+  const followUp = <S extends { readonly invoice?: IssuedVoucher; readonly totalAmount?: number }>(
+    correction: CorrectionFollowUp,
+  ) => ({
+    nothingEmitted: correction.nothingEmitted,
+    // Programada saldría otro día, y acá hay que saber si salió.
+    withoutSchedule: true,
+    onResult: (result: EmissionResult, state: S) =>
+      correction.onResult(result, { invoice: state.invoice?.total, note: state.totalAmount }),
   });
   const flows = (session: InteractiveSession): CorrectionFlows => ({
     note: (plan, follow) =>
@@ -197,7 +199,7 @@ function emitFromVoucher(
             voucher,
             withSession: (run) => withSession((session) => run(flows(session))),
           },
-          correctionProblems(voucherKind, actions),
+          correctionProblems(voucherKind, actions, voucher),
         )
       : withSession((session) =>
           action === 'repetir'
@@ -224,19 +226,21 @@ function emitFromExportVoucher(
     options?: Parameters<typeof runExportNoteFlow>[5],
   ) => runExportNoteFlow(session, note, voucherKind, undefined, chosen, options);
   const flows = (session: InteractiveSession, pointOfSale: number): CorrectionFlows => ({
-    note: (plan, { nothingEmitted, onAuthorized }) =>
+    note: (plan, correction) =>
       noteFlow(session, plan.note, {
         correction: plan.annuls ? 'total' : 'diferencia',
         followUp: {
-          nothingEmitted,
-          onAuthorized: (authorized, state) =>
-            onAuthorized({ ...authorized, total: sumExportItems(state.items ?? []) }),
+          nothingEmitted: correction.nothingEmitted,
+          withoutSchedule: true,
+          onResult: (result, state) =>
+            correction.onResult(result, { invoice: state.invoice?.total, note: sumExportItems(state.items ?? []) }),
         },
       }),
-    newInvoice: (_change, { nothingEmitted, onAuthorized }) =>
+    newInvoice: (_change, correction) =>
       runExportRepeatFlow(session, pointOfSale, chosen, {
-        nothingEmitted,
-        onAuthorized: (authorized, state) => onAuthorized({ ...authorized, total: sumExportItems(state.items ?? []) }),
+        nothingEmitted: correction.nothingEmitted,
+        withoutSchedule: true,
+        onResult: (result) => correction.onResult(result, {}),
       }),
   });
 
@@ -373,7 +377,7 @@ export async function offerIssuedPdf(
 
   const actions = issuedVoucherActions(detail, session.runtime.config.emisor.facturaA, today());
   const action = await askIssuedAction(
-    actionChoices(actions, !obstacle && Boolean(voucher.cae), correctionProblems(voucherKind, actions)),
+    actionChoices(actions, !obstacle && Boolean(voucher.cae), correctionProblems(voucherKind, actions, voucher)),
     emitFromVoucher(detail, query, actions),
   );
 

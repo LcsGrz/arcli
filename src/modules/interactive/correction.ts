@@ -55,6 +55,8 @@ const PROBLEMS: readonly CorrectionProblem[] = ['de-mas', 'de-menos', 'cliente',
 export function correctionProblems(
   voucherKind: ExportVoucherKind | VoucherKindDefinition,
   actions: VoucherActions,
+  // Con tributos, que ARCLI no maneja, la nota solo puede ser parcial: no se ofrece lo que anula.
+  invoice: { readonly taxesAmount?: number } = {},
 ): CorrectionProblem[] {
   const isExport = voucherKind.arcaType === EXPORT_VOUCHER_KIND.arcaType;
   const definition = voucherKind.letter === 'e' ? undefined : voucherKind;
@@ -66,7 +68,11 @@ export function correctionProblems(
   }
 
   return PROBLEMS.filter((problem) => {
-    const { newInvoice, note } = correctionPlan(problem);
+    const { annuls, newInvoice, note } = correctionPlan(problem);
+
+    if (annuls && (invoice.taxesAmount ?? 0) > 0) {
+      return false;
+    }
 
     return (
       (note === 'credito' ? actions.creditNote : actions.debitNote) &&

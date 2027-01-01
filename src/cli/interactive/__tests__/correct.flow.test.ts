@@ -7,6 +7,7 @@ import { BACK } from '../../../modules/interactive/wizard';
 import type { IssuedVoucher } from '../../../modules/vouchers/voucher-history';
 import { billingAnswer, exportAnswer } from '../../../testing/arca-answers';
 import { fakeExportGateway } from '../../../testing/arca-gateways';
+import { memoryVoucherRecordStore } from '../../../testing/voucher-record-stores';
 import { resetEmittedInThisRun } from '../../emitted-vouchers';
 import { runHistoryFlow } from '../history.flow';
 
@@ -14,6 +15,8 @@ import {
   arcaHistory,
   createLocalFirstSession,
   issuedInvoice,
+  localData,
+  storedInvoice,
   textsOf,
   useTerminalCapture,
 } from './local-first.fixture';
@@ -81,6 +84,34 @@ vi.mock('../../../lib/shell/shell-argument', async (importOriginal) => {
   return { ...actual, formatShellCommand: (args: readonly string[]) => actual.formatShellCommand(args, 'linux') };
 });
 
+/** La venta igual que ya salió: desde que `after` dice, la emisión la encuentra una vez. */
+const repeatedSale = vi.hoisted(() => ({ after: undefined as (() => boolean) | undefined }));
+
+vi.mock('../../../modules/pending/repeated-sale', async (original) => {
+  const actual = await original<typeof import('../../../modules/pending/repeated-sale')>();
+
+  return {
+    ...actual,
+    createRepeatedSaleGuard: (...args: Parameters<typeof actual.createRepeatedSaleGuard>) => {
+      const guard = actual.createRepeatedSaleGuard(...args);
+
+      return {
+        ...guard,
+        check: async (...sales: Parameters<typeof guard.check>) => {
+          if (!repeatedSale.after?.()) {
+            return guard.check(...sales);
+          }
+
+          repeatedSale.after = undefined;
+          const pending = { contexto: { receptorNombre: 'Juan' }, id: 'aaaaaaaa', numero: 16, puntoVenta: 3, tipo: 11 };
+
+          return [{ cae: '76000000000088', index: 1, numero: 16, pending } as never];
+        },
+      };
+    },
+  };
+});
+
 const EXPORT_INVOICE: ExportIssuedVoucher = {
   activities: [620100],
   arcaType: 19,
@@ -144,6 +175,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localData.store = undefined;
+  repeatedSale.after = undefined;
   expect(script.remaining()).toBe(0);
 });
 
@@ -295,6 +328,8 @@ describe('Corregirla: la nota', () => {
       ],
       { config: {}, kind: 'Factura B', vouchers },
     );
+
+    expect(terminal.text()).toContain('Con los importes de esta factura no se puede calcular la diferencia');
   });
 });
 
@@ -373,6 +408,8 @@ describe('Corregirla: la factura nueva', () => {
 
     await expect(view([...correct('El cliente está mal'), ...emitNote], { createVoucher })).rejects.toThrow();
 
+    // Se mandó: no se sabe si salió.
+    expect(terminal.text()).toContain('No sabemos si la nota de crédito C salió');
     expect(terminal.text()).toContain('No hacemos la factura nueva');
   });
 
@@ -396,7 +433,7 @@ describe('Corregirla: la factura nueva', () => {
     await view([...correct('El cliente está mal'), ...emitNote, [NEW_INVOICE, 'No, la hago después']]);
 
     expect(terminal.text()).toContain(
-      'Se emitió la nota de crédito C 00003-00000015. Falta la factura nueva. Hacela desde "Emitir factura"',
+      'Se emitió la nota de crédito C 00003-00000015. La factura C 00003-00000002 ya quedó anulada: no hace falta volver a elegir "Corregirla". Falta la factura nueva. Hacela desde "Emitir factura"',
     );
   });
 
@@ -413,7 +450,7 @@ describe('Corregirla: la factura nueva', () => {
     ]);
 
     expect(terminal.text()).toContain('La factura nueva no se emitió.');
-    expect(terminal.text()).toContain('Se emitió la nota de crédito C 00003-00000015. Falta la factura nueva.');
+    expect(terminal.text()).toContain('ya quedó anulada: no hace falta volver a elegir "Corregirla". Falta la factura');
     expect(terminal.text()).not.toContain('No se emitió nada');
   });
 
@@ -432,7 +469,8 @@ describe('Corregirla: la factura nueva', () => {
       billingGateway: { ...session.billingGateway, createVoucher: emittingAll() },
     });
 
-    expect(terminal.text()).toContain('Cancelado. Se emitió la nota de crédito C 00003-00000015. Falta la factura');
+    expect(terminal.text()).toContain('Cancelado. Se emitió la nota de crédito C 00003-00000015. La factura C');
+    expect(terminal.text()).toContain('Falta la factura nueva.');
     expect(terminal.text()).not.toContain('No se emitió nada');
   });
 
@@ -532,13 +570,216 @@ describe('Corregirla: la factura E con otro detalle', () => {
   });
 });
 
-describe('Corregirla: una factura que no se puede anular sola', () => {
+/** Los avisos de la corrección van en un panel: se lee sin sus saltos de línea. */
+const newInvoiceSteps = [
+  ...correct('El cliente está mal'),
+  ...emitNote,
+  [NEW_INVOICE, 'Sí'],
+  ...newClientInvoice,
+] as const;
+const ORDER_NEW = /Falta la factura nueva\. Hacela/;
+
+describe('Corregirla: la factura nueva que no se sabe si salió', () => {
+  const firstOnly = () =>
+    emittingAll()
+      .mockImplementationOnce(async () => approved(15))
+      .mockRejectedValue(new Error('read ECONNRESET'));
+
+  it('ARCA corta después de mandarla: manda a mirar, no a hacerla', async () => {
+    const createVoucher = firstOnly();
+
+    await expect(view([...newInvoiceSteps, [EMIT, 'Sí, emitir']], { createVoucher })).rejects.toThrow('ECONNRESET');
+
+    expect(createVoucher).toHaveBeenCalledTimes(2);
+    expect(terminal.text()).toContain('No sabemos si la factura nueva salió');
+    expect(terminal.text()).not.toMatch(ORDER_NEW);
+  });
+
+  it('dejada pendiente: va a salir, no hay que hacerla de nuevo', async () => {
+    const createVoucher = emittingAll();
+    const session = createLocalFirstSession('testing', arcaHistory(INVOICES));
+    const getNextVoucherNumber = vi.fn(async () => {
+      if (createVoucher.mock.calls.length > 0) {
+        throw new Error('connect ECONNREFUSED 127.0.0.1:443');
+      }
+
+      return 15;
+    });
+
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [LIST, '00003-00000002'],
+      ...newInvoiceSteps,
+      [EMIT, 'Sí, emitir'],
+      [/Lo dejamos pendiente/, 'Sí'],
+    ]);
+    await runHistoryFlow({
+      ...session,
+      billingGateway: { ...session.billingGateway, createVoucher, getNextVoucherNumber },
+    }).catch(() => undefined);
+
+    expect(terminal.text()).toContain('La factura nueva quedó en "Pendientes" y va a salir');
+    expect(terminal.text()).not.toMatch(ORDER_NEW);
+  });
+
+  it('hay una venta igual ya emitida y se contesta que no es otra: manda a mirar', async () => {
+    const createVoucher = emittingAll();
+
+    repeatedSale.after = () => createVoucher.mock.calls.length > 0;
+    await view([...newInvoiceSteps, [EMIT, 'Sí, emitir'], [/Es otra venta/, 'No']], { createVoucher });
+
+    expect(createVoucher).toHaveBeenCalledTimes(1);
+    expect(terminal.text()).toContain('No sabemos si la factura nueva salió');
+    expect(terminal.text()).not.toMatch(ORDER_NEW);
+  });
+});
+
+describe('Corregirla: la nota que queda para después', () => {
+  it('dejada pendiente: va a salir, y después falta la factura nueva', async () => {
+    const session = createLocalFirstSession('testing', arcaHistory(INVOICES));
+    const getNextVoucherNumber = vi.fn(async (): Promise<number> => {
+      throw new Error('connect ECONNREFUSED 127.0.0.1:443');
+    });
+
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [LIST, '00003-00000002'],
+      ...correct('El cliente está mal'),
+      ...emitNote,
+      [/Lo dejamos pendiente/, 'Sí'],
+    ]);
+    await runHistoryFlow({
+      ...session,
+      billingGateway: { ...session.billingGateway, getNextVoucherNumber },
+    }).catch(() => undefined);
+
+    expect(terminal.text()).toContain('La nota de crédito C quedó en "Pendientes" y va a salir');
+    expect(terminal.text()).toContain('Cuando salga, falta la factura nueva');
+    expect(terminal.text()).not.toContain('fijate en "Mis comprobantes"');
+  });
+});
+
+describe('Corregirla: sin programar', () => {
+  it('ninguno de los dos "¿Emitimos?" ofrece programar para otro día', async () => {
+    await view([...newInvoiceSteps, [EMIT, 'Sí, emitir']]);
+
+    const questions = script.chooseStep.mock.calls.filter(([message]) => EMIT.test(message));
+
+    expect(questions).toHaveLength(2);
+
+    for (const [, choices] of questions) {
+      expect(textsOf(choices).join(' · ')).not.toContain('programar');
+    }
+  });
+});
+
+describe('Corregirla: lo guardado distinto de ARCA', () => {
+  const saved = (number: number) => storedInvoice(issuedInvoice(number));
+  const inArca = INVOICES.map((invoice) =>
+    invoice.number === 2 ? { ...invoice, total: 250, netAmount: 250 } : invoice,
+  );
+
+  const viewSaved = async (steps: ReadonlyArray<readonly [RegExp, ScriptedAnswer]>) => {
+    const createVoucher = emittingAll();
+    const session = createLocalFirstSession('produccion', arcaHistory(inArca));
+
+    localData.store = () => memoryVoucherRecordStore([saved(1), saved(2), saved(3)]);
+    script = createScript([
+      [/Qué comprobantes querés consultar/, 'Factura C'],
+      [/Qué factura C querés ver/, '00003-00000002'],
+      ...steps,
+    ]);
+    await runHistoryFlow({ ...session, billingGateway: { ...session.billingGateway, createVoucher } });
+
+    return createVoucher;
+  };
+
+  it('de más: la diferencia se recalcula con el total de ARCA', async () => {
+    const createVoucher = await viewSaved([...correct('Facturé de más'), [EXPECTED, '150'], ...emitNote]);
+
+    expect(createVoucher.mock.calls[0]?.[0]).toMatchObject({ ImpTotal: 100 });
+  });
+
+  it('la nota por el total se compara con el de ARCA: anula, y ofrece la factura nueva', async () => {
+    const createVoucher = await viewSaved([
+      ...correct('El cliente está mal'),
+      ...emitNote,
+      [NEW_INVOICE, 'No, la hago después'],
+    ]);
+
+    expect(createVoucher.mock.calls[0]?.[0]).toMatchObject({ ImpTotal: 250 });
+    expect(terminal.text()).not.toContain('no la anula entera');
+  });
+});
+
+describe('Corregirla: la nota por el total de una A con dos alícuotas y exento', () => {
+  it('lleva todos los importes', async () => {
+    const vouchers = INVOICES.map((invoice) => ({
+      ...invoice,
+      documentNumber: 30709965812,
+      documentTypeCode: 80,
+      exemptAmount: 50,
+      ivaAliquots: [
+        { amount: 21, base: 100, id: 5 },
+        { amount: 10.5, base: 100, id: 4 },
+      ],
+      ivaAmount: 31.5,
+      netAmount: 200,
+      total: 281.5,
+    }));
+    const createVoucher = emittingAll();
+
+    await view(
+      [...correct('No tenía que facturar'), [/Condición frente al IVA/, 'Responsable inscripto'], ...emitNote],
+      { config: {}, createVoucher, kind: 'Factura A', vouchers },
+    );
+
+    expect(createVoucher.mock.calls[0]?.[0]).toMatchObject({
+      ImpIVA: 31.5,
+      ImpNeto: 200,
+      ImpOpEx: 50,
+      ImpTotal: 281.5,
+      Iva: expect.arrayContaining([
+        { BaseImp: 100, Id: 5, Importe: 21 },
+        { BaseImp: 100, Id: 4, Importe: 10.5 },
+      ]),
+    });
+  });
+});
+
+describe('Corregirla: una factura con tributos', () => {
   const withTaxes = INVOICES.map((invoice) => ({ ...invoice, taxesAmount: 10 }));
 
-  it('pide el monto como siempre, y si no la anula entera no hace la factura nueva', async () => {
-    await view([...correct('El cliente está mal'), [/Monto de la nota de crédito/, '50'], ...emitNote], {
-      vouchers: withTaxes,
-    });
+  it('no ofrece lo que anula: la nota solo puede ser parcial', async () => {
+    await view([[ACTION, 'Corregirla'], [PROBLEM, BACK], ...LEAVE], { vouchers: withTaxes });
+
+    expect(offered(PROBLEM)).toMatch(/Facturé de más.*Facturé de menos/s);
+    expect(offered(PROBLEM)).not.toMatch(/El cliente|El concepto|No tenía/);
+  });
+});
+
+describe('Corregirla: una nota que no anula la factura entera', () => {
+  // Una alícuota que no se deduce (15%): el monto se pregunta.
+  const vouchers = INVOICES.map((invoice) => ({
+    ...invoice,
+    documentNumber: 30709965812,
+    documentTypeCode: 80,
+    ivaAmount: 30,
+    netAmount: 200,
+    total: 230,
+  }));
+
+  it('pide el monto como siempre, y no hace la factura nueva', async () => {
+    await view(
+      [
+        ...correct('El cliente está mal'),
+        [/Monto de la nota de crédito/, '50'],
+        [/Condición frente al IVA/, 'Consumidor final'],
+        [/Alícuota de IVA/, '21%'],
+        ...emitNote,
+      ],
+      { config: {}, kind: 'Factura B', vouchers },
+    );
 
     expect(terminal.text()).toContain('no la anula entera');
     expect(script.chooseStep.mock.calls.some(([message]) => NEW_INVOICE.test(message))).toBe(false);

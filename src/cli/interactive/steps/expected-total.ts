@@ -3,7 +3,7 @@ import { amountInputText, parseAmountInput } from '../../../modules/interactive/
 import { correctionDifference, expectedTotalProblem } from '../../../modules/interactive/correction';
 import type { NoteKind } from '../../../modules/interactive/note-input';
 import { validateAmount } from '../../../modules/interactive/validators';
-import { BACK, type WizardDependency, type WizardStep } from '../../../modules/interactive/wizard';
+import { BACK, type WizardDependency, type WizardFinalize, type WizardStep } from '../../../modules/interactive/wizard';
 import { noticePanel, writeTerminalOutput } from '../../../ui';
 import { askTextStep } from '../prompts';
 
@@ -25,6 +25,14 @@ export function expectedTotalStep<S extends { readonly expectedTotal?: number }>
       label: 'Cuánto tendría que haber sido',
     },
     name: 'total-esperado',
+    // Si ARCA tiene otro total que el guardado, la diferencia es contra el suyo (`expectedTotalFinalize` lo controla).
+    reapply: (state, previous) =>
+      previous.expectedTotal === undefined
+        ? previous
+        : {
+            ...previous,
+            ...options.write(correctionDifference(options.invoiced(state).total, previous.expectedTotal), state),
+          },
     run: async (state, { previous }) => {
       const { currency, total } = options.invoiced(state);
       const note = options.note(state);
@@ -54,5 +62,22 @@ export function expectedTotalStep<S extends { readonly expectedTotal?: number }>
       return { ...options.write(difference, state), expectedTotal };
     },
     skip: options.skip,
+    writes: ['totalAmount'],
+  };
+}
+
+/** Con otro total en la factura, lo que tendría que haber sido puede no servir más: se vuelve a preguntar. */
+export function expectedTotalFinalize<S extends { readonly expectedTotal?: number }>(
+  inner: WizardFinalize<S>,
+  options: { readonly note: (state: S) => NoteKind; readonly invoicedTotal: (state: S) => number | undefined },
+): WizardFinalize<S> {
+  return (state) => {
+    const invoiced = options.invoicedTotal(state);
+    const problem =
+      state.expectedTotal !== undefined && invoiced !== undefined
+        ? expectedTotalProblem(options.note(state), invoiced, state.expectedTotal)
+        : undefined;
+
+    return problem ? { field: 'totalAmount', message: problem } : inner(state);
   };
 }

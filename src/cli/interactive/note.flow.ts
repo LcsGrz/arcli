@@ -91,7 +91,7 @@ import { type EmissionFollowUp, emissionStep, type InteractiveSession, previewAn
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
-import { expectedTotalStep } from './steps/expected-total';
+import { expectedTotalFinalize, expectedTotalStep } from './steps/expected-total';
 import { ivaRateSteps } from './steps/iva-rates';
 import { passportNameStep } from './steps/passport-name';
 import {
@@ -755,22 +755,25 @@ export async function runNoteFlow(
       confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
       finalize: retry.finalize(
-        totalProposal(
-          (current: NoteState) => {
-            const advanced = current.advanced ?? initialAdvancedOptions(session.runtime.config);
+        expectedTotalFinalize(
+          totalProposal(
+            (current: NoteState) => {
+              const advanced = current.advanced ?? initialAdvancedOptions(session.runtime.config);
 
-            return {
-              currency: noteCurrency(current, advanced).currencyCode,
-              input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
-              mark: current.useRatesTotal,
-              validate: (total: number) =>
-                billingAmountValidator(
-                  noteRuleScope(current, (scoped) => noteRuleEnv(session, notePointOfSale(scoped, configured))),
-                  validateNoteAmount(current),
-                )(amountInputText(total) ?? ''),
-            };
-          },
-          noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),
+              return {
+                currency: noteCurrency(current, advanced).currencyCode,
+                input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
+                mark: current.useRatesTotal,
+                validate: (total: number) =>
+                  billingAmountValidator(
+                    noteRuleScope(current, (scoped) => noteRuleEnv(session, notePointOfSale(scoped, configured))),
+                    validateNoteAmount(current),
+                  )(amountInputText(total) ?? ''),
+              };
+            },
+            noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),
+          ),
+          { invoicedTotal: (current) => current.invoice?.total, note: () => kind },
         ),
       ),
     },
