@@ -32,12 +32,16 @@ const goTo = (day: string) => {
 
 let ledger: ArcaLedger;
 
+/** El mes de cada fila ya vista: las que salieron hace 30 días se vacían, y de esas quedan el id y el CAE. */
+const monthById = new Map<string, string>();
+
 const rowsByMonth = () => {
   const months = new Map<string, PendingRow[]>();
 
   for (const row of readPendingRows(location())) {
-    const { para } = row.contexto!.programada!;
+    const para = row.contexto?.programada?.para ?? monthById.get(row.id)!;
 
+    monthById.set(row.id, para);
     months.set(para, [...(months.get(para) ?? []), row]);
   }
 
