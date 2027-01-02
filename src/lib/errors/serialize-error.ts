@@ -1,6 +1,7 @@
 import { errorText } from '../files/file-error';
 
 import { AppError, InputIssuesError } from './app-error';
+import { isArcaDown } from './connection-error';
 import type { ErrorCode } from './error-codes';
 import { summarizeError } from './error-summary';
 import type { InputIssue } from './input-issue';
@@ -31,7 +32,14 @@ function serializeDetails(error: unknown): SerializedError['detalles'] {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? errorText(error) : 'Ocurrió un error inesperado.';
+  if (error instanceof Error) {
+    return errorText(error);
+  }
+
+  // Con una pagina de error en vez de XML, `soap` no lanza un Error sino un objeto suelto con `Fault`.
+  return isArcaDown(error)
+    ? 'ARCA contestó una página de error en lugar de la respuesta.'
+    : 'Ocurrió un error inesperado.';
 }
 
 /** Cualquier error, como dato. Los de un esquema (zod) llegan ya descriptos: ver `describeSchemaError`. */

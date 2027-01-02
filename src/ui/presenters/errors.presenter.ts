@@ -1,4 +1,5 @@
 import { AppError, HELP_SUGGESTION } from '../../lib/errors/app-error';
+import { isArcaDown } from '../../lib/errors/connection-error';
 import { ArcaDeadlineError } from '../../lib/errors/deadline-error';
 import type { ErrorCode } from '../../lib/errors/error-codes';
 import { summarizeError } from '../../lib/errors/error-summary';
@@ -64,6 +65,13 @@ function describeUnexpectedError(error: unknown, message: string): { hint: strin
 
   if (NETWORK_ERROR.test(message)) {
     return { hint: CONNECTION_HINT, title: 'Sin conexión' };
+  }
+
+  if (isArcaDown(error)) {
+    return {
+      hint: 'Probá de nuevo en unos minutos. Con `arcli estado` ves si ARCA responde.',
+      title: 'ARCA no contesta',
+    };
   }
 
   return {

@@ -112,6 +112,21 @@ describe('errors.presenter', () => {
     expect(formatAppError(error)).toContain(title);
   });
 
+  it('an error page of ARCA, which soap throws as a plain object, says so', () => {
+    const error = { body: '<html>ORA-01033</html>', Fault: { faultstring: 'Invalid XML' }, response: { status: 500 } };
+    const text = formatAppError(error);
+
+    expect(serializeError(error)).toEqual({
+      codigo: 'UNEXPECTED_ERROR',
+      detalles: null,
+      error: 'ARCA contestó una página de error en lugar de la respuesta.',
+      sugerencia: null,
+    });
+    expect(text).toContain('ARCA NO CONTESTA');
+    expect(text).toContain('Probá de nuevo en unos minutos.');
+    expect(text).not.toMatch(/ORA-01033|arcli config revisar/);
+  });
+
   it.each(['ARCA', 'WSAA'] as const)('a deadline of %s hints at the connection, not at the config', (service) => {
     const text = formatAppError(new ArcaDeadlineError(service, 30_000));
 
