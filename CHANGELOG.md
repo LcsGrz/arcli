@@ -158,6 +158,7 @@ arcli planilla facturas.csv
 - **Instalación:** ARCLI vuelve a sugerir el comando que corresponde para actualizarlo si lo instalaste con pnpm 11 (#641).
 - **Asistente:** cada botón lleva un ícono según lo que hace: `→` te lleva a otro lado, `↓` deja un archivo y `+` suma algo (#672, #675).
 - **Asistente:** todas las preguntas donde escribís terminan en dos puntos; a las de tus datos les faltaban (#675).
+- **Consultas:** con ARCA caída, `arcli estado` dice que llegó una página de error; antes podía mostrar `[object Object]` (#687).
 
 <details><summary>Detalle</summary>
 
