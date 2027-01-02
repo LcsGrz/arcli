@@ -16,6 +16,7 @@ import {
   initialAdvancedOptions,
 } from '../../modules/interactive/billing-optionals';
 import { conceptChoices, noteKindChoices } from '../../modules/interactive/choices';
+import { canComputeDifference } from '../../modules/interactive/correction';
 import { completeDateInput } from '../../modules/interactive/date-input';
 import { habitualConcept, habitualIvaRate, savedClientPdfOf } from '../../modules/interactive/habitual-prefill';
 import {
@@ -86,10 +87,11 @@ import { chooseStep } from './prompts';
 import { offerSavingClient } from './save-client.flow';
 import { assistantClients } from './saved-clients';
 import { assistantItems } from './saved-items';
-import { emissionStep, type InteractiveSession, previewAndEmit } from './session';
+import { type EmissionFollowUp, emissionStep, type InteractiveSession, previewAndEmit } from './session';
 import { type AmountCurrencyRetry, amountCurrencyRetry, amountStep, billingAmountValidator } from './steps/amount';
 import { consumerIdentificationSteps } from './steps/consumer';
 import { dateStep } from './steps/date';
+import { expectedTotalFinalize, expectedTotalStep } from './steps/expected-total';
 import { ivaRateSteps } from './steps/iva-rates';
 import { passportNameStep } from './steps/passport-name';
 import {
@@ -442,7 +444,7 @@ export function noteSteps(
         return currency === 'pesos' ? { currency, items: undefined } : { currency };
       },
       // Solo sobre un comprobante en moneda extranjera; la de periodo elige la moneda en los opcionales.
-      skip: (state) => isPeriodNote(state) || !canChooseNoteCurrency(state.invoice),
+      skip: (state) => Boolean(state.correction) || isPeriodNote(state) || !canChooseNoteCurrency(state.invoice),
     },
     // No posterior a la fecha de la nota (sin fecha, hoy), como `--afecha`. ARCA la pide para controlador fiscal y
     // FactuWeb (10211) y en FCE no se puede tomar de ARCA: siempre.
@@ -542,16 +544,42 @@ export function noteSteps(
       },
       skip: (state) => !asksOwnNoteData(state),
     },
+    // Corrigiendo "de más" o "de menos" con una sola alícuota, se pregunta cuánto tendría que haber sido. Si no se
+    // puede calcular, la nota sigue como siempre, sin los ítems de la factura (que son por el total).
+    ((step: WizardStep<NoteState>): WizardStep<NoteState> => ({
+      ...step,
+      auto: (state) =>
+        state.invoice && canComputeDifference(state.invoice, state.invoiceKind?.letter ?? 'c')
+          ? undefined
+          : { annulsTotal: false, items: undefined },
+    }))(
+      expectedTotalStep<NoteState>({
+        dependsOn: ['factura'],
+        invoiced: (state) => {
+          const invoice = requireStepValue(state.invoice, 'invoice');
+
+          return { currency: invoice.currency, total: invoice.total };
+        },
+        note: (state) => state.kind ?? 'credito',
+        skip: (state) => state.correction !== 'diferencia',
+        write: (totalAmount) => ({ annulsTotal: false, items: undefined, totalAmount }),
+      }),
+    ),
     {
       // "Anular el total" muestra el total de la factura.
       dependsOn: ['factura'],
+      // Corrigiendo algo que anula la factura, no se pregunta "¿Total o parcial?".
+      auto: (state) =>
+        state.correction === 'total'
+          ? { annulsTotal: true, totalAmount: requireStepValue(state.invoice, 'invoice').total }
+          : undefined,
       edit: amount,
       name: 'alcance',
       // Anular el total es anular el del asociado: si cambio por lo de ARCA (decision 11), el monto es el nuevo.
       reapply: (state, previous) =>
         previous.annulsTotal && state.invoice ? { annulsTotal: true, totalAmount: state.invoice.total } : previous,
       run: (state, { previous }) => askAnnulScope(state, previous?.annulsTotal),
-      skip: (state) => !canAnnulTotal(state),
+      skip: (state) => state.correction === 'diferencia' || !canAnnulTotal(state),
     },
     // El tope de la NC es el total de la factura, en su moneda.
     editable(
@@ -569,7 +597,10 @@ export function noteSteps(
         },
         label: noteAmountLabel,
         retry,
-        skip: (state) => state.annulsTotal === true,
+        skip: (state) =>
+          state.annulsTotal === true ||
+          (state.correction === 'diferencia' &&
+            Boolean(state.invoice && canComputeDifference(state.invoice, state.invoiceKind?.letter ?? 'c'))),
         validate: (state) => billingAmountValidator(rules(state), validateNoteAmount(state)),
         write: (totalAmount) => ({ annulsTotal: false, totalAmount }),
         writes: ['totalAmount'],
@@ -688,6 +719,8 @@ export async function runNoteFlow(
   session: InteractiveSession,
   kind: NoteKind,
   chosen?: ChosenNoteVoucher,
+  // Corregir una factura: cómo sale la nota y qué avisarle a quien la abrió.
+  options: { readonly correction?: NoteState['correction']; readonly followUp?: EmissionFollowUp<NoteState> } = {},
 ): Promise<Back | void> {
   const configured = configuredPointOfSale(session);
   // La moneda de los opcionales solo se usa en las de periodo; las de una factura van en la de la factura o en pesos.
@@ -706,7 +739,7 @@ export async function runNoteFlow(
             verified,
             chosen !== undefined,
           ),
-    { fixed: 'asociado' },
+    { fixed: 'asociado', followUp: options.followUp },
   );
 
   const state = await runWizard(
@@ -714,6 +747,7 @@ export async function runNoteFlow(
     {
       advanced: initialAdvancedOptions(session.runtime.config),
       kind,
+      ...(options.correction ? { correction: options.correction } : {}),
       ...(chosen ? { invoiceKind: chosen.voucherKind, target: 'factura' as const } : {}),
     },
     undefined,
@@ -721,22 +755,25 @@ export async function runNoteFlow(
       confirm: emission.confirm,
       // Las reglas sobre la nota final: si una falla, vuelve a la pregunta que escribe el campo.
       finalize: retry.finalize(
-        totalProposal(
-          (current: NoteState) => {
-            const advanced = current.advanced ?? initialAdvancedOptions(session.runtime.config);
+        expectedTotalFinalize(
+          totalProposal(
+            (current: NoteState) => {
+              const advanced = current.advanced ?? initialAdvancedOptions(session.runtime.config);
 
-            return {
-              currency: noteCurrency(current, advanced).currencyCode,
-              input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
-              mark: current.useRatesTotal,
-              validate: (total: number) =>
-                billingAmountValidator(
-                  noteRuleScope(current, (scoped) => noteRuleEnv(session, notePointOfSale(scoped, configured))),
-                  validateNoteAmount(current),
-                )(amountInputText(total) ?? ''),
-            };
-          },
-          noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),
+              return {
+                currency: noteCurrency(current, advanced).currencyCode,
+                input: { ...advanced, ivaRateAmounts: current.ivaRateAmounts, totalAmount: current.totalAmount },
+                mark: current.useRatesTotal,
+                validate: (total: number) =>
+                  billingAmountValidator(
+                    noteRuleScope(current, (scoped) => noteRuleEnv(session, notePointOfSale(scoped, configured))),
+                    validateNoteAmount(current),
+                  )(amountInputText(total) ?? ''),
+              };
+            },
+            noteFinalize((current) => noteRuleEnv(session, notePointOfSale(current, configured))),
+          ),
+          { invoicedTotal: (current) => current.invoice?.total, note: () => kind },
         ),
       ),
     },

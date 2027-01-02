@@ -27,6 +27,8 @@ export interface LeavePendingOptions {
   /** La fila de cada lugar, si vino de una planilla. */
   readonly rows?: BatchRows;
   readonly unsent: readonly UnsentVoucher[];
+  /** Se contestó que sí y se guardó: queda para emitirlo desde Pendientes. */
+  readonly onLeft?: () => void;
   /** Mientras se entrega una emisión, las preguntas van ahí (`DeliveryInterruption`). */
   readonly whileAsking?: DeliveryInterruption['whileAsking'];
 }
@@ -102,6 +104,10 @@ export async function offerToLeavePending(error: unknown, options: LeavePendingO
   const accepted = await askToLeave(options);
   const left = accepted ? await leavePending(options.pendings.store, options.unsent) : undefined;
   const retry = retryText(error);
+
+  if (left?.saved.length) {
+    options.onLeft?.();
+  }
 
   if (left) {
     await tell(error, left, options);

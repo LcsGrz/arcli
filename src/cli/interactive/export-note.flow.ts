@@ -15,6 +15,7 @@ import type { ExportGateway } from '../../modules/export/export.gateway';
 import { completeWithSavedTexts } from '../../modules/export/export.saved-texts';
 import type { ExportIssuedVoucher } from '../../modules/export/export.types';
 import { copyExportItems } from '../../modules/interactive/export-copy';
+import { summaryExportItem } from '../../modules/interactive/export-items';
 import {
   buildExportNoteInput,
   exportNoteCurrencyCode,
@@ -41,7 +42,8 @@ import { pickExportVoucher, type VoucherPlace } from './invoice-picker';
 import { type ChosenExportPointOfSale, withExportPointOfSale } from './point-of-sale';
 import { chooseStep } from './prompts';
 import { assistantItems } from './saved-items';
-import { emissionStep, type InteractiveSession } from './session';
+import { type EmissionFollowUp, emissionStep, type InteractiveSession } from './session';
+import { expectedTotalStep } from './steps/expected-total';
 import { exportExchangeRateStep } from './steps/export';
 import { exportItemsStep } from './steps/export-items';
 
@@ -133,8 +135,12 @@ export function exportNoteSteps(
 
         const { invoice } = picked;
 
-        // Si se puede elegir la moneda, recien ahi se sabe si se copian.
-        if (!canChooseNoteCurrency({ currency: invoice.currencyCode })) {
+        // Si se puede elegir la moneda, recien ahi se sabe si se copian. Corrigiendo no se elige, y por la diferencia no
+        // se copian.
+        if (
+          state.correction !== 'diferencia' &&
+          (state.correction === 'total' || !canChooseNoteCurrency({ currency: invoice.currencyCode }))
+        ) {
           showItemsLimitation(invoice);
         }
 
@@ -174,7 +180,7 @@ export function exportNoteSteps(
 
         return { currency };
       },
-      skip: (state) => !canChooseNoteCurrency({ currency: state.invoice?.currencyCode }),
+      skip: (state) => Boolean(state.correction) || !canChooseNoteCurrency({ currency: state.invoice?.currencyCode }),
     },
     // Despues del asociado y de la moneda: en la suya, sin tocarla va la suya, como el CLI sin `--cm` (NAV-9).
     editable(
@@ -197,10 +203,22 @@ export function exportNoteSteps(
       }),
       noteExchangeRateEdit((state) => associatedName(state.associatedKind)),
     ),
+    // Corrigiendo "de más" o "de menos": un renglón por la diferencia (la E no lleva IVA).
+    expectedTotalStep<ExportNoteState>({
+      dependsOn: ['factura'],
+      invoiced: (state) => {
+        const invoice = requireStepValue(state.invoice, 'invoice');
+
+        return { currency: invoice.currencyCode, total: invoice.total };
+      },
+      note: () => kind,
+      skip: (state) => state.correction !== 'diferencia',
+      write: (difference) => ({ items: [summaryExportItem(difference)] }),
+    }),
     // Arranca en el editor con los items del asociado; el total de la nota es su suma (NAV-10), y en la NC con el
     // total del asociado como tope. Con otro asociado, arranca con los de ese. En pesos sobre un comprobante en otra
     // moneda los importes no son los suyos: se cargan, y no hay tope.
-    editable(
+    anullingItems(
       exportItemsStep<ExportNoteState>({
         saved: assistantItems(session.runtime.config),
         // Como en "Repetir" E, la moneda por su ISO (REV-74, #12).
@@ -244,6 +262,22 @@ export function exportNoteSteps(
   ]);
 }
 
+/**
+ * El paso de los ítems: corrigiendo algo que anula la factura van los suyos sin preguntar, y por la diferencia los puso
+ * el paso anterior.
+ */
+function anullingItems(
+  step: WizardStep<ExportNoteState>,
+  edit: Parameters<typeof editable<ExportNoteState>>[1],
+): WizardStep<ExportNoteState> {
+  return {
+    ...editable(step, edit),
+    auto: (state) =>
+      state.correction === 'total' && state.invoice ? { items: copyExportItems(state.invoice).items } : undefined,
+    skip: (state) => state.correction === 'diferencia',
+  };
+}
+
 /** El grupo de opcionales de la nota E: el paso y su fila de "¿Qué datos cambiamos?". */
 function noteOptionals(
   gateway: Pick<ExportGateway, 'getLanguages'>,
@@ -272,6 +306,12 @@ function noteOptionals(
   });
 }
 
+/** Corregir una factura: cómo sale la nota y qué avisarle a quien la abrió. */
+interface ExportNoteOptions {
+  readonly correction?: ExportNoteState['correction'];
+  readonly followUp?: EmissionFollowUp<ExportNoteState>;
+}
+
 /**
  * Nota de credito o debito E paso a paso sobre `associatedKind`. Usa ExportService igual que `arcli nce` y `arcli nde`.
  * Sin punto de venta en la config, antes lo pide de la lista de WSFEX, arrancando en `chosen` (TUI-38): volver desde la
@@ -285,10 +325,12 @@ export function runExportNoteFlow(
   chosen?: ChosenExportPointOfSale,
   // El asociado ya elegido afuera (Mis comprobantes).
   chosenVoucher?: VoucherPlace,
+  options: ExportNoteOptions = {},
 ): Promise<typeof BACK | void> {
   return withExportPointOfSale(
     baseSession,
-    ({ pointOfSale, session }) => runExportNoteWizard(session, pointOfSale, kind, associatedKind, chosenVoucher),
+    ({ pointOfSale, session }) =>
+      runExportNoteWizard(session, pointOfSale, kind, associatedKind, chosenVoucher, options),
     chosen,
   );
 }
@@ -299,6 +341,7 @@ async function runExportNoteWizard(
   kind: 'credito' | 'debito',
   associatedKind: ExportVoucherKind,
   chosenVoucher: VoucherPlace | undefined,
+  options: ExportNoteOptions,
 ): Promise<typeof BACK | void> {
   const gateway = createExportVoucherGateway(session.runtime);
   // Esc en "¿Emitimos?" vuelve a la ultima pregunta (TUI-15).
@@ -308,11 +351,11 @@ async function runExportNoteWizard(
       emitExportVoucher(session, gateway, buildExportNoteInput(answered, { kind }), context, {
         associated: answered.invoice,
       }),
-    { fixed: 'asociado' },
+    { fixed: 'asociado', followUp: options.followUp },
   );
   const state = await runWizard(
     exportNoteSteps(kind, session, gateway.asking, pointOfSale, chosenVoucher),
-    { associatedKind },
+    { associatedKind, ...(options.correction ? { correction: options.correction } : {}) },
     undefined,
     {
       confirm: emission.confirm,

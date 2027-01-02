@@ -1,8 +1,12 @@
 import { formatDateAsArcaDate } from '../../lib/dates/arca-date';
+import { EXPORT_CREDIT_NOTE_KIND, EXPORT_DEBIT_NOTE_KIND } from '../../modules/catalog/export-kinds';
 import { resolveSaleCondition } from '../../modules/catalog/sale-condition';
 import type { ArcliConfig, ArcliEnvironment } from '../../modules/config/config.schemas';
 import type { ExportGateway } from '../../modules/export/export.gateway';
+import { sumExportItems } from '../../modules/export/export.items';
 import { withPrintedNames } from '../../modules/export/export.printed-names';
+import { noteKindChoices } from '../../modules/interactive/choices';
+import { correctionProblems } from '../../modules/interactive/correction';
 import { issuedVoucherActions, type VoucherActions } from '../../modules/interactive/voucher-actions';
 import { BACK, type Back, requireStepValue } from '../../modules/interactive/wizard';
 import { describeLocalLookup, describeUnreadSavedData } from '../../modules/local-data/local-save.presenter';
@@ -28,6 +32,7 @@ import {
   type PdfVoucher,
 } from '../../modules/pdf/pdf-generation';
 import { pdfNotices } from '../../modules/pdf/pdf-notices';
+import type { IssuedVoucher } from '../../modules/vouchers/voucher-history';
 import { isArcaOnly, lookupVoucher, savedRecordOf } from '../../modules/vouchers/voucher-lookup';
 import type { VoucherDetail } from '../../modules/vouchers/voucher-query';
 import { attentionNoticesPanel, noticePanel, withIcon, writeTerminalOutput } from '../../ui';
@@ -38,7 +43,9 @@ import { waitingSpinner } from '../voucher-query';
 
 import { actionChoice } from './action-choice';
 import { deliverWaiting, waitForArca } from './arca-wait';
+import { type CorrectionFlows, type CorrectionFollowUp, runCorrectionFlow } from './correct.flow';
 import { chooseEmailWay, deliverByEmail, deliverByWhatsapp, type EmailWay, WHATSAPP_CHOICE } from './delivery-offer';
+import type { EmissionResult } from './emission-closing';
 import { runEmissionFromMenu } from './emission-from-menu';
 import { runExportNoteFlow } from './export-note.flow';
 import { runExportRepeatFlow } from './export-repeat.flow';
@@ -81,7 +88,7 @@ function warnPdfNotices(notices: readonly string[]): void {
 }
 
 type PdfAction = 'email' | 'pdf' | 'whatsapp';
-type EmitAction = 'nota-credito' | 'nota-debito' | 'repetir';
+type EmitAction = 'corregir' | 'nota-credito' | 'nota-debito' | 'repetir';
 type IssuedAction = 'no' | EmitAction | PdfAction;
 
 /** La consulta desde la que se está viendo el comprobante. */
@@ -93,12 +100,16 @@ export interface QueriedFrom {
 }
 
 const isEmitAction = (action: IssuedAction): action is EmitAction =>
-  action === 'nota-credito' || action === 'nota-debito' || action === 'repetir';
+  action === 'corregir' || action === 'nota-credito' || action === 'nota-debito' || action === 'repetir';
 
 const today = (): string => formatDateAsArcaDate(new Date());
 
-/** Mandar, PDF, notas y repetir: cada una solo si corresponde al comprobante. */
-function actionChoices(actions: VoucherActions, withPdf: boolean): Array<Choice<IssuedAction>> {
+/** Mandar, PDF, corregir, notas y repetir: cada una solo si corresponde al comprobante. */
+function actionChoices(
+  actions: VoucherActions,
+  withPdf: boolean,
+  corrections: readonly unknown[],
+): Array<Choice<IssuedAction>> {
   const emit = (action: EmitAction, text: string) =>
     markIfNew(actionChoice<IssuedAction>('arrow', text, action), 'acciones-del-comprobante');
 
@@ -110,6 +121,7 @@ function actionChoices(actions: VoucherActions, withPdf: boolean): Array<Choice<
           actionChoice<IssuedAction>('download', 'Generar el PDF', 'pdf'),
         ]
       : []),
+    ...(corrections.length > 0 ? [emit('corregir', 'Corregirla')] : []),
     ...(actions.creditNote ? [emit('nota-credito', 'Hacer una nota de crédito')] : []),
     ...(actions.debitNote ? [emit('nota-debito', 'Hacer una nota de débito')] : []),
     ...(actions.repeat ? [emit('repetir', 'Repetirlo')] : []),
@@ -146,42 +158,111 @@ async function askIssuedAction(
   }
 }
 
-/** La nota o el repetir de un A, B, C, FCE o recibo, con el comprobante que se está viendo. */
+/** La nota, el repetir o la corrección de un A, B, C, FCE o recibo, con el comprobante que se está viendo. */
 function emitFromVoucher(
   detail: Extract<VoucherDetail, { service: 'wsfe' }>,
   query: QueriedFrom,
+  actions: VoucherActions,
 ): (action: EmitAction) => Promise<Back | void> {
-  const chosen = { number: detail.voucher.number, pointOfSale: detail.pointOfSale, voucherKind: detail.voucherKind };
+  const { pointOfSale, voucher, voucherKind } = detail;
+  const chosen = { number: voucher.number, pointOfSale, voucherKind };
+  const withSession = (run: (session: InteractiveSession) => Promise<Back | void>) =>
+    withQueriedPointOfSale(query.session, 'wsfe', query.pointOfSale, run);
+  const followUp = <S extends { readonly invoice?: IssuedVoucher; readonly totalAmount?: number }>(
+    correction: CorrectionFollowUp,
+  ) => ({
+    nothingEmitted: correction.nothingEmitted,
+    // Programada saldría otro día, y acá hay que saber si salió.
+    withoutSchedule: true,
+    onResult: (result: EmissionResult, state: S) =>
+      correction.onResult(result, { invoice: state.invoice?.total, note: state.totalAmount }),
+  });
+  const flows = (session: InteractiveSession): CorrectionFlows => ({
+    note: (plan, follow) =>
+      runNoteFlow(session, plan.note, chosen, {
+        correction: plan.annuls ? 'total' : 'diferencia',
+        followUp: followUp(follow),
+      }),
+    newInvoice: (change, follow) => runRepeatFlow(session, chosen, { change, followUp: followUp(follow) }),
+  });
 
   return (action) =>
-    withQueriedPointOfSale(query.session, 'wsfe', query.pointOfSale, (session) =>
-      action === 'repetir'
-        ? runRepeatFlow(session, chosen)
-        : runNoteFlow(session, action === 'nota-credito' ? 'credito' : 'debito', chosen),
-    );
+    action === 'corregir'
+      ? runCorrectionFlow(
+          {
+            currency: voucher.currency,
+            invoiceKind: voucherKind,
+            noteKind: (plan) => noteKindChoices(plan.note, voucherKind),
+            number: voucher.number,
+            pointOfSale,
+            total: voucher.total,
+            voucher,
+            withSession: (run) => withSession((session) => run(flows(session))),
+          },
+          correctionProblems(voucherKind, actions, voucher),
+        )
+      : withSession((session) =>
+          action === 'repetir'
+            ? runRepeatFlow(session, chosen)
+            : runNoteFlow(session, action === 'nota-credito' ? 'credito' : 'debito', chosen),
+        );
 }
 
 /** Lo mismo con la E y sus notas. */
 function emitFromExportVoucher(
   detail: IssuedExportDetail,
   query: QueriedFrom,
+  actions: VoucherActions,
 ): (action: EmitAction) => Promise<Back | void> {
-  const chosen = { number: detail.voucher.number, pointOfSale: detail.pointOfSale };
+  const { pointOfSale: invoicePointOfSale, voucher, voucherKind } = detail;
+  const chosen = { number: voucher.number, pointOfSale: invoicePointOfSale };
+  const withSession = (run: (session: InteractiveSession, pointOfSale: number) => Promise<Back | void>) =>
+    withQueriedPointOfSale(query.session, 'wsfex', query.pointOfSale, (session) =>
+      run(session, requireStepValue(configuredPointOfSale(session), 'pointOfSale')),
+    );
+  const noteFlow = (
+    session: InteractiveSession,
+    note: 'credito' | 'debito',
+    options?: Parameters<typeof runExportNoteFlow>[5],
+  ) => runExportNoteFlow(session, note, voucherKind, undefined, chosen, options);
+  const flows = (session: InteractiveSession, pointOfSale: number): CorrectionFlows => ({
+    note: (plan, correction) =>
+      noteFlow(session, plan.note, {
+        correction: plan.annuls ? 'total' : 'diferencia',
+        followUp: {
+          nothingEmitted: correction.nothingEmitted,
+          withoutSchedule: true,
+          onResult: (result, state) =>
+            correction.onResult(result, { invoice: state.invoice?.total, note: sumExportItems(state.items ?? []) }),
+        },
+      }),
+    newInvoice: (_change, correction) =>
+      runExportRepeatFlow(session, pointOfSale, chosen, {
+        nothingEmitted: correction.nothingEmitted,
+        withoutSchedule: true,
+        onResult: (result) => correction.onResult(result, {}),
+      }),
+  });
 
   return (action) =>
-    withQueriedPointOfSale(query.session, 'wsfex', query.pointOfSale, async (session) => {
-      const pointOfSale = requireStepValue(configuredPointOfSale(session), 'pointOfSale');
-
-      return action === 'repetir'
-        ? runExportRepeatFlow(session, pointOfSale, chosen)
-        : runExportNoteFlow(
-            session,
-            action === 'nota-credito' ? 'credito' : 'debito',
-            detail.voucherKind,
-            undefined,
-            chosen,
-          );
-    });
+    action === 'corregir'
+      ? runCorrectionFlow(
+          {
+            currency: voucher.currencyCode,
+            invoiceKind: voucherKind,
+            noteKind: (plan) => (plan.note === 'credito' ? EXPORT_CREDIT_NOTE_KIND : EXPORT_DEBIT_NOTE_KIND),
+            number: voucher.number,
+            pointOfSale: invoicePointOfSale,
+            total: voucher.total,
+            withSession: (run) => withSession((session, pointOfSale) => run(flows(session, pointOfSale))),
+          },
+          correctionProblems(voucherKind, actions),
+        )
+      : withSession((session, pointOfSale) =>
+          action === 'repetir'
+            ? runExportRepeatFlow(session, pointOfSale, chosen)
+            : noteFlow(session, action === 'nota-credito' ? 'credito' : 'debito'),
+        );
 }
 
 /** Lo que se hace con el PDF además de guardarlo. */
@@ -296,8 +377,8 @@ export async function offerIssuedPdf(
 
   const actions = issuedVoucherActions(detail, session.runtime.config.emisor.facturaA, today());
   const action = await askIssuedAction(
-    actionChoices(actions, !obstacle && Boolean(voucher.cae)),
-    emitFromVoucher(detail, query),
+    actionChoices(actions, !obstacle && Boolean(voucher.cae), correctionProblems(voucherKind, actions, voucher)),
+    emitFromVoucher(detail, query, actions),
   );
 
   if (action === 'terminado') {
@@ -400,8 +481,8 @@ export async function offerIssuedExportPdf(
   const { environment, pointOfSale, service, voucher, voucherKind } = viewed;
   const actions = issuedVoucherActions(viewed, session.runtime.config.emisor.facturaA, today());
   const action = await askIssuedAction(
-    actionChoices(actions, Boolean(voucher.cae)),
-    emitFromExportVoucher(viewed, query),
+    actionChoices(actions, Boolean(voucher.cae), correctionProblems(voucherKind, actions)),
+    emitFromExportVoucher(viewed, query, actions),
   );
 
   if (action === 'terminado') {

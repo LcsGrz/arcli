@@ -39,7 +39,7 @@ import { pickExportVoucher, type VoucherPlace } from './invoice-picker';
 import { exportExchangeRateLoader } from './official-exchange-rate';
 import { offerConfig } from './save-to-config';
 import { assistantItems } from './saved-items';
-import { emissionStep, type InteractiveSession } from './session';
+import { type EmissionFollowUp, emissionStep, type InteractiveSession } from './session';
 import {
   activitiesLoader,
   activityStep,
@@ -293,6 +293,7 @@ export async function runExportRepeatFlow(
   pointOfSale: number,
   // La factura ya elegida afuera (Mis comprobantes).
   chosen?: VoucherPlace,
+  followUp?: EmissionFollowUp<ExportRepeatState>,
 ): Promise<typeof BACK | void> {
   const gateway = createExportVoucherGateway(session.runtime);
   const tables = await loadExportTables(gateway);
@@ -308,7 +309,7 @@ export async function runExportRepeatFlow(
         repeated: answered.original,
       });
     },
-    { fixed: 'repetido' },
+    { fixed: 'repetido', followUp },
   );
   const state = await runWizard<ExportRepeatState>(
     exportRepeatSteps(session, gateway.asking, tables, pointOfSale, chosen),

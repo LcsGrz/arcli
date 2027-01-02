@@ -51,6 +51,10 @@ export interface NoteState {
   readonly associatedDate?: string;
   readonly cancellation?: boolean;
   readonly concept?: BillingConcept;
+  /** Corrigiendo una factura: la nota va por su total o por la diferencia, en su moneda. */
+  readonly correction?: 'diferencia' | 'total';
+  /** "De más" o "de menos": lo que tendría que haber sido la factura. */
+  readonly expectedTotal?: number;
   /** Sobre un comprobante en moneda extranjera: en esa moneda o en pesos (diferencia de cambio). */
   readonly currency?: NoteCurrency;
   readonly documentNumber?: number;

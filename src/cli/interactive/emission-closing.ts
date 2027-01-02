@@ -45,11 +45,12 @@ async function confirmEmission(
   question: string,
   plan: EmissionConfirmationPlan,
   options: EmissionPromptOptions,
+  nothingEmitted: string,
 ): Promise<Back | EditData | EmissionChoice | typeof SCHEDULE | false> {
   const answer = await askEmission(question, plan, 'volver', options);
 
   if (answer === false) {
-    writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
+    writeTerminalOutput(noticePanel(nothingEmitted, 'muted'));
   }
 
   return answer;
@@ -106,7 +107,7 @@ export async function chooseDataToEdit(
 async function decideEmission(
   question: string,
   issuer: EmissionIssuer,
-  context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed'>,
+  context: WizardConfirmContext & Pick<EmissionContext<never>, 'fixed' | 'nothingEmitted'>,
   onReopenReturn: () => void,
   copyCommand: (() => string) | undefined,
   /** "No, programar para otro día": BACK vuelve a "¿Emitimos?". */
@@ -130,11 +131,16 @@ async function decideEmission(
     }
 
     const choice = await issuer.confirm((plan) =>
-      confirmEmission(question, plan, {
-        ...(copyCommand ? { copyCommand } : {}),
-        editable: context.editable.length > 0,
-        schedulable: schedule !== undefined,
-      }),
+      confirmEmission(
+        question,
+        plan,
+        {
+          ...(copyCommand ? { copyCommand } : {}),
+          editable: context.editable.length > 0,
+          schedulable: schedule !== undefined,
+        },
+        context.nothingEmitted ?? NOTHING_EMITTED_NOTICE,
+      ),
     );
 
     if (choice === SCHEDULE) {
@@ -173,6 +179,7 @@ async function rejectedAsBack<T>(
     readonly isBlocking: (error: unknown) => boolean;
     readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
     readonly queryErrors: boolean;
+    readonly nothingEmitted: string;
   },
 ): Promise<Back | T> {
   try {
@@ -201,6 +208,7 @@ async function rejectedAsBack<T>(
     }
 
     writeBackToLastQuestion(
+      options.nothingEmitted,
       queryError
         ? 'seguí desde ahí para volver a consultar.'
         : 'corregí el dato ahí o volvé con Esc hasta la pregunta que lo pide.',
@@ -211,9 +219,9 @@ async function rejectedAsBack<T>(
 }
 
 /** El aviso de una vista previa que no se armo y vuelve a la ultima pregunta, con que hacer ahi (`next`). */
-function writeBackToLastQuestion(next: string): void {
+function writeBackToLastQuestion(nothingEmitted: string, next: string): void {
   writeTerminalOutput(
-    noticePanel(`No se emitió nada. Volvemos a la última pregunta con lo que respondiste: ${next}`, 'muted'),
+    noticePanel(`${nothingEmitted} Volvemos a la última pregunta con lo que respondiste: ${next}`, 'muted'),
   );
 }
 
@@ -242,6 +250,28 @@ export interface EmissionContext<P> extends WizardConfirmContext {
   readonly keepPreview?: (previewed: P) => void;
   /** Con CAE, despues del PDF: lo emitido y su receptor, para ofrecer guardarlo como cliente (CLIENTES-1 PR 5). */
   readonly onEmitted?: (emitted: EmittedVoucher) => void;
+  /**
+   * Cómo va quedando la emisión, para quien la abrió como parte de otro flujo: sin ningún aviso, no se mandó nada. Avisa
+   * apenas se manda y apenas ARCA contesta, antes del PDF, así sirve también si después se corta.
+   */
+  readonly onResult?: (result: EmissionResult) => void;
+  /** No ofrece "No, programar para otro día". */
+  readonly withoutSchedule?: boolean;
+  /** En lugar de "No se emitió nada.", en un flujo que viene después de otro comprobante que sí salió. */
+  readonly nothingEmitted?: string;
+}
+
+/**
+ * En qué quedó una emisión: salió con CAE; no se mandó o ARCA la rechazó; no se sabe (se mandó sin respuesta clara, o ya
+ * hay una igual emitida); o quedó en Pendientes, para emitirla desde ahí.
+ */
+export type EmissionResult =
+  ({ readonly kind: 'emitted' } & AuthorizedVoucher) | { readonly kind: 'in-doubt' | 'not-sent' | 'pending' };
+
+/** El punto de venta y el número de lo que ARCA autorizó. */
+interface AuthorizedVoucher {
+  readonly number: number;
+  readonly pointOfSale: number;
 }
 
 /** El nombre y el domicilio del receptor escritos para el PDF: pisan los de la entrada al guardarlo como cliente. */
@@ -283,6 +313,8 @@ export interface EmissionClosing<R extends ClosingResult, P extends { readonly p
    */
   readonly equivalentCommand?: () => string;
   readonly format: (result: R, options: { readonly previewShown: boolean }) => string;
+  /** Con qué número salió, para `EmissionContext.onResult`. */
+  readonly identify: (result: R) => AuthorizedVoucher | undefined;
   /** Lo que pasó al guardarlo en esta computadora, para avisar si no se pudo (como en los comandos). */
   readonly localSave: (result: R) => LocalSaveSubject | undefined;
   /**
@@ -401,6 +433,7 @@ async function previewOrRetry<T>(
   options: {
     readonly leaveOptions: (error: unknown) => LeavePendingOptions | undefined;
     readonly queryErrors: boolean;
+    readonly nothingEmitted: string;
     readonly unread?: UnreadTables;
   },
 ): Promise<Back | T> {
@@ -423,7 +456,7 @@ async function previewOrRetry<T>(
           throw new ReportedError(error);
         }
 
-        writeBackToLastQuestion('seguí desde ahí para volver a consultar.');
+        writeBackToLastQuestion(options.nothingEmitted, 'seguí desde ahí para volver a consultar.');
 
         return BACK;
       }
@@ -454,14 +487,16 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
   const kept = context.reopen ? context.previewed : undefined;
   const unread = closing.unreadTables;
   const { leavePending } = closing;
+  const onLeft = () => context.onResult?.({ kind: 'pending' });
   const leaveOptions = (error: unknown): LeavePendingOptions | undefined => {
     const unsent = leavePending?.unsentAfterPreview?.(error) ?? [];
 
     return leavePending && unsent.length > 0
-      ? { environment: runtime.environment, isBatch: false, pendings: leavePending.pendings, unsent }
+      ? { environment: runtime.environment, isBatch: false, onLeft, pendings: leavePending.pendings, unsent }
       : undefined;
   };
-  const previewOptions = { leaveOptions, queryErrors, unread };
+  const nothingEmitted = context.nothingEmitted ?? NOTHING_EMITTED_NOTICE;
+  const previewOptions = { leaveOptions, nothingEmitted, queryErrors, unread };
   const first = kept ?? (await previewOrRetry(closing.preview, previewOptions));
 
   if (first === BACK) {
@@ -512,7 +547,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
 
   const label = formatVoucherWithArticle(previewed.preview.voucherKind);
   const issuer = createEmissionIssuer(runtime.config, [{ email: previewed.preview.email, pdf }], context.issuerMemo);
-  const scheduling = closing.schedule;
+  const scheduling = context.withoutSchedule ? undefined : closing.schedule;
   const schedule =
     scheduling &&
     (async (): Promise<Back | undefined> => {
@@ -564,6 +599,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
       cleanUp: async () => leavePending?.pendings.cleanUp(),
       environment: runtime.environment,
       isBatch: false,
+      nothingEmitted,
       writeNotices: async () => closing.pendingNotices?.(),
     },
     ({ seenSales, willAsk }) =>
@@ -572,13 +608,22 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
         (interruption, setSpinnerText) =>
           closing.emit(
             previewed,
-            interruption,
+            {
+              ...interruption,
+              onSending: (voucher) => {
+                interruption.onSending?.(voucher);
+                context.onResult?.({ kind: 'in-doubt' });
+              },
+            },
             () => setSpinnerText(LOCAL_RECORDS_WAITING_TEXT),
             issuer.config(),
             seenSales,
           ),
         async (outcome, delivery) => {
           if (willAsk(outcome)) {
+            // Ya hay una venta igual emitida: puede ser esta.
+            context.onResult?.({ kind: 'in-doubt' });
+
             return;
           }
 
@@ -593,6 +638,7 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
             return failOfferingPending(outcome.error, {
               environment: runtime.environment,
               isBatch: false,
+              onLeft,
               pendings: leavePending.pendings,
               unsent: outcome.unsent ?? [],
               whileAsking: delivery.whileAsking,
@@ -612,6 +658,16 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
           }
 
           writeTerminalOutput(closing.format(result, { previewShown: true }));
+          authorized = isAuthorized(result.response);
+
+          const issued = authorized ? closing.identify(result) : undefined;
+
+          if (issued) {
+            context.onResult?.({ kind: 'emitted', ...issued });
+          } else if (result.response.status === 'rechazado') {
+            context.onResult?.({ kind: 'not-sent' });
+          }
+
           writeLocalSaveNotices([closing.localSave(result)]);
           await closing.notices?.(outcome.results);
           await closing.pendingNotices?.();
@@ -622,8 +678,6 @@ export async function closeWithEmission<R extends ClosingResult, P extends { rea
             delivery,
             issuer,
           );
-
-          authorized = isAuthorized(result.response);
 
           if (authorized && result.response.cae && closing.receiver && context.onEmitted) {
             context.onEmitted({

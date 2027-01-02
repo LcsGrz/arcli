@@ -59,6 +59,7 @@
   · → Mandar por email
   · → Mandar por WhatsApp (nuevo) — Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás
   · ↓ Generar el PDF
+  · → Corregirla (nuevo)
   · → Hacer una nota de crédito (nuevo)
   · → Hacer una nota de débito (nuevo)
   · → Repetirlo (nuevo)
@@ -97,6 +98,7 @@
   · → Mandar por email
   · → Mandar por WhatsApp (nuevo) — Abre el chat con el mensaje escrito y copia el PDF: vos lo pegás y lo enviás
   · ↓ Generar el PDF
+  · → Corregirla (nuevo)
   · → Hacer una nota de crédito (nuevo)
   · → Hacer una nota de débito (nuevo)
   · → Repetirlo (nuevo)

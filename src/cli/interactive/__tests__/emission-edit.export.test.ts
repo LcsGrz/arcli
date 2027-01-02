@@ -817,6 +817,7 @@ describe('qué pasos de la E son datos editables y cuáles van juntos (TUI-29 PR
       ['factura', undefined],
       ['moneda', undefined],
       ['cotizacion', 'cotizacion'],
+      ['total-esperado', 'monto'],
       ['items', 'items'],
       ['permisos', 'permisos'],
       ['opcionales', 'opcionales'],

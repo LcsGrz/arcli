@@ -40,6 +40,8 @@ export interface RepeatedSalesOptions {
   readonly cleanUp: () => Promise<void>;
   readonly environment: ArcliEnvironment;
   readonly isBatch: boolean;
+  /** En lugar de "No se emitió nada." (`EmissionContext.nothingEmitted`). */
+  readonly nothingEmitted?: string;
   /** La fila de cada lugar, si vino de una planilla. */
   readonly rows?: BatchRows;
   /** Los avisos de la cola (`LocalPendings.writeNotices`), si se contesta que no: si no, salen con lo emitido. */
@@ -63,7 +65,7 @@ export interface RepeatedSalesRun {
  * por corrida. Si la emisión falla no, porque su error todavía no se dijo; con un corte en curso, tampoco.
  */
 export async function emitUnlessRepeated(
-  { asks, cleanUp, writeNotices, ...options }: RepeatedSalesOptions,
+  { asks, cleanUp, nothingEmitted = NOTHING_EMITTED_NOTICE, writeNotices, ...options }: RepeatedSalesOptions,
   emit: (run: RepeatedSalesRun) => Promise<unknown>,
 ): Promise<void> {
   const seenSales: string[] = [];
@@ -91,7 +93,7 @@ export async function emitUnlessRepeated(
     }
 
     if (!(await isAnotherSale(repeated, options))) {
-      writeTerminalOutput(noticePanel(NOTHING_EMITTED_NOTICE, 'muted'));
+      writeTerminalOutput(noticePanel(nothingEmitted, 'muted'));
       await writeNotices();
 
       return;
