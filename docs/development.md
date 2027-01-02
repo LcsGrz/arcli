@@ -255,7 +255,9 @@ De a una, una línea más ancha que la terminal se corta con `…`: para verla e
 - **`dev`**: donde se trabaja. Cada cambio sale de `dev` en una rama corta y vuelve con un PR a `dev`, mergeado con squash.
 - **`main`**: lo publicado en npm y rama default de GitHub, para que quien entra al repo vea el código y las docs de la versión que instaló. Cada commit es una versión (`vX.Y.Z (#N)`) o un hotfix, así que siempre se puede sacar un arreglo sin arrastrar lo que está a medio hacer en `dev`. Exige historia lineal.
 
-Las dos están protegidas: piden PR y el CI en verde (`validate`) y no aceptan force push ni borrado, tampoco a admins.
+- **`X.Y`** (por ejemplo `2.12`): la versión siguiente, mientras `dev` espera que se publique la anterior. Su primer commit sube el número en `package.json` y `src/cli/version.ts`, así quien la prueba ve en `arcli --version` y en el logo cuál es.
+
+`dev` y `main` están protegidas: piden PR y el CI en verde (`validate`) y no aceptan force push ni borrado, tampoco a admins.
 
 **Release:** `release/vX.Y.Z` sale de `dev` y entra a `main` con squash (ver [Sacar una versión](#sacar-una-versión)). Si `main` no vuelve a `dev`, el próximo squash a `main` trae conflictos. Por eso después de cada release se abre un PR `main` → `dev` y se mergea con **merge commit**, nunca con squash (`dev` no exige historia lineal justamente para esto).
 
@@ -315,7 +317,7 @@ Una falla que no tiene que ver con el cambio se arregla de raíz: no hay reinten
 
 1. Crear la rama `release/vX.Y.Z` desde `dev` (desde `main` si es un hotfix).
 2. En `CHANGELOG.md`, pasar las entradas de "Sin publicar" a una sección `[X.Y.Z] - AAAA-MM-DD` (con ` · Nombre` en una versión menor o mayor con funciones nuevas), ordenarlas por importancia, sumar el resumen, los destacados y, si algo puede afectar scripts, el aviso, y actualizar los links de comparación del final. El formato está en [`.claude/skills/changelog/SKILL.md`](../.claude/skills/changelog/SKILL.md) y lo controla `src/cli/__tests__/changelog-format.test.ts`.
-3. Subir la versión en `package.json` y en `src/cli/version.ts` (`bun run test:e2e` y `pack:check` verifican que coincidan). Si cambió `packages/pdf/src`, también la de `@arcli/pdf` (ver [Los dos paquetes en npm](#los-dos-paquetes-en-npm)).
+3. Subir la versión en `package.json` y en `src/cli/version.ts`, si no se subió al abrir la rama de la versión (`bun run test:e2e` y `pack:check` verifican que coincidan). Si cambió `packages/pdf/src`, también la de `@arcli/pdf` (ver [Los dos paquetes en npm](#los-dos-paquetes-en-npm)).
    - **En febrero y agosto, además, la tabla del monotributo.** ARCLI trae una copia de la tabla de categorías (`src/modules/monotributo/monotributo.bundled.ts`) para cuando no puede leer la página de ARCA. ARCA la actualiza en febrero y agosto: en la primera release después de que publique los valores nuevos, corré `bun run monotributo:tabla` (lee la página con el mismo parser y control que `arcli monotributo --actualizar`, y no escribe nada si no pasa), después `bun run lint:prettier:fix`, y revisá el diff: la vigencia nueva y los importes. Si la página no se puede leer, `bun run monotributo:tabla pagina.html` toma una copia guardada desde el navegador. Si el formato cambió, actualizá también el HTML de prueba (`src/modules/monotributo/__tests__/fixtures/categorias.html`).
    - **En una versión menor o mayor, las demos** (ver [Imágenes y GIF del README](#imágenes-y-gif-del-readme)): se regraban con la versión ya subida, que es la que muestran.
 4. Abrir el PR contra `main`, esperar el CI y mergear con squash.
