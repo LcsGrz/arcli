@@ -364,7 +364,7 @@ export function addSteps(
         // acá Esc vuelve al alias en vez de contar como "No".
         const more = await chooseOne<Back | boolean>(
           '¿Agregás más datos?',
-          [actionChoice('edit', 'Sí, agregar más datos', true), actionChoice('check', 'No, guardarlo así', false)],
+          [actionChoice('add', 'Sí, agregar más datos', true), actionChoice('check', 'No, guardarlo así', false)],
           previous?.more ?? false,
           { escapeValue: BACK },
         );

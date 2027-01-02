@@ -254,7 +254,7 @@ async function askIvaRateAmounts<S>(
       [
         // Termina el paso: el ✓, como "No, guardarlo así". Sumar otra pide más datos: el ✎.
         actionChoice('check', 'No, seguir', false),
-        actionChoice('edit', 'Sí, agregar otra alícuota', true, {
+        actionChoice('add', 'Sí, agregar otra alícuota', true, {
           disabled: full ? 'Ya están todas las alícuotas' : false,
         }),
         actionChoice('edit', 'Modificar o borrar alícuotas', 'modificar' as const, {

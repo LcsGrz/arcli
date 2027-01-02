@@ -42,7 +42,7 @@ Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos (
   - Renombrá las entradas a `## [X.Y.Z] - AAAA-MM-DD` (fecha de hoy, con ` · Nombre` si es una X.Y.0 o X.0.0 con funciones nuevas) y dejá arriba un `## [Sin publicar]` vacío.
   - Con la skill `changelog` (sección "En /release"): ordená las entradas por importancia y armá el resumen, el nombre, los destacados y el aviso "Puede afectar scripts". Mostráselos al usuario y esperá su ok antes del Gate 1.
   - Al final: `[Sin publicar]` compara `vX.Y.Z...HEAD` y se suma `[X.Y.Z]: .../compare/vANTERIOR...vX.Y.Z`.
-- `package.json`: `"version"`.
+- `package.json`: `"version"`. Si la versión tuvo su rama, este número y el de `version.ts` ya están subidos: comprobá que sean `X.Y.Z`.
 - `src/cli/version.ts`: `CLI_VERSION`. Un test verifica que coincida con `package.json`.
 - Solo si sube `@arcli/pdf`: `version` en `packages/pdf/package.json`, la misma en `dependencies` de la raíz, y `bun install` para `bun.lock`.
 
