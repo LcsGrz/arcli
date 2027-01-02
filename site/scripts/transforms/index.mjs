@@ -18,6 +18,7 @@ import { shortcutGrids } from './shortcut-grids.mjs';
 import { sizedImages } from './sized-images.mjs';
 import { steps } from './steps.mjs';
 import { tabs } from './tabs.mjs';
+import { tools } from './tools.mjs';
 import { voucherMeta } from './voucher-meta.mjs';
 import { ways } from './ways.mjs';
 
@@ -38,6 +39,7 @@ export const SITE_TRANSFORMS = [
   { transform: chats },
   { transform: samples },
   { transform: ways },
+  { transform: tools },
   { transform: steps },
   { transform: tabs },
   { appliesTo: onlyFor('docs/troubleshooting.md'), transform: problems },

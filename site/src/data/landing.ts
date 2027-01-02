@@ -260,8 +260,8 @@ export const PROFILES: readonly Profile[] = [
     key: 'ri',
     label: 'Responsable inscripto',
     rows: [
-      row(['fa'], 'Factura A', 'A otro responsable inscripto'),
-      row(['fb'], 'Factura B', 'A consumidor final, monotributo o exento'),
+      row(['fa'], 'Factura A', 'A otro responsable inscripto o a un monotributista'),
+      row(['fb'], 'Factura B', 'A consumidor final o exento'),
       row(['nca', 'nda'], 'Notas A', 'Sobre una factura o un recibo A'),
       row(['ncb', 'ndb'], 'Notas B', 'Sobre una factura o un recibo B'),
       row(['ra', 'rb'], 'Recibos A y B', 'Para documentar un cobro'),

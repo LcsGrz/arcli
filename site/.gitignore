@@ -7,12 +7,14 @@ src/content/docs/empezar/
 src/content/docs/uso/
 src/content/docs/comprobantes/
 src/content/docs/mas/
+src/content/docs/herramientas/
 src/content/docs/referencia/
 src/content/docs/ayuda/
 public/empezar/
 public/uso/
 public/comprobantes/
 public/mas/
+public/herramientas/
 public/referencia/
 public/ayuda/
 public/llms.txt

@@ -221,6 +221,26 @@ Reemplaza la línea siguiente por el prompt de "Que lo instale tu IA" del README
 El texto para copiar está en el [README](../README.md#empezar).
 ```
 
+### `herramienta`
+
+Un formulario que contesta mientras escribís, en el navegador y sin mandar nada (`herramientas.css`). Los campos están en `transforms/tools.mjs` y lo que contesta cada una, en `site/src/lib/docs/tools/`. En GitHub queda la línea siguiente, con el link al sitio. Las reglas y las tablas se importan de `src/`, no se copian; lo que no se puede importar (`big.js` no está en el sitio) se compara con ARCLI en `tools.test.ts`.
+
+```markdown
+<!-- arcli: herramienta=letra -->
+
+La herramienta está en [arcli.com.ar](https://arcli.com.ar/herramientas/que-factura/).
+```
+
+### `tabla-monotributo`
+
+Reemplaza la línea siguiente por las categorías que trae ARCLI (`monotributo.bundled.ts`), con su fecha.
+
+```markdown
+<!-- arcli: tabla-monotributo -->
+
+La tabla vigente está en la página de ARCA.
+```
+
 Además, sin marca: los avisos de GitHub (`> [!TIP]`, `> [!CAUTION]`…) pasan a los avisos de colores, Problemas frecuentes a desplegables con buscador y Novedades pliega las versiones viejas.
 
 Novedades, también sin marca, sigue el formato de `CHANGELOG.md` (ver la skill `changelog`). El nombre de una versión (lo que va después de `·` en el título) se muestra al lado del número, en `.arcli-ver-name`. Los destacados (`####`) pasan a tarjetas `.arcli-highlight` dentro de una grilla `.arcli-highlights`, que termina en el primer `:::` o `---`. La caja `> [!WARNING]` con `> **Título**` en su primera línea pasa a `:::caution[Título]`. Cada sección es un chip con el ícono del tipo de cambio en `data-icon`, y su ancla queda sin el ícono (`#agregado`, `#corregido`).
@@ -237,7 +257,7 @@ Para una marca nueva: un archivo en `transforms/` con su test, su lugar en el or
 | `<style>` de un componente    | Solo lo de ese componente (`Header`, `PageSidebar`…)                                                                    |
 | `astro.config.mjs`            | Los colores y bordes de los bloques de código (`expressiveCode.styleOverrides`)                                         |
 
-Los de `docs/`, por parte: `marco` (encabezado, anchos, índice, la portada de borde a borde), `contenido` (links, código en línea, tablas, avisos, imágenes), `codigo` (bloques de código), `opciones`, `desplegables`, `chat`, `pasos`, `muestra`, `formas`, `chip`, `problemas`, `novedades`, `pestanas`, `atajos` y `cast` (las grabaciones de terminal). Un estilo que comparten las docs y la portada (como el chat o el chip) va en `docs/` y lo toman las dos.
+Los de `docs/`, por parte: `marco` (encabezado, anchos, índice, la portada de borde a borde), `contenido` (links, código en línea, tablas, avisos, imágenes), `codigo` (bloques de código), `opciones`, `desplegables`, `chat`, `pasos`, `muestra`, `formas`, `chip`, `problemas`, `novedades`, `pestanas`, `atajos`, `herramientas` y `cast` (las grabaciones de terminal). Un estilo que comparten las docs y la portada (como el chat o el chip) va en `docs/` y lo toman las dos.
 
 ### Código
 

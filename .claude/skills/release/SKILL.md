@@ -36,7 +36,7 @@ Elegí patch, minor o major con la regla de versionado de `docs/development.md`,
 
 ## 3. Rama y cambios
 
-Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos (más los de `@arcli/pdf`, si sube, y los de las demos, en una minor o major):
+Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente estos archivos (más los de `@arcli/pdf`, si sube, y los de las demos, en una minor o major):
 
 - `CHANGELOG.md`:
   - Renombrá las entradas a `## [X.Y.Z] - AAAA-MM-DD` (fecha de hoy, con ` · Nombre` si es una X.Y.0 o X.0.0 con funciones nuevas) y dejá arriba un `## [Sin publicar]` vacío.
@@ -44,6 +44,7 @@ Creá `release/vX.Y.Z` desde `origin/<base>` y tocá exactamente tres archivos (
   - Al final: `[Sin publicar]` compara `vX.Y.Z...HEAD` y se suma `[X.Y.Z]: .../compare/vANTERIOR...vX.Y.Z`.
 - `package.json`: `"version"`.
 - `src/cli/version.ts`: `CLI_VERSION`. Un test verifica que coincida con `package.json`.
+- `docs/que-se-probo.md` (minor y major): mirá la tabla contra lo que emitió `test:arca` y lo que contaron los usuarios, y poné la fecha y la versión. Un comprobante nuevo entra aunque no se haya probado. Un test falla si la versión quedó vieja.
 - Solo si sube `@arcli/pdf`: `version` en `packages/pdf/package.json`, la misma en `dependencies` de la raíz, y `bun install` para `bun.lock`.
 
 - En una minor o major, `docs/assets/demo/`: con la versión ya subida, corré la skill `regrabar-demos`, así el sitio, el README y el video muestran la versión que sale. Va después de `bun run test:arca`, que emite en el mismo punto de venta. En un parche, solo si cambió algo que se ve en ellas.

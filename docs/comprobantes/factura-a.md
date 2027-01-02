@@ -6,7 +6,7 @@
 
 <!-- arcli: familia="Responsable inscripto · A" icono="factura" orden="8" -->
 
-Responsable inscripto a otro responsable inscripto. Discrimina IVA.
+Responsable inscripto a otro responsable inscripto o a un monotributista. Discrimina IVA.
 
 `arcli fa` | `arcli factura a`
 

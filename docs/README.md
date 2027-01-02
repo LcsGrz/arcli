@@ -44,6 +44,15 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Lotes, JSON y automatización](lotes-y-json.md)
 - [Usar ARCLI desde tu backend](usar-desde-backend.md): correrlo como proceso desde Python, PHP o Node, sin emitir dos veces.
 
+## Herramientas
+
+Funcionan en el [sitio](https://arcli.com.ar/herramientas/que-factura/), sin instalar nada.
+
+- [Qué factura te toca](herramientas/que-factura.md): A, B, C o E, según qué sos y a quién le vendés.
+- [Tu categoría del monotributo](herramientas/monotributo.md): con lo que facturaste, la categoría, la cuota y cuánto te queda.
+- [Revisar un CUIT](herramientas/revisar-un-cuit.md): si está bien escrito.
+- [Sacar o sumar el IVA](herramientas/sacar-el-iva.md): de un total o de un precio sin IVA.
+
 ## Referencia
 
 - [Comandos y flags](comandos.md): todos los comandos, en una página ([referencia completa del CLI](cli-reference.md)).
@@ -52,6 +61,7 @@ También en el [sitio de documentación](https://arcli.com.ar/), con buscador.
 - [Reglas de validación](validation-rules.md): qué valida ARCLI y qué rechaza ARCA.
 - [Glosario](glossary.md): CAE, WSAA, punto de venta y demás términos.
 - [Limitaciones](limitations.md): qué no hace y por qué.
+- [Qué se probó y qué no](que-se-probo.md): qué comprobantes se emitieron de verdad contra ARCA.
 - [llms.txt](../llms.txt): referencia condensada para agentes de IA con acceso a terminal.
 
 ## Ayuda

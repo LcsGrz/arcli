@@ -439,6 +439,8 @@ Lo que en el sitio se ve distinto que en GitHub se marca en `docs/` con un comen
 | `<!-- arcli: formas -->`                          | La tabla siguiente como filas que llevan a cada forma de uso                                   |
 | `<!-- arcli: pestañas=grupo -->`                  | Los `### …` hasta el próximo `##` como pestañas; la elección se recuerda por grupo             |
 | `<!-- arcli: atajos -->`                          | La tabla siguiente como la grilla de atajos por letra                                          |
+| `<!-- arcli: herramienta=nombre -->`              | La línea siguiente pasa a ser un formulario que contesta en el navegador                       |
+| `<!-- arcli: tabla-monotributo -->`               | La línea siguiente pasa a ser la tabla de categorías que trae ARCLI                            |
 | `<!-- arcli: prompt-instalacion -->`              | La línea siguiente pasa a ser el prompt de instalación del README, para copiar                 |
 
 Un ejemplo de cada una, y los tokens, componentes y reglas de CSS del sitio, en el [design system del sitio](design-system-sitio.md). `site/scripts/transforms/__tests__/markers-docs.test.mjs` falla si una marca de los transforms no está en esta tabla o en esa página.

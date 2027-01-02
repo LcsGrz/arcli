@@ -6,7 +6,7 @@
 
 <!-- arcli: familia="Responsable inscripto · B" icono="recibo" orden="18" -->
 
-Para documentar un cobro a un consumidor final, monotributista o exento. Se arma como una Factura B: el IVA va incluido.
+Para documentar un cobro a un consumidor final o exento. Se arma como una Factura B: el IVA va incluido.
 
 `arcli rb` | `arcli recibo b`
 
