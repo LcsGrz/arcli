@@ -423,7 +423,7 @@ arcli fc ayuda
   3. Si ARCA no contesta, sigue pendiente: probá más tarde. Si ARCA tiene uno que puede ser el tuyo, compará el receptor y el total ([qué hacer](#quedó-un-comprobante-pendiente)).
 - **Si no quedó entre los pendientes** (el error dice que no se pudo guardar): anotá el número y corré el `arcli consultar <tipo> <número> --pv <n> --<entorno>` de la sugerencia, con el entorno incluido.
   - Si figura y el receptor y el total son los tuyos, ya está emitido: no lo repitas. Si son de otro, el tuyo no salió con ese número. En la `E`, si figura, ya está emitido.
-  - Si dice que no existe (`No existe la factura C N° …`, `VOUCHER_NOT_FOUND`), cargalo de nuevo. En la `E`, con el mismo `--numero` e `--id-solicitud` de la sugerencia; si el mensaje dice que ARCA contestó con otro comprobante, sin `--id-solicitud`.
+  - Si dice que no existe (`No existe la factura C N° …`, `VOUCHER_NOT_FOUND`), puede estar llegando tarde: esperá 5 minutos sin emitir nada más en ese punto de venta y consultalo otra vez. Si sigue sin estar, cargalo de nuevo y mirá el número con que sale: si es el mismo, quedó uno solo; si es más alto, consultá el anterior, porque puede ser la misma venta. En la `E` no hace falta esperar: cargala con el mismo `--numero` e `--id-solicitud` de la sugerencia; si el mensaje dice que ARCA contestó con otro comprobante, sin `--id-solicitud`.
   - Con cualquier otro error, por ejemplo sin red, todavía no se sabe: repetí la consulta, no la emisión.
 - **Documentación relacionada:** [Comprobantes pendientes](cli-reference.md#comprobantes-pendientes) y [Entrada y salida](input-output.md#emisión-sin-confirmar)
 
