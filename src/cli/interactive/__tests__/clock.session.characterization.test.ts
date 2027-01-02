@@ -1,6 +1,7 @@
 import { X509Certificate } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { formatArgentineDate } from '../../../lib/dates/argentine-date-time';
 import { CertificateExpiredError } from '../../../modules/config/certificate-expiry';
 import { BACK } from '../../../modules/interactive/wizard';
 import { mockPdfRender } from '../../../testing/pdf-renderer';
@@ -849,10 +850,14 @@ describe('certificado que vence durante la sesión', () => {
       return stripAnsi(profile.stdout.slice(shown));
     };
 
+    // Un certificado creado a las 00:00:00 de Argentina vence a esa hora: el segundo anterior es del dia de antes.
+    const lastSecondIsSameDay =
+      formatArgentineDate(secondsFromExpiry(-1)) === formatArgentineDate(secondsFromExpiry(0));
+
     setClock(secondsFromExpiry(-86_400));
     expect(await menu()).toContain('vence mañana: renovalo');
     setClock(secondsFromExpiry(-1));
-    expect(await menu()).toContain('vence hoy: renovalo');
+    expect(await menu()).toContain(`vence ${lastSecondIsSameDay ? 'hoy' : 'mañana'}: renovalo`);
     setClock(secondsFromExpiry(1));
     expect(await menu()).toContain('vencido: renovalo');
   });
