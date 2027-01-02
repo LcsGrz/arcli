@@ -180,6 +180,15 @@ describe('arcli estado', () => {
     });
   });
 
+  it('si ARCA contesta algo que no es XML, lo dice en vez de mostrar el objeto que lanza soap', async () => {
+    parameters.getServerStatus.mockRejectedValue({ Fault: { faultcode: 500, faultstring: 'Invalid XML' } });
+
+    await expect(run('estado')).rejects.toMatchObject({
+      code: 'ARCA_UNAVAILABLE',
+      message: 'ARCA no respondió: llegó una página de error en vez de la respuesta. Probá en unos minutos.',
+    });
+  });
+
   it('un error de archivo va traducido, con el mismo código', async () => {
     parameters.getServerStatus.mockRejectedValue(
       Object.assign(new Error("EACCES: permission denied, open '/Users/ana/x/y.json'"), {
