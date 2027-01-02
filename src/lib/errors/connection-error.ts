@@ -41,7 +41,8 @@ function isAnswerWithoutSoap({ body, response }: { body?: unknown; response?: { 
 /**
  * ARCA (o el login en WSAA) no contesta: por la red, por el plazo o porque en su lugar contesto otra cosa que no es SOAP.
  * Tambien si es la causa del error (`cause`). Dice por que fallo, no si algo se mando: eso lo sabe `emitBatch`. Es mas
- * amplia que `isUnreachableError`, de la que dependen los avisos y las tablas de la E: usarla solo para dejar pendiente.
+ * amplia que `isUnreachableError`, de la que dependen los avisos y las tablas de la E: usarla solo para dejar pendiente o
+ * para decir que ARCA no contesta.
  */
 export function isArcaDown(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
